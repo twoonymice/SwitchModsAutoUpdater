@@ -1,0 +1,8 @@
+{
+  "connection_mode": "auto",
+  "ftp_host": "",
+  "ftp_port": 5000,
+  "sd_drive": "",
+  "manifest_url": "https://raw.githubusercontent.com/twoonymice/SwitchAutoUpdater/main/sources_catalog.json",
+  "self_update_repo": "twoonymice/SwitchAutoUpdater"
+}

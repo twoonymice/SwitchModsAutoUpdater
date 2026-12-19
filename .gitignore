@@ -1,0 +1,14 @@
+# Personal / machine-specific state — never commit these
+ftpsrv_config.ini
+state.json
+installed_versions.json
+desktop_app.log
+last_ping.txt
+update_status.txt
+pre_update_backups/
+*.bak
+
+# Local build output
+desktop/*.exe
+overlay/src/build/
+*.new.exe

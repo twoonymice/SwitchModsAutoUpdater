@@ -1,0 +1,947 @@
+// Universal Switch setup scanner + sources catalog for Switch Auto-Updater.
+// Reads a Switch SD card either over Wi-Fi FTP (ftpsrv) or from a local SD drive letter.
+// Never logs or displays FTP passwords.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SwitchAutoUpdater
+{
+    public class CatalogEntry
+    {
+        public string Id = "", Name = "", Category = "", Repo = "", UpdateType = "", VersionMode = "unknown";
+        public string TitleId = "", VersionFile = "", VersionRegex = "", ContentContains = "", Note = "", PatchesStyle = "";
+        public List<string> Paths = new List<string>(), ToolboxNames = new List<string>(), Files = new List<string>(), Patterns = new List<string>();
+        public bool Enabled = true;
+        public bool Custom = false;
+    }
+
+    public static class JsonLite
+    {
+        public static string Str(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            if (!m.Success) return "";
+            return m.Groups[1].Value.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\").Trim();
+        }
+        public static bool Has(string json, string key) { return Regex.IsMatch(json, "\"" + Regex.Escape(key) + "\"\\s*:"); }
+        public static bool Bool(string json, string key, bool dflt)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.ToLowerInvariant() == "true" : dflt;
+        }
+        public static List<string> Arr(string json, string key)
+        {
+            var res = new List<string>();
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\\[([^\\]]*)\\]");
+            if (!m.Success) return res;
+            foreach (Match s in Regex.Matches(m.Groups[1].Value, "\"((?:[^\"\\\\]|\\\\.)*)\""))
+                res.Add(s.Groups[1].Value.Replace("\\/", "/"));
+            return res;
+        }
+        public static string Esc(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
+
+        // Top-level {...} objects inside the array named key.
+        public static List<string> Objects(string json, string key)
+        {
+            var objs = new List<string>();
+            int idx = json.IndexOf("\"" + key + "\"", StringComparison.Ordinal);
+            if (idx < 0) return objs;
+            int start = json.IndexOf('[', idx);
+            if (start < 0) return objs;
+            int depth = 0, objStart = -1; bool inStr = false;
+            for (int i = start + 1; i < json.Length; i++)
+            {
+                char ch = json[i];
+                if (inStr) { if (ch == '\\') i++; else if (ch == '"') inStr = false; continue; }
+                if (ch == '"') { inStr = true; continue; }
+                if (ch == '{') { if (depth == 0) objStart = i; depth++; }
+                else if (ch == '}') { depth--; if (depth == 0 && objStart >= 0) { objs.Add(json.Substring(objStart, i - objStart + 1)); objStart = -1; } }
+                else if (ch == ']' && depth == 0) break;
+            }
+            return objs;
+        }
+    }
+
+    public static class Catalog
+    {
+        public static string Path_ { get { return Path.Combine(Program.BaseDir, "sources_catalog.json"); } }
+
+        public static List<CatalogEntry> Load()
+        {
+            var list = new List<CatalogEntry>();
+            if (!File.Exists(Path_)) return list;
+            string json = File.ReadAllText(Path_);
+            foreach (var o in JsonLite.Objects(json, "components"))
+            {
+                var e = new CatalogEntry();
+                e.Id = JsonLite.Str(o, "id");
+                e.Name = JsonLite.Str(o, "name");
+                e.Category = JsonLite.Str(o, "category");
+                e.Repo = JsonLite.Str(o, "repo");
+                e.UpdateType = JsonLite.Str(o, "update_type");
+                e.VersionMode = JsonLite.Str(o, "version"); if (e.VersionMode.Length == 0) e.VersionMode = "unknown";
+                e.VersionFile = JsonLite.Str(o, "version_file");
+                e.VersionRegex = JsonLite.Str(o, "version_regex");
+                e.Note = JsonLite.Str(o, "note");
+                e.Enabled = JsonLite.Bool(o, "enabled", true);
+                e.Custom = JsonLite.Bool(o, "custom", false);
+                // detect block
+                string det = o;
+                int di = o.IndexOf("\"detect\"", StringComparison.Ordinal);
+                if (di >= 0) det = o.Substring(di);
+                e.TitleId = JsonLite.Str(det, "title_id").ToUpperInvariant();
+                e.ContentContains = JsonLite.Str(det, "content_contains");
+                e.PatchesStyle = JsonLite.Str(det, "patches_style");
+                e.Paths = JsonLite.Arr(det, "paths");
+                e.ToolboxNames = JsonLite.Arr(det, "toolbox_names");
+                e.Files = JsonLite.Arr(det, "files");
+                e.Patterns = JsonLite.Arr(det, "patterns");
+                if (e.Id.Length == 0) e.Id = e.Name.ToLowerInvariant().Replace(" ", "-");
+                list.Add(e);
+            }
+            return list;
+        }
+
+        public static void Save(List<CatalogEntry> list)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\r\n  \"_comment\": \"Switch Auto-Updater sources catalog. Edit freely or refresh from a remote manifest (Settings). category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. enabled=false hides a component.\",\r\n");
+            sb.Append("  \"catalog_version\": 1,\r\n  \"smash_title_id\": \"01006A800016E000\",\r\n  \"components\": [\r\n");
+            for (int i = 0; i < list.Count; i++)
+            {
+                var e = list[i];
+                sb.Append("    {\"id\":\"" + JsonLite.Esc(e.Id) + "\",\"name\":\"" + JsonLite.Esc(e.Name) + "\",\"category\":\"" + JsonLite.Esc(e.Category) + "\",\"repo\":\"" + JsonLite.Esc(e.Repo) + "\",\"update_type\":\"" + JsonLite.Esc(e.UpdateType) + "\",\"detect\":{");
+                var parts = new List<string>();
+                if (e.TitleId.Length > 0) parts.Add("\"title_id\":\"" + JsonLite.Esc(e.TitleId) + "\"");
+                if (e.ToolboxNames.Count > 0) parts.Add("\"toolbox_names\":[" + string.Join(",", e.ToolboxNames.Select(x => "\"" + JsonLite.Esc(x) + "\"").ToArray()) + "]");
+                if (e.Paths.Count > 0) parts.Add("\"paths\":[" + string.Join(",", e.Paths.Select(x => "\"" + JsonLite.Esc(x) + "\"").ToArray()) + "]");
+                if (e.Files.Count > 0) parts.Add("\"files\":[" + string.Join(",", e.Files.Select(x => "\"" + JsonLite.Esc(x) + "\"").ToArray()) + "]");
+                if (e.Patterns.Count > 0) parts.Add("\"patterns\":[" + string.Join(",", e.Patterns.Select(x => "\"" + JsonLite.Esc(x) + "\"").ToArray()) + "]");
+                if (e.ContentContains.Length > 0) parts.Add("\"content_contains\":\"" + JsonLite.Esc(e.ContentContains) + "\"");
+                if (e.PatchesStyle.Length > 0) parts.Add("\"patches_style\":\"" + JsonLite.Esc(e.PatchesStyle) + "\"");
+                sb.Append(string.Join(",", parts.ToArray()));
+                sb.Append("},\"version\":\"" + JsonLite.Esc(e.VersionMode) + "\"");
+                if (e.VersionFile.Length > 0) sb.Append(",\"version_file\":\"" + JsonLite.Esc(e.VersionFile) + "\"");
+                if (e.VersionRegex.Length > 0) sb.Append(",\"version_regex\":\"" + JsonLite.Esc(e.VersionRegex) + "\"");
+                if (e.Note.Length > 0) sb.Append(",\"note\":\"" + JsonLite.Esc(e.Note) + "\"");
+                if (e.Custom) sb.Append(",\"custom\":true");
+                sb.Append(",\"enabled\":" + (e.Enabled ? "true" : "false") + "}");
+                sb.Append(i < list.Count - 1 ? ",\r\n" : "\r\n");
+            }
+            sb.Append("  ]\r\n}\r\n");
+            File.WriteAllText(Path_, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        public static string SmashTitleId()
+        {
+            try { string s = JsonLite.Str(File.ReadAllText(Path_), "smash_title_id"); if (s.Length > 0) return s.ToUpperInvariant(); } catch { }
+            return "01006A800016E000";
+        }
+    }
+
+    // ---------------- SD access abstraction ----------------
+    public class FsEntry { public string Name; public bool IsDir; public long Size; }
+
+    public interface ISwitchFs
+    {
+        string Describe();
+        bool Exists(string rel);
+        List<FsEntry> List(string relDir);
+        byte[] ReadBytes(string rel, int maxBytes);
+    }
+
+    public class LocalSdFs : ISwitchFs
+    {
+        readonly string root;
+        public LocalSdFs(string driveRoot) { root = driveRoot.TrimEnd('\\', '/') + "\\"; }
+        string P(string rel) { return root + rel.Replace('/', '\\'); }
+        public string Describe() { return "SD card drive " + root; }
+        public bool Exists(string rel) { return File.Exists(P(rel)) || Directory.Exists(P(rel)); }
+        public List<FsEntry> List(string relDir)
+        {
+            var res = new List<FsEntry>();
+            string d = P(relDir);
+            if (!Directory.Exists(d)) return res;
+            foreach (var di in new DirectoryInfo(d).GetFileSystemInfos())
+                res.Add(new FsEntry { Name = di.Name, IsDir = (di.Attributes & FileAttributes.Directory) != 0, Size = (di is FileInfo) ? ((FileInfo)di).Length : 0 });
+            return res;
+        }
+        public byte[] ReadBytes(string rel, int maxBytes)
+        {
+            string p = P(rel);
+            if (!File.Exists(p)) return null;
+            using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                int n = (int)Math.Min(maxBytes, fs.Length);
+                var buf = new byte[n];
+                int off = 0;
+                while (off < n) { int r = fs.Read(buf, off, n - off); if (r <= 0) break; off += r; }
+                return buf;
+            }
+        }
+        public static bool LooksLikeSwitchSd(string driveRoot)
+        {
+            try { return Directory.Exists(Path.Combine(driveRoot, "atmosphere")) || Directory.Exists(Path.Combine(driveRoot, "bootloader")) || File.Exists(Path.Combine(driveRoot, "payload.bin")); }
+            catch { return false; }
+        }
+        public static List<string> FindSwitchSdDrives()
+        {
+            var res = new List<string>();
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try { if (d.IsReady && LooksLikeSwitchSd(d.RootDirectory.FullName)) res.Add(d.RootDirectory.FullName); } catch { }
+            }
+            return res;
+        }
+    }
+
+    public class FtpFs : ISwitchFs
+    {
+        readonly string ip; readonly int port; readonly NetworkCredential cred;
+        public FtpFs(string ip, int port, NetworkCredential cred) { this.ip = ip; this.port = port; this.cred = cred; }
+        public string Ip { get { return ip; } }
+        public int Port { get { return port; } }
+        public string Describe() { return "Wi-Fi FTP " + ip + ":" + port; }
+
+        FtpWebRequest Req(string rel, string method)
+        {
+            var req = (FtpWebRequest)WebRequest.Create("ftp://" + ip + ":" + port + "/" + rel.TrimStart('/'));
+            req.Credentials = cred; req.Method = method; req.UseBinary = true; req.UsePassive = true; req.KeepAlive = false;
+            req.Timeout = 10000; req.ReadWriteTimeout = 30000;
+            return req;
+        }
+
+        public List<FsEntry> List(string relDir)
+        {
+            var res = new List<FsEntry>();
+            try
+            {
+                var resp = Req(relDir.TrimEnd('/') + "/", WebRequestMethods.Ftp.ListDirectoryDetails);
+                using (var r = resp.GetResponse())
+                using (var sr = new StreamReader(r.GetResponseStream()))
+                {
+                    string text = sr.ReadToEnd();
+                    foreach (var line in text.Split('\n'))
+                    {
+                        string l = line.TrimEnd('\r');
+                        if (l.Trim().Length == 0) continue;
+                        var m = Regex.Match(l, @"^([\-dl])\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+[\d:]+\s+(.+)$");
+                        if (m.Success) { res.Add(new FsEntry { Name = m.Groups[3].Value.Trim(), IsDir = m.Groups[1].Value == "d", Size = long.Parse(m.Groups[2].Value) }); continue; }
+                        // DOS style: 12-19-26  03:00AM  <DIR>  name
+                        var d = Regex.Match(l, @"^\d\d-\d\d-\d\d\s+\d\d:\d\d\w{2}\s+(<DIR>|\d+)\s+(.+)$");
+                        if (d.Success) res.Add(new FsEntry { Name = d.Groups[2].Value.Trim(), IsDir = d.Groups[1].Value == "<DIR>", Size = d.Groups[1].Value == "<DIR>" ? 0 : long.Parse(d.Groups[1].Value) });
+                    }
+                }
+            }
+            catch { }
+            return res;
+        }
+
+        public bool Exists(string rel)
+        {
+            rel = rel.Trim('/');
+            int slash = rel.LastIndexOf('/');
+            string dir = slash < 0 ? "" : rel.Substring(0, slash);
+            string name = slash < 0 ? rel : rel.Substring(slash + 1);
+            return List(dir).Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public byte[] ReadBytes(string rel, int maxBytes)
+        {
+            try
+            {
+                var req = Req(rel, WebRequestMethods.Ftp.DownloadFile);
+                using (var r = req.GetResponse())
+                using (var s = r.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    var buf = new byte[65536];
+                    int n;
+                    while (ms.Length < maxBytes && (n = s.Read(buf, 0, (int)Math.Min(buf.Length, maxBytes - ms.Length))) > 0) ms.Write(buf, 0, n);
+                    return ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+    }
+
+    // ---------------- connection settings ----------------
+    public class AppSettings
+    {
+        public string ConnectionMode = "auto";   // auto | ftp | sd
+        public string FtpHost = "";
+        public int FtpPort = 5000;
+        public string FtpUser = "";
+        public string FtpPass = null;            // null = not set here -> fall back to ftpsrv_config.ini
+        public string SdDrive = "";
+        public string ManifestUrl = "";
+        public string SelfUpdateRepo = "";
+
+        public static string Path_ { get { return Path.Combine(Program.BaseDir, "updater_config.json"); } }
+
+        public static AppSettings Load()
+        {
+            var s = new AppSettings();
+            try
+            {
+                if (!File.Exists(Path_)) { s.Save(); return s; }
+                string j = File.ReadAllText(Path_);
+                string v;
+                v = JsonLite.Str(j, "connection_mode"); if (v.Length > 0) s.ConnectionMode = v.ToLowerInvariant();
+                s.FtpHost = JsonLite.Str(j, "ftp_host");
+                v = JsonLite.Str(j, "ftp_port"); int p; if (int.TryParse(v, out p) && p > 0) s.FtpPort = p;
+                var mp = Regex.Match(j, "\"ftp_port\"\\s*:\\s*(\\d+)"); if (mp.Success) s.FtpPort = int.Parse(mp.Groups[1].Value);
+                s.FtpUser = JsonLite.Str(j, "ftp_user");
+                if (JsonLite.Has(j, "ftp_pass")) s.FtpPass = JsonLite.Str(j, "ftp_pass");
+                s.SdDrive = JsonLite.Str(j, "sd_drive");
+                s.ManifestUrl = JsonLite.Str(j, "manifest_url");
+                s.SelfUpdateRepo = JsonLite.Str(j, "self_update_repo");
+            }
+            catch { }
+            return s;
+        }
+
+        public void Save()
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\r\n");
+            sb.Append("  \"_comment\": \"Switch Auto-Updater settings. connection_mode: auto | ftp | sd. ftp_host blank = auto-discover. ftp_user/ftp_pass omitted = use ftpsrv_config.ini if present. manifest_url / self_update_repo optional.\",\r\n");
+            sb.Append("  \"connection_mode\": \"" + JsonLite.Esc(ConnectionMode) + "\",\r\n");
+            sb.Append("  \"ftp_host\": \"" + JsonLite.Esc(FtpHost) + "\",\r\n");
+            sb.Append("  \"ftp_port\": " + FtpPort + ",\r\n");
+            if (FtpUser.Length > 0) sb.Append("  \"ftp_user\": \"" + JsonLite.Esc(FtpUser) + "\",\r\n");
+            if (FtpPass != null) sb.Append("  \"ftp_pass\": \"" + JsonLite.Esc(FtpPass) + "\",\r\n");
+            sb.Append("  \"sd_drive\": \"" + JsonLite.Esc(SdDrive) + "\",\r\n");
+            sb.Append("  \"manifest_url\": \"" + JsonLite.Esc(ManifestUrl) + "\",\r\n");
+            sb.Append("  \"self_update_repo\": \"" + JsonLite.Esc(SelfUpdateRepo) + "\"\r\n");
+            sb.Append("}\r\n");
+            File.WriteAllText(Path_, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        // Credentials: settings first, then ftpsrv_config.ini. Returns null if none available.
+        public NetworkCredential ResolveCredential(out string source)
+        {
+            source = "";
+            string user = FtpUser, pass = FtpPass;
+            if (user.Length > 0 && pass != null) { source = "Settings"; return new NetworkCredential(user, pass); }
+            string cfg = Path.Combine(Program.BaseDir, "ftpsrv_config.ini");
+            if (File.Exists(cfg))
+            {
+                string u = null, p = null;
+                foreach (string raw in File.ReadAllLines(cfg))
+                {
+                    var mu = Regex.Match(raw, @"^\s*user\s*=\s*(.*)$");
+                    var mpp = Regex.Match(raw, @"^\s*pass\s*=\s*(.*)$");
+                    if (mu.Success && u == null) u = mu.Groups[1].Value.Trim().Trim('"');
+                    if (mpp.Success && p == null) p = mpp.Groups[1].Value.Trim().Trim('"');
+                }
+                if (user.Length == 0 && u != null) user = u;
+                if (pass == null && p != null) pass = p;
+                if (user.Length > 0 && pass != null) { source = "ftpsrv_config.ini"; return new NetworkCredential(user, pass); }
+            }
+            // ftpsrv default anonymous login
+            source = "anonymous (ftpsrv default)";
+            return new NetworkCredential("anonymous", "");
+        }
+    }
+
+    public static class SwitchConnector
+    {
+        public static bool TcpOpen(string ip, int port, int timeoutMs)
+        {
+            try
+            {
+                using (var c = new TcpClient())
+                {
+                    var ar = c.BeginConnect(ip, port, null, null);
+                    if (ar.AsyncWaitHandle.WaitOne(timeoutMs) && c.Connected) { c.EndConnect(ar); return true; }
+                    return false;
+                }
+            }
+            catch { return false; }
+        }
+
+        static bool FtpLoginOk(string ip, int port, NetworkCredential cred)
+        {
+            try
+            {
+                var fs = new FtpFs(ip, port, cred);
+                return fs.List("").Count > 0 || fs.Exists("atmosphere") || fs.Exists("switch");
+            }
+            catch { return false; }
+        }
+
+        static List<string> LocalPrefixes()
+        {
+            var res = new List<string>();
+            try
+            {
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        string s = ua.Address.ToString();
+                        if (s.StartsWith("127.") || s.StartsWith("169.254.")) continue;
+                        string pre = s.Substring(0, s.LastIndexOf('.'));
+                        if (!res.Contains(pre)) res.Add(pre);
+                    }
+                }
+            }
+            catch { }
+            return res;
+        }
+
+        static string CachedIp()
+        {
+            try
+            {
+                string st = Path.Combine(Program.BaseDir, "state.json");
+                if (!File.Exists(st)) return null;
+                var m = Regex.Match(File.ReadAllText(st), "\"switch_ip\"\\s*:\\s*\"([0-9.]+)\"");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+            catch { return null; }
+        }
+
+        // Finds the Switch over Wi-Fi FTP. Returns null if not found.
+        public static FtpFs FindFtp(AppSettings s, List<string> log)
+        {
+            string src;
+            var cred = s.ResolveCredential(out src);
+            int port = s.FtpPort;
+            if (s.FtpHost.Length > 0)
+            {
+                if (TcpOpen(s.FtpHost, port, 1500) && FtpLoginOk(s.FtpHost, port, cred)) { log.Add("Switch found at " + s.FtpHost + ":" + port + " (IP from Settings, login via " + src + ")."); return new FtpFs(s.FtpHost, port, cred); }
+                log.Add("Switch did not answer at " + s.FtpHost + ":" + port + " (IP from Settings).");
+                return null;
+            }
+            string cached = CachedIp();
+            if (cached != null && TcpOpen(cached, port, 1200) && FtpLoginOk(cached, port, cred)) { log.Add("Switch found at " + cached + ":" + port + " (last known IP, login via " + src + ")."); return new FtpFs(cached, port, cred); }
+            foreach (var pre in LocalPrefixes())
+            {
+                var clients = new List<KeyValuePair<string, TcpClient>>();
+                for (int i = 1; i <= 254; i++)
+                {
+                    string ip = pre + "." + i;
+                    try { var c = new TcpClient(); c.BeginConnect(ip, port, null, null); clients.Add(new KeyValuePair<string, TcpClient>(ip, c)); } catch { }
+                }
+                System.Threading.Thread.Sleep(900);
+                var open = new List<string>();
+                foreach (var kv in clients) { try { if (kv.Value.Connected) open.Add(kv.Key); } catch { } try { kv.Value.Close(); } catch { } }
+                foreach (var ip in open)
+                    if (FtpLoginOk(ip, port, cred)) { log.Add("Switch found at " + ip + ":" + port + " (network scan of " + pre + ".0/24, login via " + src + ")."); return new FtpFs(ip, port, cred); }
+            }
+            log.Add("Switch not found over Wi-Fi FTP on port " + port + ".");
+            return null;
+        }
+    }
+
+    // ---------------- scan result ----------------
+    public class DetectedComponent
+    {
+        public CatalogEntry Entry;      // null for untracked/custom files
+        public string Name, Category, Path, Installed = "installed", Repo = "", UpdateType = "";
+        public bool Custom = false;
+        public bool Disabled = false;
+    }
+
+    public class ScanResult
+    {
+        public bool Ok = false;
+        public string SourceDescription = "";
+        public string ConnectionKind = "";   // ftp | sd
+        public string FtpIp = "";
+        public List<DetectedComponent> Components = new List<DetectedComponent>();
+        public List<string> Log = new List<string>();
+        public bool HasSysPatch = false, HasSigpatches = false;
+        public string PatchStyle = "";
+    }
+
+    public static class SwitchScanner
+    {
+        static string Text(byte[] b) { return b == null ? "" : Encoding.ASCII.GetString(b); }
+
+        static string ToolboxName(ISwitchFs fs, string tidDir)
+        {
+            var b = fs.ReadBytes(tidDir + "/toolbox.json", 8192);
+            return b == null ? "" : JsonLite.Str(Encoding.UTF8.GetString(b), "name");
+        }
+        static string ToolboxVersion(ISwitchFs fs, string tidDir)
+        {
+            var b = fs.ReadBytes(tidDir + "/toolbox.json", 8192);
+            if (b == null) return "";
+            string v = JsonLite.Str(Encoding.UTF8.GetString(b), "version");
+            return v;
+        }
+
+        static bool WildcardMatch(string name, string pattern)
+        {
+            string rx = "^" + Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$";
+            return Regex.IsMatch(name, rx, RegexOptions.IgnoreCase);
+        }
+
+        static string VersionFromBinary(ISwitchFs fs, string file, string regex)
+        {
+            if (regex.Length == 0) return "";
+            var b = fs.ReadBytes(file, 12 * 1024 * 1024);
+            if (b == null) return "";
+            var m = Regex.Match(Text(b), regex);
+            return m.Success && m.Groups.Count > 1 ? m.Groups[1].Value : "";
+        }
+
+        static string AtmosphereVersion(ISwitchFs fs)
+        {
+            // package3 embeds the release version; fall back to the emummc hbl stored on SD.
+            foreach (var f in new[] { "atmosphere/package3", "atmosphere/reboot_payload.bin", "atmosphere/hbl.nsp" })
+            {
+                var b = fs.ReadBytes(f, 16 * 1024 * 1024);
+                if (b == null) continue;
+                string t = Text(b);
+                var m = Regex.Match(t, @"Atmosph.re v?(\d+\.\d+\.\d+)");
+                if (m.Success) return m.Groups[1].Value;
+            }
+            return "";
+        }
+
+        public static ScanResult Scan(ISwitchFs fs)
+        {
+            var res = new ScanResult();
+            res.SourceDescription = fs.Describe();
+            var catalog = Catalog.Load();
+            if (catalog.Count == 0) res.Log.Add("sources_catalog.json is missing or empty next to the app; only raw files can be listed.");
+            string smashTid = Catalog.SmashTitleId();
+            string pluginDir = "atmosphere/contents/" + smashTid + "/romfs/skyline/plugins";
+
+            bool isSwitch = fs.Exists("atmosphere") || fs.Exists("bootloader") || fs.Exists("switch");
+            if (!isSwitch) { res.Log.Add("This location does not look like a Switch SD card (no atmosphere/, bootloader/ or switch/ folder)."); return res; }
+            res.Ok = true;
+
+            // Patch style detection
+            bool sysPatch = fs.Exists("atmosphere/contents/420000000000000B");
+            bool sig = false;
+            var exefsP = fs.List("atmosphere/exefs_patches");
+            var kipP = fs.List("atmosphere/kip_patches");
+            bool patchesIni = fs.Exists("bootloader/patches.ini");
+            // NxThemesInstaller drops its own exefs patch; ignore it when deciding if sigpatches are installed.
+            int sigFiles = exefsP.Count(e => !e.Name.Equals("NxThemesInstaller", StringComparison.OrdinalIgnoreCase)) + kipP.Count;
+            sig = sigFiles > 0 || (patchesIni && !sysPatch && exefsP.Count + kipP.Count > 0);
+            if (patchesIni && sigFiles > 0) sig = true;
+            res.HasSysPatch = sysPatch; res.HasSigpatches = sig;
+            res.PatchStyle = sysPatch && sig ? "sys-patch + sigpatches" : sysPatch ? "sys-patch" : sig ? "sigpatches" : "none detected";
+            res.Log.Add("Patch style detected: " + res.PatchStyle + ".");
+
+            var contents = fs.List("atmosphere/contents").Where(e => e.IsDir).ToList();
+            var overlays = fs.List("switch/.overlays").Where(e => !e.IsDir).ToList();
+            var plugins = fs.List(pluginDir).Where(e => !e.IsDir).ToList();
+            var matchedTids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var matchedOverlays = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var matchedPlugins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            matchedTids.Add(smashTid);
+
+            foreach (var e in catalog)
+            {
+                bool found = false;
+                string where = "";
+                string installed = "";
+
+                if (e.PatchesStyle == "sigpatches")
+                {
+                    found = sig;
+                    where = "atmosphere/exefs_patches, atmosphere/kip_patches, bootloader/patches.ini";
+                }
+                if (!found && e.TitleId.Length > 0)
+                {
+                    var hit = contents.FirstOrDefault(c => c.Name.ToUpperInvariant().StartsWith(e.TitleId));
+                    if (hit != null) { found = true; where = "atmosphere/contents/" + hit.Name; matchedTids.Add(hit.Name); }
+                }
+                if (!found && e.ToolboxNames.Count > 0)
+                {
+                    foreach (var c in contents)
+                    {
+                        if (c.Name.ToUpperInvariant() == smashTid) continue;
+                        string tn = ToolboxName(fs, "atmosphere/contents/" + c.Name).ToLowerInvariant();
+                        if (tn.Length > 0 && e.ToolboxNames.Any(n => tn.Contains(n.ToLowerInvariant())))
+                        { found = true; where = "atmosphere/contents/" + c.Name; matchedTids.Add(c.Name); break; }
+                    }
+                }
+                if (!found && e.Paths.Count > 0)
+                {
+                    foreach (var p in e.Paths) if (fs.Exists(p)) { found = true; where = p; break; }
+                }
+                if (!found && (e.Files.Count > 0 || e.Patterns.Count > 0))
+                {
+                    bool isOverlay = e.Category == "Overlay";
+                    var pool = isOverlay ? overlays : plugins;
+                    foreach (var f in pool)
+                    {
+                        bool nameHit = e.Files.Any(n => string.Equals(n, f.Name, StringComparison.OrdinalIgnoreCase)) || e.Patterns.Any(p => WildcardMatch(f.Name, p));
+                        if (!nameHit) continue;
+                        string dir = isOverlay ? "switch/.overlays" : pluginDir;
+                        if (e.ContentContains.Length > 0)
+                        {
+                            var b = fs.ReadBytes(dir + "/" + f.Name, 4 * 1024 * 1024);
+                            if (b == null || Text(b).IndexOf(e.ContentContains, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            // Ultrahand is built on libtesla and contains "Tesla" strings; don't also report it as Tesla-Menu.
+                            if (e.ContentContains.Equals("Tesla", StringComparison.OrdinalIgnoreCase) &&
+                                Text(b).IndexOf("Ultrahand", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                        }
+                        found = true; where = dir + "/" + f.Name;
+                        if (isOverlay) matchedOverlays.Add(f.Name); else matchedPlugins.Add(f.Name);
+                        break;
+                    }
+                }
+                if (!found) continue;
+
+                // version detection
+                if (e.VersionMode == "toolbox" && e.TitleId.Length > 0) installed = ToolboxVersion(fs, "atmosphere/contents/" + e.TitleId);
+                else if (e.VersionMode == "toolbox" && where.StartsWith("atmosphere/contents/")) installed = ToolboxVersion(fs, where);
+                else if (e.VersionMode == "binary")
+                {
+                    string vf = e.VersionFile.Length > 0 ? e.VersionFile : where;
+                    installed = VersionFromBinary(fs, vf, e.VersionRegex);
+                }
+                else if (e.VersionMode == "atmosphere") installed = AtmosphereVersion(fs);
+                if (installed.Length == 0) installed = "installed";
+                installed = installed.TrimEnd('+');
+
+                res.Components.Add(new DetectedComponent
+                {
+                    Entry = e, Name = e.Name, Category = e.Category, Path = where, Installed = installed,
+                    Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : (e.Category == "Smash Plugin" ? "Wi-Fi Push" : "Hekate Reboot"),
+                    Disabled = !e.Enabled, Custom = e.Custom
+                });
+            }
+
+            // Untracked sysmodules in atmosphere/contents
+            foreach (var c in contents)
+            {
+                if (matchedTids.Contains(c.Name)) continue;
+                string tid = c.Name.ToUpperInvariant();
+                // Game mods / layeredfs folders for specific games are not sysmodules; still list system-like IDs and anything with toolbox.json
+                string tn = ToolboxName(fs, "atmosphere/contents/" + c.Name);
+                bool systemLike = tid.StartsWith("42") || tid.StartsWith("00FF") || tid.StartsWith("43") || tid.StartsWith("69") || tn.Length > 0;
+                if (!systemLike) continue;
+                bool disabledFolder = tid.Contains("RENAME");
+                res.Components.Add(new DetectedComponent { Name = (tn.Length > 0 ? tn : c.Name) + " (Custom / Local)", Category = "Sysmodule", Path = "atmosphere/contents/" + c.Name, Installed = disabledFolder ? "disabled" : "installed", UpdateType = "Hekate Reboot", Custom = true });
+            }
+            foreach (var f in overlays)
+            {
+                if (matchedOverlays.Contains(f.Name)) continue;
+                if (!f.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase)) continue;
+                // ovlmenu.ovl is matched by Ultrahand or Tesla; if neither matched content, list it
+                res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Overlay", Path = "switch/.overlays/" + f.Name, Installed = "installed", UpdateType = "Hekate Reboot", Custom = true });
+            }
+            foreach (var f in plugins)
+            {
+                if (matchedPlugins.Contains(f.Name)) continue;
+                if (!f.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase)) continue;
+                res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Smash Plugin", Path = pluginDir + "/" + f.Name, Installed = "installed", UpdateType = "Wi-Fi Push", Custom = true });
+            }
+            res.Log.Add("Scan of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected (" + contents.Count + " contents folders, " + overlays.Count + " overlays, " + plugins.Count + " Smash plugin files).");
+            return res;
+        }
+
+        // Chooses the source based on settings. mode override: null = use settings.
+        public static ISwitchFs OpenSource(AppSettings s, string modeOverride, List<string> log, out string kind)
+        {
+            string mode = (modeOverride ?? s.ConnectionMode ?? "auto").ToLowerInvariant();
+            kind = "";
+            if (mode == "auto")
+            {
+                // Auto: prefer the live Switch over Wi-Fi FTP; use a plugged-in SD card only if the Switch is not reachable.
+                var ftpAuto = SwitchConnector.FindFtp(s, log);
+                if (ftpAuto != null) { kind = "ftp"; return ftpAuto; }
+                var sdAuto = new List<string>();
+                if (s.SdDrive.Length > 0 && LocalSdFs.LooksLikeSwitchSd(s.SdDrive)) sdAuto.Add(s.SdDrive);
+                else sdAuto.AddRange(LocalSdFs.FindSwitchSdDrives());
+                if (sdAuto.Count > 0) { kind = "sd"; log.Add("Switch not reachable over Wi-Fi; using SD card drive " + sdAuto[0] + "."); return new LocalSdFs(sdAuto[0]); }
+                return null;
+            }
+            if (mode == "sd")
+            {
+                var drives = new List<string>();
+                if (s.SdDrive.Length > 0 && LocalSdFs.LooksLikeSwitchSd(s.SdDrive)) drives.Add(s.SdDrive);
+                else drives.AddRange(LocalSdFs.FindSwitchSdDrives());
+                if (drives.Count > 0)
+                {
+                    kind = "sd";
+                    log.Add("Using SD card drive " + drives[0] + (drives.Count > 1 ? " (also found: " + string.Join(", ", drives.Skip(1).ToArray()) + ")" : "") + ".");
+                    return new LocalSdFs(drives[0]);
+                }
+                if (mode == "sd") { log.Add("No Switch SD card drive found" + (s.SdDrive.Length > 0 ? " at " + s.SdDrive : "") + "."); return null; }
+            }
+            if (mode == "ftp" || mode == "auto")
+            {
+                var ftp = SwitchConnector.FindFtp(s, log);
+                if (ftp != null) { kind = "ftp"; return ftp; }
+            }
+            return null;
+        }
+    }
+
+    // ---------------- GitHub release check for scanned components ----------------
+    public static class ReleaseChecker
+    {
+        static readonly Dictionary<string, string[]> Cache = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+
+        public static string[] Latest(string repo)
+        {
+            lock (Cache) { string[] c; if (Cache.TryGetValue(repo, out c)) return c; }
+            string[] result;
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + repo + "/releases/latest");
+                req.UserAgent = "SwitchAutoUpdater"; req.Accept = "application/vnd.github+json"; req.Timeout = 15000;
+                using (var r = req.GetResponse())
+                using (var sr = new StreamReader(r.GetResponseStream()))
+                {
+                    string j = sr.ReadToEnd();
+                    result = new[] { JsonLite.Str(j, "tag_name"), JsonLite.Str(j, "html_url"), "" };
+                }
+            }
+            catch (Exception ex)
+            {
+                // API unavailable or rate-limited (HTTP 403): fall back to the public releases/latest redirect,
+                // whose Location header ends in /releases/tag/<tag>. Does not count against the API rate limit.
+                result = new[] { "", "", ex.Message };
+                try
+                {
+                    var req2 = (HttpWebRequest)WebRequest.Create("https://github.com/" + repo + "/releases/latest");
+                    req2.UserAgent = "SwitchAutoUpdater"; req2.AllowAutoRedirect = false; req2.Timeout = 15000;
+                    string loc = null;
+                    try { using (var r2 = req2.GetResponse()) loc = r2.Headers["Location"]; }
+                    catch (WebException we) { if (we.Response != null) loc = we.Response.Headers["Location"]; }
+                    if (!string.IsNullOrEmpty(loc))
+                    {
+                        int ti = loc.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                        if (ti >= 0)
+                        {
+                            string tag = Uri.UnescapeDataString(loc.Substring(ti + "/releases/tag/".Length)).Trim('/');
+                            if (tag.Length > 0) result = new[] { tag, loc.StartsWith("http") ? loc : "https://github.com" + loc, "" };
+                        }
+                    }
+                }
+                catch { }
+            }
+            lock (Cache) { Cache[repo] = result; }
+            return result;
+        }
+
+        static int[] Parts(string v)
+        {
+            var m = Regex.Match(v ?? "", @"(\d+(?:\.\d+)*)");
+            if (!m.Success) return null;
+            return m.Groups[1].Value.Split('.').Select(x => { int n; int.TryParse(x, out n); return n; }).ToArray();
+        }
+        public static int? Compare(string a, string b)
+        {
+            var pa = Parts(a); var pb = Parts(b);
+            if (pa == null || pb == null) return null;
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int x = i < pa.Length ? pa[i] : 0, y = i < pb.Length ? pb[i] : 0;
+                if (x != y) return x < y ? -1 : 1;
+            }
+            return 0;
+        }
+
+        public static List<ComponentRow> BuildRows(ScanResult scan, Dictionary<string, string> knownVersions, bool queryGitHub, List<string> log)
+        {
+            var rows = new List<ComponentRow>();
+            foreach (var c in scan.Components)
+            {
+                if (c.Disabled) continue;
+                var row = new ComponentRow();
+                row.Component = c.Name;
+                string installed = c.Installed;
+                if ((installed == "installed" || installed.Length == 0) && knownVersions != null)
+                {
+                    string kv;
+                    if (knownVersions.TryGetValue(Norm(c.Name), out kv) && kv.Length > 0) installed = kv;
+                }
+                row.UpdateType = c.UpdateType;
+                row.OnSwitch = "yes";
+                row.Latest = "—";
+
+                // Known-version hint (may carry bundled/custom wording such as "bundled (Online Deluxe v1.4.3)").
+                string hint = "";
+                if (knownVersions != null) { string kv; if (knownVersions.TryGetValue(Norm(c.Name), out kv)) hint = kv ?? ""; }
+                if ((installed == "installed" || installed.Length == 0) && hint.Length > 0 && HasDigits(hint) && !IsUnversionedText(hint)) installed = hint;
+
+                bool unversioned = IsUnversionedText(installed) || !HasDigits(installed);
+                string label, why;
+                DescribeUnversioned(c, installed, hint, out label, out why);
+
+                if (c.Custom)
+                {
+                    row.Installed = unversioned ? "Custom / Local" : installed;
+                    row.Status = "Custom / Local"; row.StatusKind = "bundled";
+                    row.Compat = "Not in sources_catalog.json — add it in Settings to track updates";
+                    rows.Add(row); continue;
+                }
+                if (c.Repo.Length == 0)
+                {
+                    row.Installed = unversioned ? label : installed;
+                    row.Status = "Bundled / Custom"; row.StatusKind = "bundled"; row.Latest = "n/a";
+                    row.Compat = why;
+                    rows.Add(row); continue;
+                }
+                row.Installed = unversioned ? label : installed;
+                if (!queryGitHub) { row.Status = "Detected"; row.StatusKind = "none"; row.Compat = "Run Check for Updates to compare with GitHub"; rows.Add(row); continue; }
+                var rel = Latest(c.Repo);
+                if (rel[0].Length == 0) { row.Latest = "ERROR"; row.Status = "GitHub error"; row.StatusKind = "error"; row.Compat = "GitHub check failed — re-run Check for Updates"; rows.Add(row); continue; }
+                row.Latest = rel[0];
+                if (unversioned)
+                {
+                    row.Status = "Bundled / Custom"; row.StatusKind = "bundled";
+                    row.Compat = why + " Latest release: " + rel[0] + " — compare manually before changing it.";
+                    rows.Add(row); continue;
+                }
+                var cmp = Compare(installed, rel[0]);
+                if (cmp == null) { row.Status = "Bundled / Custom"; row.StatusKind = "bundled"; row.Compat = "No version tag to compare — verify manually before any update"; }
+                else if (cmp < 0) { row.Status = "Update available"; row.StatusKind = "update"; row.Compat = "Check firmware / Atmosphère + cross-plugin ABI compatibility before updating"; }
+                else if (cmp == 0) { row.Status = "Up to date"; row.StatusKind = "ok"; row.Compat = "—"; }
+                else { row.Status = "Installed newer than latest release"; row.StatusKind = "ok"; row.Compat = "—"; }
+                rows.Add(row);
+            }
+            return rows;
+        }
+
+        static bool HasDigits(string s) { return !string.IsNullOrEmpty(s) && Regex.IsMatch(s, @"\d"); }
+
+        static bool IsUnversionedText(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return true;
+            string t = s.Trim().ToLowerInvariant();
+            return t == "installed" || t.StartsWith("unknown") || t.StartsWith("bundled") || t.StartsWith("custom") || t == "n/a";
+        }
+
+        // Human-readable label + explanation for binaries without a readable version tag.
+        static void DescribeUnversioned(DetectedComponent c, string installed, string hint, out string label, out string why)
+        {
+            string all = ((installed ?? "") + " " + (hint ?? "") + " " + (c.Entry != null ? c.Entry.Note : "")).ToLowerInvariant();
+            string id = c.Entry != null ? c.Entry.Id : "";
+            if (id == "horizon-oc" || all.Contains("online deluxe"))
+            {
+                label = "Bundled (Online Deluxe)";
+                why = "Bundled with SSBU Online Deluxe v1.4.3 — no standalone version tag on disk.";
+                return;
+            }
+            if (id == "imgui-smash" || all.Contains("ultimate latency"))
+            {
+                label = "Bundled (Ultimate Latency)";
+                why = "Custom build bundled with Ultimate Latency — no standalone version tag on disk.";
+                return;
+            }
+            if (all.Contains("bundled"))
+            {
+                label = "Custom / Bundled";
+                why = "Bundled build — no standalone version tag on disk.";
+                return;
+            }
+            if (all.Contains("custom"))
+            {
+                label = "Custom / Bundled";
+                why = "Custom build — no version tag on disk to compare with releases.";
+                return;
+            }
+            label = "Installed (no version tag)";
+            why = "Installed, but no version tag could be read from disk.";
+        }
+
+        public static string Norm(string n)
+        {
+            n = (n ?? "").Trim().ToLowerInvariant().Replace("\u00e8", "e");
+            if (n == "hekate") n = "hekate / nyx";
+            if (n == "ultrahand-overlay") n = "ultrahand overlay";
+            return n;
+        }
+
+        // Optional local version hints (installed_versions.json), used only when the scan cannot read a version.
+        public static Dictionary<string, string> LoadKnownVersions()
+        {
+            var d = new Dictionary<string, string>();
+            try
+            {
+                string p = Path.Combine(Program.BaseDir, "installed_versions.json");
+                if (!File.Exists(p)) return d;
+                foreach (var o in JsonLite.Objects(File.ReadAllText(p), "components"))
+                {
+                    string n = Norm(JsonLite.Str(o, "name"));
+                    string v = JsonLite.Str(o, "installed");
+                    if (n.Length > 0 && !d.ContainsKey(n)) d[n] = v;
+                }
+            }
+            catch { }
+            return d;
+        }
+    }
+
+    // Remote manifest -> sources_catalog.json (repo changes, new components).
+    public static class CatalogSync
+    {
+        public static int Apply(string manifestJson, List<string> log)
+        {
+            var cat = Catalog.Load();
+            var objs = JsonLite.Objects(manifestJson, "components");
+            if (objs.Count == 0) { log.Add("Sources manifest: no components list found; catalog unchanged."); return 0; }
+            int changes = 0;
+            foreach (var mo in objs)
+            {
+                string id = JsonLite.Str(mo, "id");
+                string name = JsonLite.Str(mo, "name");
+                if (id.Length == 0 && name.Length == 0) continue;
+                var hit = cat.FirstOrDefault(c => (id.Length > 0 && string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) ||
+                                                  (name.Length > 0 && ReleaseChecker.Norm(c.Name) == ReleaseChecker.Norm(name)));
+                string repo = JsonLite.Str(mo, "repo");
+                var gh = Regex.Match(repo, @"github\.com/([^/]+)/([^/#?]+)", RegexOptions.IgnoreCase);
+                if (gh.Success) repo = gh.Groups[1].Value + "/" + gh.Groups[2].Value.Replace(".git", "");
+                if (hit != null)
+                {
+                    if (JsonLite.Has(mo, "repo") && !string.Equals(hit.Repo, repo, StringComparison.OrdinalIgnoreCase))
+                    {
+                        log.Add("Sources manifest: " + hit.Name + " repo " + (hit.Repo.Length == 0 ? "(none)" : hit.Repo) + " -> " + (repo.Length == 0 ? "(none)" : repo));
+                        hit.Repo = repo; changes++;
+                    }
+                }
+                else
+                {
+                    var e = new CatalogEntry();
+                    e.Id = id.Length > 0 ? id : name.ToLowerInvariant().Replace(" ", "-");
+                    e.Name = name.Length > 0 ? name : id;
+                    e.Category = JsonLite.Str(mo, "category"); if (e.Category.Length == 0) e.Category = "Smash Plugin";
+                    e.Repo = repo;
+                    e.UpdateType = JsonLite.Str(mo, "update_type");
+                    int di = mo.IndexOf("\"detect\"", StringComparison.Ordinal);
+                    string det = di >= 0 ? mo.Substring(di) : mo;
+                    e.TitleId = JsonLite.Str(det, "title_id").ToUpperInvariant();
+                    e.Files = JsonLite.Arr(det, "files");
+                    e.Patterns = JsonLite.Arr(det, "patterns");
+                    e.Paths = JsonLite.Arr(det, "paths");
+                    e.ToolboxNames = JsonLite.Arr(det, "toolbox_names");
+                    e.VersionMode = "unknown";
+                    e.Note = "added from remote sources manifest";
+                    cat.Add(e); changes++;
+                    log.Add("Sources manifest: added new catalog component " + e.Name + " (" + (repo.Length == 0 ? "no repo" : repo) + ")");
+                }
+            }
+            if (changes > 0)
+            {
+                if (File.Exists(Catalog.Path_)) File.Copy(Catalog.Path_, Catalog.Path_ + ".bak", true);
+                Catalog.Save(cat);
+                log.Add("Sources manifest: " + changes + " change(s) applied to sources_catalog.json.");
+            }
+            return changes;
+        }
+    }
+}

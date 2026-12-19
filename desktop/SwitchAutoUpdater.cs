@@ -1,0 +1,1111 @@
+// Switch Auto-Updater desktop app (native WPF, .NET Framework 4.x, no extra runtimes).
+// Wraps C:\SwitchModding\AutoUpdater\switch_updater.ps1. Never reads or displays the FTP password.
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+[assembly: System.Reflection.AssemblyTitle("Switch Auto-Updater")]
+[assembly: System.Reflection.AssemblyProduct("Switch Auto-Updater")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+
+namespace SwitchAutoUpdater
+{
+    public class ComponentRow
+    {
+        public string Component { get; set; }
+        public string Installed { get; set; }
+        public string Latest { get; set; }
+        public string Status { get; set; }
+        public string StatusKind { get; set; }   // ok | update | error | unknown | none
+        public string UpdateType { get; set; }
+        public string OnSwitch { get; set; }
+        public string Compat { get; set; }
+    }
+
+    public static class Program
+    {
+        public static string BaseDir;
+        public static string ScriptPath;
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+            BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
+            ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--selftest")
+            {
+                // Headless: parse a saved -Mode Check output and dump the rows (for verification).
+                string text = File.ReadAllText(args[1]);
+                var rows = CheckParser.Parse(text);
+                var sb = new StringBuilder();
+                foreach (var r in rows)
+                    sb.AppendLine(string.Join(" | ", new[] { r.Component, r.Installed, r.Latest, r.Status, r.StatusKind, r.UpdateType, r.OnSwitch, r.Compat }));
+                sb.AppendLine("rows=" + rows.Count);
+                File.WriteAllText(args.Length >= 3 ? args[2] : Path.Combine(BaseDir, "selftest.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            if (args.Length >= 1 && args[0] == "--remote-check")
+            {
+                // Headless: run the remote manifest + self-update step and write its log lines (for verification).
+                var rr = RemoteSources.Run();
+                var sb = new StringBuilder();
+                foreach (var l in rr.Log) sb.AppendLine(l);
+                sb.AppendLine(rr.SourcesText);
+                sb.AppendLine(rr.AppText);
+                File.WriteAllText(args.Length >= 2 ? args[1] : Path.Combine(BaseDir, "remote_check.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            if (args.Length >= 2 && args[0] == "--scan")
+            {
+                // Headless scan: --scan sd:D:\ | ftp | auto  [outfile]
+                string spec = args[1];
+                var log = new List<string>();
+                var settings = AppSettings.Load();
+                ISwitchFs fs = null; string kind = "";
+                if (spec.StartsWith("sd:")) { fs = new LocalSdFs(spec.Substring(3)); kind = "sd"; }
+                else fs = SwitchScanner.OpenSource(settings, spec, log, out kind);
+                var sb = new StringBuilder();
+                foreach (var l in log) sb.AppendLine(l);
+                if (fs != null)
+                {
+                    var scan = SwitchScanner.Scan(fs);
+                    foreach (var l in scan.Log) sb.AppendLine(l);
+                    var rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), (Array.IndexOf(args, "--github") >= 0), log);
+                    foreach (var c in scan.Components) sb.AppendLine("DETECTED | " + c.Category + " | " + c.Name + " | " + c.Installed + " | " + c.Path + (c.Disabled ? " | disabled" : ""));
+                    foreach (var r in rows) sb.AppendLine(string.Join(" | ", new[] { r.Component, r.Installed, r.Latest, r.Status, r.StatusKind, r.UpdateType, r.Compat }));
+                }
+                else sb.AppendLine("NO SOURCE");
+                File.WriteAllText(args.Length >= 3 && !args[2].StartsWith("--") ? args[2] : Path.Combine(BaseDir, "scan_result.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            var app = new Application();
+            app.DispatcherUnhandledException += (s, e) =>
+            {
+                try { File.AppendAllText(Path.Combine(BaseDir, "desktop_app_error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
+                MessageBox.Show("Switch Auto-Updater hit an error:\n" + e.Exception.Message, "Switch Auto-Updater");
+                e.Handled = true;
+            };
+            return app.Run(new MainWindow());
+        }
+    }
+
+    public static class CheckParser
+    {
+        static readonly Regex DashLine = new Regex(@"^-{3,}(\s+-{2,})*\s*$");
+
+        public static string DisplayName(string name)
+        {
+            if (name == "Atmosphere") return "Atmosphère";
+            if (name == "Hekate") return "Hekate / Nyx";
+            return name;
+        }
+
+        public static List<ComponentRow> Parse(string output)
+        {
+            var rows = new List<ComponentRow>();
+            if (string.IsNullOrEmpty(output)) return rows;
+            string[] lines = output.Replace("\r\n", "\n").Split('\n');
+            int sep = -1;
+            for (int i = 1; i < lines.Length; i++)
+            {
+                if (DashLine.IsMatch(lines[i]) && lines[i - 1].TrimStart().StartsWith("Component")) { sep = i; break; }
+            }
+            if (sep < 0) return rows;
+
+            // Column start offsets from the dash groups
+            var starts = new List<int>();
+            foreach (Match m in Regex.Matches(lines[sep], "-+")) starts.Add(m.Index);
+
+            for (int i = sep + 1; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.Trim().Length == 0) break;
+                var cells = new List<string>();
+                for (int c = 0; c < starts.Count; c++)
+                {
+                    int s = starts[c];
+                    int e = (c + 1 < starts.Count) ? starts[c + 1] : line.Length;
+                    if (s >= line.Length) { cells.Add(""); continue; }
+                    if (e > line.Length) e = line.Length;
+                    cells.Add(line.Substring(s, e - s).Trim());
+                }
+                while (cells.Count < 7) cells.Add("");
+
+                var row = new ComponentRow();
+                row.Component = DisplayName(cells[0]);
+                string category = cells[1];
+                row.Installed = cells[2];
+                row.Latest = cells[3];
+                row.Status = cells[4];
+                row.OnSwitch = cells[5].Length == 0 ? "—" : cells[5];
+
+                if (category.IndexOf("Hekate", StringComparison.OrdinalIgnoreCase) >= 0) row.UpdateType = "Hekate Reboot";
+                else if (category.IndexOf("Wi-Fi", StringComparison.OrdinalIgnoreCase) >= 0) row.UpdateType = "Wi-Fi Push";
+                else row.UpdateType = category;
+
+                string st = row.Status;
+                if (st.StartsWith("Update available", StringComparison.OrdinalIgnoreCase)) row.StatusKind = "update";
+                else if (st.StartsWith("Up to date", StringComparison.OrdinalIgnoreCase)) row.StatusKind = "ok";
+                else if (st.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0 || row.Latest == "ERROR") row.StatusKind = "error";
+                else if (st.StartsWith("No public release", StringComparison.OrdinalIgnoreCase)) row.StatusKind = "none";
+                else row.StatusKind = "unknown";
+                {
+                    string il = (row.Installed ?? "").Trim().ToLowerInvariant();
+                    if (il.StartsWith("unknown") || il.StartsWith("bundled") || il.StartsWith("custom") || row.StatusKind == "none" && (il.StartsWith("unknown") ))
+                    {
+                        string nm = row.Component ?? "";
+                        if (nm.IndexOf("Horizon-OC", StringComparison.OrdinalIgnoreCase) >= 0) row.Installed = "Bundled (Online Deluxe)";
+                        else if (nm.IndexOf("imgui-smash", StringComparison.OrdinalIgnoreCase) >= 0) row.Installed = "Bundled (Ultimate Latency)";
+                        else row.Installed = "Custom / Bundled";
+                        if (row.StatusKind == "unknown" || row.StatusKind == "none") { row.Status = "Bundled / Custom"; row.StatusKind = "bundled"; }
+                    }
+                }
+
+                if (row.StatusKind == "update")
+                    row.Compat = "Check FW 23.6.0 / Atmosphère 1.12.3 + cross-plugin ABI (PIA Manager, imgui-smash) before updating";
+                else if (row.StatusKind == "error")
+                    row.Compat = "GitHub check failed — re-run Check for Updates";
+                else if (row.StatusKind == "unknown")
+                    row.Compat = "Installed version unknown — verify manually before any update";
+                else if (row.StatusKind == "bundled" && (row.Compat == "—" || string.IsNullOrEmpty(row.Compat)))
+                    row.Compat = "Bundled/custom build — no standalone version tag to compare";
+                else if (row.StatusKind == "none")
+                    row.Compat = "Custom/bundled build — no public release to compare";
+                else
+                    row.Compat = "—";
+                rows.Add(row);
+            }
+            return rows;
+        }
+    }
+
+    // Reads the Smash heartbeat file from the Switch over FTP (same double-read method as
+    // switch_updater.ps1). Credentials are read from ftpsrv_config.ini and never displayed.
+    public static class Heartbeat
+    {
+        static NetworkCredential LoadCredential()
+        {
+            string cfg = Path.Combine(Program.BaseDir, "ftpsrv_config.ini");
+            if (!File.Exists(cfg)) return null;
+            string user = null, pass = null;
+            foreach (string raw in File.ReadAllLines(cfg))
+            {
+                var mu = Regex.Match(raw, @"^\s*user\s*=\s*(.*)$");
+                var mp = Regex.Match(raw, @"^\s*pass\s*=\s*(.*)$");
+                if (mu.Success && user == null) user = mu.Groups[1].Value.Trim().Trim('"');
+                if (mp.Success && pass == null) pass = mp.Groups[1].Value.Trim().Trim('"');
+            }
+            if (user == null || pass == null) return null;
+            return new NetworkCredential(user, pass);
+        }
+
+        static string DownloadText(string ip, string path, NetworkCredential cred)
+        {
+            try
+            {
+                var req = (FtpWebRequest)WebRequest.Create("ftp://" + ip + ":5000" + path);
+                req.Credentials = cred;
+                req.Method = WebRequestMethods.Ftp.DownloadFile;
+                req.UseBinary = true; req.UsePassive = true; req.KeepAlive = false; req.Timeout = 8000;
+                using (var resp = req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream()))
+                    return sr.ReadToEnd();
+            }
+            catch { return null; }
+        }
+
+        static bool TcpOpen(string ip, int port, int timeoutMs)
+        {
+            try
+            {
+                using (var c = new TcpClient())
+                {
+                    var ar = c.BeginConnect(ip, port, null, null);
+                    if (ar.AsyncWaitHandle.WaitOne(timeoutMs) && c.Connected) { c.EndConnect(ar); return true; }
+                    return false;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static string CachedIp()
+        {
+            try
+            {
+                string st = Path.Combine(Program.BaseDir, "state.json");
+                if (!File.Exists(st)) return null;
+                var m = Regex.Match(File.ReadAllText(st), "\"switch_ip\"\\s*:\\s*\"([0-9.]+)\"");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+            catch { return null; }
+        }
+
+        // Returns: 1 = Smash running, 0 = not running, -1 = unknown/unreachable
+        public static int Check(string ip)
+        {
+            if (string.IsNullOrEmpty(ip) || !TcpOpen(ip, 5000, 1200)) return -1;
+            var cred = LoadCredential();
+            if (cred == null) return -1;
+            const string p = "/ultimate/autoupdater/smash_heartbeat.txt";
+            string a = DownloadText(ip, p, cred);
+            if (a == null) return 0;
+            Thread.Sleep(3000);
+            string b = DownloadText(ip, p, cred);
+            if (b == null) return 0;
+            return a.Trim() != b.Trim() ? 1 : 0;
+        }
+    }
+
+
+    // Remote sources manifest + app self-update check, configured in updater_config.json.
+    // Both settings are optional; when blank the feature stays silent apart from one log line.
+    public static class RemoteSources
+    {
+        public const string AppVersion = "1.0.0";
+
+        public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
+
+        public class Result
+        {
+            public List<string> Log = new List<string>();
+            public string SourcesText = "Sources: local list";
+            public string AppText = "App v" + AppVersion;
+            public bool AppUpdateAvailable = false;
+            public bool SourcesChanged = false;
+        }
+
+        public static string ConfigPath { get { return Path.Combine(Program.BaseDir, "updater_config.json"); } }
+
+        public static void EnsureConfig()
+        {
+            if (File.Exists(ConfigPath)) return;
+            string body = "{\r\n" +
+                "  \"_comment\": \"Optional. manifest_url: URL (or owner/repo) of a sources_manifest.json that can update the GitHub repos in installed_versions.json. self_update_repo: GitHub owner/repo whose latest release is compared with this app's version. Leave blank to disable.\",\r\n" +
+                "  \"manifest_url\": \"\",\r\n" +
+                "  \"self_update_repo\": \"\"\r\n" +
+                "}\r\n";
+            File.WriteAllText(ConfigPath, body, new UTF8Encoding(false));
+        }
+
+        static string JsonString(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            return m.Success ? m.Groups[1].Value.Replace("\\/", "/").Trim() : "";
+        }
+
+        public static Config LoadConfig()
+        {
+            var c = new Config();
+            try
+            {
+                EnsureConfig();
+                string json = File.ReadAllText(ConfigPath);
+                c.ManifestUrl = JsonString(json, "manifest_url");
+                c.SelfUpdateRepo = JsonString(json, "self_update_repo");
+            }
+            catch { }
+            return c;
+        }
+
+        static string HttpGet(string url)
+        {
+            if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                return File.ReadAllText(new Uri(url).LocalPath, Encoding.UTF8);
+            if (File.Exists(url)) return File.ReadAllText(url, Encoding.UTF8);
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "SwitchAutoUpdater/" + AppVersion;
+            req.Accept = "application/vnd.github+json, application/json, text/plain, */*";
+            req.Timeout = 15000;
+            using (var resp = req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                return sr.ReadToEnd();
+        }
+
+        static bool IsRepoSlug(string s)
+        {
+            return Regex.IsMatch(s ?? "", @"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");
+        }
+
+        // Accepts a full URL or "owner/repo" (GitHub repo -> sources_manifest.json on main, then master).
+        static List<string> ManifestCandidates(string v)
+        {
+            var list = new List<string>();
+            if (v.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || v.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                var gh = Regex.Match(v, @"^https?://github\.com/([^/]+)/([^/#?]+)/?$", RegexOptions.IgnoreCase);
+                if (gh.Success) v = gh.Groups[1].Value + "/" + gh.Groups[2].Value.Replace(".git", "");
+                else { list.Add(v); return list; }
+            }
+            if (IsRepoSlug(v))
+            {
+                list.Add("https://raw.githubusercontent.com/" + v + "/main/sources_manifest.json");
+                list.Add("https://raw.githubusercontent.com/" + v + "/master/sources_manifest.json");
+            }
+            else list.Add(v);
+            return list;
+        }
+
+        static string RepoFromValue(string v)
+        {
+            var gh = Regex.Match(v ?? "", @"github\.com/([^/]+)/([^/#?]+)", RegexOptions.IgnoreCase);
+            if (gh.Success) return gh.Groups[1].Value + "/" + gh.Groups[2].Value.Replace(".git", "");
+            return (v ?? "").Trim();
+        }
+
+        // Extracts top-level {...} objects inside the "components" array of a JSON document.
+        static List<string> ComponentObjects(string json)
+        {
+            var objs = new List<string>();
+            int idx = json.IndexOf("\"components\"", StringComparison.Ordinal);
+            if (idx < 0) return objs;
+            int start = json.IndexOf('[', idx);
+            if (start < 0) return objs;
+            int depth = 0, objStart = -1; bool inStr = false;
+            for (int i = start + 1; i < json.Length; i++)
+            {
+                char ch = json[i];
+                if (inStr) { if (ch == '\\') i++; else if (ch == '"') inStr = false; continue; }
+                if (ch == '"') { inStr = true; continue; }
+                if (ch == '{') { if (depth == 0) objStart = i; depth++; }
+                else if (ch == '}') { depth--; if (depth == 0 && objStart >= 0) { objs.Add(json.Substring(objStart, i - objStart + 1)); objStart = -1; } }
+                else if (ch == ']' && depth == 0) break;
+            }
+            return objs;
+        }
+
+        static string NormName(string n)
+        {
+            n = (n ?? "").Trim().ToLowerInvariant().Replace("\u00e8", "e");
+            if (n == "hekate / nyx") n = "hekate";
+            return n;
+        }
+
+        static string JsonEscape(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        // Applies repo changes from the manifest to installed_versions.json (text-level edit that keeps all other fields).
+        static int ApplyManifest(string manifestJson, Result res)
+        {
+            string path = Path.Combine(Program.BaseDir, "installed_versions.json");
+            string installed = File.ReadAllText(path);
+            var localObjs = ComponentObjects(installed);
+            var manifestObjs = ComponentObjects(manifestJson);
+            if (manifestObjs.Count == 0) { res.Log.Add("Sources manifest: no components list found; nothing changed."); return 0; }
+            int changes = 0;
+            string updated = installed;
+            var localNames = new List<string>();
+            foreach (var lo in localObjs) localNames.Add(NormName(JsonString(lo, "name")));
+
+            foreach (var mo in manifestObjs)
+            {
+                string mName = JsonString(mo, "name");
+                if (mName.Length == 0) continue;
+                bool hasRepo = Regex.IsMatch(mo, "\"repo\"\\s*:");
+                string mRepo = RepoFromValue(JsonString(mo, "repo"));
+                int li = localNames.IndexOf(NormName(mName));
+                if (li >= 0)
+                {
+                    if (!hasRepo) continue;
+                    string lo = localObjs[li];
+                    string curRepo = JsonString(lo, "repo");
+                    if (string.Equals(curRepo, mRepo, StringComparison.OrdinalIgnoreCase)) continue;
+                    string newLo = Regex.Replace(lo, "(\"repo\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"", m1 => m1.Groups[1].Value + "\"" + JsonEscape(mRepo) + "\"", RegexOptions.None);
+                    if (!Regex.IsMatch(lo, "\"repo\"\\s*:"))
+                        newLo = lo.TrimEnd().TrimEnd('}').TrimEnd() + ", \"repo\": \"" + JsonEscape(mRepo) + "\" }";
+                    if (newLo != lo && updated.Contains(lo)) { updated = updated.Replace(lo, newLo); changes++; }
+                    res.Log.Add("Sources manifest: " + mName + " repo " + (curRepo.Length == 0 ? "(none)" : curRepo) + " -> " + (mRepo.Length == 0 ? "(none)" : mRepo));
+                }
+                else
+                {
+                    // New component: add it with installed=unknown so it shows up in the check.
+                    string cat = JsonString(mo, "category"); if (cat.Length == 0) cat = "Plugin - Wi-Fi Push";
+                    string inst = JsonString(mo, "installed"); if (inst.Length == 0) inst = "unknown";
+                    string entry = "{ \"name\": \"" + JsonEscape(mName) + "\", \"category\": \"" + JsonEscape(cat) + "\", \"installed\": \"" + JsonEscape(inst) +
+                                   "\", \"repo\": \"" + JsonEscape(mRepo) + "\", \"file\": \"" + JsonEscape(JsonString(mo, "file")) + "\", \"remote_dir\": \"" + JsonEscape(JsonString(mo, "remote_dir")) +
+                                   "\", \"note\": \"added from remote sources manifest\" }";
+                    int arr = updated.IndexOf("\"components\"", StringComparison.Ordinal);
+                    int close = updated.LastIndexOf(']');
+                    if (arr >= 0 && close > arr)
+                    {
+                        string before = updated.Substring(0, close).TrimEnd();
+                        string sep = before.EndsWith("}") ? "," : "";
+                        updated = before + sep + "\r\n    " + entry + "\r\n" + updated.Substring(close);
+                        changes++;
+                        res.Log.Add("Sources manifest: added new component " + mName + " (" + (mRepo.Length == 0 ? "no repo" : mRepo) + ")");
+                    }
+                }
+            }
+            if (changes > 0)
+            {
+                string bak = Path.Combine(Program.BaseDir, "installed_versions.json.bak");
+                File.Copy(path, bak, true);
+                File.WriteAllText(path, updated, new UTF8Encoding(false));
+                res.Log.Add("Sources manifest: " + changes + " change(s) applied to installed_versions.json (backup: installed_versions.json.bak).");
+            }
+            return changes;
+        }
+
+        static int[] ParseVer(string v)
+        {
+            var m = Regex.Match(v ?? "", @"(\d+(?:\.\d+)*)");
+            if (!m.Success) return null;
+            var parts = m.Groups[1].Value.Split('.');
+            var r = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) int.TryParse(parts[i], out r[i]);
+            return r;
+        }
+
+        static int CompareVer(string a, string b)
+        {
+            var pa = ParseVer(a); var pb = ParseVer(b);
+            if (pa == null || pb == null) return 0;
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int x = i < pa.Length ? pa[i] : 0, y = i < pb.Length ? pb[i] : 0;
+                if (x != y) return x < y ? -1 : 1;
+            }
+            return 0;
+        }
+
+        public static Result Run()
+        {
+            var res = new Result();
+            var cfg = LoadConfig();
+
+            if (cfg.ManifestUrl.Length == 0)
+            {
+                res.Log.Add("Remote sources manifest: not configured (manifest_url is blank in updater_config.json) — using local installed_versions.json.");
+            }
+            else
+            {
+                string json = null, used = null, lastErr = null;
+                foreach (var url in ManifestCandidates(cfg.ManifestUrl))
+                {
+                    try { json = HttpGet(url); used = url; break; }
+                    catch (Exception ex) { lastErr = ex.Message; }
+                }
+                if (json == null)
+                {
+                    res.Log.Add("Remote sources manifest: could not fetch " + cfg.ManifestUrl + " (" + lastErr + ") — keeping local sources.");
+                    res.SourcesText = "Sources: remote manifest unreachable (using local)";
+                }
+                else
+                {
+                    try
+                    {
+                        int n = ApplyManifest(json, res);
+                        if (File.Exists(Catalog.Path_)) n += CatalogSync.Apply(json, res.Log);
+                        res.SourcesChanged = n > 0;
+                        res.Log.Add("Remote sources manifest: fetched " + used + (n == 0 ? " — sources already match." : ""));
+                        res.SourcesText = n == 0 ? "Sources: remote manifest checked (up to date)" : "Sources: updated from remote manifest (" + n + " change" + (n == 1 ? "" : "s") + ")";
+                    }
+                    catch (Exception ex)
+                    {
+                        res.Log.Add("Remote sources manifest: could not apply (" + ex.Message + ") — keeping local sources.");
+                        res.SourcesText = "Sources: manifest error (using local)";
+                    }
+                }
+            }
+
+            if (cfg.SelfUpdateRepo.Length == 0)
+            {
+                res.Log.Add("App self-update: not configured (self_update_repo is blank in updater_config.json).");
+                res.AppText = "App v" + AppVersion + " (self-update not configured)";
+            }
+            else
+            {
+                string repo = RepoFromValue(cfg.SelfUpdateRepo);
+                if (!IsRepoSlug(repo))
+                {
+                    res.Log.Add("App self-update: '" + cfg.SelfUpdateRepo + "' is not a GitHub owner/repo — skipped.");
+                    res.AppText = "App v" + AppVersion + " (self-update repo invalid)";
+                }
+                else
+                {
+                    try
+                    {
+                        string rel = HttpGet("https://api.github.com/repos/" + repo + "/releases/latest");
+                        string tag = JsonString(rel, "tag_name");
+                        string url = JsonString(rel, "html_url");
+                        if (CompareVer(AppVersion, tag) < 0)
+                        {
+                            res.AppUpdateAvailable = true;
+                            res.AppText = "App update available: " + tag + " (installed v" + AppVersion + ")";
+                            res.Log.Add("App self-update: newer Switch Auto-Updater release " + tag + " is available (installed v" + AppVersion + "). " + url);
+                        }
+                        else
+                        {
+                            res.AppText = "App v" + AppVersion + " (up to date)";
+                            res.Log.Add("App self-update: v" + AppVersion + " is up to date (latest release " + tag + ").");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        res.Log.Add("App self-update: check failed (" + ex.Message + ").");
+                        res.AppText = "App v" + AppVersion + " (self-update check failed)";
+                    }
+                }
+            }
+            return res;
+        }
+    }
+
+    public class MainWindow : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+        static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+
+        TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
+        DataGrid grid;
+        TextBox log;
+        Expander logExpander;
+        readonly List<Button> buttons = new List<Button>();
+        bool busy = false;
+        string lastKnownIp = null;
+        bool linkOnline = false;
+        DispatcherTimer hbTimer;
+        bool hbBusy = false;
+        string logFile;
+
+        public MainWindow()
+        {
+            Title = "Switch Auto-Updater";
+            Width = 1240; Height = 780; MinWidth = 980; MinHeight = 600;
+            Background = Bg; Foreground = Fg;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            FontFamily = new FontFamily("Segoe UI");
+            FontSize = 13;
+            logFile = Path.Combine(Program.BaseDir, "desktop_app.log");
+            try
+            {
+                // Window / taskbar icon = the icon embedded in this exe (/win32icon).
+                using (var ico = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location))
+                {
+                    if (ico != null)
+                        Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                }
+            }
+            catch { }
+            BuildUi();
+            Loaded += (s, e) =>
+            {
+                LoadStatusFileIntoHeader();
+                AppendLog("Switch Auto-Updater started. Folder: " + Program.BaseDir);
+                try { RemoteSources.EnsureConfig(); } catch { }
+                RunCheckWithRemoteSources("Launch: Check for Updates", "-Mode Check", false);
+            };
+            hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
+            hbTimer.Start();
+        }
+
+        TextBlock MakeText(string t, double size, Brush color, FontWeight? w = null)
+        {
+            return new TextBlock { Text = t, FontSize = size, Foreground = color, FontWeight = w ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        Button MakeButton(string label, bool primary, RoutedEventHandler onClick)
+        {
+            var b = new Button
+            {
+                Content = label, Margin = new Thickness(0, 0, 10, 0), Padding = new Thickness(16, 8, 16, 8),
+                Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
+            };
+            var style = new Style(typeof(Border));
+            style.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+            b.Resources.Add(typeof(Border), style);
+            b.Click += onClick;
+            buttons.Add(b);
+            return b;
+        }
+
+        void BuildUi()
+        {
+            var root = new DockPanel { Margin = new Thickness(16) };
+
+            // Header
+            var header = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(18, 14, 18, 14), Margin = new Thickness(0, 0, 0, 12) };
+            var hs = new StackPanel();
+            var titleRow = new DockPanel();
+            var title = MakeText("Switch Auto-Updater", 22, Fg, FontWeights.Bold);
+            DockPanel.SetDock(title, Dock.Left);
+            titleRow.Children.Add(title);
+            busyText = MakeText("", 13, Amber);
+            busyText.HorizontalAlignment = HorizontalAlignment.Right;
+            titleRow.Children.Add(busyText);
+            hs.Children.Add(titleRow);
+            linkText = MakeText("Checking Switch Wi-Fi connection…", 15, Muted, FontWeights.SemiBold);
+            linkText.Margin = new Thickness(0, 8, 0, 2);
+            hs.Children.Add(linkText);
+            var info = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            hbText = MakeText("Smash Heartbeat: checking…", 13, Muted); hbText.Margin = new Thickness(0, 0, 28, 0);
+            checkedText = MakeText("Last Checked: —", 13, Muted); checkedText.Margin = new Thickness(0, 0, 28, 0);
+            pingedText = MakeText("Last Pinged: —", 13, Muted); pingedText.Margin = new Thickness(0, 0, 28, 0);
+            sourcesText = MakeText("Sources: local list", 13, Muted); sourcesText.Margin = new Thickness(0, 0, 28, 0);
+            appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 13, Muted);
+            info.Children.Add(hbText); info.Children.Add(checkedText); info.Children.Add(pingedText);
+            info.Children.Add(sourcesText); info.Children.Add(appUpdateText);
+            hs.Children.Add(info);
+            scanText = MakeText("Scanned: —", 12, Muted);
+            scanText.Margin = new Thickness(0, 4, 0, 0);
+            hs.Children.Add(scanText);
+            header.Child = hs;
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+
+            // Buttons
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            bar.Children.Add(MakeButton("Check for Updates", true, (s, e) => RunCheckWithRemoteSources("Check for Updates", "-Mode Check -PublishStatus", true)));
+            bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
+            bar.Children.Add(MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan("Scan Switch / SD", null, false)));
+            bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
+            bar.Children.Add(MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin()));
+            bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
+            {
+                try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
+            }));
+            summaryText = MakeText("", 13, Muted);
+            summaryText.Margin = new Thickness(8, 0, 0, 0);
+            bar.Children.Add(summaryText);
+            DockPanel.SetDock(bar, Dock.Top);
+            root.Children.Add(bar);
+
+            // Live log (bottom, collapsible)
+            logExpander = new Expander { Header = "Live Log", IsExpanded = true, Foreground = Fg, Margin = new Thickness(0, 12, 0, 0), Background = Panel };
+            log = new TextBox
+            {
+                IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)),
+                BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                TextWrapping = TextWrapping.NoWrap, Height = 190, Padding = new Thickness(8)
+            };
+            logExpander.Content = log;
+            DockPanel.SetDock(logExpander, Dock.Bottom);
+            root.Children.Add(logExpander);
+
+            // Table
+            grid = new DataGrid
+            {
+                AutoGenerateColumns = false, IsReadOnly = true, Background = Panel, Foreground = Fg,
+                BorderThickness = new Thickness(0), RowBackground = Panel, AlternatingRowBackground = Panel2,
+                HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.None,
+                CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Single, RowHeight = 30,
+                HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false
+            };
+            var headerStyle = new Style(typeof(DataGridColumnHeader));
+            headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Panel2));
+            headerStyle.Setters.Add(new Setter(Control.ForegroundProperty, Muted));
+            headerStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+            headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
+            headerStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            grid.ColumnHeaderStyle = headerStyle;
+            var cellStyle = new Style(typeof(DataGridCell));
+            cellStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            cellStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)));
+            cellStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
+            cellStyle.Setters.Add(new Setter(Control.TemplateProperty, CellTemplate()));
+            grid.CellStyle = cellStyle;
+            var rowStyle = new Style(typeof(DataGridRow));
+            rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
+            grid.RowStyle = rowStyle;
+
+            grid.Columns.Add(TextCol("Component", "Component", 230, true));
+            grid.Columns.Add(TextCol("Installed", "Installed", 185, false));
+            grid.Columns.Add(TextCol("Latest (GitHub)", "Latest", 110, false));
+            grid.Columns.Add(StatusCol());
+            grid.Columns.Add(TextCol("Update Type", "UpdateType", 110, false));
+            grid.Columns.Add(TextCol("On Switch", "OnSwitch", 80, false));
+            var compat = TextCol("Compatibility", "Compat", 1, false);
+            compat.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+            grid.Columns.Add(compat);
+
+            var tableBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid };
+            root.Children.Add(tableBorder);
+
+            Content = root;
+        }
+
+        static ControlTemplate CellTemplate()
+        {
+            string xaml = "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='DataGridCell'>" +
+                          "<Border Padding='{TemplateBinding Padding}' Background='{TemplateBinding Background}' SnapsToDevicePixels='True'>" +
+                          "<ContentPresenter VerticalAlignment='Center' SnapsToDevicePixels='{TemplateBinding SnapsToDevicePixels}'/></Border></ControlTemplate>";
+            return (ControlTemplate)XamlReader.Parse(xaml);
+        }
+
+        DataGridTextColumn TextCol(string header, string path, double width, bool bold)
+        {
+            var col = new DataGridTextColumn { Header = header, Binding = new Binding(path), Width = width };
+            var st = new Style(typeof(TextBlock));
+            st.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
+            st.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            if (bold) st.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+            col.ElementStyle = st;
+            return col;
+        }
+
+        DataGridTemplateColumn StatusCol()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
+                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
+                "<Style.Triggers>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='ok'><Setter Property='Foreground' Value='#3DD68C'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='update'><Setter Property='Foreground' Value='#FFB84D'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='error'><Setter Property='Foreground' Value='#FF6B6B'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='bundled'><Setter Property='Foreground' Value='#7EB6FF'/></DataTrigger>" +
+                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DataTemplate>";
+            return new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+        }
+
+        // ---------------- logging ----------------
+        void AppendLog(string text)
+        {
+            if (text == null) return;
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => AppendLog(text))); return; }
+            string stamp = DateTime.Now.ToString("hh:mm:ss tt", CultureInfo.InvariantCulture);
+            foreach (string l in text.Replace("\r\n", "\n").Split('\n'))
+            {
+                if (l.TrimEnd().Length == 0) continue;
+                log.AppendText("[" + stamp + "] " + l.TrimEnd() + "\r\n");
+            }
+            log.ScrollToEnd();
+            try { File.AppendAllText(logFile, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + text.TrimEnd() + "\r\n"); } catch { }
+        }
+
+        void SetBusy(bool on, string what)
+        {
+            busy = on;
+            foreach (var b in buttons) b.IsEnabled = !on;
+            busyText.Text = on ? ("⏳ " + what + "…") : "";
+        }
+
+        // Runs the optional remote manifest + self-update check in the background, then the normal update check.
+        void RunCheckWithRemoteSources(string label, string args, bool publish)
+        {
+            if (busy) return;
+            SetBusy(true, label);
+            Task.Factory.StartNew(() =>
+            {
+                RemoteSources.Result rr;
+                try { rr = RemoteSources.Run(); }
+                catch (Exception ex) { rr = new RemoteSources.Result(); rr.Log.Add("Remote sources/self-update check skipped: " + ex.Message); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    foreach (var l in rr.Log) AppendLog(l);
+                    sourcesText.Text = rr.SourcesText;
+                    appUpdateText.Text = rr.AppText;
+                    appUpdateText.Foreground = rr.AppUpdateAvailable ? Amber : Muted;
+                    SetBusy(false, null);
+                    RunUniversalScan(label, null, publish, args);
+                }));
+            });
+        }
+
+        string scanModeOverride = null;
+
+        // Scans the Switch (Wi-Fi FTP or SD drive), detects installed components from sources_catalog.json,
+        // compares with GitHub, and fills the table. Falls back to switch_updater.ps1 if no source is reachable.
+        void RunUniversalScan(string label, string modeOverride, bool publish, string fallbackArgs = "-Mode Check")
+        {
+            if (busy) return;
+            SetBusy(true, label);
+            AppendLog("=== " + label + " ===");
+            Task.Factory.StartNew(() =>
+            {
+                var log = new List<string>();
+                ScanResult scan = null;
+                List<ComponentRow> rows = null;
+                string kind = "";
+                try
+                {
+                    var settings = AppSettings.Load();
+                    var fs = SwitchScanner.OpenSource(settings, modeOverride ?? scanModeOverride, log, out kind);
+                    if (fs != null)
+                    {
+                        scan = SwitchScanner.Scan(fs);
+                        log.AddRange(scan.Log);
+                        if (scan.Ok) rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), true, log);
+                        var ftp = fs as FtpFs;
+                        if (ftp != null) { scan.FtpIp = ftp.Ip; }
+                    }
+                }
+                catch (Exception ex) { log.Add("Scan failed: " + ex.Message); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    foreach (var l in log) AppendLog(l);
+                    if (scan != null && scan.Ok && rows != null)
+                    {
+                        ShowRows(rows);
+                        scanText.Text = "Scanned: " + scan.SourceDescription + " · patches: " + scan.PatchStyle;
+                        if (kind == "ftp") SetLink(true, scan.FtpIp + ":5000");
+                        else if (kind == "sd") { linkText.Text = "● SD card connected (" + scan.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
+                        checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
+                        SetBusy(false, null);
+                        RefreshHeartbeatAsync();
+                        // Keep the Switch overlay status file in sync using the existing backend (publishes only if reachable).
+                        if (publish && File.Exists(Program.ScriptPath))
+                            RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
+                    }
+                    else
+                    {
+                        scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
+                        SetBusy(false, null);
+                        if (File.Exists(Program.ScriptPath)) RunScript(label + " (backend fallback)", fallbackArgs, true);
+                        else { SetLink(false, null); AppendLog(NotConnectedMsg + ", or insert the Switch SD card into this PC."); }
+                    }
+                }));
+            });
+        }
+
+        void ShowRows(List<ComponentRow> rows)
+        {
+            grid.ItemsSource = rows;
+            int upd = 0, err = 0;
+            foreach (var r in rows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; }
+            summaryText.Text = rows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "");
+            summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
+        }
+
+        void OpenSettings()
+        {
+            var w = new SettingsWindow { Owner = this };
+            if (w.ShowDialog() == true) AppendLog("Settings saved.");
+        }
+
+        // ---------------- script runner ----------------
+        void RunScript(string label, string args, bool updateTable)
+        {
+            RunScript(label, args, updateTable, null);
+        }
+
+        void RunScript(string label, string args, bool updateTable, Action<int, string> after)
+        {
+            if (busy) return;
+            SetBusy(true, label);
+            AppendLog("=== " + label + " ===  (switch_updater.ps1 " + args + ")");
+            Task.Factory.StartNew(() =>
+            {
+                int exit = -1;
+                var sb = new StringBuilder();
+                try
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = "powershell.exe",
+                        Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + Program.ScriptPath + "\" " + args,
+                        WorkingDirectory = Program.BaseDir,
+                        UseShellExecute = false, CreateNoWindow = true,
+                        RedirectStandardOutput = true, RedirectStandardError = true,
+                        StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+                    };
+                    using (var p = new Process { StartInfo = psi })
+                    {
+                        p.OutputDataReceived += (s, e) => { if (e.Data != null) { lock (sb) sb.AppendLine(e.Data); AppendLog(e.Data); } };
+                        p.ErrorDataReceived += (s, e) => { if (e.Data != null) { lock (sb) sb.AppendLine(e.Data); AppendLog("ERROR: " + e.Data); } };
+                        p.Start();
+                        p.BeginOutputReadLine();
+                        p.BeginErrorReadLine();
+                        p.WaitForExit();
+                        exit = p.ExitCode;
+                    }
+                }
+                catch (Exception ex) { AppendLog("Failed to run switch_updater.ps1: " + ex.Message); }
+                string output;
+                lock (sb) output = sb.ToString();
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    AppendLog("--- finished with exit code " + exit + " ---");
+                    if (updateTable) ApplyTable(output);
+                    ApplyLinkFromOutput(output);
+                    LoadStatusFileIntoHeader();
+                    SetBusy(false, null);
+                    RefreshHeartbeatAsync();
+                    if (after != null) after(exit, output);
+                }));
+            });
+        }
+
+        void ApplyTable(string output)
+        {
+            var rows = CheckParser.Parse(output);
+            if (rows.Count == 0) { AppendLog("No component table found in the check output."); return; }
+            grid.ItemsSource = rows;
+            int upd = 0, err = 0;
+            foreach (var r in rows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; }
+            summaryText.Text = rows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "");
+            summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
+        }
+
+        const string NotConnectedMsg = "Not connected — make sure your PC and Switch are on the same Wi-Fi (or hotspot) and ftpsrv is running";
+
+        void SetLink(bool online, string ipPort)
+        {
+            linkOnline = online;
+            if (online)
+            {
+                linkText.Text = "● Connected at " + ipPort;
+                linkText.Foreground = Green;
+                var m = Regex.Match(ipPort, @"^([0-9.]+)");
+                if (m.Success) lastKnownIp = m.Groups[1].Value;
+            }
+            else
+            {
+                linkText.Text = "● " + NotConnectedMsg;
+                linkText.Foreground = Red;
+            }
+        }
+
+        void ApplyLinkFromOutput(string output)
+        {
+            if (output == null) return;
+            var m = Regex.Match(output, @"Wi-Fi link:\s+OK \(([^)]+)\)");
+            if (m.Success) { SetLink(true, m.Groups[1].Value); return; }
+            m = Regex.Match(output, @"Switch:\s+ONLINE at (\S+)");
+            if (m.Success) { SetLink(true, m.Groups[1].Value); return; }
+            m = Regex.Match(output, @"Source: live Switch at (\S+) via FTP");
+            if (m.Success) { SetLink(true, m.Groups[1].Value); return; }
+            if (Regex.IsMatch(output, @"Wi-Fi link:\s+OFFLINE") || output.Contains("NOT FOUND") || output.Contains("Switch offline/unreachable"))
+            { SetLink(false, null); return; }
+            m = Regex.Match(output, @"^Switch:\s+(\S+):5000", RegexOptions.Multiline);
+            if (m.Success) { SetLink(true, m.Groups[1].Value + ":5000"); }
+        }
+
+        void LoadStatusFileIntoHeader()
+        {
+            try
+            {
+                string f = Path.Combine(Program.BaseDir, "update_status.txt");
+                if (!File.Exists(f)) { checkedText.Text = "Last Checked: never"; pingedText.Text = "Last Pinged: never"; return; }
+                string lc = null, lp = null, link = null;
+                foreach (string l in File.ReadAllLines(f))
+                {
+                    if (l.StartsWith("last_checked=")) lc = l.Substring(13).Trim();
+                    else if (l.StartsWith("last_pinged=")) lp = l.Substring(12).Trim();
+                    else if (l.StartsWith("link=")) link = l.Substring(5).Trim();
+                }
+                checkedText.Text = "Last Checked: " + (lc ?? "unknown");
+                pingedText.Text = "Last Pinged: " + (lp ?? "never");
+                if (link != null && linkText.Text.StartsWith("Checking"))
+                {
+                    var m = Regex.Match(link, @"^OK \(([^)]+)\)");
+                    if (m.Success) SetLink(true, m.Groups[1].Value); else SetLink(false, null);
+                }
+            }
+            catch { }
+        }
+
+        void RefreshHeartbeatAsync()
+        {
+            if (hbBusy) return;
+            hbBusy = true;
+            string ip = lastKnownIp ?? Heartbeat.CachedIp();
+            bool online = linkOnline;
+            Task.Factory.StartNew(() =>
+            {
+                int r = online ? Heartbeat.Check(ip) : -1;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!linkOnline || r < 0)
+                    {
+                        hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)";
+                        hbText.Foreground = Muted;
+                    }
+                    else if (r == 1)
+                    {
+                        hbText.Text = "Smash Heartbeat: Smash Running — plugin push paused";
+                        hbText.Foreground = Amber;
+                    }
+                    else
+                    {
+                        hbText.Text = "Smash Heartbeat: Home Menu / Safe to push";
+                        hbText.Foreground = Green;
+                    }
+                    hbBusy = false;
+                }));
+            });
+        }
+
+        // ---------------- push plugin ----------------
+        void PushPlugin()
+        {
+            if (busy) return;
+            var dlg = new OpenFileDialog
+            {
+                Title = "Choose a Smash plugin (.nro) to push to the Switch",
+                Filter = "Switch plugins (*.nro)|*.nro",
+                InitialDirectory = Directory.Exists(@"C:\SwitchModding") ? @"C:\SwitchModding" : Program.BaseDir
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            string file = dlg.FileName;
+            var fi = new FileInfo(file);
+
+            // Dry run first: shows the plan and runs the Smash heartbeat guard without writing anything.
+            RunScript("Push preview (dry run)", "-Mode PushPlugin -LocalFile \"" + file + "\" -DryRun", false, (exit, output) =>
+            {
+                if (exit != 0 || output.Contains("REFUSED"))
+                {
+                    string why = output.Contains("REFUSED")
+                        ? "Smash is currently running on the Switch. Close Smash (return to the Home Menu) and try again."
+                        : (output.Contains("NOT FOUND") || output.Contains("not found on port 5000")
+                            ? NotConnectedMsg + "."
+                            : "The dry-run preview failed (exit code " + exit + "). See the Live Log for details.");
+                    AppendLog("Push not started: " + why);
+                    MessageBox.Show(this, why, "Push Local Plugin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var res = MessageBox.Show(this,
+                    "Push this plugin to the Switch over Wi-Fi?\n\n" + fi.Name + "  (" + fi.Length.ToString("N0") + " bytes)\n\n" +
+                    "The existing file on the Switch will be backed up to pre_update_backups first, and the upload is size-verified.\n" +
+                    "Reminder: confirm firmware/game and cross-plugin ABI compatibility before pushing.",
+                    "Confirm Push", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (res != MessageBoxResult.Yes) { AppendLog("Push cancelled by user."); return; }
+                RunScript("Push Local Plugin", "-Mode PushPlugin -LocalFile \"" + file + "\"", false, (exit2, out2) =>
+                {
+                    if (exit2 == 0 && out2.Contains("Verified:"))
+                        MessageBox.Show(this, fi.Name + " was pushed and size-verified on the Switch.", "Push Local Plugin", MessageBoxButton.OK, MessageBoxImage.Information);
+                    else if (out2.Contains("REFUSED"))
+                        MessageBox.Show(this, "Push refused: Smash is running. Close Smash and try again.", "Push Local Plugin", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    else
+                        MessageBox.Show(this, "Push did not complete (exit code " + exit2 + "). See the Live Log.", "Push Local Plugin", MessageBoxButton.OK, MessageBoxImage.Error);
+                });
+            });
+        }
+    }
+}

@@ -1,0 +1,537 @@
+{
+  "_comment": "Switch Auto-Updater sources catalog. Each component describes how to detect it on a Switch SD card (over Wi-Fi FTP or a local SD drive) and which upstream GitHub repo to check. category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. update_type: Hekate Reboot | Wi-Fi Push. detect keys: paths (any file/folder exists), title_id (atmosphere/contents/<tid>), toolbox_names (toolbox.json name contains), files (exact names), patterns (wildcards), content_contains (text inside the file at version_file/paths[0]), patches_style (sigpatches). version: toolbox | binary | log | atmosphere | unknown. enabled=false hides a component from checks.",
+  "catalog_version": 1,
+  "smash_title_id": "01006A800016E000",
+  "components": [
+    {
+      "id": "atmosphere",
+      "name": "Atmosphère",
+      "category": "CFW",
+      "repo": "Atmosphere-NX/Atmosphere",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "paths": [
+          "atmosphere/package3"
+        ]
+      },
+      "version": "atmosphere",
+      "enabled": true
+    },
+    {
+      "id": "hekate",
+      "name": "Hekate / Nyx",
+      "category": "CFW",
+      "repo": "CTCaer/hekate",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "paths": [
+          "bootloader/update.bin",
+          "bootloader/hekate_ipl.ini"
+        ]
+      },
+      "version": "binary",
+      "version_file": "bootloader/update.bin",
+      "version_regex": "hekate v(\\d+\\.\\d+\\.\\d+)",
+      "enabled": true
+    },
+    {
+      "id": "sys-patch",
+      "name": "sys-patch",
+      "category": "Patches",
+      "repo": "impeeza/sys-patch",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "420000000000000B"
+      },
+      "version": "binary",
+      "version_file": "atmosphere/contents/420000000000000B/exefs.nsp",
+      "version_regex": "(\\d+\\.\\d+\\.\\d+\\.\\d+)",
+      "enabled": true
+    },
+    {
+      "id": "sigpatches",
+      "name": "sigpatches (traditional)",
+      "category": "Patches",
+      "repo": "",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "patches_style": "sigpatches"
+      },
+      "version": "unknown",
+      "note": "signature patches: atmosphere/exefs_patches + atmosphere/kip_patches + bootloader/patches.ini",
+      "enabled": true
+    },
+    {
+      "id": "ftpsrv",
+      "name": "ftpsrv (sys-ftp)",
+      "category": "Sysmodule",
+      "repo": "ITotalJustice/ftpsrv",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "420000000000011B",
+        "toolbox_names": [
+          "sys-ftp",
+          "ftpsrv"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "nx-ovlloader",
+      "name": "nx-ovlloader",
+      "category": "Sysmodule",
+      "repo": "ppkantorski/nx-ovlloader",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "420000000007E51A",
+        "toolbox_names": [
+          "nx-ovlloader",
+          "ovlloader"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "horizon-oc",
+      "name": "Horizon-OC (overclocker sysmodule)",
+      "category": "Sysmodule",
+      "repo": "Horizon-OC/Horizon-OC",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "00FF0000A11CE0FF",
+        "toolbox_names": [
+          "horizon-oc",
+          "horizon oc"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "missioncontrol",
+      "name": "MissionControl",
+      "category": "Sysmodule",
+      "repo": "ndeadly/MissionControl",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "010000000000BD00",
+        "toolbox_names": [
+          "missioncontrol"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "sys-con",
+      "name": "sys-con",
+      "category": "Sysmodule",
+      "repo": "o0Zz/sys-con",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "690000000000000D",
+        "toolbox_names": [
+          "sys-con"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "ldn_mitm",
+      "name": "ldn_mitm",
+      "category": "Sysmodule",
+      "repo": "spacemeowx2/ldn_mitm",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "4200000000000010",
+        "toolbox_names": [
+          "ldn_mitm"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "sys-clk",
+      "name": "sys-clk",
+      "category": "Sysmodule",
+      "repo": "retronx-team/sys-clk",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "00FF0000636C6BFF",
+        "toolbox_names": [
+          "sys-clk"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "triplayer",
+      "name": "TriPlayer",
+      "category": "Sysmodule",
+      "repo": "tallbl0nde/TriPlayer",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "toolbox_names": [
+          "triplayer"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "sys-botbase",
+      "name": "sys-botbase",
+      "category": "Sysmodule",
+      "repo": "olliz0r/sys-botbase",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "430000000000000B",
+        "toolbox_names": [
+          "sys-botbase"
+        ]
+      },
+      "version": "toolbox",
+      "enabled": true
+    },
+    {
+      "id": "ultrahand",
+      "name": "Ultrahand Overlay",
+      "category": "Overlay",
+      "repo": "ppkantorski/Ultrahand-Overlay",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "files": [
+          "ovlmenu.ovl"
+        ],
+        "content_contains": "Ultrahand"
+      },
+      "version": "binary",
+      "version_regex": "Ultrahand[^0-9]{0,40}?v?(\\d+\\.\\d+\\.\\d+)",
+      "enabled": true
+    },
+    {
+      "id": "tesla-menu",
+      "name": "Tesla-Menu",
+      "category": "Overlay",
+      "repo": "WerWolv/Tesla-Menu",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "files": [
+          "ovlmenu.ovl"
+        ],
+        "content_contains": "Tesla"
+      },
+      "version": "binary",
+      "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
+      "enabled": true
+    },
+    {
+      "id": "status-monitor",
+      "name": "Status Monitor Overlay",
+      "category": "Overlay",
+      "repo": "masagrator/Status-Monitor-Overlay",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "patterns": [
+          "Status-Monitor*",
+          "status-monitor*"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "edizon-overlay",
+      "name": "EdiZon Overlay",
+      "category": "Overlay",
+      "repo": "proferabg/EdiZon-Overlay",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "patterns": [
+          "ovlEdiZon*",
+          "*EdiZon*.ovl"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "ovlsysmodules",
+      "name": "ovlSysmodules",
+      "category": "Overlay",
+      "repo": "WerWolv/ovl-sysmodules",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "patterns": [
+          "ovlSysmodules*"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "sys-clk-overlay",
+      "name": "sys-clk overlay",
+      "category": "Overlay",
+      "repo": "retronx-team/sys-clk",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "patterns": [
+          "sys-clk-overlay*"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "sys-patch-overlay",
+      "name": "sys-patch overlay",
+      "category": "Overlay",
+      "repo": "impeeza/sys-patch",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "patterns": [
+          "sys-patch-overlay*"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "switchupdater-ovl",
+      "name": "SwitchUpdater Overlay",
+      "category": "Overlay",
+      "repo": "twoonymice/SwitchAutoUpdater",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "files": [
+          "SwitchUpdater.ovl"
+        ]
+      },
+      "version": "binary",
+      "enabled": true,
+      "version_file": "switch/.overlays/SwitchUpdater.ovl",
+      "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
+      "note": "Switch Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchAutoUpdater/releases"
+    },
+    {
+      "id": "ozone",
+      "name": "Ozone (plugin loader)",
+      "category": "Smash Plugin",
+      "repo": "",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "paths": [
+          "atmosphere/contents/01006A800016E000/exefs/subsdk9"
+        ]
+      },
+      "version": "unknown",
+      "note": "custom/bundled builds exist; no automatic release comparison",
+      "enabled": true
+    },
+    {
+      "id": "arcropolis",
+      "name": "ARCropolis",
+      "category": "Smash Plugin",
+      "repo": "Raytwo/ARCropolis",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libarcropolis.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "training-modpack",
+      "name": "Training Modpack",
+      "category": "Smash Plugin",
+      "repo": "jugeeya/UltimateTrainingModpack",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libtraining_modpack.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "smashline",
+      "name": "Smashline",
+      "category": "Smash Plugin",
+      "repo": "HDR-Development/smashline",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libsmashline_plugin.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "pia-manager",
+      "name": "SSBU PIA Manager",
+      "category": "Smash Plugin",
+      "repo": "project-ultelier/ssbu-pia-interface",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libssbu_pia_manager.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "imgui-smash",
+      "name": "imgui-smash",
+      "category": "Smash Plugin",
+      "repo": "Coolsonickirby/imgui-smash",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libimgui_smash.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "nro-hook",
+      "name": "nro-hook",
+      "category": "Smash Plugin",
+      "repo": "ultimate-research/nro-hook-plugin",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libnro_hook.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "param-hook",
+      "name": "param-hook",
+      "category": "Smash Plugin",
+      "repo": "ultimate-research/params-hook-plugin",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libparam_hook.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "smash-present",
+      "name": "smash-present",
+      "category": "Smash Plugin",
+      "repo": "",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libsmash_present.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "ultimate-latency",
+      "name": "Ultimate Latency",
+      "category": "Smash Plugin",
+      "repo": "",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libultimate_latency.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "nx-over",
+      "name": "nx-over",
+      "category": "Smash Plugin",
+      "repo": "",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libnx_over.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "hdr",
+      "name": "HDR",
+      "category": "Smash Plugin",
+      "repo": "HDR-Development/HDR",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "patterns": [
+          "libhdr*.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "moonydetect",
+      "name": "MoonyDetect",
+      "category": "Smash Plugin",
+      "repo": "",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "patterns": [
+          "libmoonydetect*.nro",
+          "*moony*.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    },
+    {
+      "id": "switchupdater-hud",
+      "name": "Switch Auto-Updater HUD",
+      "category": "Smash Plugin",
+      "repo": "twoonymice/SwitchAutoUpdater",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "files": [
+          "libswitch_updater_hud.nro"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true,
+      "note": "Optional Smash in-game HUD + heartbeat guard (libswitch_updater_hud.nro), shipped in the Switch Auto-Updater release zip."
+    },
+    {
+      "id": "online-deluxe",
+      "name": "Online Deluxe",
+      "category": "Smash Plugin",
+      "repo": "",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "patterns": [
+          "*online_deluxe*",
+          "*onlinedeluxe*"
+        ]
+      },
+      "version": "unknown",
+      "enabled": true
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+# Switch Auto-Updater
+
+Universal auto-updater for modded Nintendo Switch setups: checks your installed CFW, patches, sysmodules, overlays and Super Smash Bros. Ultimate plugins against their latest GitHub releases.
+
+It comes in two parts:
+
+- **`SwitchAutoUpdater.exe`** - a Windows desktop app that scans your Switch over **Wi-Fi FTP** or from a **plugged-in SD card** and tells you what is up to date and what has an update.
+- **`SwitchUpdater.ovl`** - an optional Home Menu overlay (Ultrahand / Tesla) that shows the latest update status right on the Switch.
+
+Project page, releases and update manifest: <https://github.com/twoonymice/SwitchAutoUpdater>
+
+## Download
+
+Grab the latest release from <https://github.com/twoonymice/SwitchAutoUpdater/releases/latest>:
+
+| Asset | What it is |
+| --- | --- |
+| `SwitchAutoUpdater-share.zip` | The complete plug-and-play package: desktop app, icon, catalog, settings, helper script, README and the ready-to-drop `sd_card_files/` folder |
+| `SwitchUpdater.ovl` | The Home Menu overlay on its own |
+
+## Requirements & Plug-and-Play Quick Start
+
+### Windows PC
+
+- **Windows 10 or 11.** The app uses the built-in .NET Framework 4.x, so there is **zero extra installs**.
+- Internet access to query GitHub releases.
+
+### Step 1 - Install the desktop app
+
+1. Download and unzip `SwitchAutoUpdater-share.zip` into any folder, e.g. `C:\SwitchModding\AutoUpdater\`.
+2. Double-click **`SwitchAutoUpdater.exe`**.
+
+### Option A - SD Card Mode (zero Switch prerequisites)
+
+1. Power off the Switch (or use Hekate's USB SD mount) and plug the Switch SD card into your PC.
+2. Run `SwitchAutoUpdater.exe`.
+3. Click **Scan Switch / SD**, then **Check for Updates**.
+
+In *Auto* mode the app tries Wi-Fi first and falls back to the SD card drive automatically. You can force SD mode in **Settings...**.
+
+### Option B - Wi-Fi Mode (recommended, wireless)
+
+1. Install **ftpsrv** on the Switch: <https://github.com/ITotalJustice/ftpsrv/releases> (sysmodule, port `5000`).
+   A ready-made template is included at `sd_card_files/config/ftpsrv/config.example.ini`. Copy it to `sd:/config/ftpsrv/config.ini` and **change the placeholder password** (`user = "switch"`, `pass = "change_me"`, `anon = 0`, port `5000`).
+2. Put the PC and the Switch on the same Wi-Fi network (or the PC's hotspot).
+3. Run `SwitchAutoUpdater.exe`. The app auto-discovers the Switch. If your ftpsrv login is not the default, open **Settings...** and enter your Switch IP, port, username and password, or drop your own `ftpsrv_config.ini` next to the app.
+4. Click **Scan Switch / SD**, then **Check for Updates**.
+
+### Optional - Switch Home Menu Overlay (`SwitchUpdater.ovl`)
+
+1. Copy `sd_card_files/switch/.overlays/SwitchUpdater.ovl` from the zip to `sd:/switch/.overlays/` on your SD card.
+2. It requires an overlay loader and menu:
+   - **nx-ovlloader**: <https://github.com/ppkantorski/nx-ovlloader/releases>
+   - **Ultrahand-Overlay**: <https://github.com/ppkantorski/Ultrahand-Overlay/releases> (or Tesla Menu: <https://github.com/WerWolv/Tesla-Menu/releases>)
+3. Open the overlay menu (default **R + D-Pad Up** with Ultrahand) and pick **Switch Auto-Updater**.
+
+The overlay only reads local status files on the SD card (`sdmc:/ultimate/autoupdater/`), which the desktop app / `switch_updater.ps1` write. It makes no network calls.
+
+### Optional - Smash Ultimate In-Game HUD & Heartbeat Guard
+
+1. Copy `sd_card_files/optional_smash_hud/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro` to the same folder on your SD card:
+   `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/`
+2. Requires a Smash plugin loader (Ozone / Skyline) and `libimgui_smash.nro`.
+
+## What gets detected
+
+- **CFW:** Atmosphère, Hekate / Nyx
+- **Patches:** `sys-patch` and/or traditional sigpatches (only the style(s) actually present are tracked)
+- **Sysmodules:** `atmosphere/contents` (via `toolbox.json` / known title IDs)
+- **Overlays:** `switch/.overlays`
+- **Smash plugins:** `atmosphere/contents/01006A800016E000/romfs/skyline/plugins`
+- Anything unrecognized is listed as **Custom / Local**; bundled or unversioned builds are labeled *Bundled / Custom* instead of a bare "unknown".
+
+Use **Settings...** to turn tracked items on or off, change a GitHub repo, or add custom GitHub repos.
+
+## Package contents
+
+| File | Purpose |
+| --- | --- |
+| `SwitchAutoUpdater.exe` | The desktop app |
+| `SwitchAutoUpdater.ico` | App icon |
+| `sources_catalog.json` | Known Switch components: how to detect them and which GitHub repo to check |
+| `updater_config.json` | Settings (connection mode, remote manifest URL, app self-update repo) |
+| `switch_updater.ps1` | Optional PowerShell helper for Wi-Fi plugin pushes and publishing overlay status |
+| `sd_card_files/` | Ready-to-drop SD card files (overlay, ftpsrv example config, optional Smash HUD) |
+| `desktop/`, `overlay/src/` | Source code (in the GitHub repo) |
+
+## How `sources_catalog.json` works
+
+`sources_catalog.json` lists every component the app knows about. Each entry has:
+
+- `id`, `name`, `category` (`CFW`, `Patches`, `Sysmodule`, `Overlay`, `Smash Plugin`)
+- `repo`: the GitHub `owner/repo` whose latest release is compared with the installed version (blank = no upstream, shown as bundled/custom)
+- `detect`: how to find it on the SD card (`paths`, `title_id`, `toolbox_names`, `files`, `patterns`, `content_contains`, `patches_style`)
+- `version`: how to read the installed version (`toolbox`, `binary` + `version_regex`, `atmosphere`, `unknown`)
+- `enabled`: set to `false` to hide a component
+
+The catalog in this repository is also the **remote sources manifest**:
+
+```
+https://raw.githubusercontent.com/twoonymice/SwitchAutoUpdater/main/sources_catalog.json
+```
+
+The shipped `updater_config.json` points to it:
+
+```json
+{
+  "manifest_url": "https://raw.githubusercontent.com/twoonymice/SwitchAutoUpdater/main/sources_catalog.json",
+  "self_update_repo": "twoonymice/SwitchAutoUpdater"
+}
+```
+
+On **Check for Updates**, the app downloads the manifest and applies repo moves or newly added components to its local `sources_catalog.json`. `self_update_repo` makes the app compare its own version with the latest release of this repository and tell you when a newer Switch Auto-Updater is available. The **SwitchUpdater Overlay** entry tracks `switch/.overlays/SwitchUpdater.ovl` against this repository's releases.
+
+You can edit `sources_catalog.json` freely, or point `manifest_url` at your own manifest.
+
+## Building from source
+
+- **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
+  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchAutoUpdater.exe desktop\SwitchAutoUpdater.cs desktop\Scanner.cs desktop\SettingsWindow.cs`
+- **Overlay** (`overlay/src`): devkitPro devkitA64 + libnx and `ppkantorski/libultrahand`; run `make` in `overlay/src` (see `overlay/src/BUILD_NOTES.md`).
+
+## Privacy
+
+The release package contains no FTP password, IP address or personal state. Your own `ftpsrv_config.ini`, `state.json` and `installed_versions.json` stay on your PC and are excluded from this repository.
