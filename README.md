@@ -119,6 +119,13 @@ On **Check for Updates**, the app downloads the manifest and applies repo moves 
 
 You can edit `sources_catalog.json` freely, or point `manifest_url` at your own manifest.
 
+## What's new in v1.2.2
+
+- **Can't update via Auto-Updater?** A new button on the slim Live Log bar at the bottom (the compact top area is unchanged) opens a dark-themed dialog for building an offline SD update bundle. If Wi-Fi FTP isn't connecting, or you prefer updating by hand with an SD card reader, the app downloads the latest release files from GitHub and lays them out in one ready-to-copy folder structured exactly like the Switch SD card root, together with `HOW_TO_COPY_TO_SD.txt`.
+- Bundle choices: **Only updates needed** (rows marked "Update available", the default when there are any), **Checked items only** (rows selected in the table with Ctrl+click; shown when rows are selected), and **Bundle everything (even if already up to date)** (a complete all-in-one SD card pack of every tracked/installed item). The dialog lists exactly which components will be bundled and how many.
+- The output folder defaults to `Desktop\SwitchSD_UpdateBundle_YYYY-MM-DD` and can be changed with **Browse…**. Downloads run in the background so the window stays responsive, and when finished the dialog shows a summary with an **Open Bundle Folder** button.
+- Personal configs and credentials (for example `config.ini`, `hekate_ipl.ini`, `atmosphere/config/`, `bootloader/ini/`) are never put in the bundle. Components without a public release, or that could not be downloaded, are listed under "Needs manual steps" in `HOW_TO_COPY_TO_SD.txt`. Release files are found through the public GitHub releases pages, so the GitHub API rate limit does not block them. The bundle builder never contacts the Switch.
+
 ## What's new in v1.2.1
 
 - Compact layout: the header now puts the title on the left and the connection status, Smash Heartbeat, Switch FW / SSBU badges, Last Checked / Last Pinged, sources, app version and scan summary on the right, so it uses the full width and fewer rows. Margins, padding and button/tab sizes are tighter, and the action buttons and section filter tabs share one row.

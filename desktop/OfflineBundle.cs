@@ -1,0 +1,540 @@
+// v1.2.2: "Can't update via Auto-Updater?" — offline SD update bundle builder.
+// Downloads the latest GitHub release files for chosen components and lays them out in ONE folder
+// structured exactly like the Switch SD card root, plus HOW_TO_COPY_TO_SD.txt. Never contacts the Switch.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public class BundleItem
+    {
+        public string Name = "", Category = "", Repo = "", Status = "", Latest = "";
+        public string Label { get { return Name + (Latest.Length > 0 && Latest != "n/a" ? "  (latest " + Latest + ")" : ""); } }
+    }
+
+    public class BundleOutcome
+    {
+        public string Name, Version = "", Detail = "";
+        public List<string> Files = new List<string>();
+        public bool Ok;
+    }
+
+    public static class OfflineBundle
+    {
+        public const string PluginDir = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
+        static readonly string[] SdRoots = { "atmosphere", "bootloader", "switch", "config", "sept", "warmboot_mariko", "emuMMC" };
+
+        public static string DefaultFolder()
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            return Path.Combine(desktop, "SwitchSD_UpdateBundle_" + DateTime.Now.ToString("yyyy-MM-dd"));
+        }
+
+        static HttpWebRequest Req(string url, bool redirects)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+            req.AllowAutoRedirect = redirects;
+            req.Timeout = 30000;
+            req.ReadWriteTimeout = 120000;
+            return req;
+        }
+
+        static string GetText(string url)
+        {
+            using (var r = Req(url, true).GetResponse())
+            using (var sr = new StreamReader(r.GetResponseStream(), Encoding.UTF8))
+                return sr.ReadToEnd();
+        }
+
+        // Latest release tag without the GitHub API (not rate-limited): releases/latest redirects to releases/tag/<tag>.
+        public static string LatestTag(string repo)
+        {
+            try
+            {
+                var req = Req("https://github.com/" + repo + "/releases/latest", false);
+                string loc = null;
+                try { using (var r = req.GetResponse()) loc = r.Headers["Location"]; }
+                catch (WebException we) { if (we.Response != null) { loc = we.Response.Headers["Location"]; we.Response.Close(); } }
+                if (string.IsNullOrEmpty(loc)) return "";
+                int i = loc.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                return i < 0 ? "" : Uri.UnescapeDataString(loc.Substring(i + 14)).Trim('/');
+            }
+            catch { return ""; }
+        }
+
+        // Release assets from the public expanded_assets page (no API rate limit).
+        public static List<string> AssetUrls(string repo, string tag)
+        {
+            var list = new List<string>();
+            try
+            {
+                string html = GetText("https://github.com/" + repo + "/releases/expanded_assets/" + Uri.EscapeDataString(tag));
+                foreach (Match m in Regex.Matches(html, "href=\"(/" + Regex.Escape(repo) + "/releases/download/[^\"]+)\"", RegexOptions.IgnoreCase))
+                {
+                    string u = "https://github.com" + m.Groups[1].Value.Replace("&amp;", "&");
+                    if (!list.Contains(u)) list.Add(u);
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        static string AssetName(string url)
+        {
+            string n = url.Substring(url.LastIndexOf('/') + 1);
+            return Uri.UnescapeDataString(n);
+        }
+
+        static void Download(string url, string dest)
+        {
+            using (var r = Req(url, true).GetResponse())
+            using (var s = r.GetResponseStream())
+            using (var f = File.Create(dest))
+                s.CopyTo(f);
+        }
+
+        // Personal configs / credentials are never placed in the bundle.
+        public static bool IsProtected(string rel)
+        {
+            string p = rel.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+            string file = p.Substring(p.LastIndexOf('/') + 1);
+            if (file == "config.ini" || file == "hekate_ipl.ini" || file == "override_config.ini" || file == "settings.ini" || file == "exosphere.ini") return true;
+            if (file == "prod.keys" || file == "title.keys" || file.EndsWith(".keys")) return true;
+            if (p.StartsWith("config/ftpsrv/") && file != "config.ini.template") return true;
+            if (p.StartsWith("atmosphere/config/") && !p.StartsWith("atmosphere/config_templates/")) return true;
+            if (p.StartsWith("bootloader/ini/")) return true;
+            if (p.StartsWith("ultimate/mods/") || p.StartsWith("ultimate/autoupdater/")) return true;
+            return false;
+        }
+
+        static bool SafeRel(string rel)
+        {
+            if (rel.Length == 0 || rel.Contains(":") || rel.StartsWith("/") || rel.StartsWith("\\")) return false;
+            return !rel.Split('/').Any(s => s == "..");
+        }
+
+        static string PlaceFor(BundleItem it, string fileName)
+        {
+            string lower = fileName.ToLowerInvariant();
+            if (it.Category == "Smash Plugin" || lower.StartsWith("lib")) return PluginDir + "/" + fileName;
+            if (it.Category == "Overlay" || lower.EndsWith(".ovl")) return "switch/.overlays/" + fileName;
+            if (lower == "hbmenu.nro") return "hbmenu.nro";
+            return "switch/" + fileName;
+        }
+
+        static int ScoreZip(BundleItem it, string name)
+        {
+            string n = name.ToLowerInvariant();
+            if (!n.EndsWith(".zip")) return -1;
+            if (n.Contains("source") || n.Contains("joiner") || n == "lang.zip" || n.Contains("3ds") || n.Contains("nds") || n.Contains("wii") || n.Contains("switch_application")) return -1;
+            int s = 10;
+            if (n == "sdout.zip") s += 50;
+            if (n.Contains("sysmod")) s += 40;
+            if (n.Contains("nyx")) s += 40;
+            if (n == "dist.zip") s += 30;
+            if (n.Contains("dist_ext")) s -= 5;
+            if (it.Category == "Smash Plugin" && n.Contains("release")) s += 20;
+            return s;
+        }
+
+        static string CopyInto(string src, string bundle, string rel, List<string> skipped)
+        {
+            rel = rel.Replace('\\', '/');
+            if (!SafeRel(rel)) { skipped.Add(rel + " (unsafe path)"); return null; }
+            if (IsProtected(rel)) { skipped.Add(rel + " (personal config — left out)"); return null; }
+            string dest = Path.Combine(bundle, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+            File.Copy(src, dest, true);
+            return rel;
+        }
+
+        static void ExtractZip(BundleItem it, string zipPath, string bundle, BundleOutcome o, List<string> skipped, string onlyFile)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_bundle_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmp);
+            try
+            {
+                using (var z = ZipFile.OpenRead(zipPath))
+                {
+                    var entries = z.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+                    var names = entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
+                    // Strip a single wrapper folder (e.g. "MyMod/atmosphere/...") if present.
+                    string prefix = "";
+                    var first = names.Select(n => n.Contains("/") ? n.Split('/')[0] : "").Distinct().ToList();
+                    if (first.Count == 1 && first[0].Length > 0 && !SdRoots.Contains(first[0], StringComparer.OrdinalIgnoreCase)
+                        && names.All(n => n.Contains("/")))
+                        prefix = first[0] + "/";
+                    bool sdLayout = names.Any(n => { string r = n.Substring(prefix.Length); return SdRoots.Any(s => r.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase)) || r.Equals("hbmenu.nro", StringComparison.OrdinalIgnoreCase); });
+                    for (int i = 0; i < entries.Count; i++)
+                    {
+                        string rel = names[i];
+                        if (prefix.Length > 0 && rel.StartsWith(prefix)) rel = rel.Substring(prefix.Length);
+                        string file = rel.Substring(rel.LastIndexOf('/') + 1);
+                        if (onlyFile != null && !file.Equals(onlyFile, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!sdLayout)
+                        {
+                            // Flat archive: place only the component's own binaries.
+                            string lf = file.ToLowerInvariant();
+                            if (!(lf.EndsWith(".nro") || lf.EndsWith(".ovl"))) continue;
+                            rel = PlaceFor(it, file);
+                        }
+                        else if (!rel.Contains("/") && !(rel.Equals("hbmenu.nro", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            // Loose files at the archive root (e.g. hekate_ctcaer_x.bin payload, README) are not SD files.
+                            continue;
+                        }
+                        string ex = Path.Combine(tmp, "f" + i);
+                        entries[i].ExtractToFile(ex, true);
+                        string placed = CopyInto(ex, bundle, rel, skipped);
+                        if (placed != null) o.Files.Add(placed);
+                    }
+                }
+            }
+            finally { try { Directory.Delete(tmp, true); } catch { } }
+        }
+
+        public static BundleOutcome BuildOne(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress)
+        {
+            var o = new BundleOutcome { Name = it.Name };
+            if (it.Repo.Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
+            string tag = LatestTag(it.Repo);
+            if (tag.Length == 0)
+            {
+                var l = ReleaseChecker.Latest(it.Repo);
+                tag = l[0];
+            }
+            if (tag.Length == 0) { o.Detail = "Could not find the latest release of " + it.Repo + ". Download it from https://github.com/" + it.Repo + "/releases"; return o; }
+            o.Version = tag;
+            var assets = AssetUrls(it.Repo, tag);
+            string page = "https://github.com/" + it.Repo + "/releases/tag/" + Uri.EscapeDataString(tag);
+            if (assets.Count == 0) { o.Detail = "No downloadable files on the latest release. Get it manually: " + page; return o; }
+
+            // Components shipped inside the Atmosphère release: take just their file.
+            string atmoFile = null;
+            if (it.Repo.Equals("Atmosphere-NX/Atmosphere", StringComparison.OrdinalIgnoreCase) && !it.Name.StartsWith("Atmos"))
+            {
+                string n = it.Name.ToLowerInvariant();
+                atmoFile = n.Contains("daybreak") ? "daybreak.nro" : n.Contains("haze") ? "haze.nro" : n.Contains("reboot") ? "reboot_to_payload.nro" : n.Contains("hbmenu") ? "hbmenu.nro" : null;
+            }
+
+            string chosen = null;
+            if (atmoFile != null) chosen = assets.FirstOrDefault(a => AssetName(a).ToLowerInvariant().StartsWith("atmosphere-") && a.EndsWith(".zip"));
+            if (chosen == null)
+            {
+                // A bare binary named like the component's file.
+                var bins = assets.Where(a => { string n = AssetName(a).ToLowerInvariant(); return n.EndsWith(".nro") || n.EndsWith(".ovl"); }).ToList();
+                if (bins.Count == 1) chosen = bins[0];
+                else if (bins.Count > 1) chosen = bins.FirstOrDefault(a => AssetName(a).Equals("ovlmenu.ovl", StringComparison.OrdinalIgnoreCase)) ?? bins[0];
+            }
+            if (chosen == null)
+            {
+                chosen = assets.Select(a => new { a, s = ScoreZip(it, AssetName(a)) }).Where(x => x.s >= 0).OrderByDescending(x => x.s).Select(x => x.a).FirstOrDefault();
+            }
+            if (chosen == null) { o.Detail = "No suitable release file found. Get it manually: " + page; return o; }
+
+            string an = AssetName(chosen);
+            progress("Downloading " + it.Name + " " + tag + ": " + an);
+            string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(an, "[^A-Za-z0-9._-]", "_"));
+            try { Download(chosen, local); }
+            catch (Exception ex) { o.Detail = "Download failed (" + ex.Message + "). Get it manually: " + page; return o; }
+
+            try
+            {
+                string ln = an.ToLowerInvariant();
+                if (ln.EndsWith(".zip")) ExtractZip(it, local, bundle, o, skipped, atmoFile);
+                else if (ln.EndsWith(".nro") || ln.EndsWith(".ovl"))
+                {
+                    string placed = CopyInto(local, bundle, PlaceFor(it, an), skipped);
+                    if (placed != null) o.Files.Add(placed);
+                }
+                else { o.Detail = "Release file " + an + " needs manual steps. See " + page; return o; }
+            }
+            catch (Exception ex) { o.Detail = "Could not unpack " + an + " (" + ex.Message + "). Get it manually: " + page; return o; }
+
+            o.Ok = o.Files.Count > 0;
+            o.Detail = o.Ok ? o.Files.Count + " file(s)" : "Nothing usable in " + an + ". Get it manually: " + page;
+            return o;
+        }
+
+        public static List<BundleOutcome> Build(List<BundleItem> items, string bundle, string modeLabel, Action<string> progress, Func<bool> cancelled)
+        {
+            Directory.CreateDirectory(bundle);
+            string work = Path.Combine(Path.GetTempPath(), "sua_bundle_dl_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            var results = new List<BundleOutcome>();
+            var skipped = new List<string>();
+            try
+            {
+                int i = 0;
+                foreach (var it in items)
+                {
+                    if (cancelled != null && cancelled()) break;
+                    i++;
+                    progress("(" + i + "/" + items.Count + ") " + it.Name);
+                    BundleOutcome o;
+                    try { o = BuildOne(it, bundle, work, skipped, progress); }
+                    catch (Exception ex) { o = new BundleOutcome { Name = it.Name, Detail = "Failed: " + ex.Message }; }
+                    results.Add(o);
+                    progress((o.Ok ? "  OK   " : "  SKIP ") + it.Name + " " + o.Version + " — " + o.Detail);
+                }
+            }
+            finally { try { Directory.Delete(work, true); } catch { } }
+            WriteHowTo(bundle, modeLabel, results, skipped);
+            return results;
+        }
+
+        public static void WriteHowTo(string bundle, string modeLabel, List<BundleOutcome> results, List<string> skipped)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("Switch SD Update Bundle — made by Switch Mods Auto-Updater v" + RemoteSources.AppVersion);
+            sb.AppendLine("Created: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt") + "   Selection: " + modeLabel);
+            sb.AppendLine();
+            sb.AppendLine("This folder is laid out exactly like the root of your Switch SD card.");
+            sb.AppendLine();
+            sb.AppendLine("HOW TO COPY TO YOUR SD CARD");
+            sb.AppendLine("  1. Turn off the Switch and put its SD card into this PC (SD card reader).");
+            sb.AppendLine("  2. Open this folder, select everything INSIDE it (Ctrl+A) and copy it (Ctrl+C).");
+            sb.AppendLine("     Do not copy the folder itself — copy its contents.");
+            sb.AppendLine("  3. Open the SD card drive (the root, where the atmosphere, bootloader and switch folders are) and paste (Ctrl+V).");
+            sb.AppendLine("  4. When Windows asks, choose \"Replace the files in the destination\" / Merge.");
+            sb.AppendLine("  5. If you updated Hekate: copy the new hekate_ctcaer_x.x.x.bin from the Hekate release to your injector,");
+            sb.AppendLine("     or rename it if you boot Hekate from another device.");
+            sb.AppendLine("  6. Safely eject the SD card, put it back in the Switch and power on.");
+            sb.AppendLine();
+            sb.AppendLine("Your personal configs are not included, so your existing settings stay as they are.");
+            sb.AppendLine();
+            var ok = results.Where(r => r.Ok).ToList();
+            var bad = results.Where(r => !r.Ok).ToList();
+            sb.AppendLine("BUNDLED (" + ok.Count + ")");
+            foreach (var r in ok)
+            {
+                sb.AppendLine("  - " + r.Name + " " + r.Version);
+                foreach (var f in r.Files.Distinct().OrderBy(f => f)) sb.AppendLine("        " + f);
+            }
+            sb.AppendLine();
+            if (bad.Count > 0)
+            {
+                sb.AppendLine("NEEDS MANUAL STEPS (" + bad.Count + ")");
+                foreach (var r in bad) sb.AppendLine("  - " + r.Name + ": " + r.Detail);
+                sb.AppendLine();
+            }
+            if (skipped.Count > 0)
+            {
+                sb.AppendLine("LEFT OUT ON PURPOSE");
+                foreach (var s in skipped.Distinct()) sb.AppendLine("  - " + s);
+                sb.AppendLine();
+            }
+            File.WriteAllText(Path.Combine(bundle, "HOW_TO_COPY_TO_SD.txt"), sb.ToString(), new UTF8Encoding(false));
+        }
+    }
+
+    public class BundleDialog : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+
+        readonly List<BundleItem> updates, selected, everything;
+        RadioButton rbUpdates, rbSelected, rbAll;
+        ListBox list;
+        TextBox folderBox, logBox;
+        TextBlock countText, summaryText;
+        ProgressBar progress;
+        Button buildBtn, openBtn, browseBtn, closeBtn;
+        volatile bool cancel;
+        bool running;
+        string builtFolder;
+
+        public BundleDialog(Window owner, List<BundleItem> updates, List<BundleItem> selected, List<BundleItem> everything)
+        {
+            this.updates = updates; this.selected = selected; this.everything = everything;
+            Owner = owner;
+            Title = "Can't update via Auto-Updater? — Offline SD Update Bundle";
+            Width = 760; Height = 720; MinWidth = 640; MinHeight = 560;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
+            var wa = SystemParameters.WorkArea;
+            if (Height > wa.Height) Height = wa.Height;
+
+            var root = new DockPanel { Margin = new Thickness(16) };
+            var head = new StackPanel();
+            head.Children.Add(new TextBlock { Text = "Offline SD Update Bundle", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg });
+            head.Children.Add(new TextBlock
+            {
+                Text = "If Wi-Fi FTP isn't connecting, or you'd rather update by hand with an SD card reader, Switch Mods Auto-Updater can download the latest files and organise them into one ready-to-copy folder, laid out exactly like the root of your Switch SD card (atmosphere, bootloader, switch, switch/.overlays, Smash plugins…). Your personal configs are never included. Nothing is sent to the Switch.",
+                TextWrapping = TextWrapping.Wrap, Foreground = Muted, Margin = new Thickness(0, 6, 0, 10)
+            });
+            DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
+
+            var bottom = new StackPanel();
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            buildBtn = Btn("Build Bundle", true, (s, e) => StartBuild());
+            openBtn = Btn("Open Bundle Folder", false, (s, e) => { try { if (builtFolder != null) System.Diagnostics.Process.Start("explorer.exe", "\"" + builtFolder + "\""); } catch { } });
+            openBtn.IsEnabled = false;
+            closeBtn = Btn("Close", false, (s, e) => { if (running) cancel = true; else Close(); });
+            btnRow.Children.Add(buildBtn); btnRow.Children.Add(openBtn); btnRow.Children.Add(closeBtn);
+            bottom.Children.Add(btnRow);
+            DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
+
+            var body = new DockPanel();
+            var opts = new StackPanel();
+            opts.Children.Add(new TextBlock { Text = "What to bundle", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+            rbUpdates = Radio("Only updates needed (" + updates.Count + ") — every row currently marked \"Update available\"", updates.Count > 0);
+            rbSelected = Radio("Checked items only (" + selected.Count + ") — rows you selected in the table (Ctrl+click to select several)", selected.Count > 0);
+            rbAll = Radio("Bundle everything (even if already up to date) (" + everything.Count + ") — a complete all-in-one SD card pack of every tracked/installed item", everything.Count > 0);
+            opts.Children.Add(rbUpdates);
+            if (selected.Count > 0) opts.Children.Add(rbSelected);
+            opts.Children.Add(rbAll);
+            if (updates.Count > 0) rbUpdates.IsChecked = true;
+            else if (selected.Count > 0) rbSelected.IsChecked = true;
+            else rbAll.IsChecked = true;
+            if (everything.Count == 0 && updates.Count == 0) { rbAll.IsEnabled = false; }
+
+            countText = new TextBlock { Foreground = Accent, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) };
+            opts.Children.Add(countText);
+            DockPanel.SetDock(opts, Dock.Top); body.Children.Add(opts);
+
+            var folderPanel = new DockPanel { Margin = new Thickness(0, 8, 0, 6) };
+            var fl = new TextBlock { Text = "Save bundle to:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            DockPanel.SetDock(fl, Dock.Left); folderPanel.Children.Add(fl);
+            browseBtn = Btn("Browse…", false, (s, e) => Browse());
+            DockPanel.SetDock(browseBtn, Dock.Right); folderPanel.Children.Add(browseBtn);
+            folderBox = new TextBox { Text = OfflineBundle.DefaultFolder(), Background = Panel2, Foreground = Fg, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4), VerticalContentAlignment = VerticalAlignment.Center };
+            folderPanel.Children.Add(folderBox);
+            DockPanel.SetDock(folderPanel, Dock.Top); body.Children.Add(folderPanel);
+
+            progress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 2, 0, 4), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
+            DockPanel.SetDock(progress, Dock.Top); body.Children.Add(progress);
+            summaryText = new TextBlock { Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+            DockPanel.SetDock(summaryText, Dock.Bottom); body.Children.Add(summaryText);
+            logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap };
+            DockPanel.SetDock(logBox, Dock.Bottom);
+
+            list = new ListBox { Background = Panel, Foreground = Fg, BorderThickness = new Thickness(0), MinHeight = 80 };
+            var lists = new Grid();
+            lists.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
+            lists.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+            Grid.SetRow(list, 0); lists.Children.Add(list);
+            Grid.SetRow(logBox, 1); logBox.Margin = new Thickness(0, 6, 0, 0); lists.Children.Add(logBox);
+            body.Children.Add(lists);
+            root.Children.Add(body);
+            Content = root;
+
+            rbUpdates.Checked += (s, e) => RefreshList();
+            rbSelected.Checked += (s, e) => RefreshList();
+            rbAll.Checked += (s, e) => RefreshList();
+            RefreshList();
+            Closing += (s, e) => { if (running) { cancel = true; e.Cancel = true; } };
+        }
+
+        Button Btn(string text, bool primary, RoutedEventHandler h)
+        {
+            var b = new Button { Content = text, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(14, 5, 14, 5), Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand };
+            b.Click += h;
+            return b;
+        }
+
+        RadioButton Radio(string text, bool enabled)
+        {
+            return new RadioButton { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = enabled ? Fg : Muted }, IsEnabled = enabled, Margin = new Thickness(0, 3, 0, 3), Foreground = Fg, GroupName = "bundle" };
+        }
+
+        List<BundleItem> Current()
+        {
+            if (rbSelected.IsChecked == true) return selected;
+            if (rbAll.IsChecked == true) return everything;
+            return updates;
+        }
+
+        string ModeLabel()
+        {
+            if (rbSelected.IsChecked == true) return "Checked items only";
+            if (rbAll.IsChecked == true) return "Bundle everything (even if already up to date)";
+            return "Only updates needed";
+        }
+
+        void RefreshList()
+        {
+            var items = Current();
+            list.Items.Clear();
+            foreach (var it in items) list.Items.Add(it.Category + "  ·  " + it.Name + (it.Status.Length > 0 ? "  — " + it.Status : "") + (it.Repo.Length == 0 ? "  (no public release source)" : ""));
+            countText.Text = items.Count + " component(s) will be bundled";
+            buildBtn.IsEnabled = items.Count > 0 && !running;
+        }
+
+        void Browse()
+        {
+            using (var d = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                d.Description = "Choose where to create the SD update bundle folder";
+                d.SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    folderBox.Text = Path.Combine(d.SelectedPath, "SwitchSD_UpdateBundle_" + DateTime.Now.ToString("yyyy-MM-dd"));
+            }
+        }
+
+        void Log(string s) { logBox.AppendText(s + "\r\n"); logBox.ScrollToEnd(); }
+
+        void StartBuild()
+        {
+            var items = Current().ToList();
+            if (items.Count == 0) return;
+            string folder = folderBox.Text.Trim();
+            if (folder.Length == 0) return;
+            try { folder = Path.GetFullPath(folder); }
+            catch (Exception ex) { MessageBox.Show(this, "That folder path isn't valid: " + ex.Message, Title); return; }
+            if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                if (MessageBox.Show(this, "The folder already exists and isn't empty:\n" + folder + "\n\nAdd/replace bundle files there?", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            }
+            string mode = ModeLabel();
+            running = true; cancel = false;
+            buildBtn.IsEnabled = false; browseBtn.IsEnabled = false; openBtn.IsEnabled = false;
+            closeBtn.Content = "Cancel";
+            logBox.Clear(); summaryText.Text = "";
+            progress.IsIndeterminate = true;
+            Log("Building bundle in " + folder);
+            var thread = new Thread(() =>
+            {
+                List<BundleOutcome> res = null; string error = null;
+                try
+                {
+                    res = OfflineBundle.Build(items, folder, mode,
+                        msg => Dispatcher.BeginInvoke(new Action(() => Log(msg))),
+                        () => cancel);
+                }
+                catch (Exception ex) { error = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    running = false;
+                    progress.IsIndeterminate = false; progress.Value = 100;
+                    closeBtn.Content = "Close"; browseBtn.IsEnabled = true;
+                    buildBtn.IsEnabled = true;
+                    if (error != null) { summaryText.Text = "Bundle failed: " + error; return; }
+                    int ok = res.Count(r => r.Ok), bad = res.Count - ok;
+                    builtFolder = folder; openBtn.IsEnabled = true;
+                    summaryText.Text = (cancel ? "Cancelled. " : "Done. ") + ok + " component(s) bundled into " + folder
+                        + (bad > 0 ? "; " + bad + " need manual steps (listed in HOW_TO_COPY_TO_SD.txt)." : ".")
+                        + " HOW_TO_COPY_TO_SD.txt explains how to copy it to the SD card.";
+                }));
+            });
+            thread.IsBackground = true;
+            thread.Start();
+        }
+    }
+}

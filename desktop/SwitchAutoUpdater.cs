@@ -24,8 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.2.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -101,6 +101,25 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 3 && args[0] == "--bundle")
+            {
+                // Headless (verification only): --bundle <outDir> <catalog-id-or-name>[,...]  — downloads from GitHub only, never contacts the Switch.
+                var cat = Catalog.Load();
+                var items = new List<BundleItem>();
+                foreach (var key in args[2].Split(','))
+                {
+                    var k = key.Trim();
+                    var e = cat.FirstOrDefault(c => c.Id.Equals(k, StringComparison.OrdinalIgnoreCase) || c.Name.Equals(k, StringComparison.OrdinalIgnoreCase));
+                    if (e != null) items.Add(new BundleItem { Name = e.Name, Category = e.Category, Repo = e.Repo });
+                    else items.Add(new BundleItem { Name = k, Category = "", Repo = "" });
+                }
+                var lines = new List<string>();
+                var res = OfflineBundle.Build(items, Path.GetFullPath(args[1]), "CLI test", l => lines.Add(l), null);
+                foreach (var o in res) lines.Add((o.Ok ? "OK   " : "FAIL ") + o.Name + " | " + o.Version + " | " + o.Detail + " | " + string.Join(", ", o.Files.Distinct().ToArray()));
+                File.WriteAllLines(Path.Combine(args[1], "bundle_test_log.txt"), lines.ToArray(), new UTF8Encoding(false));
+                return res.All(o => o.Ok) ? 0 : 1;
+            }
 
             if (args.Length >= 2 && args[0] == "--selftest")
             {
@@ -404,7 +423,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.2.1";
+        public const string AppVersion = "1.2.2";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -917,11 +936,20 @@ namespace SwitchAutoUpdater
             // Live log (bottom): collapsed by default in v1.2.1; slim toggle bar shows the latest log line.
             var logPanel = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             var logToggle = new Border { Background = Panel, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3, 10, 3), Cursor = System.Windows.Input.Cursors.Hand };
-            var logToggleRow = new DockPanel();
+            var logToggleRow = new DockPanel { LastChildFill = true };
             logToggleText = MakeText("▸ Live Log", 12, Fg, FontWeights.SemiBold);
             logToggleText.Margin = new Thickness(0, 0, 12, 0);
             DockPanel.SetDock(logToggleText, Dock.Left);
             logToggleRow.Children.Add(logToggleText);
+            // v1.2.2: offline SD update bundle — sits on the slim Live Log bar so the top area keeps its compact height.
+            var bundleBtn = MakeButton("Can't update via Auto-Updater?", false, (s, e) => OpenBundleDialog());
+            bundleBtn.Margin = new Thickness(8, 0, 0, 0);
+            bundleBtn.Padding = new Thickness(10, 2, 10, 2);
+            bundleBtn.FontSize = 12;
+            bundleBtn.ToolTip = "Build a ready-to-copy SD card folder with the latest files, for manual updates with an SD card reader.";
+            DockPanel.SetDock(bundleBtn, Dock.Right);
+            bundleBtn.MouseLeftButtonUp += (s, e) => e.Handled = true;   // don't also toggle the Live Log
+            logToggleRow.Children.Add(bundleBtn);
             logSummaryText = MakeText("", 12, Muted);
             logSummaryText.TextWrapping = TextWrapping.NoWrap;
             logSummaryText.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -948,7 +976,7 @@ namespace SwitchAutoUpdater
                 AutoGenerateColumns = false, IsReadOnly = true, Background = Panel, Foreground = Fg,
                 BorderThickness = new Thickness(0), RowBackground = Panel, AlternatingRowBackground = Panel2,
                 HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.None,
-                CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Single, RowHeight = 30,
+                CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, RowHeight = 30,
                 HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false
             };
             // v1.2.1: dark-theme selection colors. The default WPF theme paints a selected row bright
@@ -1650,6 +1678,27 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- push plugin ----------------
+        // v1.2.2: builds the candidate lists for the offline SD bundle dialog from the table (no Switch access).
+        void OpenBundleDialog()
+        {
+            var cat = Catalog.Load();
+            Func<ComponentRow, BundleItem> mk = r =>
+            {
+                var e = cat.FirstOrDefault(c => c.Name.Equals(r.Component, StringComparison.OrdinalIgnoreCase));
+                return new BundleItem { Name = r.Component, Category = r.Category ?? "", Repo = e != null ? e.Repo : "", Status = r.Status ?? "", Latest = r.Latest ?? "" };
+            };
+            var rows = allRows.Where(r => !(r.Component ?? "").Contains("(Custom / Local)")).ToList();
+            var updates = rows.Where(r => (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)).Select(mk).ToList();
+            var selected = grid.SelectedItems.OfType<ComponentRow>().Where(r => !(r.Component ?? "").Contains("(Custom / Local)")).Select(mk).ToList();
+            List<BundleItem> everything;
+            if (rows.Count > 0)
+                everything = rows.Where(r => { var b = mk(r); return b.Repo.Length > 0 || r.OnSwitch == "yes"; }).Select(mk).GroupBy(b => b.Name).Select(g => g.First()).ToList();
+            else
+                everything = cat.Where(c => c.Enabled && c.Repo.Length > 0).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo }).ToList();
+            var dlg = new BundleDialog(this, updates, selected, everything);
+            dlg.ShowDialog();
+        }
+
         void PushPlugin()
         {
             if (busy) return;
