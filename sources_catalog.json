@@ -1081,6 +1081,23 @@
       "enabled": true
     },
     {
+      "id": "moonydetect-geoip",
+      "name": "MoonyDetect GeoIP DB",
+      "category": "Smash Plugin",
+      "repo": "twoonymice/MoonyDetect",
+      "update_type": "Wi-Fi Push",
+      "detect": {
+        "paths": [
+          "ultimate/moonydetect/geoip.bin"
+        ]
+      },
+      "version": "unknown",
+      "asset": "geoip.bin",
+      "target_path": "ultimate/moonydetect/geoip.bin",
+      "note": "Offline GeoIP region database for MoonyDetect (sd:/ultimate/moonydetect/geoip.bin), asset geoip.bin on the twoonymice/MoonyDetect release. IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0.",
+      "enabled": true
+    },
+    {
       "id": "switchupdater-hud",
       "name": "Switch Mods Auto-Updater HUD",
       "category": "Smash Plugin",
