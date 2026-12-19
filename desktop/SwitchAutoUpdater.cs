@@ -24,7 +24,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -38,6 +38,55 @@ namespace SwitchAutoUpdater
         public string UpdateType { get; set; }
         public string OnSwitch { get; set; }
         public string Compat { get; set; }
+        public string Category { get; set; }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin
+        public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
+    }
+
+    // Maps rows to the section filter tabs.
+    public static class SectionMap
+    {
+        public const string Cfw = "CFW & Patches", Sys = "Sysmodules & Overlays", Hb = "Homebrew Apps", Smash = "Smash Plugins", Other = "Other";
+        public static readonly string[] Order = { Cfw, Sys, Hb, Smash, Other };
+        static Dictionary<string, string> byName;
+
+        static Dictionary<string, string> CatalogCategories()
+        {
+            if (byName != null) return byName;
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try { foreach (var e in Catalog.Load()) if (!d.ContainsKey(ReleaseChecker.Norm(e.Name))) d[ReleaseChecker.Norm(e.Name)] = e.Category; } catch { }
+            byName = d;
+            return d;
+        }
+        public static void Reset() { byName = null; }
+
+        public static string SectionForCategory(string cat)
+        {
+            switch ((cat ?? "").Trim())
+            {
+                case "CFW": case "Patches": return Cfw;
+                case "Sysmodule": case "Overlay": return Sys;
+                case "Homebrew App": return Hb;
+                case "Smash Plugin": return Smash;
+                default: return null;
+            }
+        }
+
+        public static string SectionOf(string category, string component, string updateType)
+        {
+            string s = SectionForCategory(category);
+            if (s != null) return s;
+            string n = ReleaseChecker.Norm(component ?? "");
+            string cat;
+            if (CatalogCategories().TryGetValue(n, out cat)) { s = SectionForCategory(cat); if (s != null) return s; }
+            if (n.Contains("atmosph") || n.Contains("hekate") || n.Contains("patch")) return Cfw;
+            if (n.EndsWith(".nro")) return Hb;
+            if (n.Contains("overlay") || n.StartsWith("ovl") || n.Contains("ultrahand") || n.Contains("tesla")) return Sys;
+            if ((updateType ?? "").IndexOf("Wi-Fi", StringComparison.OrdinalIgnoreCase) >= 0) return Smash;
+            if ((updateType ?? "").IndexOf("Hekate", StringComparison.OrdinalIgnoreCase) >= 0) return Sys;
+            return Other;
+        }
+
+        public static int OrderOf(string section) { int i = Array.IndexOf(Order, section); return i < 0 ? Order.Length : i; }
     }
 
     public static class Program
@@ -94,7 +143,7 @@ namespace SwitchAutoUpdater
                     foreach (var l in scan.Log) sb.AppendLine(l);
                     var rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), (Array.IndexOf(args, "--github") >= 0), log);
                     foreach (var c in scan.Components) sb.AppendLine("DETECTED | " + c.Category + " | " + c.Name + " | " + c.Installed + " | " + c.Path + (c.Disabled ? " | disabled" : ""));
-                    foreach (var r in rows) sb.AppendLine(string.Join(" | ", new[] { r.Component, r.Installed, r.Latest, r.Status, r.StatusKind, r.UpdateType, r.Compat }));
+                    foreach (var r in rows) sb.AppendLine(string.Join(" | ", new[] { r.Section, r.Component, r.Installed, r.Latest, r.Status, r.StatusKind, r.UpdateType, r.Compat }));
                 }
                 else sb.AppendLine("NO SOURCE");
                 File.WriteAllText(args.Length >= 3 && !args[2].StartsWith("--") ? args[2] : Path.Combine(BaseDir, "scan_result.txt"), sb.ToString(), new UTF8Encoding(false));
@@ -284,7 +333,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.0.0";
+        public const string AppVersion = "1.1.0";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -591,6 +640,10 @@ namespace SwitchAutoUpdater
 
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         DataGrid grid;
+        readonly List<ComponentRow> allRows = new List<ComponentRow>();
+        string sectionFilter = "All";
+        WrapPanel filterBar;
+        readonly List<Border> filterPills = new List<Border>();
         TextBox log;
         Expander logExpander;
         readonly List<Button> buttons = new List<Button>();
@@ -718,6 +771,12 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(logExpander, Dock.Bottom);
             root.Children.Add(logExpander);
 
+            // Section filter bar (tabs/pills with live counts)
+            filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            DockPanel.SetDock(filterBar, Dock.Top);
+            root.Children.Add(filterBar);
+            BuildFilterPills();
+
             // Table
             grid = new DataGrid
             {
@@ -754,6 +813,16 @@ namespace SwitchAutoUpdater
             compat.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
             grid.Columns.Add(compat);
 
+            var groupHeader = (DataTemplate)XamlReader.Parse(
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
+                "<Border Background='#252933' CornerRadius='6' Padding='10,5,10,5' Margin='0,6,0,4'>" +
+                "<StackPanel Orientation='Horizontal'>" +
+                "<TextBlock Text='{Binding Name}' Foreground='#4C8DFF' FontWeight='Bold' FontSize='13'/>" +
+                "<TextBlock Text='{Binding ItemCount, StringFormat={} ({0})}' Foreground='#9AA1B2' FontSize='13'/>" +
+                "</StackPanel></Border></DataTemplate>");
+            var gs = new GroupStyle();
+            gs.HeaderTemplate = groupHeader;
+            grid.GroupStyle.Add(gs);
             var tableBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid };
             root.Children.Add(tableBorder);
 
@@ -894,9 +963,51 @@ namespace SwitchAutoUpdater
             });
         }
 
+
+        static readonly string[] FilterNames = { "All", SectionMap.Cfw, SectionMap.Sys, SectionMap.Hb, SectionMap.Smash };
+
+        void BuildFilterPills()
+        {
+            filterBar.Children.Clear();
+            filterPills.Clear();
+            foreach (var name in FilterNames)
+            {
+                string f = name;
+                int count = f == "All" ? allRows.Count : allRows.Count(r => r.Section == f);
+                bool active = sectionFilter == f;
+                var tb = new TextBlock { Text = f + " (" + count + ")", FontWeight = FontWeights.SemiBold, Foreground = active ? Brushes.White : Fg, VerticalAlignment = VerticalAlignment.Center };
+                var pill = new Border
+                {
+                    Child = tb, CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 4),
+                    Background = active ? Accent : Panel2, Cursor = System.Windows.Input.Cursors.Hand, Tag = f
+                };
+                pill.MouseLeftButtonUp += (s, e) => { sectionFilter = f; BuildFilterPills(); RefreshGridView(); };
+                filterBar.Children.Add(pill);
+                filterPills.Add(pill);
+            }
+        }
+
+        void RefreshGridView()
+        {
+            var shown = allRows.Where(r => sectionFilter == "All" || r.Section == sectionFilter)
+                               .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+            var view = new ListCollectionView(shown);
+            if (sectionFilter == "All" && shown.Select(r => r.Section).Distinct().Count() > 1)
+                view.GroupDescriptions.Add(new PropertyGroupDescription("Section"));
+            grid.ItemsSource = view;
+        }
+
+        void SetRows(List<ComponentRow> rows)
+        {
+            allRows.Clear();
+            if (rows != null) allRows.AddRange(rows);
+            BuildFilterPills();
+            RefreshGridView();
+        }
+
         void ShowRows(List<ComponentRow> rows)
         {
-            grid.ItemsSource = rows;
+            SetRows(rows);
             int upd = 0, err = 0;
             foreach (var r in rows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; }
             summaryText.Text = rows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "");
@@ -966,7 +1077,7 @@ namespace SwitchAutoUpdater
         {
             var rows = CheckParser.Parse(output);
             if (rows.Count == 0) { AppendLog("No component table found in the check output."); return; }
-            grid.ItemsSource = rows;
+            SetRows(rows);
             int upd = 0, err = 0;
             foreach (var r in rows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; }
             summaryText.Text = rows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "");

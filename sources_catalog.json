@@ -1,6 +1,6 @@
 {
-  "_comment": "Switch Mods Auto-Updater sources catalog. Each component describes how to detect it on a Switch SD card (over Wi-Fi FTP or a local SD drive) and which upstream GitHub repo to check. category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. update_type: Hekate Reboot | Wi-Fi Push. detect keys: paths (any file/folder exists), title_id (atmosphere/contents/<tid>), toolbox_names (toolbox.json name contains), files (exact names), patterns (wildcards), content_contains (text inside the file at version_file/paths[0]), patches_style (sigpatches). version: toolbox | binary | log | atmosphere | unknown. enabled=false hides a component from checks.",
-  "catalog_version": 1,
+  "_comment": "Switch Mods Auto-Updater sources catalog. Each component describes how to detect it on a Switch SD card (over Wi-Fi FTP or a local SD drive) and which upstream GitHub repo to check. category: CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin. update_type: Hekate Reboot | Wi-Fi Push | Homebrew - Wi-Fi Push. detect keys: paths (any file/folder exists; for Homebrew App an exact SD path), title_id (atmosphere/contents/<tid>), toolbox_names (toolbox.json name contains), files (exact names; Homebrew App file names also match app-store style (name).nro, case-insensitive, in /switch/ or /switch/<folder>/), patterns (wildcards), content_contains (text inside the file at version_file/paths[0]), patches_style (sigpatches). version: toolbox | binary | log | atmosphere | nacp (Homebrew App: version string from the .nro NACP metadata) | unknown. enabled=false hides a component from checks.",
+  "catalog_version": 2,
   "smash_title_id": "01006A800016E000",
   "components": [
     {
@@ -318,6 +318,570 @@
       "version_file": "switch/.overlays/SwitchUpdater.ovl",
       "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
       "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases"
+    },
+    {
+      "id": "hb-jksv",
+      "name": "JKSV",
+      "category": "Homebrew App",
+      "repo": "J-D-K/JKSV",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "JKSV.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-dbi",
+      "name": "DBI",
+      "category": "Homebrew App",
+      "repo": "rashevskyv/dbi",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "DBI.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-sphaira",
+      "name": "Sphaira",
+      "category": "Homebrew App",
+      "repo": "NaGaa95/sphaira",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "sphaira.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "upstream moved from ITotalJustice/sphaira to NaGaa95/sphaira",
+      "enabled": true
+    },
+    {
+      "id": "hb-appstore",
+      "name": "HB App Store",
+      "category": "Homebrew App",
+      "repo": "fortheusers/hb-appstore",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "appstore.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-nx-shell",
+      "name": "NX-Shell",
+      "category": "Homebrew App",
+      "repo": "joel16/NX-Shell",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "NX-Shell.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-checkpoint",
+      "name": "Checkpoint",
+      "category": "Homebrew App",
+      "repo": "BernardoGiordano/Checkpoint",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "Checkpoint.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-goldleaf",
+      "name": "Goldleaf",
+      "category": "Homebrew App",
+      "repo": "XorTroll/Goldleaf",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "Goldleaf.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-awoo",
+      "name": "Awoo-Installer",
+      "category": "Homebrew App",
+      "repo": "Huntereb/Awoo-Installer",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "Awoo-Installer.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-breeze",
+      "name": "Breeze",
+      "category": "Homebrew App",
+      "repo": "tomvita/Breeze-Beta",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "breeze.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-nxthemes",
+      "name": "NXThemesInstaller",
+      "category": "Homebrew App",
+      "repo": "exelix11/SwitchThemeInjector",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "NXThemesInstaller.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-ftpd",
+      "name": "FTPD",
+      "category": "Homebrew App",
+      "repo": "mtheall/ftpd",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "ftpd.nro",
+          "ftpd-classic.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-haze",
+      "name": "Haze (USB File Transfer)",
+      "category": "Homebrew App",
+      "repo": "Atmosphere-NX/Atmosphere",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "haze.nro"
+        ]
+      },
+      "version": "atmosphere",
+      "note": "bundled with Atmosphère; version = installed Atmosphère version",
+      "enabled": true
+    },
+    {
+      "id": "hb-daybreak",
+      "name": "Daybreak",
+      "category": "Homebrew App",
+      "repo": "Atmosphere-NX/Atmosphere",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "daybreak.nro"
+        ]
+      },
+      "version": "atmosphere",
+      "note": "bundled with Atmosphère; version = installed Atmosphère version",
+      "enabled": true
+    },
+    {
+      "id": "hb-reboot-payload",
+      "name": "Reboot to Payload",
+      "category": "Homebrew App",
+      "repo": "Atmosphere-NX/Atmosphere",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "reboot_to_payload.nro"
+        ]
+      },
+      "version": "atmosphere",
+      "note": "bundled with Atmosphère; version = installed Atmosphère version",
+      "enabled": true
+    },
+    {
+      "id": "hb-tegraexplorer",
+      "name": "TegraExplorer",
+      "category": "Homebrew App",
+      "repo": "suchmememanyskill/TegraExplorer",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "TegraExplorer.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-aio",
+      "name": "AIO-Switch-Updater",
+      "category": "Homebrew App",
+      "repo": "HamletDuFromage/aio-switch-updater",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "aio-switch-updater.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-moonlight",
+      "name": "Moonlight-Switch",
+      "category": "Homebrew App",
+      "repo": "XITRIX/Moonlight-Switch",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "moonlight.nro",
+          "Moonlight-Switch.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-chiaki",
+      "name": "Chiaki",
+      "category": "Homebrew App",
+      "repo": "Fredrum/chiaki",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "chiaki.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-sysclk-manager",
+      "name": "Sys-clk-manager",
+      "category": "Homebrew App",
+      "repo": "retronx-team/sys-clk",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "sys-clk-manager.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-edizon",
+      "name": "EdiZon",
+      "category": "Homebrew App",
+      "repo": "WerWolv/EdiZon",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "EdiZon.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-hbmenu",
+      "name": "hbmenu",
+      "category": "Homebrew App",
+      "repo": "switchbrew/nx-hbmenu",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "paths": [
+          "hbmenu.nro"
+        ],
+        "files": [
+          "hbmenu.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-nxdumptool",
+      "name": "nxdumptool",
+      "category": "Homebrew App",
+      "repo": "DarkMatterCore/nxdumptool",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "nxdumptool.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "upstream repository is archived",
+      "enabled": true
+    },
+    {
+      "id": "hb-kosmos-toolbox",
+      "name": "Kosmos Toolbox (Hekate Toolbox)",
+      "category": "Homebrew App",
+      "repo": "WerWolv/Hekate-Toolbox",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "KosmosToolbox.nro",
+          "HekateToolbox.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "formerly AtlasNX/Kosmos-Toolbox",
+      "enabled": true
+    },
+    {
+      "id": "hb-gamecard-installer",
+      "name": "Gamecard Installer",
+      "category": "Homebrew App",
+      "repo": "ITotalJustice/Gamecard-Installer-NX",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "gamecard_installer.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "upstream repository is archived",
+      "enabled": true
+    },
+    {
+      "id": "hb-mgba",
+      "name": "mGBA",
+      "category": "Homebrew App",
+      "repo": "mgba-emu/mgba",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "mgba.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-ppsspp",
+      "name": "PPSSPP",
+      "category": "Homebrew App",
+      "repo": "hrydgard/ppsspp",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "PPSSPP_GL.nro",
+          "PPSSPP_GLES2.nro",
+          "PPSSPP.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-scummvm",
+      "name": "ScummVM",
+      "category": "Homebrew App",
+      "repo": "scummvm/scummvm",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "scummvm.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-pnes",
+      "name": "pNES (pemu)",
+      "category": "Homebrew App",
+      "repo": "Cpasjuste/pemu",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "pnes.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-psnes",
+      "name": "pSNES (pemu)",
+      "category": "Homebrew App",
+      "repo": "Cpasjuste/pemu",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "psnes.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-pfbneo",
+      "name": "pFBNeo (pemu)",
+      "category": "Homebrew App",
+      "repo": "Cpasjuste/pemu",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "pfbneo.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-dvdlogo",
+      "name": "DVDLogo",
+      "category": "Homebrew App",
+      "repo": "simontime/DVDLogo",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "DVDLogo.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-notification-led",
+      "name": "Notification LED",
+      "category": "Homebrew App",
+      "repo": "Mellow20ne/Switch-Notification-LED",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "Notification_LED.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-incognito",
+      "name": "Incognito",
+      "category": "Homebrew App",
+      "repo": "blawar/incognito",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "incognito.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-90dns-setter",
+      "name": "Switch 90DNS Setter",
+      "category": "Homebrew App",
+      "repo": "suchmememanyskill/switch-90dns-setter",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "switch-90dns-setter.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-90dns-tester",
+      "name": "Switch 90DNS Tester",
+      "category": "Homebrew App",
+      "repo": "meganukebmp/Switch_90DNS_tester",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "Switch_90DNS_tester.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-switchfunkin",
+      "name": "Switch-Funkin",
+      "category": "Homebrew App",
+      "repo": "Slushi-Github/Switch-Funkin",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "SwitchFunkin.nro"
+        ]
+      },
+      "version": "nacp",
+      "enabled": true
+    },
+    {
+      "id": "hb-arcadia",
+      "name": "ARCadia (Ultimate Plugin Toggler)",
+      "category": "Homebrew App",
+      "repo": "Coolsonickirby/ARCadia",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "arcadia.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "upstream repository is archived",
+      "enabled": true
+    },
+    {
+      "id": "hb-ultrahand-reload",
+      "name": "Ultrahand Reload",
+      "category": "Homebrew App",
+      "repo": "",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "Ultrahand-Reload.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "by ppkantorski; no public GitHub release source found",
+      "enabled": true
+    },
+    {
+      "id": "hb-tinfoil",
+      "name": "Tinfoil",
+      "category": "Homebrew App",
+      "repo": "",
+      "update_type": "Homebrew - Wi-Fi Push",
+      "detect": {
+        "files": [
+          "tinfoil.nro"
+        ]
+      },
+      "version": "nacp",
+      "note": "no public GitHub release source",
+      "enabled": true
     },
     {
       "id": "ozone",

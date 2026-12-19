@@ -1,6 +1,6 @@
 # Switch Mods Auto-Updater
 
-Universal auto-updater for modded Nintendo Switch setups: checks your installed CFW, patches, sysmodules, overlays and Super Smash Bros. Ultimate plugins against their latest GitHub releases.
+Universal auto-updater for modded Nintendo Switch setups: checks your installed CFW, patches, sysmodules, overlays, homebrew apps and Super Smash Bros. Ultimate plugins against their latest GitHub releases.
 
 It comes in two parts:
 
@@ -69,7 +69,12 @@ The overlay only reads local status files on the SD card (`sdmc:/ultimate/autoup
 - **Sysmodules:** `atmosphere/contents` (via `toolbox.json` / known title IDs)
 - **Overlays:** `switch/.overlays`
 - **Smash plugins:** `atmosphere/contents/01006A800016E000/romfs/skyline/plugins`
+- **Homebrew apps:** `.nro` apps in `/switch/` and one level of subfolders (`/switch/<folder>/`, skipping `.overlays` and hidden folders), plus `/hbmenu.nro` at the SD root. App-store style names such as `(JKSV).nro` match the same catalog entry, and duplicate copies are merged into one row. The installed version is read from the app's own `.nro` metadata (NACP display version); Atmosphère's bundled apps (Daybreak, Haze, Reboot to Payload) follow the installed Atmosphère version.
 - Anything unrecognized is listed as **Custom / Local**; bundled or unversioned builds are labeled *Bundled / Custom* instead of a bare "unknown".
+
+### Section filter tabs
+
+Right above the table there are clickable tabs with live counts: **All**, **CFW & Patches**, **Sysmodules & Overlays**, **Homebrew Apps** and **Smash Plugins**. **All** shows everything grouped by section; clicking a tab shows only that section.
 
 Use **Settings...** to turn tracked items on or off, change a GitHub repo, or add custom GitHub repos.
 
@@ -89,10 +94,10 @@ Use **Settings...** to turn tracked items on or off, change a GitHub repo, or ad
 
 `sources_catalog.json` lists every component the app knows about. Each entry has:
 
-- `id`, `name`, `category` (`CFW`, `Patches`, `Sysmodule`, `Overlay`, `Smash Plugin`)
+- `id`, `name`, `category` (`CFW`, `Patches`, `Sysmodule`, `Overlay`, `Homebrew App`, `Smash Plugin`)
 - `repo`: the GitHub `owner/repo` whose latest release is compared with the installed version (blank = no upstream, shown as bundled/custom)
 - `detect`: how to find it on the SD card (`paths`, `title_id`, `toolbox_names`, `files`, `patterns`, `content_contains`, `patches_style`)
-- `version`: how to read the installed version (`toolbox`, `binary` + `version_regex`, `atmosphere`, `unknown`)
+- `version`: how to read the installed version (`toolbox`, `binary` + `version_regex`, `atmosphere`, `nacp` for homebrew apps, `unknown`)
 - `enabled`: set to `false` to hide a component
 
 The catalog in this repository is also the **remote sources manifest**:

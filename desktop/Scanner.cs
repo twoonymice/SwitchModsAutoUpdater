@@ -111,7 +111,7 @@ namespace SwitchAutoUpdater
         public static void Save(List<CatalogEntry> list)
         {
             var sb = new StringBuilder();
-            sb.Append("{\r\n  \"_comment\": \"Switch Mods Auto-Updater sources catalog. Edit freely or refresh from a remote manifest (Settings). category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. enabled=false hides a component.\",\r\n");
+            sb.Append("{\r\n  \"_comment\": \"Switch Mods Auto-Updater sources catalog. Edit freely or refresh from a remote manifest (Settings). category: CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin. enabled=false hides a component.\",\r\n");
             sb.Append("  \"catalog_version\": 1,\r\n  \"smash_title_id\": \"01006A800016E000\",\r\n  \"components\": [\r\n");
             for (int i = 0; i < list.Count; i++)
             {
@@ -154,6 +154,7 @@ namespace SwitchAutoUpdater
         bool Exists(string rel);
         List<FsEntry> List(string relDir);
         byte[] ReadBytes(string rel, int maxBytes);
+        byte[] ReadRange(string rel, long offset, int count);
     }
 
     public class LocalSdFs : ISwitchFs
@@ -184,6 +185,24 @@ namespace SwitchAutoUpdater
                 while (off < n) { int r = fs.Read(buf, off, n - off); if (r <= 0) break; off += r; }
                 return buf;
             }
+        }
+        public byte[] ReadRange(string rel, long offset, int count)
+        {
+            string p = P(rel);
+            if (!File.Exists(p)) return null;
+            try
+            {
+                using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (offset > 0) fs.Seek(offset, SeekOrigin.Begin);
+                    var buf = new byte[count];
+                    int off = 0;
+                    while (off < count) { int r = fs.Read(buf, off, count - off); if (r <= 0) break; off += r; }
+                    if (off < count) Array.Resize(ref buf, off);
+                    return buf;
+                }
+            }
+            catch { return null; }
         }
         public static bool LooksLikeSwitchSd(string driveRoot)
         {
@@ -264,6 +283,26 @@ namespace SwitchAutoUpdater
                     var buf = new byte[65536];
                     int n;
                     while (ms.Length < maxBytes && (n = s.Read(buf, 0, (int)Math.Min(buf.Length, maxBytes - ms.Length))) > 0) ms.Write(buf, 0, n);
+                    return ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+
+        // Reads count bytes starting at offset (FTP REST). Used for NRO asset/NACP metadata without downloading whole apps.
+        public byte[] ReadRange(string rel, long offset, int count)
+        {
+            try
+            {
+                var req = Req(rel, WebRequestMethods.Ftp.DownloadFile);
+                if (offset > 0) req.ContentOffset = offset;
+                using (var r = req.GetResponse())
+                using (var st = r.GetResponseStream())
+                using (var ms = new MemoryStream())
+                {
+                    var buf = new byte[Math.Min(65536, Math.Max(1, count))];
+                    int n;
+                    while (ms.Length < count && (n = st.Read(buf, 0, (int)Math.Min(buf.Length, count - ms.Length))) > 0) ms.Write(buf, 0, n);
                     return ms.ToArray();
                 }
             }
@@ -451,6 +490,8 @@ namespace SwitchAutoUpdater
         public string Name, Category, Path, Installed = "installed", Repo = "", UpdateType = "";
         public bool Custom = false;
         public bool Disabled = false;
+        public string BundledWith = "";   // e.g. "Atmosphère" for apps shipped inside the Atmosphère release
+        public string VersionNote = "";   // explanation when the installed version cannot be compared with GitHub releases
     }
 
     public class ScanResult
@@ -548,6 +589,7 @@ namespace SwitchAutoUpdater
 
             foreach (var e in catalog)
             {
+                if (e.Category == "Homebrew App") continue;   // handled by ScanHomebrew below
                 bool found = false;
                 string where = "";
                 string installed = "";
@@ -645,8 +687,160 @@ namespace SwitchAutoUpdater
                 if (!f.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase)) continue;
                 res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Smash Plugin", Path = pluginDir + "/" + f.Name, Installed = "installed", UpdateType = "Wi-Fi Push", Custom = true });
             }
+            int hbCount = ScanHomebrew(fs, catalog, res);
+
+            res.Log.Add("Homebrew apps: " + hbCount + " .nro file(s) found in /switch/, /switch/<folder>/ and /hbmenu.nro.");
             res.Log.Add("Scan of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected (" + contents.Count + " contents folders, " + overlays.Count + " overlays, " + plugins.Count + " Smash plugin files).");
             return res;
+        }
+
+
+        // ---------------- Homebrew apps ----------------
+        public const string HomebrewUpdateType = "Homebrew - Wi-Fi Push";
+
+        class NroFile { public string Path; public string Name; public long Size; }
+
+        // Normalizes an .nro file name for matching: lower-case, drops ".nro" and surrounding "( )" often added by app stores.
+        static string NormNro(string name)
+        {
+            string n = (name ?? "").Trim().ToLowerInvariant();
+            if (n.EndsWith(".nro")) n = n.Substring(0, n.Length - 4);
+            n = n.Trim();
+            while (n.StartsWith("(") && n.EndsWith(")") && n.Length > 2) n = n.Substring(1, n.Length - 2).Trim();
+            return n;
+        }
+
+        static bool IsNro(FsEntry f) { return !f.IsDir && !f.Name.StartsWith(".") && f.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase); }
+
+        // Reads the NACP title + display version from the NRO asset header (ASET) using small range reads.
+        public static bool ReadNroNacp(ISwitchFs fs, string path, out string title, out string version)
+        {
+            title = ""; version = "";
+            try
+            {
+                var h = fs.ReadRange(path, 0, 0x20);
+                if (h == null || h.Length < 0x20 || Encoding.ASCII.GetString(h, 0x10, 4) != "NRO0") return false;
+                long size = BitConverter.ToUInt32(h, 0x18);
+                var a = fs.ReadRange(path, size, 0x38);
+                if (a == null || a.Length < 0x38 || Encoding.ASCII.GetString(a, 0, 4) != "ASET") return false;
+                long nacpOff = (long)BitConverter.ToUInt64(a, 0x18);
+                long nacpSize = (long)BitConverter.ToUInt64(a, 0x20);
+                if (nacpSize < 0x3070) return false;
+                var n = fs.ReadRange(path, size + nacpOff, 0x3070);
+                if (n == null || n.Length < 0x3070) return false;
+                for (int i = 0; i < 16; i++)
+                {
+                    string t = Utf8Z(n, i * 0x300, 0x200);
+                    if (t.Length > 0) { title = t; break; }
+                }
+                version = Utf8Z(n, 0x3060, 0x10);
+                return title.Length > 0 || version.Length > 0;
+            }
+            catch { return false; }
+        }
+
+        static string Utf8Z(byte[] b, int off, int len)
+        {
+            int end = off;
+            while (end < off + len && end < b.Length && b[end] != 0) end++;
+            return Encoding.UTF8.GetString(b, off, end - off).Trim();
+        }
+
+        static bool HomebrewMatch(CatalogEntry e, NroFile f)
+        {
+            string fn = NormNro(f.Name);
+            foreach (var p in e.Paths)
+            {
+                string pp = p.Trim().TrimStart('/');
+                if (string.Equals(pp, f.Path, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            foreach (var n in e.Files) if (NormNro(n) == fn) return true;
+            foreach (var pat in e.Patterns)
+                if (WildcardMatch(f.Name, pat) || WildcardMatch(fn, NormNro(pat)) || WildcardMatch("(" + fn + ").nro", pat)) return true;
+            return false;
+        }
+
+        static int ScanHomebrew(ISwitchFs fs, List<CatalogEntry> catalog, ScanResult res)
+        {
+            var files = new List<NroFile>();
+            foreach (var f in fs.List(""))
+                if (!f.IsDir && f.Name.Equals("hbmenu.nro", StringComparison.OrdinalIgnoreCase)) files.Add(new NroFile { Path = f.Name, Name = f.Name, Size = f.Size });
+            var top = fs.List("switch");
+            foreach (var f in top) if (IsNro(f)) files.Add(new NroFile { Path = "switch/" + f.Name, Name = f.Name, Size = f.Size });
+            foreach (var d in top)
+            {
+                if (!d.IsDir || d.Name.StartsWith(".")) continue;   // skips .overlays and hidden folders
+                foreach (var f in fs.List("switch/" + d.Name))
+                    if (IsNro(f)) files.Add(new NroFile { Path = "switch/" + d.Name + "/" + f.Name, Name = f.Name, Size = f.Size });
+            }
+
+            var hbCatalog = catalog.Where(e => e.Category == "Homebrew App").ToList();
+            var matchedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string atmoVersion = null;
+
+            foreach (var e in hbCatalog)
+            {
+                var hits = files.Where(f => !matchedFiles.Contains(f.Path) && HomebrewMatch(e, f)).ToList();
+                if (hits.Count == 0) continue;
+                foreach (var h in hits) matchedFiles.Add(h.Path);
+                // Prefer the plain file name over an app-store "(Name).nro" copy for version reading.
+                var primary = hits.OrderBy(h => h.Name.StartsWith("(") ? 1 : 0).ThenBy(h => h.Path.Count(ch => ch == '/')).First();
+                string title, ver;
+                ReadNroNacp(fs, primary.Path, out title, out ver);
+                string installed = ver;
+                if (e.VersionMode == "atmosphere")
+                {
+                    if (atmoVersion == null)
+                    {
+                        atmoVersion = AtmosphereVersion(fs);
+                        if (atmoVersion.Length == 0)
+                        {
+                            // package3 does not always carry a readable version string; reuse the Atmosphère version
+                            // recorded in installed_versions.json (same fallback the Atmosphère row uses).
+                            string kv;
+                            if (ReleaseChecker.LoadKnownVersions().TryGetValue("atmosphere", out kv) && kv != null && Regex.IsMatch(kv, @"\d")) atmoVersion = kv.Trim();
+                        }
+                    }
+                    installed = atmoVersion;
+                }
+                if (string.IsNullOrEmpty(installed) || !Regex.IsMatch(installed, @"\d")) installed = "installed";
+                string where = string.Join(", ", hits.Select(h => h.Path).ToArray());
+                if (hits.Count > 1) where += " (" + hits.Count + " copies)";
+                string repo = e.Repo, dispName = e.Name, vnote = "";
+                // EdiZon.nro may be the original EdiZon or the maintained EdiZon SE fork; tell them apart by the NACP title.
+                if (e.Id == "hb-edizon" && title.IndexOf("SE", StringComparison.Ordinal) >= 0 && title.IndexOf("EdiZon", StringComparison.OrdinalIgnoreCase) >= 0)
+                { repo = "tomvita/EdiZon-SE"; dispName = "EdiZon SE"; }
+                // Breeze's NACP carries an internal label ("Beta 38") that does not match its release tags (betaNNN).
+                if (e.Id == "hb-breeze" && Regex.IsMatch(ver, @"^Beta\s*\d+$", RegexOptions.IgnoreCase) && !Regex.IsMatch(ver, @"\d{3}"))
+                { vnote = "Breeze stores an internal label (" + ver + ") instead of its release version."; installed = "installed"; }
+                res.Components.Add(new DetectedComponent
+                {
+                    Entry = e, Name = dispName, Category = "Homebrew App", Path = where, Installed = installed.TrimEnd('+'),
+                    Repo = repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : HomebrewUpdateType,
+                    Disabled = !e.Enabled, Custom = e.Custom,
+                    BundledWith = e.VersionMode == "atmosphere" ? "Atmosphère" : "", VersionNote = vnote
+                });
+            }
+
+            // Unrecognized homebrew .nro files -> Custom / Local (use the NACP title when available)
+            var seenCustom = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in files)
+            {
+                if (matchedFiles.Contains(f.Path)) continue;
+                string title, ver;
+                ReadNroNacp(fs, f.Path, out title, out ver);
+                string label = title.Length > 0 && !title.Equals(NormNro(f.Name), StringComparison.OrdinalIgnoreCase) ? title + " (" + f.Name + ")" : f.Name;
+                string key = NormNro(f.Name);
+                if (!seenCustom.Add(key)) continue;
+                var dupes = files.Where(x => !matchedFiles.Contains(x.Path) && NormNro(x.Name) == key).Select(x => x.Path).ToList();
+                res.Components.Add(new DetectedComponent
+                {
+                    Name = label + " (Custom / Local)", Category = "Homebrew App", Path = string.Join(", ", dupes.ToArray()),
+                    Installed = (ver.Length > 0 && Regex.IsMatch(ver, @"\d")) ? ver : "installed",
+                    UpdateType = HomebrewUpdateType, Custom = true
+                });
+            }
+            return files.Count;
         }
 
         // Chooses the source based on settings. mode override: null = use settings.
@@ -732,6 +926,28 @@ namespace SwitchAutoUpdater
                 }
                 catch { }
             }
+            if (result[0].Length == 0)
+            {
+                // Repos without GitHub releases (tags only, e.g. archived projects): use the newest tag from the public tags page.
+                try
+                {
+                    var req3 = (HttpWebRequest)WebRequest.Create("https://github.com/" + repo + "/tags");
+                    req3.UserAgent = "SwitchAutoUpdater"; req3.Timeout = 15000;
+                    using (var r3 = req3.GetResponse())
+                    using (var sr3 = new StreamReader(r3.GetResponseStream()))
+                    {
+                        string html = sr3.ReadToEnd();
+                        var mt = Regex.Match(html, "/releases/tag/([^\"?#]+)");
+                        if (!mt.Success) mt = Regex.Match(html, "/" + Regex.Escape(repo) + @"/archive/refs/tags/([^""?#]+)\.(?:zip|tar\.gz)", RegexOptions.IgnoreCase);
+                        if (mt.Success)
+                        {
+                            string tag = Uri.UnescapeDataString(mt.Groups[1].Value);
+                            result = new[] { tag, "https://github.com/" + repo + "/releases/tag/" + tag, "" };
+                        }
+                    }
+                }
+                catch { }
+            }
             lock (Cache) { Cache[repo] = result; }
             return result;
         }
@@ -742,10 +958,24 @@ namespace SwitchAutoUpdater
             if (!m.Success) return null;
             return m.Groups[1].Value.Split('.').Select(x => { int n; int.TryParse(x, out n); return n; }).ToArray();
         }
+        // Date-style versions such as JKSV "12.02.2025" (installed NACP) vs "12/02/2025" (release tag): compare as dates.
+        static DateTime? AsDate(string v)
+        {
+            var m = Regex.Match((v ?? "").Trim().TrimStart('v', 'V'), @"^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$");
+            if (!m.Success) return null;
+            try { return new DateTime(int.Parse(m.Groups[3].Value), int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)); }
+            catch { return null; }
+        }
+
         public static int? Compare(string a, string b)
         {
+            var da = AsDate(a); var db = AsDate(b);
+            if (da != null && db != null) return DateTime.Compare(da.Value, db.Value);
             var pa = Parts(a); var pb = Parts(b);
             if (pa == null || pb == null) return null;
+            // Same digits in the same order but different dot placement (NX-Shell NACP "4.0.1" vs tag "4.01") = same version.
+            string rawA = Regex.Match(a ?? "", @"\d+(?:\.\d+)*").Value.Replace(".", ""), rawB = Regex.Match(b ?? "", @"\d+(?:\.\d+)*").Value.Replace(".", "");
+            if (rawA.Length > 0 && rawA == rawB && (a ?? "").Contains(".") && (b ?? "").Contains(".")) return 0;
             int n = Math.Max(pa.Length, pb.Length);
             for (int i = 0; i < n; i++)
             {
@@ -763,6 +993,7 @@ namespace SwitchAutoUpdater
                 if (c.Disabled) continue;
                 var row = new ComponentRow();
                 row.Component = c.Name;
+                row.Category = c.Category;
                 string installed = c.Installed;
                 if ((installed == "installed" || installed.Length == 0) && knownVersions != null)
                 {
@@ -781,19 +1012,24 @@ namespace SwitchAutoUpdater
                 bool unversioned = IsUnversionedText(installed) || !HasDigits(installed);
                 string label, why;
                 DescribeUnversioned(c, installed, hint, out label, out why);
+                if (c.BundledWith.Length > 0 && unversioned) { label = "Bundled (" + c.BundledWith + ")"; why = "Bundled with " + c.BundledWith + " — updated together with " + c.BundledWith + "."; }
+                if (c.BundledWith.Length > 0 && !unversioned) { label = installed; }
+                if (c.VersionNote.Length > 0) { label = "Installed (no version tag)"; why = c.VersionNote; unversioned = true; }
 
                 if (c.Custom)
                 {
-                    row.Installed = unversioned ? "Custom / Local" : installed;
+                    row.Installed = unversioned ? (c.Category == "Homebrew App" ? "Installed (no version tag)" : "Custom / Local") : installed;
                     row.Status = "Custom / Local"; row.StatusKind = "bundled";
                     row.Compat = "Not in sources_catalog.json — add it in Settings to track updates";
                     rows.Add(row); continue;
                 }
                 if (c.Repo.Length == 0)
                 {
+                    if (c.Category == "Homebrew App" && unversioned) label = "Installed (no version tag)";
                     row.Installed = unversioned ? label : installed;
                     row.Status = "Bundled / Custom"; row.StatusKind = "bundled"; row.Latest = "n/a";
-                    row.Compat = why;
+                    row.Compat = why.Replace("Installed, but no version tag could be read from disk.", "No public GitHub release source — nothing to compare.");
+                    if (!unversioned) row.Compat = "No public GitHub release source — nothing to compare.";
                     rows.Add(row); continue;
                 }
                 row.Installed = unversioned ? label : installed;
@@ -809,7 +1045,7 @@ namespace SwitchAutoUpdater
                 }
                 var cmp = Compare(installed, rel[0]);
                 if (cmp == null) { row.Status = "Bundled / Custom"; row.StatusKind = "bundled"; row.Compat = "No version tag to compare — verify manually before any update"; }
-                else if (cmp < 0) { row.Status = "Update available"; row.StatusKind = "update"; row.Compat = "Check firmware / Atmosphère + cross-plugin ABI compatibility before updating"; }
+                else if (cmp < 0) { row.Status = "Update available"; row.StatusKind = "update"; row.Compat = c.Category == "Homebrew App" ? "Homebrew app — check firmware / Atmosphère compatibility in the release notes before updating" : "Check firmware / Atmosphère + cross-plugin ABI compatibility before updating"; }
                 else if (cmp == 0) { row.Status = "Up to date"; row.StatusKind = "ok"; row.Compat = "—"; }
                 else { row.Status = "Installed newer than latest release"; row.StatusKind = "ok"; row.Compat = "—"; }
                 rows.Add(row);
