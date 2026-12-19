@@ -36,7 +36,7 @@ namespace SwitchAutoUpdater
         public int Ok { get { return Items.Count(i => i.State == "ok"); } }
     }
 
-    // Write access to a Switch SD card (local drive) or Wi-Fi FTP.
+    // Write/delete access to a Switch SD card (local drive) or Wi-Fi FTP.
     public interface IPushTarget
     {
         string Describe();
@@ -44,6 +44,11 @@ namespace SwitchAutoUpdater
         void Put(string rel, string localFile);
         long Size(string rel);
         string ReadText(string rel);
+        bool Exists(string rel);
+        bool IsDir(string rel);
+        List<FsEntry> List(string rel);
+        void DeleteFile(string rel);
+        void DeleteDir(string rel);
     }
 
     public class SdPushTarget : IPushTarget
@@ -56,6 +61,23 @@ namespace SwitchAutoUpdater
         public void Put(string rel, string localFile) { File.Copy(localFile, P(rel), true); }
         public long Size(string rel) { return File.Exists(P(rel)) ? new FileInfo(P(rel)).Length : -1; }
         public string ReadText(string rel) { try { return File.Exists(P(rel)) ? File.ReadAllText(P(rel)) : null; } catch { return null; } }
+        public bool Exists(string rel) { string p = P(rel); return File.Exists(p) || Directory.Exists(p); }
+        public bool IsDir(string rel) { return Directory.Exists(P(rel)); }
+        public List<FsEntry> List(string rel)
+        {
+            var list = new List<FsEntry>();
+            string p = P(rel);
+            if (!Directory.Exists(p)) return list;
+            try
+            {
+                foreach (var d in Directory.GetDirectories(p)) list.Add(new FsEntry { Name = Path.GetFileName(d), IsDir = true, Size = 0 });
+                foreach (var f in Directory.GetFiles(p)) list.Add(new FsEntry { Name = Path.GetFileName(f), IsDir = false, Size = new FileInfo(f).Length });
+            }
+            catch { }
+            return list;
+        }
+        public void DeleteFile(string rel) { string p = P(rel); if (File.Exists(p)) File.Delete(p); }
+        public void DeleteDir(string rel) { string p = P(rel); if (Directory.Exists(p)) Directory.Delete(p, false); }
     }
 
     public class FtpPushTarget : IPushTarget
@@ -104,6 +126,22 @@ namespace SwitchAutoUpdater
         public string ReadText(string rel)
         {
             try { var b = fs.ReadBytes(rel, 65536); return b == null ? null : Encoding.UTF8.GetString(b); } catch { return null; }
+        }
+        public bool Exists(string rel) { return fs.Exists(rel); }
+        public bool IsDir(string rel)
+        {
+            string d = DirOf(rel), n = NameOf(rel);
+            var e = fs.List(d).FirstOrDefault(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase));
+            return e != null && e.IsDir;
+        }
+        public List<FsEntry> List(string rel) { return fs.List(rel); }
+        public void DeleteFile(string rel)
+        {
+            using (var r = Req(rel, WebRequestMethods.Ftp.DeleteFile).GetResponse()) { }
+        }
+        public void DeleteDir(string rel)
+        {
+            using (var r = Req(rel, WebRequestMethods.Ftp.RemoveDirectory).GetResponse()) { }
         }
     }
 

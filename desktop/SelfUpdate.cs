@@ -1,0 +1,368 @@
+// v1.3.0: Dedicated App Self-Updater — checks public GitHub releases (no API rate limit),
+// downloads SwitchModsAutoUpdater-share.zip, extracts SwitchModsAutoUpdater.exe + sources_catalog.json
+// (preserving user configs), writes a %TEMP% swap .bat that waits for PID exit, swaps the exe, and relaunches.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public class AppReleaseInfo
+    {
+        public string Repo = "twoonymice/SwitchModsAutoUpdater";
+        public string LatestTag = "";
+        public string ReleaseUrl = "";
+        public string ShareZipUrl = "";
+        public bool UpdateAvailable = false;
+        public string Error = "";
+    }
+
+    public static class SelfUpdater
+    {
+        public const string DefaultRepo = "twoonymice/SwitchModsAutoUpdater";
+
+        public static string ResolveRepo()
+        {
+            try
+            {
+                var cfg = RemoteSources.LoadConfig();
+                if (!string.IsNullOrEmpty(cfg.SelfUpdateRepo) && cfg.SelfUpdateRepo.Contains("/"))
+                    return cfg.SelfUpdateRepo.Trim();
+            }
+            catch { }
+            return DefaultRepo;
+        }
+
+        public static AppReleaseInfo CheckLatest(string repoOverride = null)
+        {
+            string repo = !string.IsNullOrEmpty(repoOverride) ? repoOverride : ResolveRepo();
+            var info = new AppReleaseInfo { Repo = repo, ReleaseUrl = "https://github.com/" + repo + "/releases/latest" };
+            try
+            {
+                string tag = OfflineBundle.LatestTag(repo);
+                if (string.IsNullOrEmpty(tag))
+                {
+                    info.Error = "Could not determine latest release tag from GitHub.";
+                    return info;
+                }
+                info.LatestTag = tag;
+                info.ReleaseUrl = "https://github.com/" + repo + "/releases/tag/" + tag;
+                var cmp = ReleaseChecker.Compare(tag, RemoteSources.AppVersion);
+                info.UpdateAvailable = cmp != null && cmp.Value > 0;
+
+                var assets = OfflineBundle.AssetUrls(repo, tag);
+                info.ShareZipUrl = assets.FirstOrDefault(u => u.EndsWith("SwitchModsAutoUpdater-share.zip", StringComparison.OrdinalIgnoreCase))
+                    ?? assets.FirstOrDefault(u => u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    ?? "";
+            }
+            catch (Exception ex)
+            {
+                info.Error = ex.Message;
+            }
+            return info;
+        }
+
+        // Downloads share zip to tempDir and extracts SwitchModsAutoUpdater.exe and sources_catalog.json (never touches user configs).
+        public static bool StageRelease(AppReleaseInfo info, string tempDir, out string stagedExe, out string stagedCatalog, out string error)
+        {
+            stagedExe = ""; stagedCatalog = ""; error = "";
+            if (info == null || string.IsNullOrEmpty(info.ShareZipUrl))
+            {
+                error = "No SwitchModsAutoUpdater-share.zip download URL found on release " + (info != null ? info.LatestTag : "") + ".";
+                return false;
+            }
+            Directory.CreateDirectory(tempDir);
+            string zipPath = Path.Combine(tempDir, "SwitchModsAutoUpdater-share.zip");
+            string extractDir = Path.Combine(tempDir, "extracted");
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(info.ShareZipUrl);
+                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+                req.AllowAutoRedirect = true;
+                req.Timeout = 30000;
+                req.ReadWriteTimeout = 180000;
+                using (var resp = req.GetResponse())
+                using (var s = resp.GetResponseStream())
+                using (var f = File.Create(zipPath))
+                    s.CopyTo(f);
+
+                ZipFile.ExtractToDirectory(zipPath, extractDir);
+                stagedExe = Directory.GetFiles(extractDir, "SwitchModsAutoUpdater.exe", SearchOption.AllDirectories).FirstOrDefault() ?? "";
+                stagedCatalog = Directory.GetFiles(extractDir, "sources_catalog.json", SearchOption.AllDirectories).FirstOrDefault() ?? "";
+                if (string.IsNullOrEmpty(stagedExe) || !File.Exists(stagedExe))
+                {
+                    error = "SwitchModsAutoUpdater.exe was not found inside the downloaded release zip.";
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        // Writes a clean %TEMP% swap .bat that waits for waitPid to exit, copies stagedExe -> targetExe (and optional catalog),
+        // optionally relaunches targetExe, and cleans up tempDir + itself.
+        public static string WriteSwapBatch(int waitPid, string stagedExe, string targetExe, string stagedCatalog, string targetCatalog, string tempDir, bool relaunch)
+        {
+            string batPath = Path.Combine(Path.GetTempPath(), "sua_selfupdate_" + Guid.NewGuid().ToString("N") + ".bat");
+            var sb = new StringBuilder();
+            sb.AppendLine("@echo off");
+            sb.AppendLine("setlocal");
+            if (waitPid > 0)
+            {
+                sb.AppendLine(":waitloop");
+                sb.AppendLine("tasklist /FI \"PID eq " + waitPid + "\" 2>NUL | find /I \"" + waitPid + "\" >NUL");
+                sb.AppendLine("if not errorlevel 1 (");
+                sb.AppendLine("  ping -n 2 127.0.0.1 >NUL");
+                sb.AppendLine("  goto waitloop");
+                sb.AppendLine(")");
+            }
+            sb.AppendLine("set retries=0");
+            sb.AppendLine(":copyloop");
+            sb.AppendLine("copy /Y \"" + stagedExe + "\" \"" + targetExe + "\" >NUL 2>&1");
+            sb.AppendLine("if errorlevel 1 (");
+            sb.AppendLine("  set /a retries+=1");
+            sb.AppendLine("  if %retries% LSS 15 (");
+            sb.AppendLine("    ping -n 2 127.0.0.1 >NUL");
+            sb.AppendLine("    goto copyloop");
+            sb.AppendLine("  )");
+            sb.AppendLine(")");
+            if (!string.IsNullOrEmpty(stagedCatalog) && !string.IsNullOrEmpty(targetCatalog))
+            {
+                sb.AppendLine("copy /Y \"" + stagedCatalog + "\" \"" + targetCatalog + "\" >NUL 2>&1");
+            }
+            if (relaunch)
+            {
+                sb.AppendLine("start \"\" \"" + targetExe + "\"");
+            }
+            if (!string.IsNullOrEmpty(tempDir))
+            {
+                sb.AppendLine("rmdir /S /Q \"" + tempDir + "\" >NUL 2>&1");
+            }
+            sb.AppendLine("del \"%~f0\" >NUL 2>&1");
+            File.WriteAllText(batPath, sb.ToString(), Encoding.ASCII);
+            return batPath;
+        }
+
+        public static void LaunchSwapAndExit(string stagedExe, string stagedCatalog, string tempDir)
+        {
+            string targetExe = Assembly.GetExecutingAssembly().Location;
+            string targetCatalog = Path.Combine(Program.BaseDir, "sources_catalog.json");
+            int pid = Process.GetCurrentProcess().Id;
+            string bat = WriteSwapBatch(pid, stagedExe, targetExe, stagedCatalog, targetCatalog, tempDir, true);
+            var psi = new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/C \"" + bat + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            Process.Start(psi);
+            Application.Current.Shutdown();
+        }
+
+        // Automated self-test: stages a dummy share zip & runs the swap .bat against a dummy target exe in %TEMP%.
+        public static bool StageAndSwapTest(out string detail)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "sua_selftest_swap_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                string targetExe = Path.Combine(root, "SwitchModsAutoUpdater.exe");
+                string targetCat = Path.Combine(root, "sources_catalog.json");
+                string userCfg = Path.Combine(root, "updater_config.json");
+                File.WriteAllText(targetExe, "OLD_EXE_BINARY_V123");
+                File.WriteAllText(targetCat, "{\"version\":\"old\"}");
+                File.WriteAllText(userCfg, "{\"keep\":\"my_user_config\"}");
+
+                string stageDir = Path.Combine(root, "stage");
+                Directory.CreateDirectory(stageDir);
+                string stagedExe = Path.Combine(stageDir, "SwitchModsAutoUpdater.exe");
+                string stagedCat = Path.Combine(stageDir, "sources_catalog.json");
+                File.WriteAllText(stagedExe, "NEW_EXE_BINARY_V130");
+                File.WriteAllText(stagedCat, "{\"version\":\"1.3.0\"}");
+
+                string bat = WriteSwapBatch(0, stagedExe, targetExe, stagedCat, targetCat, stageDir, false);
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/C \"" + bat + "\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi))
+                    p.WaitForExit(15000);
+
+                string exeAfter = File.Exists(targetExe) ? File.ReadAllText(targetExe) : "";
+                string catAfter = File.Exists(targetCat) ? File.ReadAllText(targetCat) : "";
+                string cfgAfter = File.Exists(userCfg) ? File.ReadAllText(userCfg) : "";
+                bool ok = exeAfter == "NEW_EXE_BINARY_V130" && catAfter == "{\"version\":\"1.3.0\"}" && cfgAfter == "{\"keep\":\"my_user_config\"}";
+                detail = ok ? "Dummy exe & catalog swapped cleanly; user config preserved." : ("Unexpected state: exe=" + exeAfter + " cat=" + catAfter + " cfg=" + cfgAfter);
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                detail = "Exception: " + ex.Message;
+                return false;
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+    }
+
+    public class SelfUpdateDialog : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+        static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+
+        readonly Action<string> log;
+        TextBlock statusText, detailText;
+        Button actionBtn, closeBtn;
+        AppReleaseInfo releaseInfo;
+
+        public SelfUpdateDialog(Window owner, Action<string> log)
+        {
+            this.log = log;
+            Title = "Update Switch Mods Auto-Updater";
+            Width = 540; SizeToContent = SizeToContent.Height;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
+            ResizeMode = ResizeMode.NoResize;
+
+            var root = new StackPanel { Margin = new Thickness(18) };
+            root.Children.Add(new TextBlock { Text = "Switch Mods Auto-Updater — App Update", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Fg });
+            root.Children.Add(new TextBlock { Text = "Installed version: v" + RemoteSources.AppVersion, Foreground = Muted, Margin = new Thickness(0, 4, 0, 10) });
+
+            var box = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 12) };
+            var bsp = new StackPanel();
+            statusText = new TextBlock { Text = "Checking GitHub for the latest release…", Foreground = Amber, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            detailText = new TextBlock { Text = "Preserves your updater_config.json, ftpsrv settings, and local state.", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            bsp.Children.Add(statusText);
+            bsp.Children.Add(detailText);
+            box.Child = bsp;
+            root.Children.Add(box);
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            actionBtn = MakeBtn("Download & Install Update", true);
+            actionBtn.IsEnabled = false;
+            actionBtn.Click += (s, e) => DoInstall();
+            closeBtn = MakeBtn("Close", false);
+            closeBtn.IsCancel = true;
+            closeBtn.Click += (s, e) => Close();
+            row.Children.Add(actionBtn);
+            row.Children.Add(closeBtn);
+            root.Children.Add(row);
+
+            Content = root;
+            Loaded += (s, e) => CheckAsync();
+        }
+
+        Button MakeBtn(string text, bool primary)
+        {
+            var b = new Button
+            {
+                Content = text, Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(8, 0, 0, 0),
+                Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+            b.Resources.Add(typeof(Border), st);
+            return b;
+        }
+
+        void CheckAsync()
+        {
+            var t = new Thread(() =>
+            {
+                var info = SelfUpdater.CheckLatest();
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    releaseInfo = info;
+                    if (!string.IsNullOrEmpty(info.Error))
+                    {
+                        statusText.Text = "Could not check for updates: " + info.Error;
+                        statusText.Foreground = Red;
+                        return;
+                    }
+                    if (info.UpdateAvailable)
+                    {
+                        statusText.Text = "New version available: " + info.LatestTag + " (current: v" + RemoteSources.AppVersion + ")";
+                        statusText.Foreground = Amber;
+                        actionBtn.Content = "Download & Install " + info.LatestTag;
+                        actionBtn.IsEnabled = !string.IsNullOrEmpty(info.ShareZipUrl);
+                    }
+                    else
+                    {
+                        statusText.Text = "You are up to date (latest: " + info.LatestTag + ").";
+                        statusText.Foreground = Green;
+                        actionBtn.Content = "Reinstall " + info.LatestTag;
+                        actionBtn.IsEnabled = !string.IsNullOrEmpty(info.ShareZipUrl);
+                    }
+                    detailText.Text = !string.IsNullOrEmpty(info.ShareZipUrl)
+                        ? "Release package ready from " + info.Repo + ". Clicking install will download, swap the exe, and relaunch automatically."
+                        : "Release " + info.LatestTag + " found, but no share zip asset is attached yet.";
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        void DoInstall()
+        {
+            if (releaseInfo == null) return;
+            actionBtn.IsEnabled = false;
+            closeBtn.IsEnabled = false;
+            statusText.Text = "Downloading " + releaseInfo.LatestTag + "…";
+            statusText.Foreground = Amber;
+            if (log != null) log("App self-update: downloading " + releaseInfo.ShareZipUrl);
+
+            var t = new Thread(() =>
+            {
+                string tempDir = Path.Combine(Path.GetTempPath(), "sua_app_update_" + Guid.NewGuid().ToString("N"));
+                string stagedExe, stagedCat, err;
+                bool ok = SelfUpdater.StageRelease(releaseInfo, tempDir, out stagedExe, out stagedCat, out err);
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!ok)
+                    {
+                        statusText.Text = "Update failed: " + err;
+                        statusText.Foreground = Red;
+                        actionBtn.IsEnabled = true;
+                        closeBtn.IsEnabled = true;
+                        if (log != null) log("App self-update failed: " + err);
+                        return;
+                    }
+                    statusText.Text = "Downloaded! Swapping executable and relaunching…";
+                    statusText.Foreground = Green;
+                    if (log != null) log("App self-update staged; launching swap script and exiting.");
+                    SelfUpdater.LaunchSwapAndExit(stagedExe, stagedCat, tempDir);
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+    }
+}

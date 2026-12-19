@@ -1,0 +1,420 @@
+// v1.3.0: GameBanana API v11 support for Super Smash Bros. Ultimate (game ID 6498) cosmetic mods in /ultimate/mods/.
+// Strictly scoped to the Smash Mods page — never called during Switch-page startup.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SwitchAutoUpdater
+{
+    public class GbFileInfo
+    {
+        public string FileName = "";
+        public string DownloadUrl = "";
+        public string Md5 = "";
+        public long FileSize = 0;
+    }
+
+    public class GbModProfile
+    {
+        public string ModId = "";
+        public string Name = "";
+        public string Version = "";
+        public long DateUpdated = 0;
+        public string ProfileUrl = "";
+        public List<GbFileInfo> Files = new List<GbFileInfo>();
+
+        public GbFileInfo PrimaryFile
+        {
+            get
+            {
+                if (Files == null || Files.Count == 0) return null;
+                var zip = Files.FirstOrDefault(f => f.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+                return zip ?? Files[0];
+            }
+        }
+
+        public string LatestDisplay
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(Version)) return Version;
+                if (DateUpdated > 0)
+                {
+                    try { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(DateUpdated).ToString("yyyy-MM-dd"); }
+                    catch { }
+                }
+                return "GameBanana #" + ModId;
+            }
+        }
+    }
+
+    public class GbModMapping
+    {
+        public string Folder = "";
+        public string ModId = "";
+        public string Url = "";
+        public string Name = "";
+        public string InstalledVersion = "";
+        public long InstalledDateUpdated = 0;
+        public string InstalledMd5 = "";
+    }
+
+    public class ModInfoToml
+    {
+        public string DisplayName = "";
+        public string Version = "";
+        public string GameBananaId = "";
+        public string GameBananaUrl = "";
+        public string Category = "";
+    }
+
+    public static class GameBananaClient
+    {
+        public const int SsbuGameId = 6498;
+        static readonly Dictionary<string, GbModProfile> ProfileCache = new Dictionary<string, GbModProfile>(StringComparer.OrdinalIgnoreCase);
+
+        public static string MappingPath
+        {
+            get { return Path.Combine(Program.BaseDir, "gamebanana_mods.json"); }
+        }
+
+        // Extracts numeric mod ID from a GameBanana URL like https://gamebanana.com/mods/123456 or raw numeric string.
+        public static string ExtractModId(string urlOrId)
+        {
+            if (string.IsNullOrEmpty(urlOrId)) return "";
+            string s = urlOrId.Trim();
+            if (Regex.IsMatch(s, @"^\d{3,10}$")) return s;
+            var m = Regex.Match(s, @"gamebanana\.com/mods/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        // Parses ARCropolis info.toml for display_name, version, category, and any gamebanana.com/mods/<id> link.
+        public static ModInfoToml ParseInfoToml(string text)
+        {
+            var info = new ModInfoToml();
+            if (string.IsNullOrEmpty(text)) return info;
+            var mName = Regex.Match(text, @"^\s*display_name\s*=\s*""([^""]+)""", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (mName.Success) info.DisplayName = mName.Groups[1].Value.Trim();
+            var mVer = Regex.Match(text, @"^\s*version\s*=\s*""([^""]+)""", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (mVer.Success) info.Version = mVer.Groups[1].Value.Trim();
+            var mCat = Regex.Match(text, @"^\s*category\s*=\s*""([^""]+)""", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            if (mCat.Success) info.Category = mCat.Groups[1].Value.Trim();
+            var mGb = Regex.Match(text, @"https?://(?:www\.)?gamebanana\.com/mods/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
+            if (mGb.Success)
+            {
+                info.GameBananaId = mGb.Groups[1].Value;
+                info.GameBananaUrl = "https://gamebanana.com/mods/" + info.GameBananaId;
+            }
+            return info;
+        }
+
+        static string JsonUnescape(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\").Replace("\\n", "\n").Replace("\\r", "").Replace("\\t", "\t");
+        }
+
+        static string JsonEscape(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n");
+        }
+
+        static string JsonStr(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            return m.Success ? JsonUnescape(m.Groups[1].Value) : "";
+        }
+
+        static long JsonLong(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(\\d+)");
+            long v;
+            return m.Success && long.TryParse(m.Groups[1].Value, out v) ? v : 0;
+        }
+
+        static string ExtractJsonArray(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\\[");
+            if (!m.Success) return "";
+            int start = m.Index + m.Length - 1;
+            int depth = 0; bool inStr = false; bool esc = false;
+            for (int i = start; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (inStr)
+                {
+                    if (esc) { esc = false; continue; }
+                    if (c == '\\') { esc = true; continue; }
+                    if (c == '"') inStr = false;
+                }
+                else
+                {
+                    if (c == '"') inStr = true;
+                    else if (c == '[') depth++;
+                    else if (c == ']') { depth--; if (depth == 0) return json.Substring(start, i - start + 1); }
+                }
+            }
+            return "";
+        }
+
+        static List<string> SplitTopLevelObjects(string arrayJson)
+        {
+            var list = new List<string>();
+            if (string.IsNullOrEmpty(arrayJson)) return list;
+            int depth = 0; int objStart = -1; bool inStr = false; bool esc = false;
+            for (int i = 0; i < arrayJson.Length; i++)
+            {
+                char c = arrayJson[i];
+                if (inStr)
+                {
+                    if (esc) { esc = false; continue; }
+                    if (c == '\\') { esc = true; continue; }
+                    if (c == '"') inStr = false;
+                }
+                else
+                {
+                    if (c == '"') inStr = true;
+                    else if (c == '{') { if (depth == 0) objStart = i; depth++; }
+                    else if (c == '}')
+                    {
+                        depth--;
+                        if (depth == 0 && objStart >= 0) { list.Add(arrayJson.Substring(objStart, i - objStart + 1)); objStart = -1; }
+                    }
+                }
+            }
+            return list;
+        }
+
+        // Parses https://gamebanana.com/apiv11/Mod/<id>/ProfilePage JSON.
+        public static GbModProfile ParseProfilePageJson(string json, string fallbackId)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            var p = new GbModProfile();
+            long idRow = JsonLong(json, "_idRow");
+            p.ModId = idRow > 0 ? idRow.ToString() : (fallbackId ?? "");
+            p.Name = JsonStr(json, "_sName");
+            p.Version = JsonStr(json, "_sVersion");
+            long upd = JsonLong(json, "_tsDateUpdated");
+            long mod = JsonLong(json, "_tsDateModified");
+            p.DateUpdated = upd > 0 ? upd : mod;
+            p.ProfileUrl = JsonStr(json, "_sProfileUrl");
+            if (string.IsNullOrEmpty(p.ProfileUrl) && !string.IsNullOrEmpty(p.ModId))
+                p.ProfileUrl = "https://gamebanana.com/mods/" + p.ModId;
+
+            string filesArr = ExtractJsonArray(json, "_aFiles");
+            foreach (var obj in SplitTopLevelObjects(filesArr))
+            {
+                var fi = new GbFileInfo
+                {
+                    FileName = JsonStr(obj, "_sFile"),
+                    DownloadUrl = JsonStr(obj, "_sDownloadUrl"),
+                    Md5 = JsonStr(obj, "_sMd5Checksum"),
+                    FileSize = JsonLong(obj, "_nFilesize")
+                };
+                if (!string.IsNullOrEmpty(fi.DownloadUrl)) p.Files.Add(fi);
+            }
+            return string.IsNullOrEmpty(p.Name) && p.Files.Count == 0 ? null : p;
+        }
+
+        static string HttpGet(string url)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+            req.Accept = "application/json";
+            req.Timeout = 10000;
+            req.ReadWriteTimeout = 15000;
+            using (var resp = req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                return sr.ReadToEnd();
+        }
+
+        public static GbModProfile FetchProfile(string modId, bool useCache)
+        {
+            modId = ExtractModId(modId);
+            if (string.IsNullOrEmpty(modId)) return null;
+            if (useCache)
+            {
+                lock (ProfileCache)
+                {
+                    GbModProfile cached;
+                    if (ProfileCache.TryGetValue(modId, out cached)) return cached;
+                }
+            }
+            try
+            {
+                string json = HttpGet("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
+                var p = ParseProfilePageJson(json, modId);
+                if (p != null) { lock (ProfileCache) ProfileCache[modId] = p; }
+                return p;
+            }
+            catch { return null; }
+        }
+
+        static string NormalizeTitle(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            s = Regex.Replace(s.ToLowerInvariant(), @"\[[^\]]*\]|\([^\)]*\)", " ");
+            s = Regex.Replace(s, @"[^a-z0-9]+", " ").Trim();
+            return s;
+        }
+
+        // High-confidence SSBU (6498) search lookup: only returns a ModId on exact normalized title match.
+        public static string TryHighConfidenceSearchSsbu(string modTitle)
+        {
+            string normTarget = NormalizeTitle(modTitle);
+            if (normTarget.Length < 4) return "";
+            try
+            {
+                string url = "https://gamebanana.com/apiv11/Util/Search/Results?_sModelName=Mod&_idGameRow=" + SsbuGameId +
+                             "&_sSearchString=" + Uri.EscapeDataString(modTitle) + "&_nPerpage=5";
+                string json = HttpGet(url);
+                string arr = ExtractJsonArray(json, "_aRecords");
+                foreach (var obj in SplitTopLevelObjects(arr))
+                {
+                    string recName = JsonStr(obj, "_sName");
+                    long idRow = JsonLong(obj, "_idRow");
+                    if (idRow <= 0 || string.IsNullOrEmpty(recName)) continue;
+                    string normRec = NormalizeTitle(recName);
+                    if (normRec == normTarget) return idRow.ToString();
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        // Evaluates whether a GameBanana mod has an update compared to local info.toml / saved mapping.
+        // Returns statusKind: "update" | "ok"
+        public static void EvaluateStatus(GbModProfile profile, ModInfoToml toml, GbModMapping mapping, out string installedDisplay, out string latestDisplay, out string statusText, out string statusKind)
+        {
+            string instVer = (toml != null && !string.IsNullOrEmpty(toml.Version)) ? toml.Version : (mapping != null ? mapping.InstalledVersion : "");
+            long instDate = mapping != null ? mapping.InstalledDateUpdated : 0;
+            string instMd5 = mapping != null ? mapping.InstalledMd5 : "";
+
+            installedDisplay = !string.IsNullOrEmpty(instVer) ? instVer : (instDate > 0 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(instDate).ToString("yyyy-MM-dd") : "Installed");
+            latestDisplay = profile != null ? profile.LatestDisplay : "n/a";
+
+            if (profile == null)
+            {
+                statusText = "Installed (local)";
+                statusKind = "ok";
+                return;
+            }
+
+            bool hasUpdate = false;
+            if (!string.IsNullOrEmpty(instVer) && !string.IsNullOrEmpty(profile.Version))
+            {
+                var cmp = ReleaseChecker.Compare(profile.Version, instVer);
+                if (cmp != null) hasUpdate = cmp.Value > 0;
+                else hasUpdate = !string.Equals(profile.Version.Trim(), instVer.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+            else if (instDate > 0 && profile.DateUpdated > instDate)
+            {
+                hasUpdate = true;
+            }
+            else if (!string.IsNullOrEmpty(instMd5) && profile.PrimaryFile != null && !string.IsNullOrEmpty(profile.PrimaryFile.Md5)
+                     && !string.Equals(instMd5, profile.PrimaryFile.Md5, StringComparison.OrdinalIgnoreCase))
+            {
+                hasUpdate = true;
+            }
+
+            if (hasUpdate)
+            {
+                statusText = "Update available (GameBanana)";
+                statusKind = "update";
+            }
+            else if (!string.IsNullOrEmpty(instVer) || instDate > 0 || !string.IsNullOrEmpty(instMd5))
+            {
+                statusText = "Up to date (GameBanana)";
+                statusKind = "ok";
+            }
+            else
+            {
+                statusText = "GameBanana #" + profile.ModId;
+                statusKind = "ok";
+            }
+        }
+
+        // Load persistent local mapping (gamebanana_mods.json).
+        public static Dictionary<string, GbModMapping> LoadMappings(string path = null)
+        {
+            var map = new Dictionary<string, GbModMapping>(StringComparer.OrdinalIgnoreCase);
+            string p = path ?? MappingPath;
+            if (!File.Exists(p)) return map;
+            try
+            {
+                string json = File.ReadAllText(p, Encoding.UTF8);
+                string arr = ExtractJsonArray(json, "mods");
+                foreach (var obj in SplitTopLevelObjects(arr))
+                {
+                    var m = new GbModMapping
+                    {
+                        Folder = JsonStr(obj, "folder"),
+                        ModId = JsonStr(obj, "mod_id"),
+                        Url = JsonStr(obj, "url"),
+                        Name = JsonStr(obj, "name"),
+                        InstalledVersion = JsonStr(obj, "installed_version"),
+                        InstalledDateUpdated = JsonLong(obj, "installed_date_updated"),
+                        InstalledMd5 = JsonStr(obj, "installed_md5")
+                    };
+                    if (!string.IsNullOrEmpty(m.Folder) && !string.IsNullOrEmpty(m.ModId))
+                        map[m.Folder] = m;
+                }
+            }
+            catch { }
+            return map;
+        }
+
+        public static void SaveMappings(Dictionary<string, GbModMapping> map, string path = null)
+        {
+            string p = path ?? MappingPath;
+            var sb = new StringBuilder();
+            sb.AppendLine("{");
+            sb.AppendLine("  \"mods\": [");
+            var items = map.Values.OrderBy(x => x.Folder, StringComparer.OrdinalIgnoreCase).ToList();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var m = items[i];
+                sb.Append("    { ");
+                sb.Append("\"folder\": \"" + JsonEscape(m.Folder) + "\", ");
+                sb.Append("\"mod_id\": \"" + JsonEscape(m.ModId) + "\", ");
+                sb.Append("\"url\": \"" + JsonEscape(m.Url) + "\", ");
+                sb.Append("\"name\": \"" + JsonEscape(m.Name) + "\", ");
+                sb.Append("\"installed_version\": \"" + JsonEscape(m.InstalledVersion) + "\", ");
+                sb.Append("\"installed_date_updated\": " + m.InstalledDateUpdated + ", ");
+                sb.Append("\"installed_md5\": \"" + JsonEscape(m.InstalledMd5) + "\"");
+                sb.Append(i < items.Count - 1 ? " }," : " }");
+                sb.AppendLine();
+            }
+            sb.AppendLine("  ]");
+            sb.AppendLine("}");
+            File.WriteAllText(p, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        public static void SaveSingleMapping(GbModMapping entry, string path = null)
+        {
+            var map = LoadMappings(path);
+            map[entry.Folder] = entry;
+            SaveMappings(map, path);
+        }
+
+        public static void DownloadFile(string url, string destPath)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+            req.AllowAutoRedirect = true;
+            req.Timeout = 30000;
+            req.ReadWriteTimeout = 180000;
+            using (var resp = req.GetResponse())
+            using (var s = resp.GetResponseStream())
+            using (var f = File.Create(destPath))
+                s.CopyTo(f);
+        }
+    }
+}

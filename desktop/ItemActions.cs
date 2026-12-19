@@ -1,0 +1,767 @@
+// v1.3.0: Per-item Update and Uninstall engines + dark WPF confirmation dialogs.
+// Supports tracked GitHub/catalog items, single files (.nro/.ovl/.bin), recursive folders (sysmodules, homebrew, cosmetic mods),
+// and GameBanana or local .zip/folder updates for /ultimate/mods/ cosmetic mods.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+
+namespace SwitchAutoUpdater
+{
+    public class UninstallRequest
+    {
+        public string Name = "";
+        public string Category = "";
+        public List<string> TargetPaths = new List<string>();
+        public string Warning = "";
+    }
+
+    public class UninstallResult
+    {
+        public bool Ok, Refused;
+        public string Message = "";
+        public int DeletedFiles, DeletedDirs;
+        public List<string> ProtectedSkipped = new List<string>();
+        public List<string> Log = new List<string>();
+    }
+
+    public static class UninstallEngine
+    {
+        // Personal configs / credentials are NEVER deleted during uninstall.
+        // Note: unlike OfflineBundle.IsProtected, this intentionally allows deleting a specific user-selected
+        // cosmetic mod under ultimate/mods/<mod>/ while still protecting all system/user config files.
+        public static bool IsProtectedConfig(string rel)
+        {
+            if (string.IsNullOrEmpty(rel)) return true;
+            string p = rel.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+            string file = p.Substring(p.LastIndexOf('/') + 1);
+            if (file == "config.ini" || file == "ftpsrv_config.ini" || file == "hekate_ipl.ini" ||
+                file == "override_config.ini" || file == "settings.ini" || file == "system_settings.ini" ||
+                file == "exosphere.ini" || file == "emummc.txt" || file == "default.txt") return true;
+            if (file == "prod.keys" || file == "title.keys" || file.EndsWith(".keys")) return true;
+            if (p.StartsWith("config/ftpsrv/")) return true;
+            if (p.StartsWith("atmosphere/config/") && !p.StartsWith("atmosphere/config_templates/")) return true;
+            if (p.StartsWith("atmosphere/hosts/")) return true;
+            if (p.StartsWith("bootloader/ini/")) return true;
+            if (p.StartsWith("ultimate/autoupdater/")) return true;
+            return false;
+        }
+
+        public static string CriticalWarning(ComponentRow row)
+        {
+            if (row == null) return "";
+            string n = (row.Component ?? "").ToLowerInvariant();
+            string id = (row.CatalogId ?? "").ToLowerInvariant();
+            if (id == "atmosphere" || n.StartsWith("atmosph"))
+                return "CRITICAL CFW WARNING: Removing Atmosphère binaries will prevent your Switch from booting into CFW until you reinstall Atmosphère on the SD card. Personal configs (exosphere.ini, hosts/, config/, contents/) will be preserved.";
+            if (id == "hekate" || n.StartsWith("hekate"))
+                return "CRITICAL BOOTLOADER WARNING: Removing Hekate files will prevent Hekate from loading until reinstalled on the SD card. Your bootloader/hekate_ipl.ini and bootloader/ini/ configs will be preserved.";
+            if (id == "ftpsrv" || n.Contains("ftpsrv"))
+                return "WARNING: Removing ftpsrv will immediately disable Wi-Fi FTP access on your Switch after reboot. You will need to plug the SD card into your PC to reinstall it.";
+            if (id == "arcropolis" || n.Contains("arcropolis"))
+                return "WARNING: Removing ARCropolis will disable all Smash Ultimate cosmetic mods in /ultimate/mods/ until reinstalled.";
+            if (id == "skyline" || id == "ozone" || n.Contains("skyline") || n.Contains("ozone"))
+                return "WARNING: Removing Skyline / Ozone will stop all Smash Ultimate plugins in skyline/plugins/ from loading.";
+            return "";
+        }
+
+        public static UninstallRequest BuildRequest(ComponentRow row, List<CatalogEntry> catalog)
+        {
+            var req = new UninstallRequest
+            {
+                Name = row != null ? (row.Component ?? "") : "",
+                Category = row != null ? (row.Category ?? "") : "",
+                Warning = CriticalWarning(row)
+            };
+            if (row == null) return req;
+
+            string id = (row.CatalogId ?? "").ToLowerInvariant();
+            string n = (row.Component ?? "").ToLowerInvariant();
+            if (id == "atmosphere" || n.StartsWith("atmosph"))
+            {
+                req.TargetPaths.AddRange(new[] { "atmosphere/package3", "atmosphere/reboot_payload.bin", "atmosphere/stratosphere.romfs", "atmosphere/hbl.nsp" });
+                return req;
+            }
+            if (id == "hekate" || n.StartsWith("hekate"))
+            {
+                req.TargetPaths.AddRange(new[] { "bootloader/sys", "bootloader/res", "bootloader/update.bin" });
+                return req;
+            }
+
+            if (!string.IsNullOrEmpty(row.SwitchPath))
+            {
+                req.TargetPaths.Add(row.SwitchPath.Trim('/'));
+                return req;
+            }
+            if (!string.IsNullOrEmpty(row.TargetPath))
+            {
+                req.TargetPaths.Add(row.TargetPath.Trim('/'));
+                return req;
+            }
+            if (catalog != null)
+            {
+                var e = catalog.FirstOrDefault(c => c.Name.Equals(row.Component ?? "", StringComparison.OrdinalIgnoreCase) || c.Id.Equals(row.CatalogId ?? "", StringComparison.OrdinalIgnoreCase));
+                if (e != null)
+                {
+                    if (!string.IsNullOrEmpty(e.TargetPath)) req.TargetPaths.Add(e.TargetPath.Trim('/'));
+                    else if (!string.IsNullOrEmpty(e.TitleId)) req.TargetPaths.Add("atmosphere/contents/" + e.TitleId);
+                    else if (e.Category == "Overlay" && e.Files.Count > 0) req.TargetPaths.Add("switch/.overlays/" + e.Files[0]);
+                    else if (e.Category == "Smash Plugin" && e.Files.Count > 0) req.TargetPaths.Add("atmosphere/contents/" + Catalog.SmashTitleId() + "/romfs/skyline/plugins/" + e.Files[0]);
+                }
+            }
+            return req;
+        }
+
+        static bool SafePath(string rel)
+        {
+            if (string.IsNullOrEmpty(rel) || rel.Contains(":")) return false;
+            string p = rel.Replace('\\', '/').Trim('/');
+            if (p.Length == 0 || p.Split('/').Any(s => s == "..")) return false;
+            // Never allow deleting top-level root folders like "atmosphere", "bootloader", "switch", "ultimate", "ultimate/mods"
+            string lo = p.ToLowerInvariant();
+            if (lo == "atmosphere" || lo == "bootloader" || lo == "switch" || lo == "ultimate" || lo == "ultimate/mods" || lo == "config" || lo == "atmosphere/contents")
+                return false;
+            return true;
+        }
+
+        static bool DeleteRecursive(IPushTarget target, string rel, UninstallResult res, Action<string> log)
+        {
+            rel = rel.Replace('\\', '/').Trim('/');
+            if (!SafePath(rel)) { log("Skipped unsafe path: " + rel); return false; }
+            if (IsProtectedConfig(rel))
+            {
+                res.ProtectedSkipped.Add(rel);
+                log("Protected config preserved: " + rel);
+                return false;
+            }
+            if (!target.Exists(rel)) { log("Not present (already gone): " + rel); return true; }
+
+            if (!target.IsDir(rel))
+            {
+                target.DeleteFile(rel);
+                res.DeletedFiles++;
+                log("Deleted file: " + rel);
+                return true;
+            }
+
+            bool allChildrenRemoved = true;
+            var entries = target.List(rel);
+            foreach (var entry in entries)
+            {
+                if (entry.Name == "." || entry.Name == "..") continue;
+                string child = rel + "/" + entry.Name;
+                if (!DeleteRecursive(target, child, res, log)) allChildrenRemoved = false;
+            }
+            if (allChildrenRemoved)
+            {
+                try
+                {
+                    target.DeleteDir(rel);
+                    res.DeletedDirs++;
+                    log("Deleted folder: " + rel + "/");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    log("Could not remove folder " + rel + ": " + ex.Message);
+                    return false;
+                }
+            }
+            log("Kept folder " + rel + "/ because it contains preserved personal config files.");
+            return false;
+        }
+
+        public static UninstallResult Run(UninstallRequest req, IPushTarget target, Action<string> progress)
+        {
+            var res = new UninstallResult();
+            Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
+            if (target == null) { res.Message = "Could not connect to the Switch over Wi-Fi FTP or find a Switch SD card."; return res; }
+            if (req == null || req.TargetPaths.Count == 0) { res.Message = "No Switch file or folder path is known for this component."; return res; }
+
+            log("Checking the Smash heartbeat guard (two reads, 3 s apart)…");
+            int hb = PushEngine.HeartbeatState(target);
+            if (hb == 1)
+            {
+                res.Refused = true;
+                res.Message = "Uninstall refused: Smash is running on the Switch. Close Smash (return to the Home Menu) and try again. Nothing was deleted.";
+                log("REFUSED: Smash heartbeat is changing — Smash is running.");
+                return res;
+            }
+            log(hb == 0 ? "Smash heartbeat guard: Smash not running." : "Smash heartbeat guard: state unknown.");
+
+            try
+            {
+                foreach (var path in req.TargetPaths)
+                {
+                    DeleteRecursive(target, path, res, log);
+                }
+                res.Ok = true;
+                res.Message = "Uninstalled " + req.Name + ": removed " + res.DeletedFiles + " file(s) and " + res.DeletedDirs + " folder(s)." +
+                              (res.ProtectedSkipped.Count > 0 ? " Preserved " + res.ProtectedSkipped.Count + " protected config file(s)." : "");
+                log(res.Message);
+            }
+            catch (Exception ex)
+            {
+                res.Ok = false;
+                res.Message = "Uninstall failed: " + ex.Message;
+                log(res.Message);
+            }
+            return res;
+        }
+    }
+
+    public class CosmeticUpdateResult
+    {
+        public bool Ok, Refused;
+        public string Message = "";
+        public int UploadedFiles, VerifiedFiles;
+        public List<string> Log = new List<string>();
+    }
+
+    public static class CosmeticModUpdater
+    {
+        // Extracts a .zip (stripping a single redundant top-level wrapper folder if present) or uses a local folder,
+        // runs the Smash heartbeat guard, clears the existing /ultimate/mods/<modFolder>/ and pushes the new files with size verification.
+        public static CosmeticUpdateResult ReplaceMod(string modFolder, string localZipOrDir, IPushTarget target, Action<string> progress)
+        {
+            var res = new CosmeticUpdateResult();
+            Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
+            if (target == null) { res.Message = "Could not connect to the Switch over Wi-Fi FTP or find a Switch SD card."; return res; }
+            if (string.IsNullOrEmpty(modFolder) || modFolder.Contains("/") || modFolder.Contains("\\") || modFolder.Contains(".."))
+            {
+                res.Message = "Invalid mod folder name.";
+                return res;
+            }
+            if (string.IsNullOrEmpty(localZipOrDir) || (!File.Exists(localZipOrDir) && !Directory.Exists(localZipOrDir)))
+            {
+                res.Message = "Selected replacement file or folder does not exist.";
+                return res;
+            }
+
+            string tempExtract = null;
+            try
+            {
+                string srcRoot = localZipOrDir;
+                if (File.Exists(localZipOrDir))
+                {
+                    if (!localZipOrDir.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res.Message = "Only .zip archives or extracted mod folders are supported natively. Please extract " + Path.GetFileName(localZipOrDir) + " first and select the folder.";
+                        return res;
+                    }
+                    tempExtract = Path.Combine(Path.GetTempPath(), "sua_mod_extract_" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(tempExtract);
+                    log("Extracting " + Path.GetFileName(localZipOrDir) + "…");
+                    ZipFile.ExtractToDirectory(localZipOrDir, tempExtract);
+                    srcRoot = UnwrapSingleModFolder(tempExtract);
+                }
+
+                var files = Directory.GetFiles(srcRoot, "*", SearchOption.AllDirectories)
+                    .Select(f => f.Substring(srcRoot.Length).TrimStart('\\', '/').Replace('\\', '/'))
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (files.Count == 0)
+                {
+                    res.Message = "No files found inside the selected mod source.";
+                    return res;
+                }
+
+                log("Checking the Smash heartbeat guard (two reads, 3 s apart)…");
+                int hb = PushEngine.HeartbeatState(target);
+                if (hb == 1)
+                {
+                    res.Refused = true;
+                    res.Message = "Mod update refused: Smash is running on the Switch. Close Smash (return to the Home Menu) and try again. Nothing was written.";
+                    log("REFUSED: Smash heartbeat is changing — Smash is running.");
+                    return res;
+                }
+                log("Smash heartbeat guard: OK.");
+
+                string remoteBase = "ultimate/mods/" + modFolder;
+                if (target.Exists(remoteBase))
+                {
+                    log("Clearing existing files in " + remoteBase + "/…");
+                    var clearReq = new UninstallRequest { Name = modFolder, Category = "Cosmetic Mod" };
+                    clearReq.TargetPaths.Add(remoteBase);
+                    // Already passed heartbeat guard above; delete recursively directly via helper
+                    ClearModDir(target, remoteBase, log);
+                }
+
+                target.MakeDir(remoteBase);
+                log("Uploading " + files.Count + " file(s) to " + remoteBase + "/…");
+                foreach (var rel in files)
+                {
+                    string localFile = Path.Combine(srcRoot, rel.Replace('/', Path.DirectorySeparatorChar));
+                    string remoteFile = remoteBase + "/" + rel;
+                    int slash = remoteFile.LastIndexOf('/');
+                    if (slash > 0) target.MakeDir(remoteFile.Substring(0, slash));
+                    target.Put(remoteFile, localFile);
+                    res.UploadedFiles++;
+                    long expected = new FileInfo(localFile).Length;
+                    long actual = target.Size(remoteFile);
+                    if (actual == expected) res.VerifiedFiles++;
+                    else log("Size mismatch on " + remoteFile + " (expected " + expected + ", got " + actual + ")");
+                }
+
+                res.Ok = res.UploadedFiles == files.Count && res.VerifiedFiles == files.Count;
+                res.Message = res.Ok
+                    ? "Updated cosmetic mod \"" + modFolder + "\" (" + res.VerifiedFiles + " file(s) uploaded and size-verified)."
+                    : "Uploaded " + res.UploadedFiles + " file(s), verified " + res.VerifiedFiles + " of " + files.Count + ".";
+                log(res.Message);
+                return res;
+            }
+            catch (Exception ex)
+            {
+                res.Ok = false;
+                res.Message = "Cosmetic mod update failed: " + ex.Message;
+                log(res.Message);
+                return res;
+            }
+            finally
+            {
+                if (tempExtract != null) try { Directory.Delete(tempExtract, true); } catch { }
+            }
+        }
+
+        static void ClearModDir(IPushTarget target, string rel, Action<string> log)
+        {
+            if (!target.Exists(rel)) return;
+            if (!target.IsDir(rel)) { target.DeleteFile(rel); return; }
+            foreach (var e in target.List(rel))
+            {
+                if (e.Name == "." || e.Name == "..") continue;
+                ClearModDir(target, rel + "/" + e.Name, log);
+            }
+            try { target.DeleteDir(rel); } catch { }
+        }
+
+        static string UnwrapSingleModFolder(string dir)
+        {
+            // If zip has a single top-level folder (and no top-level files like info.toml or config.json), unwrap it
+            // unless that single folder is itself an ARCropolis content folder (fighter, stage, ui, sound, effect, camera, param, assist, item, pokemon).
+            var arcFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                { "fighter", "stage", "ui", "sound", "effect", "camera", "param", "assist", "item", "pokemon", "prebuilt", "stream;" };
+            string cur = dir;
+            for (int depth = 0; depth < 3; depth++)
+            {
+                var files = Directory.GetFiles(cur);
+                var dirs = Directory.GetDirectories(cur);
+                if (files.Length == 0 && dirs.Length == 1)
+                {
+                    string name = Path.GetFileName(dirs[0]);
+                    if (arcFolders.Contains(name)) break;
+                    cur = dirs[0];
+                }
+                else break;
+            }
+            return cur;
+        }
+    }
+
+    // Dark WPF confirmation dialog for uninstalling a single component or cosmetic mod.
+    public class UninstallDialog : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush RedBg = new SolidColorBrush(Color.FromRgb(0x8C, 0x26, 0x2E));
+        static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+        static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+
+        readonly UninstallRequest req;
+        readonly Func<ISwitchFs> openTarget;
+        readonly Action<string> log;
+        readonly Action onDone;
+        TextBlock statusText;
+        Button confirmBtn, closeBtn;
+
+        public UninstallDialog(Window owner, UninstallRequest req, Func<ISwitchFs> openTarget, Action<string> log, Action onDone)
+        {
+            this.req = req; this.openTarget = openTarget; this.log = log; this.onDone = onDone;
+            Title = "Uninstall — " + req.Name;
+            Width = 560; SizeToContent = SizeToContent.Height;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
+            ResizeMode = ResizeMode.NoResize;
+
+            var root = new StackPanel { Margin = new Thickness(18) };
+            root.Children.Add(new TextBlock { Text = "Uninstall " + req.Name + "?", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Fg });
+
+            if (!string.IsNullOrEmpty(req.Warning))
+            {
+                var warnBorder = new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x1D, 0x22)),
+                    BorderBrush = Red, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 10, 0, 0)
+                };
+                warnBorder.Child = new TextBlock { Text = req.Warning, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB4, 0xB4)), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
+                root.Children.Add(warnBorder);
+            }
+
+            root.Children.Add(new TextBlock { Text = "The following path(s) on the Switch will be deleted:", Foreground = Muted, Margin = new Thickness(0, 10, 0, 4) });
+            var pathBox = new Border { Background = Panel, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8, 10, 8) };
+            pathBox.Child = new TextBlock
+            {
+                Text = req.TargetPaths.Count > 0 ? string.Join("\n", req.TargetPaths.Select(p => "/" + p.Trim('/')).ToArray()) : "(No path detected)",
+                Foreground = Fg, FontFamily = new FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap
+            };
+            root.Children.Add(pathBox);
+
+            root.Children.Add(new TextBlock
+            {
+                Text = "Personal config files (ftpsrv_config.ini, hekate_ipl.ini, exosphere.ini, hosts/) are protected and will NOT be deleted. The 3-second Smash heartbeat guard runs first.",
+                Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 8, 0, 10), TextWrapping = TextWrapping.Wrap
+            });
+
+            statusText = new TextBlock { Text = "", Foreground = Amber, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
+            root.Children.Add(statusText);
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            confirmBtn = MakeBtn("Confirm Uninstall", true);
+            confirmBtn.IsEnabled = req.TargetPaths.Count > 0;
+            confirmBtn.Click += (s, e) => RunUninstall();
+            closeBtn = MakeBtn("Cancel", false);
+            closeBtn.IsCancel = true;
+            closeBtn.Click += (s, e) => Close();
+            row.Children.Add(confirmBtn);
+            row.Children.Add(closeBtn);
+            root.Children.Add(row);
+
+            Content = root;
+        }
+
+        Button MakeBtn(string text, bool danger)
+        {
+            var b = new Button
+            {
+                Content = text, Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(8, 0, 0, 0),
+                Foreground = Fg, Background = danger ? RedBg : Panel2, BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+            b.Resources.Add(typeof(Border), st);
+            return b;
+        }
+
+        void RunUninstall()
+        {
+            confirmBtn.IsEnabled = false;
+            closeBtn.IsEnabled = false;
+            statusText.Text = "Connecting to Switch and checking Smash heartbeat…";
+            statusText.Foreground = Amber;
+            var t = new Thread(() =>
+            {
+                ISwitchFs fs = null;
+                try { fs = openTarget(); } catch { }
+                var target = fs != null ? PushEngine.Wrap(fs, null) : null;
+                var res = UninstallEngine.Run(req, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); });
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    closeBtn.IsEnabled = true;
+                    closeBtn.Content = "Close";
+                    statusText.Text = res.Message;
+                    statusText.Foreground = res.Refused ? Amber : (res.Ok ? Green : Red);
+                    if (res.Ok && onDone != null) onDone();
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+    }
+
+    // Dark WPF dialog for updating a cosmetic mod in /ultimate/mods/<folder> via GameBanana or local .zip / folder.
+    public class CosmeticModUpdateDialog : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+        static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+
+        readonly ComponentRow row;
+        readonly string modFolder;
+        readonly Func<ISwitchFs> openTarget;
+        readonly Action<string> log;
+        readonly Action onDone;
+
+        TextBox gbUrlBox;
+        TextBlock gbInfoText, statusText;
+        Button gbResolveBtn, gbUpdateBtn, localZipBtn, localFolderBtn, closeBtn;
+        GbModProfile currentProfile;
+
+        public CosmeticModUpdateDialog(Window owner, ComponentRow row, Func<ISwitchFs> openTarget, Action<string> log, Action onDone)
+        {
+            this.row = row;
+            this.modFolder = ExtractModFolder(row);
+            this.openTarget = openTarget;
+            this.log = log;
+            this.onDone = onDone;
+
+            Title = "Update Cosmetic Mod — " + row.Component;
+            Width = 600; SizeToContent = SizeToContent.Height;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
+            ResizeMode = ResizeMode.NoResize;
+
+            var root = new StackPanel { Margin = new Thickness(18) };
+            root.Children.Add(new TextBlock { Text = "Update Cosmetic Mod: " + row.Component, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Fg });
+            root.Children.Add(new TextBlock { Text = "Switch path: /ultimate/mods/" + modFolder + "/", Foreground = Muted, FontFamily = new FontFamily("Consolas"), FontSize = 12, Margin = new Thickness(0, 4, 0, 12) });
+
+            // GameBanana section
+            var gbBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 12) };
+            var gbSp = new StackPanel();
+            gbSp.Children.Add(new TextBlock { Text = "Option 1: Update from GameBanana (SSBU)", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 6) });
+            var urlRow = new DockPanel { LastChildFill = true };
+            gbResolveBtn = MakeBtn("Link / Check", false);
+            gbResolveBtn.Margin = new Thickness(8, 0, 0, 0);
+            gbResolveBtn.Click += (s, e) => ResolveGbUrlAsync();
+            DockPanel.SetDock(gbResolveBtn, Dock.Right);
+            urlRow.Children.Add(gbResolveBtn);
+            gbUrlBox = new TextBox
+            {
+                Text = !string.IsNullOrEmpty(row.GameBananaUrl) ? row.GameBananaUrl : "",
+                Background = Panel2, Foreground = Fg, CaretBrush = Fg, BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x42, 0x54)), Padding = new Thickness(8, 5, 8, 5),
+                ToolTip = "Paste a GameBanana mod URL, e.g. https://gamebanana.com/mods/123456"
+            };
+            urlRow.Children.Add(gbUrlBox);
+            gbSp.Children.Add(urlRow);
+
+            gbInfoText = new TextBlock { Text = string.IsNullOrEmpty(row.GameBananaId) ? "Not linked to GameBanana yet. Paste a GameBanana mod URL above and click Link / Check." : "Loading GameBanana mod #" + row.GameBananaId + "…", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 6, 0, 8), TextWrapping = TextWrapping.Wrap };
+            gbSp.Children.Add(gbInfoText);
+
+            gbUpdateBtn = MakeBtn("Download & Push from GameBanana", true);
+            gbUpdateBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            gbUpdateBtn.IsEnabled = false;
+            gbUpdateBtn.Click += (s, e) => UpdateFromGameBanana();
+            gbSp.Children.Add(gbUpdateBtn);
+            gbBorder.Child = gbSp;
+            root.Children.Add(gbBorder);
+
+            // Local file/folder section
+            var locBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10) };
+            var locSp = new StackPanel();
+            locSp.Children.Add(new TextBlock { Text = "Option 2: Replace from Local PC (.zip or Folder)", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 6) });
+            var locBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            localZipBtn = MakeBtn("Select Replacement .zip…", false);
+            localZipBtn.Margin = new Thickness(0, 0, 8, 0);
+            localZipBtn.Click += (s, e) => PickLocalZip();
+            localFolderBtn = MakeBtn("Select Replacement Folder…", false);
+            localFolderBtn.Click += (s, e) => PickLocalFolder();
+            locBtns.Children.Add(localZipBtn);
+            locBtns.Children.Add(localFolderBtn);
+            locSp.Children.Add(locBtns);
+            locBorder.Child = locSp;
+            root.Children.Add(locBorder);
+
+            statusText = new TextBlock { Text = "The 3-second Smash heartbeat safety guard runs before any files are replaced.", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
+            root.Children.Add(statusText);
+
+            var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            closeBtn = MakeBtn("Close", false);
+            closeBtn.IsCancel = true;
+            closeBtn.Click += (s, e) => Close();
+            bottom.Children.Add(closeBtn);
+            root.Children.Add(bottom);
+
+            Content = root;
+            Loaded += (s, e) => { if (!string.IsNullOrEmpty(row.GameBananaId)) ResolveGbUrlAsync(); };
+        }
+
+        static string ExtractModFolder(ComponentRow r)
+        {
+            string p = (r.SwitchPath ?? "").Replace('\\', '/').Trim('/');
+            if (p.StartsWith("ultimate/mods/", StringComparison.OrdinalIgnoreCase))
+                return p.Substring("ultimate/mods/".Length).Trim('/');
+            return (r.Component ?? "").Trim();
+        }
+
+        Button MakeBtn(string text, bool primary)
+        {
+            var b = new Button
+            {
+                Content = text, Padding = new Thickness(14, 6, 14, 6),
+                Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+            b.Resources.Add(typeof(Border), st);
+            return b;
+        }
+
+        void SetWorking(bool on)
+        {
+            gbResolveBtn.IsEnabled = !on;
+            gbUpdateBtn.IsEnabled = !on && currentProfile != null && currentProfile.PrimaryFile != null;
+            localZipBtn.IsEnabled = !on;
+            localFolderBtn.IsEnabled = !on;
+            closeBtn.IsEnabled = !on;
+        }
+
+        void ResolveGbUrlAsync()
+        {
+            string input = gbUrlBox.Text.Trim();
+            string id = GameBananaClient.ExtractModId(input);
+            if (string.IsNullOrEmpty(id)) id = row.GameBananaId ?? "";
+            if (string.IsNullOrEmpty(id))
+            {
+                gbInfoText.Text = "Please enter a valid GameBanana mod URL (e.g. https://gamebanana.com/mods/123456) or numeric mod ID.";
+                gbInfoText.Foreground = Red;
+                return;
+            }
+            gbResolveBtn.IsEnabled = false;
+            gbInfoText.Text = "Querying GameBanana API v11 for mod #" + id + "…";
+            gbInfoText.Foreground = Amber;
+
+            var t = new Thread(() =>
+            {
+                var prof = GameBananaClient.FetchProfile(id, false);
+                if (prof != null)
+                {
+                    var map = GameBananaClient.LoadMappings();
+                    GbModMapping existing;
+                    map.TryGetValue(modFolder, out existing);
+                    var entry = existing ?? new GbModMapping { Folder = modFolder };
+                    entry.ModId = prof.ModId;
+                    entry.Url = prof.ProfileUrl;
+                    entry.Name = prof.Name;
+                    GameBananaClient.SaveSingleMapping(entry);
+                }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    gbResolveBtn.IsEnabled = true;
+                    currentProfile = prof;
+                    if (prof == null)
+                    {
+                        gbInfoText.Text = "Could not load GameBanana mod #" + id + ". Check the URL and your internet connection.";
+                        gbInfoText.Foreground = Red;
+                        gbUpdateBtn.IsEnabled = false;
+                        return;
+                    }
+                    gbUrlBox.Text = prof.ProfileUrl;
+                    var pf = prof.PrimaryFile;
+                    gbInfoText.Text = prof.Name + "  ·  Latest: " + prof.LatestDisplay + (pf != null ? ("  ·  File: " + pf.FileName) : "  ·  No downloadable file found");
+                    gbInfoText.Foreground = pf != null ? Green : Amber;
+                    gbUpdateBtn.IsEnabled = pf != null;
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        void UpdateFromGameBanana()
+        {
+            if (currentProfile == null || currentProfile.PrimaryFile == null) return;
+            var pf = currentProfile.PrimaryFile;
+            if (MessageBox.Show(this,
+                "Download \"" + pf.FileName + "\" from GameBanana and replace /ultimate/mods/" + modFolder + "/ on your Switch?\n\nThe 3-second Smash heartbeat safety guard will run first.",
+                "Update Cosmetic Mod from GameBanana", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            SetWorking(true);
+            statusText.Text = "Downloading " + pf.FileName + " from GameBanana…";
+            statusText.Foreground = Amber;
+            var prof = currentProfile;
+
+            var t = new Thread(() =>
+            {
+                string tmpDir = Path.Combine(Path.GetTempPath(), "sua_gb_dl_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmpDir);
+                string dlPath = Path.Combine(tmpDir, pf.FileName);
+                CosmeticUpdateResult res;
+                try
+                {
+                    GameBananaClient.DownloadFile(pf.DownloadUrl, dlPath);
+                    ISwitchFs fs = openTarget();
+                    var target = fs != null ? PushEngine.Wrap(fs, null) : null;
+                    res = CosmeticModUpdater.ReplaceMod(modFolder, dlPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); });
+                    if (res.Ok)
+                    {
+                        GameBananaClient.SaveSingleMapping(new GbModMapping
+                        {
+                            Folder = modFolder,
+                            ModId = prof.ModId,
+                            Url = prof.ProfileUrl,
+                            Name = prof.Name,
+                            InstalledVersion = prof.Version,
+                            InstalledDateUpdated = prof.DateUpdated,
+                            InstalledMd5 = pf.Md5
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    res = new CosmeticUpdateResult { Ok = false, Message = "Download failed: " + ex.Message };
+                }
+                finally { try { Directory.Delete(tmpDir, true); } catch { } }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    SetWorking(false);
+                    statusText.Text = res.Message;
+                    statusText.Foreground = res.Refused ? Amber : (res.Ok ? Green : Red);
+                    if (res.Ok && onDone != null) onDone();
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        void PickLocalZip()
+        {
+            var od = new OpenFileDialog { Title = "Select replacement mod .zip for " + modFolder, Filter = "Zip archives (*.zip)|*.zip|All files (*.*)|*.*" };
+            if (od.ShowDialog(this) != true) return;
+            PushLocalSource(od.FileName);
+        }
+
+        void PickLocalFolder()
+        {
+            using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Select replacement mod folder for " + modFolder })
+            {
+                if (fb.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                PushLocalSource(fb.SelectedPath);
+            }
+        }
+
+        void PushLocalSource(string srcPath)
+        {
+            if (MessageBox.Show(this,
+                "Replace /ultimate/mods/" + modFolder + "/ on your Switch with:\n" + srcPath + "\n\nThe 3-second Smash heartbeat safety guard will run first.",
+                "Replace Cosmetic Mod", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            SetWorking(true);
+            statusText.Text = "Preparing replacement…";
+            statusText.Foreground = Amber;
+            var t = new Thread(() =>
+            {
+                ISwitchFs fs = null;
+                try { fs = openTarget(); } catch { }
+                var target = fs != null ? PushEngine.Wrap(fs, null) : null;
+                var res = CosmeticModUpdater.ReplaceMod(modFolder, srcPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); });
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    SetWorking(false);
+                    statusText.Text = res.Message;
+                    statusText.Foreground = res.Refused ? Amber : (res.Ok ? Green : Red);
+                    if (res.Ok && onDone != null) onDone();
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+    }
+}

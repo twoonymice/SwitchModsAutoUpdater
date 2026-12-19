@@ -560,6 +560,9 @@ namespace SwitchAutoUpdater
         }
     }
 
+    // v1.3.0: strict page-scoped scanning (Switch-only at startup; Smash-only on Smash Mods page).
+    public enum ScanScope { All, SwitchOnly, SmashOnly }
+
     // ---------------- scan result ----------------
     public class DetectedComponent
     {
@@ -567,6 +570,13 @@ namespace SwitchAutoUpdater
         public string Name, Category, Path, Installed = "installed", Repo = "", UpdateType = "";
         public bool Custom = false;
         public bool Disabled = false;
+        public bool IsDisabledPlugin = false; // v1.3.0: plugin found in skyline/plugins/temporarily disabled/
+        public bool IsCosmeticMod = false;    // v1.3.0: folder found in /ultimate/mods/
+        public string ModSubType = "";        // v1.3.0: Fighter / Stage / UI / Sound / Cosmetic Mod
+        public string GameBananaId = "";      // v1.3.0: GameBanana mod ID (from info.toml, mapping, or SSBU search)
+        public string GameBananaUrl = "";     // v1.3.0: GameBanana mod profile URL
+        public ModInfoToml InfoToml = null;   // v1.3.0: parsed info.toml if present
+        public GbModMapping GbMapping = null; // v1.3.0: saved mapping from gamebanana_mods.json
         public string BundledWith = "";   // e.g. "Atmosphère" for apps shipped inside the Atmosphère release
         public string VersionNote = "";   // explanation when the installed version cannot be compared with GitHub releases
         public bool NotInstalled = false; // v1.2.3: asset component (e.g. MoonyDetect GeoIP DB) whose target_path is missing
@@ -577,11 +587,15 @@ namespace SwitchAutoUpdater
     public class ScanResult
     {
         public bool Ok = false;
+        public ScanScope Scope = ScanScope.All;
         public string SourceDescription = "";
         public string ConnectionKind = "";   // ftp | sd
         public string FtpIp = "";
         public List<DetectedComponent> Components = new List<DetectedComponent>();
         public List<string> Log = new List<string>();
+        public List<string> QueriedRepos = new List<string>();
+        public bool ScannedSwitchPaths = false;
+        public bool ScannedSmashPaths = false;
         public bool HasSysPatch = false, HasSigpatches = false;
         public string PatchStyle = "";
     }
@@ -632,52 +646,116 @@ namespace SwitchAutoUpdater
             return "";
         }
 
-        public static ScanResult Scan(ISwitchFs fs)
+        public static bool IsSmashEntry(CatalogEntry e)
+        {
+            if (e == null) return false;
+            if (e.Category == "Smash Plugin" || e.Category == "Smash Data" || e.Category == "Cosmetic Mod") return true;
+            if (!string.IsNullOrEmpty(e.TargetPath) && e.TargetPath.StartsWith("ultimate/", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        public static ScanResult Scan(ISwitchFs fs) { return Scan(fs, ScanScope.All); }
+
+        public static ScanResult Scan(ISwitchFs fs, ScanScope scope)
         {
             var res = new ScanResult();
+            res.Scope = scope;
             res.SourceDescription = fs.Describe();
             var catalog = Catalog.Load();
             if (catalog.Count == 0) res.Log.Add("sources_catalog.json is missing or empty next to the app; only raw files can be listed.");
             string smashTid = Catalog.SmashTitleId();
             string pluginDir = "atmosphere/contents/" + smashTid + "/romfs/skyline/plugins";
+            string disabledPluginDir = pluginDir + "/temporarily disabled";
 
-            bool isSwitch = fs.Exists("atmosphere") || fs.Exists("bootloader") || fs.Exists("switch");
+            bool isSwitch = fs.Exists("atmosphere") || fs.Exists("bootloader") || fs.Exists("switch") || fs.Exists("ultimate");
             if (!isSwitch) { res.Log.Add("This location does not look like a Switch SD card (no atmosphere/, bootloader/ or switch/ folder)."); return res; }
             res.Ok = true;
 
-            // Patch style detection
-            bool sysPatch = fs.Exists("atmosphere/contents/420000000000000B");
-            bool sig = false;
-            var exefsP = fs.List("atmosphere/exefs_patches");
-            var kipP = fs.List("atmosphere/kip_patches");
-            bool patchesIni = fs.Exists("bootloader/patches.ini");
-            // NxThemesInstaller drops its own exefs patch; ignore it when deciding if sigpatches are installed.
-            int sigFiles = exefsP.Count(e => !e.Name.Equals("NxThemesInstaller", StringComparison.OrdinalIgnoreCase)) + kipP.Count;
-            sig = sigFiles > 0 || (patchesIni && !sysPatch && exefsP.Count + kipP.Count > 0);
-            if (patchesIni && sigFiles > 0) sig = true;
-            res.HasSysPatch = sysPatch; res.HasSigpatches = sig;
-            res.PatchStyle = sysPatch && sig ? "sys-patch + sigpatches" : sysPatch ? "sys-patch" : sig ? "sigpatches" : "none detected";
-            res.Log.Add("Patch style detected: " + res.PatchStyle + ".");
+            bool doSwitch = scope == ScanScope.All || scope == ScanScope.SwitchOnly;
+            bool doSmash = scope == ScanScope.All || scope == ScanScope.SmashOnly;
 
-            var contents = fs.List("atmosphere/contents").Where(e => e.IsDir).ToList();
-            var overlays = fs.List("switch/.overlays").Where(e => !e.IsDir).ToList();
-            var plugins = fs.List(pluginDir).Where(e => !e.IsDir).ToList();
+            var contents = new List<FsEntry>();
+            var overlays = new List<FsEntry>();
+            var plugins = new List<FsEntry>();
+            var disabledPlugins = new List<FsEntry>();
             var matchedTids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var matchedOverlays = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var matchedPlugins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             matchedTids.Add(smashTid);
 
+            if (doSwitch)
+            {
+                res.ScannedSwitchPaths = true;
+                bool sysPatch = fs.Exists("atmosphere/contents/420000000000000B");
+                bool sig = false;
+                var exefsP = fs.List("atmosphere/exefs_patches");
+                var kipP = fs.List("atmosphere/kip_patches");
+                bool patchesIni = fs.Exists("bootloader/patches.ini");
+                int sigFiles = exefsP.Count(e => !e.Name.Equals("NxThemesInstaller", StringComparison.OrdinalIgnoreCase)) + kipP.Count;
+                sig = sigFiles > 0 || (patchesIni && !sysPatch && exefsP.Count + kipP.Count > 0);
+                if (patchesIni && sigFiles > 0) sig = true;
+                res.HasSysPatch = sysPatch; res.HasSigpatches = sig;
+                res.PatchStyle = sysPatch && sig ? "sys-patch + sigpatches" : sysPatch ? "sys-patch" : sig ? "sigpatches" : "none detected";
+                res.Log.Add("Patch style detected: " + res.PatchStyle + ".");
+
+                contents = fs.List("atmosphere/contents").Where(e => e.IsDir).ToList();
+                overlays = fs.List("switch/.overlays").Where(e => !e.IsDir).ToList();
+            }
+            else
+            {
+                res.PatchStyle = "Smash page";
+            }
+
+            if (doSmash)
+            {
+                res.ScannedSmashPaths = true;
+                plugins = fs.List(pluginDir).Where(e => !e.IsDir).ToList();
+                disabledPlugins = fs.List(disabledPluginDir).Where(e => !e.IsDir && e.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
             foreach (var e in catalog)
             {
-                if (e.Category == "Homebrew App") continue;   // handled by ScanHomebrew below
-                bool found = false;
-                string where = "";
-                string installed = "";
+                if (e.Category == "Homebrew App") continue;
+                bool isSmash = IsSmashEntry(e);
+                if (isSmash && !doSmash) continue;
+                if (!isSmash && !doSwitch) continue;
 
-                if (e.PatchesStyle == "sigpatches")
+                bool found = false;
+                string where = "", installed = "";
+                long assetSize = -1; string assetHash = "";
+
+                if (e.Id == "sigpatches")
                 {
-                    found = sig;
+                    if (!res.HasSigpatches) continue;
+                    found = true;
                     where = "atmosphere/exefs_patches, atmosphere/kip_patches, bootloader/patches.ini";
+                }
+                if (!found && e.IsAssetComponent)
+                {
+                    if (fs.Exists(e.TargetPath))
+                    {
+                        found = true; where = e.TargetPath;
+                        try
+                        {
+                            var b = fs.ReadBytes(e.TargetPath, 24 * 1024 * 1024);
+                            if (b != null) { assetSize = b.Length; assetHash = AssetStatus.Sha256Of(b); }
+                        }
+                        catch { }
+                    }
+                    else
+                    {
+                        if (e.Enabled)
+                        {
+                            string catOut = isSmash && e.TargetPath.StartsWith("ultimate/", StringComparison.OrdinalIgnoreCase) ? "Smash Data" : e.Category;
+                            res.Components.Add(new DetectedComponent
+                            {
+                                Entry = e, Name = e.Name, Category = catOut, Path = e.TargetPath, Installed = "not installed",
+                                Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : "Wi-Fi Push",
+                                NotInstalled = true, Custom = e.Custom
+                            });
+                        }
+                        continue;
+                    }
                 }
                 if (!found && e.TitleId.Length > 0)
                 {
@@ -711,7 +789,6 @@ namespace SwitchAutoUpdater
                         {
                             var b = fs.ReadBytes(dir + "/" + f.Name, 4 * 1024 * 1024);
                             if (b == null || Text(b).IndexOf(e.ContentContains, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                            // Ultrahand is built on libtesla and contains "Tesla" strings; don't also report it as Tesla-Menu.
                             if (e.ContentContains.Equals("Tesla", StringComparison.OrdinalIgnoreCase) &&
                                 Text(b).IndexOf("Ultrahand", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                         }
@@ -720,40 +797,8 @@ namespace SwitchAutoUpdater
                         break;
                     }
                 }
-                if (!found)
-                {
-                    // v1.2.3: asset components (asset -> target_path) are listed even when missing, so they can be installed.
-                    if (e.IsAssetComponent && e.Enabled)
-                        res.Components.Add(new DetectedComponent
-                        {
-                            Entry = e, Name = e.Name, Category = e.Category, Path = e.TargetPath, Installed = "not installed",
-                            Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : "Wi-Fi Push", NotInstalled = true
-                        });
-                    continue;
-                }
-                long assetSize = -1;
-                string assetHash = "";
-                if (e.IsAssetComponent)
-                {
-                    // Size of the data file on the SD card (compared with the latest release asset to spot an outdated copy).
-                    try
-                    {
-                        string tp = where.Length > 0 ? where : e.TargetPath;
-                        int sl = tp.LastIndexOf('/');
-                        string dn = sl < 0 ? "" : tp.Substring(0, sl), fn = sl < 0 ? tp : tp.Substring(sl + 1);
-                        var fe = fs.List(dn).FirstOrDefault(x => !x.IsDir && string.Equals(x.Name, fn, StringComparison.OrdinalIgnoreCase));
-                        if (fe != null) assetSize = fe.Size;
-                        else if (fs is LocalSdFs && File.Exists(Path.Combine(((LocalSdFs)fs).RootPath, tp.Replace('/', '\\')))) assetSize = new FileInfo(Path.Combine(((LocalSdFs)fs).RootPath, tp.Replace('/', '\\'))).Length;
-                        if (assetSize > 0 && assetSize <= 64 * 1024 * 1024)
-                        {
-                            var bytes = fs.ReadBytes(tp, (int)assetSize);
-                            if (bytes != null && bytes.Length == assetSize) assetHash = AssetStatus.Sha256Of(bytes);
-                        }
-                    }
-                    catch { }
-                }
+                if (!found) continue;
 
-                // version detection
                 if (e.VersionMode == "toolbox" && e.TitleId.Length > 0) installed = ToolboxVersion(fs, "atmosphere/contents/" + e.TitleId);
                 else if (e.VersionMode == "toolbox" && where.StartsWith("atmosphere/contents/")) installed = ToolboxVersion(fs, where);
                 else if (e.VersionMode == "binary")
@@ -765,46 +810,130 @@ namespace SwitchAutoUpdater
                 if (installed.Length == 0) installed = "installed";
                 installed = installed.TrimEnd('+');
 
+                string finalCat = (e.IsAssetComponent && isSmash && e.TargetPath.StartsWith("ultimate/", StringComparison.OrdinalIgnoreCase)) ? "Smash Data" : e.Category;
                 res.Components.Add(new DetectedComponent
                 {
-                    Entry = e, Name = e.Name, Category = e.Category, Path = where, Installed = installed,
-                    Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : (e.Category == "Smash Plugin" ? "Wi-Fi Push" : "Hekate Reboot"),
+                    Entry = e, Name = e.Name, Category = finalCat, Path = where, Installed = installed,
+                    Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : (isSmash ? "Wi-Fi Push" : "Hekate Reboot"),
                     Disabled = !e.Enabled, Custom = e.Custom, Size = assetSize, Sha256 = assetHash
                 });
             }
 
-            // Untracked sysmodules in atmosphere/contents
-            foreach (var c in contents)
+            if (doSwitch)
             {
-                if (matchedTids.Contains(c.Name)) continue;
-                string tid = c.Name.ToUpperInvariant();
-                // Game mods / layeredfs folders for specific games are not sysmodules; still list system-like IDs and anything with toolbox.json
-                string tn = ToolboxName(fs, "atmosphere/contents/" + c.Name);
-                bool systemLike = tid.StartsWith("42") || tid.StartsWith("00FF") || tid.StartsWith("43") || tid.StartsWith("69") || tn.Length > 0;
-                if (!systemLike) continue;
-                bool disabledFolder = tid.Contains("RENAME");
-                res.Components.Add(new DetectedComponent { Name = (tn.Length > 0 ? tn : c.Name) + " (Custom / Local)", Category = "Sysmodule", Path = "atmosphere/contents/" + c.Name, Installed = disabledFolder ? "disabled" : "installed", UpdateType = "Hekate Reboot", Custom = true });
+                foreach (var c in contents)
+                {
+                    if (matchedTids.Contains(c.Name)) continue;
+                    string tid = c.Name.ToUpperInvariant();
+                    string tn = ToolboxName(fs, "atmosphere/contents/" + c.Name);
+                    bool systemLike = tid.StartsWith("42") || tid.StartsWith("00FF") || tid.StartsWith("43") || tid.StartsWith("69") || tn.Length > 0;
+                    if (!systemLike) continue;
+                    bool disabledFolder = tid.Contains("RENAME");
+                    res.Components.Add(new DetectedComponent { Name = (tn.Length > 0 ? tn : c.Name) + " (Custom / Local)", Category = "Sysmodule", Path = "atmosphere/contents/" + c.Name, Installed = disabledFolder ? "disabled" : "installed", UpdateType = "Hekate Reboot", Custom = true });
+                }
+                foreach (var f in overlays)
+                {
+                    if (matchedOverlays.Contains(f.Name)) continue;
+                    if (!f.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase)) continue;
+                    res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Overlay", Path = "switch/.overlays/" + f.Name, Installed = "installed", UpdateType = "Hekate Reboot", Custom = true });
+                }
+                int hbCount = ScanHomebrew(fs, catalog, res);
+                res.Log.Add("Homebrew apps: " + hbCount + " .nro file(s) found in /switch/, /switch/<folder>/ and /hbmenu.nro.");
             }
-            foreach (var f in overlays)
-            {
-                if (matchedOverlays.Contains(f.Name)) continue;
-                if (!f.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase)) continue;
-                // ovlmenu.ovl is matched by Ultrahand or Tesla; if neither matched content, list it
-                res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Overlay", Path = "switch/.overlays/" + f.Name, Installed = "installed", UpdateType = "Hekate Reboot", Custom = true });
-            }
-            foreach (var f in plugins)
-            {
-                if (matchedPlugins.Contains(f.Name)) continue;
-                if (!f.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase)) continue;
-                res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Smash Plugin", Path = pluginDir + "/" + f.Name, Installed = "installed", UpdateType = "Wi-Fi Push", Custom = true });
-            }
-            int hbCount = ScanHomebrew(fs, catalog, res);
 
-            res.Log.Add("Homebrew apps: " + hbCount + " .nro file(s) found in /switch/, /switch/<folder>/ and /hbmenu.nro.");
-            res.Log.Add("Scan of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected (" + contents.Count + " contents folders, " + overlays.Count + " overlays, " + plugins.Count + " Smash plugin files).");
+            if (doSmash)
+            {
+                foreach (var f in plugins)
+                {
+                    if (matchedPlugins.Contains(f.Name)) continue;
+                    if (!f.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase)) continue;
+                    res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Smash Plugin", Path = pluginDir + "/" + f.Name, Installed = "installed", UpdateType = "Wi-Fi Push", Custom = true });
+                }
+                foreach (var df in disabledPlugins)
+                {
+                    res.Components.Add(new DetectedComponent
+                    {
+                        Name = df.Name + " (Disabled)", Category = "Smash Plugin", Path = disabledPluginDir + "/" + df.Name,
+                        Installed = "Disabled", UpdateType = "Wi-Fi Push", Custom = true, IsDisabledPlugin = true
+                    });
+                }
+                int modCount = ScanCosmeticMods(fs, res);
+                res.Log.Add("Smash scan: " + plugins.Count + " active plugin(s), " + disabledPlugins.Count + " disabled plugin(s), " + modCount + " cosmetic mod(s) in /ultimate/mods/.");
+            }
+
+            res.Log.Add("Scan (" + scope + ") of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected.");
             return res;
         }
 
+        // v1.3.0: Scans /ultimate/mods/ for ARCropolis cosmetic mods (strictly on Smash Mods page).
+        static int ScanCosmeticMods(ISwitchFs fs, ScanResult res)
+        {
+            var entries = fs.List("ultimate/mods").Where(e => e.IsDir && e.Name != "." && e.Name != "..").OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            var mappings = GameBananaClient.LoadMappings();
+            int count = 0;
+            foreach (var dir in entries)
+            {
+                string folder = dir.Name;
+                string relPath = "ultimate/mods/" + folder;
+                bool isDisabled = folder.StartsWith(".") || folder.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
+
+                ModInfoToml toml = null;
+                try
+                {
+                    var tb = fs.ReadBytes(relPath + "/info.toml", 65536);
+                    if (tb != null && tb.Length > 0) toml = GameBananaClient.ParseInfoToml(Encoding.UTF8.GetString(tb));
+                }
+                catch { }
+
+                string subType = (toml != null && !string.IsNullOrEmpty(toml.Category)) ? toml.Category : "";
+                int childCount = 0;
+                try
+                {
+                    var children = fs.List(relPath);
+                    childCount = children.Count;
+                    if (string.IsNullOrEmpty(subType))
+                    {
+                        var names = new HashSet<string>(children.Where(c => c.IsDir).Select(c => c.Name.ToLowerInvariant()));
+                        var tags = new List<string>();
+                        if (names.Contains("fighter")) tags.Add("Fighter");
+                        if (names.Contains("stage")) tags.Add("Stage");
+                        if (names.Contains("ui")) tags.Add("UI");
+                        if (names.Contains("sound") || names.Contains("stream;")) tags.Add("Sound");
+                        if (names.Contains("effect")) tags.Add("Effect");
+                        if (names.Contains("param")) tags.Add("Param");
+                        subType = tags.Count == 0 ? "Cosmetic Mod" : (tags.Count == 1 ? tags[0] : string.Join(" / ", tags.Take(2).ToArray()));
+                    }
+                }
+                catch { if (string.IsNullOrEmpty(subType)) subType = "Cosmetic Mod"; }
+
+                GbModMapping mapping;
+                mappings.TryGetValue(folder, out mapping);
+                string gbId = (toml != null && !string.IsNullOrEmpty(toml.GameBananaId)) ? toml.GameBananaId : (mapping != null ? mapping.ModId : "");
+                string gbUrl = !string.IsNullOrEmpty(gbId) ? ("https://gamebanana.com/mods/" + gbId) : (mapping != null ? mapping.Url : "");
+                string displayName = (toml != null && !string.IsNullOrEmpty(toml.DisplayName)) ? toml.DisplayName : folder;
+                string installedVer = (toml != null && !string.IsNullOrEmpty(toml.Version)) ? toml.Version : (mapping != null && !string.IsNullOrEmpty(mapping.InstalledVersion) ? mapping.InstalledVersion : (isDisabled ? "Disabled" : "Installed (" + childCount + " item" + (childCount == 1 ? "" : "s") + ")"));
+
+                res.Components.Add(new DetectedComponent
+                {
+                    Name = displayName,
+                    Category = "Cosmetic Mod",
+                    Path = relPath,
+                    Installed = installedVer,
+                    Repo = "",
+                    UpdateType = subType,
+                    Custom = true,
+                    IsCosmeticMod = true,
+                    IsDisabledPlugin = isDisabled,
+                    ModSubType = subType,
+                    GameBananaId = gbId,
+                    GameBananaUrl = gbUrl,
+                    InfoToml = toml,
+                    GbMapping = mapping
+                });
+                count++;
+            }
+            return count;
+        }
 
         // ---------------- Homebrew apps ----------------
         public const string HomebrewUpdateType = "Homebrew - Wi-Fi Push";
@@ -1186,12 +1315,75 @@ namespace SwitchAutoUpdater
         public static List<ComponentRow> BuildRows(ScanResult scan, Dictionary<string, string> knownVersions, bool queryGitHub, List<string> log)
         {
             var rows = new List<ComponentRow>();
+            int gbSearchBudget = 5;
             foreach (var c in scan.Components)
             {
                 if (c.Disabled) continue;
                 var row = new ComponentRow();
                 row.Component = c.Name;
                 row.Category = c.Category;
+                row.SwitchPath = c.Path ?? "";
+                row.CatalogId = c.Entry != null ? c.Entry.Id : "";
+                row.Repo = c.Repo ?? "";
+                row.Asset = c.Entry != null ? c.Entry.Asset : "";
+                row.TargetPath = c.Entry != null ? c.Entry.TargetPath : "";
+                row.IsCosmeticMod = c.IsCosmeticMod;
+                row.IsDisabled = c.IsDisabledPlugin;
+                row.GameBananaId = c.GameBananaId ?? "";
+                row.GameBananaUrl = c.GameBananaUrl ?? "";
+                row.ModSubType = c.ModSubType ?? "";
+
+                if (c.IsCosmeticMod)
+                {
+                    row.OnSwitch = "yes";
+                    row.UpdateType = !string.IsNullOrEmpty(c.ModSubType) ? c.ModSubType : "Cosmetic Mod";
+                    if (c.IsDisabledPlugin)
+                    {
+                        row.Installed = "Disabled"; row.Latest = "—"; row.Status = "Disabled"; row.StatusKind = "none";
+                        row.Compat = "Cosmetic mod in /" + row.SwitchPath;
+                        rows.Add(row); continue;
+                    }
+                    string gbId = c.GameBananaId ?? "";
+                    if (queryGitHub && string.IsNullOrEmpty(gbId) && gbSearchBudget > 0)
+                    {
+                        gbSearchBudget--;
+                        gbId = GameBananaClient.TryHighConfidenceSearchSsbu(c.Name);
+                        if (!string.IsNullOrEmpty(gbId))
+                        {
+                            row.GameBananaId = gbId;
+                            row.GameBananaUrl = "https://gamebanana.com/mods/" + gbId;
+                        }
+                    }
+                    if (queryGitHub && !string.IsNullOrEmpty(gbId))
+                    {
+                        scan.QueriedRepos.Add("gamebanana:" + gbId);
+                        var prof = GameBananaClient.FetchProfile(gbId, true);
+                        string instDisp, latDisp, stText, stKind;
+                        GameBananaClient.EvaluateStatus(prof, c.InfoToml, c.GbMapping, out instDisp, out latDisp, out stText, out stKind);
+                        row.Installed = instDisp;
+                        row.Latest = latDisp;
+                        row.Status = stText;
+                        row.StatusKind = stKind;
+                        row.GameBananaUrl = prof != null ? prof.ProfileUrl : ("https://gamebanana.com/mods/" + gbId);
+                        row.Compat = prof != null ? ("GameBanana: " + prof.Name + " (#" + prof.ModId + ")") : ("GameBanana #" + gbId);
+                    }
+                    else
+                    {
+                        row.Installed = c.Installed;
+                        row.Latest = !string.IsNullOrEmpty(gbId) ? ("GB #" + gbId) : "Local";
+                        row.Status = "Installed"; row.StatusKind = "ok";
+                        row.Compat = "Cosmetic mod in /" + row.SwitchPath + " — click Update to link GameBanana or replace from PC";
+                    }
+                    rows.Add(row); continue;
+                }
+
+                if (c.IsDisabledPlugin)
+                {
+                    row.Installed = "Disabled"; row.Latest = "—"; row.Status = "Disabled"; row.StatusKind = "none";
+                    row.UpdateType = "Wi-Fi Push"; row.OnSwitch = "yes";
+                    row.Compat = "In skyline/plugins/temporarily disabled/ — click Uninstall to remove";
+                    rows.Add(row); continue;
+                }
                 string installed = c.Installed;
                 if ((installed == "installed" || installed.Length == 0) && knownVersions != null)
                 {
@@ -1217,6 +1409,7 @@ namespace SwitchAutoUpdater
                 if (c.Entry != null && c.Entry.IsAssetComponent)
                 {
                     // v1.2.3: data file shipped as a named release asset (e.g. MoonyDetect GeoIP DB: geoip.bin -> ultimate/moonydetect/geoip.bin).
+                    if (queryGitHub && !string.IsNullOrEmpty(c.Repo)) scan.QueriedRepos.Add(c.Repo);
                     AssetStatus.Apply(row, c, queryGitHub);
                     rows.Add(row); continue;
                 }
@@ -1238,6 +1431,7 @@ namespace SwitchAutoUpdater
                 }
                 row.Installed = unversioned ? label : installed;
                 if (!queryGitHub) { row.Status = "Detected"; row.StatusKind = "none"; row.Compat = "Run Check for Updates to compare with GitHub"; rows.Add(row); continue; }
+                scan.QueriedRepos.Add(c.Repo);
                 var rel = Latest(c.Repo);
                 if (rel[0].Length == 0) { row.Latest = "ERROR"; row.Status = "GitHub error"; row.StatusKind = "error"; row.Compat = "GitHub check failed — re-run Check for Updates"; rows.Add(row); continue; }
                 row.Latest = rel[0];
