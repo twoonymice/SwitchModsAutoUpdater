@@ -17,3 +17,8 @@
 - Toolchain: Official `devkitpro/devkita64` (`aarch64-none-elf-g++ 15.2.0`, `libnx`, `elf2nro`)
 - Overlay library: `ppkantorski/libultrahand` (main branch, matching Ultrahand v2.6.5)
 - Build command: `make` (outputs `SwitchUpdater.nro` and copies to `SwitchUpdater.ovl`)
+
+## v1.3.2 - D-Pad-only controls
+- D-Pad Up / Down move the selection. Hold D-Pad Right ~0.6 s activates the focused action (Refresh Status / Request PC Check). Hold D-Pad Left ~0.6 s goes back / closes the overlay.
+- A, B, X, Y are swallowed (`handleInput` returns true) and `tsl::overrideBackButton = true`, so B no longer goes back. `ult::useStickNavigation = false`, so the analog sticks never navigate.
+- A `DpadOverlayFrame` paints a D-Pad-only footer and a live hold progress bar (text bar, percentage, seconds left, smooth filling bar) over the default B Back / A OK footer.
