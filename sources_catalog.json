@@ -492,7 +492,7 @@
       "id": "moonydetect",
       "name": "MoonyDetect",
       "category": "Smash Plugin",
-      "repo": "",
+      "repo": "twoonymice/MoonyDetect",
       "update_type": "Wi-Fi Push",
       "detect": {
         "patterns": [
