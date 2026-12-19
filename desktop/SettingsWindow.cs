@@ -36,7 +36,7 @@ namespace SwitchAutoUpdater
 
         public SettingsWindow()
         {
-            Title = "Switch Auto-Updater — Settings";
+            Title = "Switch Mods Auto-Updater — Settings";
             Width = 860; Height = 720; MinWidth = 720; MinHeight = 560;
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;

@@ -1,4 +1,4 @@
-// Universal Switch setup scanner + sources catalog for Switch Auto-Updater.
+// Universal Switch setup scanner + sources catalog for Switch Mods Auto-Updater.
 // Reads a Switch SD card either over Wi-Fi FTP (ftpsrv) or from a local SD drive letter.
 // Never logs or displays FTP passwords.
 using System;
@@ -111,7 +111,7 @@ namespace SwitchAutoUpdater
         public static void Save(List<CatalogEntry> list)
         {
             var sb = new StringBuilder();
-            sb.Append("{\r\n  \"_comment\": \"Switch Auto-Updater sources catalog. Edit freely or refresh from a remote manifest (Settings). category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. enabled=false hides a component.\",\r\n");
+            sb.Append("{\r\n  \"_comment\": \"Switch Mods Auto-Updater sources catalog. Edit freely or refresh from a remote manifest (Settings). category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. enabled=false hides a component.\",\r\n");
             sb.Append("  \"catalog_version\": 1,\r\n  \"smash_title_id\": \"01006A800016E000\",\r\n  \"components\": [\r\n");
             for (int i = 0; i < list.Count; i++)
             {
@@ -311,7 +311,7 @@ namespace SwitchAutoUpdater
         {
             var sb = new StringBuilder();
             sb.Append("{\r\n");
-            sb.Append("  \"_comment\": \"Switch Auto-Updater settings. connection_mode: auto | ftp | sd. ftp_host blank = auto-discover. ftp_user/ftp_pass omitted = use ftpsrv_config.ini if present. manifest_url / self_update_repo optional.\",\r\n");
+            sb.Append("  \"_comment\": \"Switch Mods Auto-Updater settings. connection_mode: auto | ftp | sd. ftp_host blank = auto-discover. ftp_user/ftp_pass omitted = use ftpsrv_config.ini if present. manifest_url / self_update_repo optional.\",\r\n");
             sb.Append("  \"connection_mode\": \"" + JsonLite.Esc(ConnectionMode) + "\",\r\n");
             sb.Append("  \"ftp_host\": \"" + JsonLite.Esc(FtpHost) + "\",\r\n");
             sb.Append("  \"ftp_port\": " + FtpPort + ",\r\n");

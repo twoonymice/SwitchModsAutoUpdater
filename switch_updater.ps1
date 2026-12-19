@@ -304,7 +304,7 @@ function Write-StatusFile {
     #   last_pinged=<Eastern timestamp of last successful Wi-Fi FTP ping> | never
     param([object[]]$Updates, [int]$GitHubErrors, [string]$Source, [string]$Link = 'OFFLINE', [string]$LastPinged = 'never')
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add('# Switch Auto-Updater status for libswitch_updater_hud.nro (written by switch_updater.ps1 -Mode Check)')
+    $lines.Add('# Switch Mods Auto-Updater status for libswitch_updater_hud.nro (written by switch_updater.ps1 -Mode Check)')
     $lines.Add('last_checked=' + (Get-EasternTimestamp))
     if ($Updates.Count -gt 0) { $lines.Add('status=UPDATE_NEEDED') } else { $lines.Add('status=UP_TO_DATE') }
     foreach ($u in $Updates) {
@@ -355,7 +355,7 @@ function Update-StatusFileLink {
             $kept.Add($line.TrimEnd())
         }
     } else {
-        $kept.Add('# Switch Auto-Updater status for libswitch_updater_hud.nro (written by switch_updater.ps1)')
+        $kept.Add('# Switch Mods Auto-Updater status for libswitch_updater_hud.nro (written by switch_updater.ps1)')
         $kept.Add('last_checked=never (no update check yet)')
         $kept.Add('status=UP_TO_DATE')
     }

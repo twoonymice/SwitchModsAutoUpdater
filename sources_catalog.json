@@ -1,5 +1,5 @@
 {
-  "_comment": "Switch Auto-Updater sources catalog. Each component describes how to detect it on a Switch SD card (over Wi-Fi FTP or a local SD drive) and which upstream GitHub repo to check. category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. update_type: Hekate Reboot | Wi-Fi Push. detect keys: paths (any file/folder exists), title_id (atmosphere/contents/<tid>), toolbox_names (toolbox.json name contains), files (exact names), patterns (wildcards), content_contains (text inside the file at version_file/paths[0]), patches_style (sigpatches). version: toolbox | binary | log | atmosphere | unknown. enabled=false hides a component from checks.",
+  "_comment": "Switch Mods Auto-Updater sources catalog. Each component describes how to detect it on a Switch SD card (over Wi-Fi FTP or a local SD drive) and which upstream GitHub repo to check. category: CFW | Patches | Sysmodule | Overlay | Smash Plugin. update_type: Hekate Reboot | Wi-Fi Push. detect keys: paths (any file/folder exists), title_id (atmosphere/contents/<tid>), toolbox_names (toolbox.json name contains), files (exact names), patterns (wildcards), content_contains (text inside the file at version_file/paths[0]), patches_style (sigpatches). version: toolbox | binary | log | atmosphere | unknown. enabled=false hides a component from checks.",
   "catalog_version": 1,
   "smash_title_id": "01006A800016E000",
   "components": [
@@ -306,7 +306,7 @@
       "id": "switchupdater-ovl",
       "name": "SwitchUpdater Overlay",
       "category": "Overlay",
-      "repo": "twoonymice/SwitchAutoUpdater",
+      "repo": "twoonymice/SwitchModsAutoUpdater",
       "update_type": "Hekate Reboot",
       "detect": {
         "files": [
@@ -317,7 +317,7 @@
       "enabled": true,
       "version_file": "switch/.overlays/SwitchUpdater.ovl",
       "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
-      "note": "Switch Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchAutoUpdater/releases"
+      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases"
     },
     {
       "id": "ozone",
@@ -505,9 +505,9 @@
     },
     {
       "id": "switchupdater-hud",
-      "name": "Switch Auto-Updater HUD",
+      "name": "Switch Mods Auto-Updater HUD",
       "category": "Smash Plugin",
-      "repo": "twoonymice/SwitchAutoUpdater",
+      "repo": "twoonymice/SwitchModsAutoUpdater",
       "update_type": "Wi-Fi Push",
       "detect": {
         "files": [
@@ -516,7 +516,7 @@
       },
       "version": "unknown",
       "enabled": true,
-      "note": "Optional Smash in-game HUD + heartbeat guard (libswitch_updater_hud.nro), shipped in the Switch Auto-Updater release zip."
+      "note": "Optional Smash in-game HUD + heartbeat guard (libswitch_updater_hud.nro), shipped in the Switch Mods Auto-Updater release zip."
     },
     {
       "id": "online-deluxe",

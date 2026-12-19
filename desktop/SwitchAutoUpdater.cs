@@ -1,4 +1,4 @@
-// Switch Auto-Updater desktop app (native WPF, .NET Framework 4.x, no extra runtimes).
+// Switch Mods Auto-Updater desktop app (native WPF, .NET Framework 4.x, no extra runtimes).
 // Wraps C:\SwitchModding\AutoUpdater\switch_updater.ps1. Never reads or displays the FTP password.
 using System;
 using System.Linq;
@@ -22,8 +22,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-[assembly: System.Reflection.AssemblyTitle("Switch Auto-Updater")]
-[assembly: System.Reflection.AssemblyProduct("Switch Auto-Updater")]
+[assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
+[assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
 namespace SwitchAutoUpdater
@@ -105,7 +105,7 @@ namespace SwitchAutoUpdater
             app.DispatcherUnhandledException += (s, e) =>
             {
                 try { File.AppendAllText(Path.Combine(BaseDir, "desktop_app_error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
-                MessageBox.Show("Switch Auto-Updater hit an error:\n" + e.Exception.Message, "Switch Auto-Updater");
+                MessageBox.Show("Switch Mods Auto-Updater hit an error:\n" + e.Exception.Message, "Switch Mods Auto-Updater");
                 e.Handled = true;
             };
             return app.Run(new MainWindow());
@@ -558,7 +558,7 @@ namespace SwitchAutoUpdater
                         {
                             res.AppUpdateAvailable = true;
                             res.AppText = "App update available: " + tag + " (installed v" + AppVersion + ")";
-                            res.Log.Add("App self-update: newer Switch Auto-Updater release " + tag + " is available (installed v" + AppVersion + "). " + url);
+                            res.Log.Add("App self-update: newer Switch Mods Auto-Updater release " + tag + " is available (installed v" + AppVersion + "). " + url);
                         }
                         else
                         {
@@ -603,7 +603,7 @@ namespace SwitchAutoUpdater
 
         public MainWindow()
         {
-            Title = "Switch Auto-Updater";
+            Title = "Switch Mods Auto-Updater";
             Width = 1240; Height = 780; MinWidth = 980; MinHeight = 600;
             Background = Bg; Foreground = Fg;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -624,7 +624,7 @@ namespace SwitchAutoUpdater
             Loaded += (s, e) =>
             {
                 LoadStatusFileIntoHeader();
-                AppendLog("Switch Auto-Updater started. Folder: " + Program.BaseDir);
+                AppendLog("Switch Mods Auto-Updater started. Folder: " + Program.BaseDir);
                 try { RemoteSources.EnsureConfig(); } catch { }
                 RunCheckWithRemoteSources("Launch: Check for Updates", "-Mode Check", false);
             };
@@ -662,7 +662,7 @@ namespace SwitchAutoUpdater
             var header = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(18, 14, 18, 14), Margin = new Thickness(0, 0, 0, 12) };
             var hs = new StackPanel();
             var titleRow = new DockPanel();
-            var title = MakeText("Switch Auto-Updater", 22, Fg, FontWeights.Bold);
+            var title = MakeText("Switch Mods Auto-Updater", 22, Fg, FontWeights.Bold);
             DockPanel.SetDock(title, Dock.Left);
             titleRow.Children.Add(title);
             busyText = MakeText("", 13, Amber);

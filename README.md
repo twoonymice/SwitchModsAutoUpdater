@@ -1,21 +1,21 @@
-# Switch Auto-Updater
+# Switch Mods Auto-Updater
 
 Universal auto-updater for modded Nintendo Switch setups: checks your installed CFW, patches, sysmodules, overlays and Super Smash Bros. Ultimate plugins against their latest GitHub releases.
 
 It comes in two parts:
 
-- **`SwitchAutoUpdater.exe`** - a Windows desktop app that scans your Switch over **Wi-Fi FTP** or from a **plugged-in SD card** and tells you what is up to date and what has an update.
+- **`SwitchModsAutoUpdater.exe`** - a Windows desktop app that scans your Switch over **Wi-Fi FTP** or from a **plugged-in SD card** and tells you what is up to date and what has an update.
 - **`SwitchUpdater.ovl`** - an optional Home Menu overlay (Ultrahand / Tesla) that shows the latest update status right on the Switch.
 
-Project page, releases and update manifest: <https://github.com/twoonymice/SwitchAutoUpdater>
+Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
 ## Download
 
-Grab the latest release from <https://github.com/twoonymice/SwitchAutoUpdater/releases/latest>:
+Grab the latest release from <https://github.com/twoonymice/SwitchModsAutoUpdater/releases/latest>:
 
 | Asset | What it is |
 | --- | --- |
-| `SwitchAutoUpdater-share.zip` | The complete plug-and-play package: desktop app, icon, catalog, settings, helper script, README and the ready-to-drop `sd_card_files/` folder |
+| `SwitchModsAutoUpdater-share.zip` | The complete plug-and-play package: desktop app, icon, catalog, settings, helper script, README and the ready-to-drop `sd_card_files/` folder |
 | `SwitchUpdater.ovl` | The Home Menu overlay on its own |
 
 ## Requirements & Plug-and-Play Quick Start
@@ -27,13 +27,13 @@ Grab the latest release from <https://github.com/twoonymice/SwitchAutoUpdater/re
 
 ### Step 1 - Install the desktop app
 
-1. Download and unzip `SwitchAutoUpdater-share.zip` into any folder, e.g. `C:\SwitchModding\AutoUpdater\`.
-2. Double-click **`SwitchAutoUpdater.exe`**.
+1. Download and unzip `SwitchModsAutoUpdater-share.zip` into any folder, e.g. `C:\SwitchModding\AutoUpdater\`.
+2. Double-click **`SwitchModsAutoUpdater.exe`**.
 
 ### Option A - SD Card Mode (zero Switch prerequisites)
 
 1. Power off the Switch (or use Hekate's USB SD mount) and plug the Switch SD card into your PC.
-2. Run `SwitchAutoUpdater.exe`.
+2. Run `SwitchModsAutoUpdater.exe`.
 3. Click **Scan Switch / SD**, then **Check for Updates**.
 
 In *Auto* mode the app tries Wi-Fi first and falls back to the SD card drive automatically. You can force SD mode in **Settings...**.
@@ -43,7 +43,7 @@ In *Auto* mode the app tries Wi-Fi first and falls back to the SD card drive aut
 1. Install **ftpsrv** on the Switch: <https://github.com/ITotalJustice/ftpsrv/releases> (sysmodule, port `5000`).
    A ready-made template is included at `sd_card_files/config/ftpsrv/config.example.ini`. Copy it to `sd:/config/ftpsrv/config.ini` and **change the placeholder password** (`user = "switch"`, `pass = "change_me"`, `anon = 0`, port `5000`).
 2. Put the PC and the Switch on the same Wi-Fi network (or the PC's hotspot).
-3. Run `SwitchAutoUpdater.exe`. The app auto-discovers the Switch. If your ftpsrv login is not the default, open **Settings...** and enter your Switch IP, port, username and password, or drop your own `ftpsrv_config.ini` next to the app.
+3. Run `SwitchModsAutoUpdater.exe`. The app auto-discovers the Switch. If your ftpsrv login is not the default, open **Settings...** and enter your Switch IP, port, username and password, or drop your own `ftpsrv_config.ini` next to the app.
 4. Click **Scan Switch / SD**, then **Check for Updates**.
 
 ### Optional - Switch Home Menu Overlay (`SwitchUpdater.ovl`)
@@ -52,7 +52,7 @@ In *Auto* mode the app tries Wi-Fi first and falls back to the SD card drive aut
 2. It requires an overlay loader and menu:
    - **nx-ovlloader**: <https://github.com/ppkantorski/nx-ovlloader/releases>
    - **Ultrahand-Overlay**: <https://github.com/ppkantorski/Ultrahand-Overlay/releases> (or Tesla Menu: <https://github.com/WerWolv/Tesla-Menu/releases>)
-3. Open the overlay menu (default **R + D-Pad Up** with Ultrahand) and pick **Switch Auto-Updater**.
+3. Open the overlay menu (default **R + D-Pad Up** with Ultrahand) and pick **Switch Auto-Updater** (the overlay entry keeps its current name).
 
 The overlay only reads local status files on the SD card (`sdmc:/ultimate/autoupdater/`), which the desktop app / `switch_updater.ps1` write. It makes no network calls.
 
@@ -77,7 +77,7 @@ Use **Settings...** to turn tracked items on or off, change a GitHub repo, or ad
 
 | File | Purpose |
 | --- | --- |
-| `SwitchAutoUpdater.exe` | The desktop app |
+| `SwitchModsAutoUpdater.exe` | The desktop app |
 | `SwitchAutoUpdater.ico` | App icon |
 | `sources_catalog.json` | Known Switch components: how to detect them and which GitHub repo to check |
 | `updater_config.json` | Settings (connection mode, remote manifest URL, app self-update repo) |
@@ -98,26 +98,26 @@ Use **Settings...** to turn tracked items on or off, change a GitHub repo, or ad
 The catalog in this repository is also the **remote sources manifest**:
 
 ```
-https://raw.githubusercontent.com/twoonymice/SwitchAutoUpdater/main/sources_catalog.json
+https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sources_catalog.json
 ```
 
 The shipped `updater_config.json` points to it:
 
 ```json
 {
-  "manifest_url": "https://raw.githubusercontent.com/twoonymice/SwitchAutoUpdater/main/sources_catalog.json",
-  "self_update_repo": "twoonymice/SwitchAutoUpdater"
+  "manifest_url": "https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sources_catalog.json",
+  "self_update_repo": "twoonymice/SwitchModsAutoUpdater"
 }
 ```
 
-On **Check for Updates**, the app downloads the manifest and applies repo moves or newly added components to its local `sources_catalog.json`. `self_update_repo` makes the app compare its own version with the latest release of this repository and tell you when a newer Switch Auto-Updater is available. The **SwitchUpdater Overlay** entry tracks `switch/.overlays/SwitchUpdater.ovl` against this repository's releases.
+On **Check for Updates**, the app downloads the manifest and applies repo moves or newly added components to its local `sources_catalog.json`. `self_update_repo` makes the app compare its own version with the latest release of this repository and tell you when a newer Switch Mods Auto-Updater is available. The **SwitchUpdater Overlay** entry tracks `switch/.overlays/SwitchUpdater.ovl` against this repository's releases.
 
 You can edit `sources_catalog.json` freely, or point `manifest_url` at your own manifest.
 
 ## Building from source
 
 - **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
-  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchAutoUpdater.exe desktop\SwitchAutoUpdater.cs desktop\Scanner.cs desktop\SettingsWindow.cs`
+  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe desktop\SwitchAutoUpdater.cs desktop\Scanner.cs desktop\SettingsWindow.cs`
 - **Overlay** (`overlay/src`): devkitPro devkitA64 + libnx and `ppkantorski/libultrahand`; run `make` in `overlay/src` (see `overlay/src/BUILD_NOTES.md`).
 
 ## Privacy

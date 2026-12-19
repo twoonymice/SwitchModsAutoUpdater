@@ -1,4 +1,4 @@
-# Switch Auto-Updater System-Wide Overlay (`SwitchUpdater.ovl`)
+# Switch Mods Auto-Updater System-Wide Overlay (`SwitchUpdater.ovl`)
 
 ## Compatibility Verified (Dec 19, 2026)
 - **Switch Firmware:** 23.6.0
