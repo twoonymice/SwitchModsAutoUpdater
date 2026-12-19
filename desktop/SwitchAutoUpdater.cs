@@ -24,8 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -404,7 +404,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.2.0";
+        public const string AppVersion = "1.2.1";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -463,6 +463,29 @@ namespace SwitchAutoUpdater
             using (var resp = req.GetResponse())
             using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 return sr.ReadToEnd();
+        }
+
+        static string LatestTagFromRedirect(string repo, out string url)
+        {
+            url = "https://github.com/" + repo + "/releases/latest";
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "SwitchAutoUpdater/" + AppVersion;
+                req.AllowAutoRedirect = false;
+                req.Timeout = 15000;
+                string loc = null;
+                try { using (var r = req.GetResponse()) loc = r.Headers["Location"]; }
+                catch (WebException we) { if (we.Response != null) { loc = we.Response.Headers["Location"]; we.Response.Close(); } }
+                if (string.IsNullOrEmpty(loc)) return "";
+                int ti = loc.IndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+                if (ti < 0) return "";
+                string tag = Uri.UnescapeDataString(loc.Substring(ti + "/releases/tag/".Length)).Trim('/');
+                if (loc.StartsWith("http")) url = loc;
+                return tag;
+            }
+            catch { return ""; }
         }
 
         static bool IsRepoSlug(string s)
@@ -671,10 +694,28 @@ namespace SwitchAutoUpdater
                 {
                     try
                     {
-                        string rel = HttpGet("https://api.github.com/repos/" + repo + "/releases/latest");
-                        string tag = JsonString(rel, "tag_name");
-                        string url = JsonString(rel, "html_url");
-                        if (CompareVer(AppVersion, tag) < 0)
+                        string tag = "", url = "";
+                        string apiError = null;
+                        try
+                        {
+                            string rel = HttpGet("https://api.github.com/repos/" + repo + "/releases/latest");
+                            tag = JsonString(rel, "tag_name");
+                            url = JsonString(rel, "html_url");
+                        }
+                        catch (Exception exApi) { apiError = exApi.Message; }
+                        if (tag.Length == 0)
+                        {
+                            // v1.2.1: API unavailable or rate-limited (HTTP 403) — fall back to the public
+                            // releases/latest redirect (Location ends in /releases/tag/<tag>), which is not rate-limited.
+                            tag = LatestTagFromRedirect(repo, out url);
+                            if (tag.Length > 0 && apiError != null)
+                                res.Log.Add("App self-update: GitHub API unavailable (" + apiError + ") — used the public releases page instead.");
+                        }
+                        if (tag.Length == 0)
+                            throw new Exception(apiError ?? "latest release tag not found");
+                        // Update only when the latest release is strictly newer (numeric comparison);
+                        // a local build newer than the latest published release is "up to date".
+                        if (CompareVer(tag, AppVersion) > 0)
                         {
                             res.AppUpdateAvailable = true;
                             res.AppText = "App update available: " + tag + " (installed v" + AppVersion + ")";
@@ -719,7 +760,8 @@ namespace SwitchAutoUpdater
         WrapPanel filterBar;
         readonly List<Border> filterPills = new List<Border>();
         TextBox log;
-        Expander logExpander;
+        TextBlock logToggleText, logSummaryText;
+        bool logExpanded = false;
         readonly List<Button> buttons = new List<Button>();
         bool busy = false;
         string lastKnownIp = null;
@@ -733,7 +775,7 @@ namespace SwitchAutoUpdater
         public MainWindow()
         {
             Title = "Switch Mods Auto-Updater";
-            Width = 1340; Height = 780; MinWidth = 980; MinHeight = 600;
+            Width = 1340; Height = 780; MinWidth = 1040; MinHeight = 600;
             Background = Bg; Foreground = Fg;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI");
@@ -760,6 +802,15 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
+            // v1.2.1: keep the window inside the screen work area (small laptop displays).
+            SourceInitialized += (s, e) =>
+            {
+                var wa = System.Windows.SystemParameters.WorkArea;
+                if (Width > wa.Width) Width = wa.Width;
+                if (Height > wa.Height) Height = wa.Height;
+                if (Left + Width > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
+                if (Top + Height > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+            };
             hbTimer.Start();
             // v1.2.0: watch for the overlay's "Request PC Check" flag every 10 s while idle.
             checkRequestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
@@ -775,7 +826,7 @@ namespace SwitchAutoUpdater
         TextBlock MakeBadge(string t)
         {
             var tb = new TextBlock { Text = t, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
-            var border = new Border { Child = tb, Background = Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 12, 2) };
+            var border = new Border { Child = tb, Background = Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 1, 10, 1) };
             // The WrapPanel hosts the Border; return the inner TextBlock and keep the Border reachable through Parent.
             badgeBorders.Add(border);
             return tb;
@@ -786,7 +837,7 @@ namespace SwitchAutoUpdater
         {
             var b = new Button
             {
-                Content = label, Margin = new Thickness(0, 0, 10, 0), Padding = new Thickness(16, 8, 16, 8),
+                Content = label, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(13, 5, 13, 5),
                 Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
             };
@@ -800,42 +851,47 @@ namespace SwitchAutoUpdater
 
         void BuildUi()
         {
-            var root = new DockPanel { Margin = new Thickness(16) };
+            var root = new DockPanel { Margin = new Thickness(10, 8, 10, 8) };
 
-            // Header
-            var header = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(18, 14, 18, 14), Margin = new Thickness(0, 0, 0, 12) };
-            var hs = new StackPanel();
-            var titleRow = new DockPanel();
-            var title = MakeText("Switch Mods Auto-Updater", 22, Fg, FontWeights.Bold);
-            DockPanel.SetDock(title, Dock.Left);
+            // Header (v1.2.1 compact): title on the left, connection + status info spread across the right side.
+            var header = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 6) };
+            var hs = new DockPanel { LastChildFill = false };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            var title = MakeText("Switch Mods Auto-Updater", 18, Fg, FontWeights.Bold);
             titleRow.Children.Add(title);
-            busyText = MakeText("", 13, Amber);
-            busyText.HorizontalAlignment = HorizontalAlignment.Right;
+            busyText = MakeText("", 12, Amber);
+            busyText.Margin = new Thickness(12, 0, 0, 0);
             titleRow.Children.Add(busyText);
+            DockPanel.SetDock(titleRow, Dock.Left);
             hs.Children.Add(titleRow);
-            linkText = MakeText("Checking Switch Wi-Fi connection…", 15, Muted, FontWeights.SemiBold);
-            linkText.Margin = new Thickness(0, 8, 0, 2);
-            hs.Children.Add(linkText);
-            var info = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            hbText = MakeText("Smash Heartbeat: checking…", 13, Muted); hbText.Margin = new Thickness(0, 0, 28, 0);
-            checkedText = MakeText("Last Checked: —", 13, Muted); checkedText.Margin = new Thickness(0, 0, 28, 0);
-            pingedText = MakeText("Last Pinged: —", 13, Muted); pingedText.Margin = new Thickness(0, 0, 28, 0);
-            sourcesText = MakeText("Sources: local list", 13, Muted); sourcesText.Margin = new Thickness(0, 0, 28, 0);
-            appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 13, Muted);
+
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(right, Dock.Right);
+            linkText = MakeText("Checking Switch Wi-Fi connection…", 13, Muted, FontWeights.SemiBold);
+            linkText.HorizontalAlignment = HorizontalAlignment.Right;
+            linkText.TextAlignment = TextAlignment.Right;
+            var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
+            hbText = MakeText("Smash Heartbeat: checking…", 12, Muted); hbText.Margin = new Thickness(0, 0, 16, 0);
+            checkedText = MakeText("Last Checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
+            pingedText = MakeText("Last Pinged: —", 12, Muted); pingedText.Margin = new Thickness(0, 0, 16, 0);
+            sourcesText = MakeText("Sources: local list", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
+            appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 12, Muted); appUpdateText.Margin = new Thickness(0, 0, 16, 0);
             fwBadgeText = MakeBadge("Switch FW: checking…");
             ssbuBadgeText = MakeBadge("SSBU: checking…");
+            linkText.Margin = new Thickness(0, 0, 16, 0);
+            info.Children.Add(linkText);
             info.Children.Add(hbText); info.Children.Add(badgeBorders[0]); info.Children.Add(badgeBorders[1]); info.Children.Add(checkedText); info.Children.Add(pingedText);
             info.Children.Add(sourcesText); info.Children.Add(appUpdateText);
-            hs.Children.Add(info);
             scanText = MakeText("Scanned: —", 12, Muted);
-            scanText.Margin = new Thickness(0, 4, 0, 0);
-            hs.Children.Add(scanText);
+            info.Children.Add(scanText);
+            right.Children.Add(info);
+            hs.Children.Add(right);
             header.Child = hs;
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
 
-            // Buttons
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            // Buttons + section filter tabs share one compact row (buttons left, tabs right; wraps on narrow windows).
+            var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             bar.Children.Add(MakeButton("Check for Updates", true, (s, e) => RunCheckWithRemoteSources("Check for Updates", "-Mode Check -PublishStatus", true)));
             bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
             bar.Children.Add(MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan("Scan Switch / SD", null, false)));
@@ -846,30 +902,45 @@ namespace SwitchAutoUpdater
             {
                 try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
             }));
-            summaryText = MakeText("", 13, Muted);
-            summaryText.Margin = new Thickness(8, 0, 0, 0);
+            summaryText = MakeText("", 12, Muted);
+            summaryText.Margin = new Thickness(6, 0, 6, 0);
             bar.Children.Add(summaryText);
             DockPanel.SetDock(bar, Dock.Top);
             root.Children.Add(bar);
 
-            // Live log (bottom, collapsible)
-            logExpander = new Expander { Header = "Live Log", IsExpanded = true, Foreground = Fg, Margin = new Thickness(0, 12, 0, 0), Background = Panel };
+            // Section filter tabs (tabs/pills with live counts) — right side of the button row
+            bar.Children.Add(new Border { Width = 1, Background = Panel2, Margin = new Thickness(6, 3, 14, 3) });
+            filterBar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            bar.Children.Add(filterBar);
+            BuildFilterPills();
+
+            // Live log (bottom): collapsed by default in v1.2.1; slim toggle bar shows the latest log line.
+            var logPanel = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var logToggle = new Border { Background = Panel, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3, 10, 3), Cursor = System.Windows.Input.Cursors.Hand };
+            var logToggleRow = new DockPanel();
+            logToggleText = MakeText("▸ Live Log", 12, Fg, FontWeights.SemiBold);
+            logToggleText.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(logToggleText, Dock.Left);
+            logToggleRow.Children.Add(logToggleText);
+            logSummaryText = MakeText("", 12, Muted);
+            logSummaryText.TextWrapping = TextWrapping.NoWrap;
+            logSummaryText.TextTrimming = TextTrimming.CharacterEllipsis;
+            logToggleRow.Children.Add(logSummaryText);
+            logToggle.Child = logToggleRow;
+            logToggle.MouseLeftButtonUp += (s, e) => SetLogExpanded(!logExpanded);
+            DockPanel.SetDock(logToggle, Dock.Top);
+            logPanel.Children.Add(logToggle);
             log = new TextBox
             {
                 IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)),
                 BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                TextWrapping = TextWrapping.NoWrap, Height = 190, Padding = new Thickness(8)
+                TextWrapping = TextWrapping.NoWrap, Height = 170, Padding = new Thickness(8), Margin = new Thickness(0, 4, 0, 0),
+                Visibility = Visibility.Collapsed
             };
-            logExpander.Content = log;
-            DockPanel.SetDock(logExpander, Dock.Bottom);
-            root.Children.Add(logExpander);
-
-            // Section filter bar (tabs/pills with live counts)
-            filterBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            DockPanel.SetDock(filterBar, Dock.Top);
-            root.Children.Add(filterBar);
-            BuildFilterPills();
+            logPanel.Children.Add(log);
+            DockPanel.SetDock(logPanel, Dock.Bottom);
+            root.Children.Add(logPanel);
 
             // Table
             grid = new DataGrid
@@ -880,6 +951,15 @@ namespace SwitchAutoUpdater
                 CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Single, RowHeight = 30,
                 HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false
             };
+            // v1.2.1: dark-theme selection colors. The default WPF theme paints a selected row bright
+            // system blue, and an unfocused selection (e.g. the auto-selected first row on launch) with
+            // the light InactiveSelectionHighlight brush, which showed as a white band.
+            var selBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x32, 0x47)); selBrush.Freeze();
+            var selText = new SolidColorBrush(Color.FromRgb(0xE6, 0xED, 0xF3)); selText.Freeze();
+            grid.Resources.Add(SystemColors.HighlightBrushKey, selBrush);
+            grid.Resources.Add(SystemColors.HighlightTextBrushKey, selText);
+            grid.Resources.Add(SystemColors.InactiveSelectionHighlightBrushKey, selBrush);
+            grid.Resources.Add(SystemColors.InactiveSelectionHighlightTextBrushKey, selText);
             var headerStyle = new Style(typeof(DataGridColumnHeader));
             headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Panel2));
             headerStyle.Setters.Add(new Setter(Control.ForegroundProperty, Muted));
@@ -892,9 +972,17 @@ namespace SwitchAutoUpdater
             cellStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)));
             cellStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
             cellStyle.Setters.Add(new Setter(Control.TemplateProperty, CellTemplate()));
+            var selTrigger = new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true };
+            selTrigger.Setters.Add(new Setter(Control.BackgroundProperty, selBrush));
+            selTrigger.Setters.Add(new Setter(Control.ForegroundProperty, selText));
+            selTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, selBrush));
+            cellStyle.Triggers.Add(selTrigger);
             grid.CellStyle = cellStyle;
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
+            var rowSelTrigger = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
+            rowSelTrigger.Setters.Add(new Setter(Control.BackgroundProperty, selBrush));
+            rowStyle.Triggers.Add(rowSelTrigger);
             grid.RowStyle = rowStyle;
 
             grid.Columns.Add(TextCol("Component", "Component", 230, true));
@@ -958,6 +1046,14 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- logging ----------------
+        void SetLogExpanded(bool on)
+        {
+            logExpanded = on;
+            log.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            logToggleText.Text = on ? "▾ Live Log" : "▸ Live Log";
+            if (on) log.ScrollToEnd();
+        }
+
         void AppendLog(string text)
         {
             if (text == null) return;
@@ -969,6 +1065,12 @@ namespace SwitchAutoUpdater
                 log.AppendText("[" + stamp + "] " + l.TrimEnd() + "\r\n");
             }
             log.ScrollToEnd();
+            if (logSummaryText != null)
+            {
+                string last = null;
+                foreach (string l in text.Replace("\r\n", "\n").Split('\n')) if (l.Trim().Length > 0) last = l.Trim();
+                if (last != null) { logSummaryText.Text = stamp + "  " + last; logSummaryText.ToolTip = last; }
+            }
             try { File.AppendAllText(logFile, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + text.TrimEnd() + "\r\n"); } catch { }
         }
 
@@ -1076,7 +1178,7 @@ namespace SwitchAutoUpdater
                 var tb = new TextBlock { Text = f + " (" + count + ")", FontWeight = FontWeights.SemiBold, Foreground = active ? Brushes.White : Fg, VerticalAlignment = VerticalAlignment.Center };
                 var pill = new Border
                 {
-                    Child = tb, CornerRadius = new CornerRadius(14), Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 4),
+                    Child = tb, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 3, 11, 3), Margin = new Thickness(0, 1, 6, 1),
                     Background = active ? Accent : Panel2, Cursor = System.Windows.Input.Cursors.Hand, Tag = f
                 };
                 pill.MouseLeftButtonUp += (s, e) => { sectionFilter = f; BuildFilterPills(); RefreshGridView(); };
@@ -1093,6 +1195,10 @@ namespace SwitchAutoUpdater
             if (sectionFilter == "All" && shown.Select(r => r.Section).Distinct().Count() > 1)
                 view.GroupDescriptions.Add(new PropertyGroupDescription("Section"));
             grid.ItemsSource = view;
+            // v1.2.1: don't leave the first row auto-selected after (re)loading the table.
+            grid.UnselectAll();
+            grid.SelectedItem = null;
+            grid.CurrentCell = new DataGridCellInfo();
         }
 
         void SetRows(List<ComponentRow> rows)

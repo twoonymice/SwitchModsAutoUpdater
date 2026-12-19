@@ -119,6 +119,14 @@ On **Check for Updates**, the app downloads the manifest and applies repo moves 
 
 You can edit `sources_catalog.json` freely, or point `manifest_url` at your own manifest.
 
+## What's new in v1.2.1
+
+- Compact layout: the header now puts the title on the left and the connection status, Smash Heartbeat, Switch FW / SSBU badges, Last Checked / Last Pinged, sources, app version and scan summary on the right, so it uses the full width and fewer rows. Margins, padding and button/tab sizes are tighter, and the action buttons and section filter tabs share one row.
+- The Live Log starts collapsed as a slim one-click bar at the bottom (`▸ Live Log` / `▾ Live Log`) showing the latest log line; click it to expand or collapse.
+- The window is kept inside the screen work area on smaller displays.
+- Fixed the bright white band on the first table row at launch: selection colors now use the dark theme, and the table no longer starts with a row selected.
+- The app self-update check falls back to the public GitHub releases page when the GitHub API is unavailable or rate-limited (HTTP 403), and only reports an update when the latest release is newer than the installed version.
+
 ## What's new in v1.2.0
 
 - **Switch firmware & SSBU version badges.** The top status strip shows "Switch FW: 23.6.0 (Up to date)" and "SSBU: 13.0.5 (Up to date)" next to the Smash Heartbeat (amber "→ Latest …" when sources_catalog.json lists a newer official version under "official_versions"). The Switch firmware is read from sd:/ultimate/autoupdater/console_info.txt, which SwitchUpdater.ovl writes locally whenever it opens; otherwise installed_versions.json is used. Both can be overridden in **Settings…**.
