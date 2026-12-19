@@ -26,7 +26,7 @@ namespace SwitchAutoUpdater
         static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
 
         ComboBox modeBox, sdBox;
-        TextBox hostBox, portBox, userBox, manifestBox, selfBox, customNameBox, customRepoBox;
+        TextBox hostBox, portBox, userBox, manifestBox, selfBox, customNameBox, customRepoBox, fwBox, ssbuBox;
         PasswordBox passBox;
         CheckBox clearPass;
         DataGrid catalogGrid;
@@ -112,6 +112,20 @@ namespace SwitchAutoUpdater
             sp.Children.Add(L("App self-update repo (GitHub owner/repo, optional)"));
             selfBox = T(settings.SelfUpdateRepo); sp.Children.Add(selfBox);
 
+            sp.Children.Add(new TextBlock { Text = "Switch firmware & SSBU version", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 0) });
+            sp.Children.Add(L("Used for the top status badges and the Compatibility column. Leave blank to auto-detect: Switch firmware from /ultimate/autoupdater/console_info.txt (written by SwitchUpdater.ovl on the Switch), otherwise installed_versions.json; SSBU from installed_versions.json."));
+            var verRow = new StackPanel { Orientation = Orientation.Horizontal };
+            fwBox = T(settings.SwitchFwOverride); fwBox.Width = 140; fwBox.Margin = new Thickness(0, 0, 16, 0);
+            ssbuBox = T(settings.SsbuOverride); ssbuBox.Width = 140;
+            verRow.Children.Add(new TextBlock { Text = "Switch FW override", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            verRow.Children.Add(fwBox);
+            verRow.Children.Add(new TextBlock { Text = "SSBU override", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            verRow.Children.Add(ssbuBox);
+            sp.Children.Add(verRow);
+            var det = MainWindow.LastConsoleVersions;
+            if (det != null)
+                sp.Children.Add(new TextBlock { Text = "Currently detected: Switch FW " + (det.Hos.Length > 0 ? det.Hos + " (" + det.HosSource + ")" : "unknown") + " · SSBU " + (det.Ssbu.Length > 0 ? det.Ssbu + " (" + det.SsbuSource + ")" : "unknown"), Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+
             sp.Children.Add(new TextBlock { Text = "Tracked components (sources_catalog.json)", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 4) });
             catalogGrid = new DataGrid { AutoGenerateColumns = false, Height = 240, CanUserAddRows = false, Background = Panel, Foreground = Fg, RowBackground = Panel, HeadersVisibility = DataGridHeadersVisibility.Column };
             catalogGrid.Columns.Add(new DataGridCheckBoxColumn { Header = "Track", Binding = new System.Windows.Data.Binding("Enabled") { Mode = System.Windows.Data.BindingMode.TwoWay, UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged }, Width = 60 });
@@ -169,6 +183,8 @@ namespace SwitchAutoUpdater
             settings.SdDrive = sd;
             settings.ManifestUrl = manifestBox.Text.Trim();
             settings.SelfUpdateRepo = selfBox.Text.Trim();
+            settings.SwitchFwOverride = fwBox.Text.Trim();
+            settings.SsbuOverride = ssbuBox.Text.Trim();
             if (clearPass.IsChecked == true) { settings.FtpUser = ""; settings.FtpPass = null; }
             else
             {

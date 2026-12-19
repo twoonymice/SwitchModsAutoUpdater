@@ -112,7 +112,14 @@ namespace SwitchAutoUpdater
         {
             var sb = new StringBuilder();
             sb.Append("{\r\n  \"_comment\": \"Switch Mods Auto-Updater sources catalog. Edit freely or refresh from a remote manifest (Settings). category: CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin. enabled=false hides a component.\",\r\n");
-            sb.Append("  \"catalog_version\": 1,\r\n  \"smash_title_id\": \"01006A800016E000\",\r\n  \"components\": [\r\n");
+            string oldJson = "";
+            try { if (File.Exists(Path_)) oldJson = File.ReadAllText(Path_); } catch { }
+            string official = "";
+            var mo = Regex.Match(oldJson, "\"official_versions\"\\s*:\\s*\\{[^}]*\\}");
+            if (mo.Success) official = "  " + mo.Value + ",\r\n";
+            string cv = JsonLite.Str(oldJson, "catalog_version"); if (cv.Length == 0) { var mc = Regex.Match(oldJson, "\"catalog_version\"\\s*:\\s*(\\d+)"); cv = mc.Success ? mc.Groups[1].Value : "2"; }
+            var oldObjs = JsonLite.Objects(oldJson, "components");
+            sb.Append("  \"catalog_version\": " + cv + ",\r\n  \"smash_title_id\": \"01006A800016E000\",\r\n" + official + "  \"components\": [\r\n");
             for (int i = 0; i < list.Count; i++)
             {
                 var e = list[i];
@@ -131,6 +138,13 @@ namespace SwitchAutoUpdater
                 if (e.VersionRegex.Length > 0) sb.Append(",\"version_regex\":\"" + JsonLite.Esc(e.VersionRegex) + "\"");
                 if (e.Note.Length > 0) sb.Append(",\"note\":\"" + JsonLite.Esc(e.Note) + "\"");
                 if (e.Custom) sb.Append(",\"custom\":true");
+                foreach (var oo in oldObjs)
+                {
+                    if (!string.Equals(JsonLite.Str(oo, "id"), e.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                    var mx = Regex.Match(oo, "\"compat\"\\s*:\\s*\\{[^{}]*\\}");
+                    if (mx.Success) sb.Append("," + mx.Value);
+                    break;
+                }
                 sb.Append(",\"enabled\":" + (e.Enabled ? "true" : "false") + "}");
                 sb.Append(i < list.Count - 1 ? ",\r\n" : "\r\n");
             }
@@ -155,12 +169,15 @@ namespace SwitchAutoUpdater
         List<FsEntry> List(string relDir);
         byte[] ReadBytes(string rel, int maxBytes);
         byte[] ReadRange(string rel, long offset, int count);
+        bool DeleteFile(string rel);   // v1.2.0: used to clear the overlay's check_request.txt flag
     }
 
     public class LocalSdFs : ISwitchFs
     {
         readonly string root;
         public LocalSdFs(string driveRoot) { root = driveRoot.TrimEnd('\\', '/') + "\\"; }
+        public string RootPath { get { return root; } }
+        public bool DeleteFile(string rel) { try { string p = P(rel); if (!File.Exists(p)) return false; File.Delete(p); return true; } catch { return false; } }
         string P(string rel) { return root + rel.Replace('/', '\\'); }
         public string Describe() { return "SD card drive " + root; }
         public bool Exists(string rel) { return File.Exists(P(rel)) || Directory.Exists(P(rel)); }
@@ -308,6 +325,16 @@ namespace SwitchAutoUpdater
             }
             catch { return null; }
         }
+
+        public bool DeleteFile(string rel)
+        {
+            try
+            {
+                using (var r = Req(rel, WebRequestMethods.Ftp.DeleteFile).GetResponse()) { }
+                return true;
+            }
+            catch { return false; }
+        }
     }
 
     // ---------------- connection settings ----------------
@@ -321,6 +348,8 @@ namespace SwitchAutoUpdater
         public string SdDrive = "";
         public string ManifestUrl = "";
         public string SelfUpdateRepo = "";
+        public string SwitchFwOverride = "";   // v1.2.0: manual Switch firmware (blank = auto-detect)
+        public string SsbuOverride = "";       // v1.2.0: manual SSBU version (blank = auto)
 
         public static string Path_ { get { return Path.Combine(Program.BaseDir, "updater_config.json"); } }
 
@@ -341,6 +370,8 @@ namespace SwitchAutoUpdater
                 s.SdDrive = JsonLite.Str(j, "sd_drive");
                 s.ManifestUrl = JsonLite.Str(j, "manifest_url");
                 s.SelfUpdateRepo = JsonLite.Str(j, "self_update_repo");
+                s.SwitchFwOverride = JsonLite.Str(j, "switch_fw_override");
+                s.SsbuOverride = JsonLite.Str(j, "ssbu_override");
             }
             catch { }
             return s;
@@ -358,7 +389,9 @@ namespace SwitchAutoUpdater
             if (FtpPass != null) sb.Append("  \"ftp_pass\": \"" + JsonLite.Esc(FtpPass) + "\",\r\n");
             sb.Append("  \"sd_drive\": \"" + JsonLite.Esc(SdDrive) + "\",\r\n");
             sb.Append("  \"manifest_url\": \"" + JsonLite.Esc(ManifestUrl) + "\",\r\n");
-            sb.Append("  \"self_update_repo\": \"" + JsonLite.Esc(SelfUpdateRepo) + "\"\r\n");
+            sb.Append("  \"self_update_repo\": \"" + JsonLite.Esc(SelfUpdateRepo) + "\",\r\n");
+            sb.Append("  \"switch_fw_override\": \"" + JsonLite.Esc(SwitchFwOverride) + "\",\r\n");
+            sb.Append("  \"ssbu_override\": \"" + JsonLite.Esc(SsbuOverride) + "\"\r\n");
             sb.Append("}\r\n");
             File.WriteAllText(Path_, sb.ToString(), new UTF8Encoding(false));
         }
@@ -1169,6 +1202,24 @@ namespace SwitchAutoUpdater
                     e.Note = "added from remote sources manifest";
                     cat.Add(e); changes++;
                     log.Add("Sources manifest: added new catalog component " + e.Name + " (" + (repo.Length == 0 ? "no repo" : repo) + ")");
+                }
+            }
+            // v1.2.0: latest official Switch firmware / SSBU versions from the remote manifest.
+            var moff = Regex.Match(manifestJson, "\"official_versions\"\\s*:\\s*\\{[^}]*\\}");
+            if (moff.Success && File.Exists(Catalog.Path_))
+            {
+                string lj = File.ReadAllText(Catalog.Path_);
+                var loff = Regex.Match(lj, "\"official_versions\"\\s*:\\s*\\{[^}]*\\}");
+                string nh = JsonLite.Str(moff.Value, "hos"), ns = JsonLite.Str(moff.Value, "ssbu");
+                string oh = loff.Success ? JsonLite.Str(loff.Value, "hos") : "", os_ = loff.Success ? JsonLite.Str(loff.Value, "ssbu") : "";
+                if ((nh.Length > 0 && nh != oh) || (ns.Length > 0 && ns != os_))
+                {
+                    string block = "\"official_versions\": { \"hos\": \"" + JsonLite.Esc(nh.Length > 0 ? nh : oh) + "\", \"ssbu\": \"" + JsonLite.Esc(ns.Length > 0 ? ns : os_) + "\" }";
+                    string nj = loff.Success ? lj.Replace(loff.Value, block)
+                        : new Regex("(\"smash_title_id\"\\s*:\\s*\"[^\"]*\"\\s*,)").Replace(lj, m1 => m1.Groups[1].Value + "\n  " + block + ",", 1);
+                    if (changes == 0) File.Copy(Catalog.Path_, Catalog.Path_ + ".bak", true);
+                    File.WriteAllText(Catalog.Path_, nj, new UTF8Encoding(false));
+                    log.Add("Sources manifest: official versions updated — Switch firmware " + (nh.Length > 0 ? nh : oh) + ", SSBU " + (ns.Length > 0 ? ns : os_) + ".");
                 }
             }
             if (changes > 0)

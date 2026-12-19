@@ -24,7 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -147,6 +148,76 @@ namespace SwitchAutoUpdater
                 }
                 else sb.AppendLine("NO SOURCE");
                 File.WriteAllText(args.Length >= 3 && !args[2].StartsWith("--") ? args[2] : Path.Combine(BaseDir, "scan_result.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            if (args.Length >= 2 && args[0] == "--versions")
+            {
+                // Headless: --versions sd:<root> | ftp | auto | none   -> prints badges + compatibility for a scan (verification only).
+                string spec = args[1];
+                var log = new List<string>();
+                var settings = AppSettings.Load();
+                ISwitchFs fs = null; string kind = "";
+                if (spec.StartsWith("sd:")) { fs = new LocalSdFs(spec.Substring(3)); kind = "sd"; }
+                else if (spec != "none") fs = SwitchScanner.OpenSource(settings, spec, log, out kind);
+                var sb = new StringBuilder();
+                var cv = ConsoleVersionDetector.Detect(fs);
+                foreach (var l in cv.Log) sb.AppendLine(l);
+                sb.AppendLine("BADGE | " + cv.HosBadge() + (cv.HosNewerAvailable ? " | amber" : " | normal"));
+                sb.AppendLine("BADGE | " + cv.SsbuBadge() + (cv.SsbuNewerAvailable ? " | amber" : " | normal"));
+                if (fs != null)
+                {
+                    var scan = SwitchScanner.Scan(fs);
+                    bool gh = Array.IndexOf(args, "--github") >= 0;
+                    var rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), gh, log);
+                    CompatEvaluator.Apply(rows, scan, cv, gh);
+                    foreach (var r in rows) sb.AppendLine(string.Join(" | ", new[] { r.Section, r.Component, r.Installed, r.Latest, r.Status, r.Compat }));
+                    var pre = FirmwareStaging.PreFirmwareUpdates(rows);
+                    sb.AppendLine("PRE-FIRMWARE UPDATES PENDING: " + (pre.Count == 0 ? "none" : string.Join(", ", pre.ToArray())));
+                }
+                File.WriteAllText(args.Length >= 3 && !args[2].StartsWith("--") ? args[2] : Path.Combine(BaseDir, "versions_result.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            if (args.Length >= 4 && args[0] == "--stage-firmware")
+            {
+                // Headless test: --stage-firmware <folder|zip> <sd:root | ftp> <version> [outfile]
+                var sb = new StringBuilder();
+                var src = FirmwareStaging.Inspect(args[1]);
+                sb.AppendLine("source ok=" + src.Ok + " zip=" + src.IsZip + " nca=" + src.NcaFiles.Count + " other=" + src.OtherFiles.Count + " bytes=" + src.TotalBytes + " inferred=" + src.InferredVersion + " error=" + src.Error);
+                string version = args[3] == "auto" ? src.InferredVersion : args[3];
+                sb.AppendLine("version folder=" + version + " valid=" + FirmwareStaging.ValidVersionName(version));
+                if (src.Ok && FirmwareStaging.ValidVersionName(version))
+                {
+                    ISwitchFs target = null;
+                    var log = new List<string>(); string kind = "";
+                    if (args[2].StartsWith("sd:")) target = new LocalSdFs(args[2].Substring(3));
+                    else target = SwitchScanner.OpenSource(AppSettings.Load(), args[2], log, out kind);
+                    foreach (var l in log) sb.AppendLine(l);
+                    if (target != null)
+                    {
+                        var r = FirmwareStaging.Stage(target, src, version, Array.IndexOf(args, "--replace") >= 0, false);
+                        foreach (var l in r.Log) sb.AppendLine(l);
+                        sb.AppendLine("RESULT ok=" + r.Ok + " refused=" + r.Refused + " uploaded=" + r.Uploaded + " verified=" + r.Verified + " target=" + r.TargetPath + " msg=" + r.Message);
+                        if (r.Ok) sb.AppendLine(FirmwareStaging.DaybreakInstructions(version));
+                    }
+                    else sb.AppendLine("NO TARGET");
+                }
+                src.Cleanup();
+                File.WriteAllText(args.Length >= 5 && !args[4].StartsWith("--") ? args[4] : Path.Combine(BaseDir, "stage_result.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            if (args.Length >= 2 && args[0] == "--check-request")
+            {
+                // Headless test: --check-request sd:<root> [outfile] -> reports whether a request flag was taken.
+                var log = new List<string>();
+                ISwitchFs fs; string kind = "";
+                if (args[1].StartsWith("sd:")) fs = new LocalSdFs(args[1].Substring(3));
+                else fs = SwitchScanner.OpenSource(AppSettings.Load(), args[1], log, out kind);
+                bool taken = MainWindow.TakeCheckRequest(fs, log);
+                log.Add("taken=" + taken + " still_present=" + (fs != null && fs.Exists(MainWindow.CheckRequestPath)));
+                File.WriteAllLines(args.Length >= 3 ? args[2] : Path.Combine(BaseDir, "check_request_result.txt"), log.ToArray(), new UTF8Encoding(false));
                 return 0;
             }
 
@@ -333,7 +404,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.1.0";
+        public const string AppVersion = "1.2.0";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -639,6 +710,9 @@ namespace SwitchAutoUpdater
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
 
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
+        TextBlock fwBadgeText, ssbuBadgeText;
+        public static ConsoleVersions LastConsoleVersions;
+        ConsoleVersions consoleVersions;
         DataGrid grid;
         readonly List<ComponentRow> allRows = new List<ComponentRow>();
         string sectionFilter = "All";
@@ -651,13 +725,15 @@ namespace SwitchAutoUpdater
         string lastKnownIp = null;
         bool linkOnline = false;
         DispatcherTimer hbTimer;
+        DispatcherTimer checkRequestTimer;
+        bool checkRequestBusy = false;
         bool hbBusy = false;
         string logFile;
 
         public MainWindow()
         {
             Title = "Switch Mods Auto-Updater";
-            Width = 1240; Height = 780; MinWidth = 980; MinHeight = 600;
+            Width = 1340; Height = 780; MinWidth = 980; MinHeight = 600;
             Background = Bg; Foreground = Fg;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI");
@@ -683,13 +759,28 @@ namespace SwitchAutoUpdater
             };
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
+            Loaded += (s, e) => RefreshVersionsAsync();
             hbTimer.Start();
+            // v1.2.0: watch for the overlay's "Request PC Check" flag every 10 s while idle.
+            checkRequestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            checkRequestTimer.Tick += (s, e) => PollCheckRequestAsync();
+            checkRequestTimer.Start();
         }
 
         TextBlock MakeText(string t, double size, Brush color, FontWeight? w = null)
         {
             return new TextBlock { Text = t, FontSize = size, Foreground = color, FontWeight = w ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         }
+
+        TextBlock MakeBadge(string t)
+        {
+            var tb = new TextBlock { Text = t, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
+            var border = new Border { Child = tb, Background = Panel2, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 12, 2) };
+            // The WrapPanel hosts the Border; return the inner TextBlock and keep the Border reachable through Parent.
+            badgeBorders.Add(border);
+            return tb;
+        }
+        readonly List<Border> badgeBorders = new List<Border>();
 
         Button MakeButton(string label, bool primary, RoutedEventHandler onClick)
         {
@@ -731,7 +822,9 @@ namespace SwitchAutoUpdater
             pingedText = MakeText("Last Pinged: —", 13, Muted); pingedText.Margin = new Thickness(0, 0, 28, 0);
             sourcesText = MakeText("Sources: local list", 13, Muted); sourcesText.Margin = new Thickness(0, 0, 28, 0);
             appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 13, Muted);
-            info.Children.Add(hbText); info.Children.Add(checkedText); info.Children.Add(pingedText);
+            fwBadgeText = MakeBadge("Switch FW: checking…");
+            ssbuBadgeText = MakeBadge("SSBU: checking…");
+            info.Children.Add(hbText); info.Children.Add(badgeBorders[0]); info.Children.Add(badgeBorders[1]); info.Children.Add(checkedText); info.Children.Add(pingedText);
             info.Children.Add(sourcesText); info.Children.Add(appUpdateText);
             hs.Children.Add(info);
             scanText = MakeText("Scanned: —", 12, Muted);
@@ -748,6 +841,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan("Scan Switch / SD", null, false)));
             bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
             bar.Children.Add(MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin()));
+            bar.Children.Add(MakeButton("Stage Firmware for Daybreak…", false, (s, e) => StageFirmware()));
             bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
             {
                 try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
@@ -922,15 +1016,18 @@ namespace SwitchAutoUpdater
                 ScanResult scan = null;
                 List<ComponentRow> rows = null;
                 string kind = "";
+                ConsoleVersions cv = null;
                 try
                 {
                     var settings = AppSettings.Load();
                     var fs = SwitchScanner.OpenSource(settings, modeOverride ?? scanModeOverride, log, out kind);
+                    try { cv = ConsoleVersionDetector.Detect(fs); log.AddRange(cv.Log); } catch (Exception ex) { log.Add("Version detection failed: " + ex.Message); }
                     if (fs != null)
                     {
                         scan = SwitchScanner.Scan(fs);
                         log.AddRange(scan.Log);
                         if (scan.Ok) rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), true, log);
+                        if (scan.Ok && rows != null && cv != null) CompatEvaluator.Apply(rows, scan, cv, true);
                         var ftp = fs as FtpFs;
                         if (ftp != null) { scan.FtpIp = ftp.Ip; }
                     }
@@ -939,6 +1036,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     foreach (var l in log) AppendLog(l);
+                    if (cv != null) UpdateVersionBadges(cv);
                     if (scan != null && scan.Ok && rows != null)
                     {
                         ShowRows(rows);
@@ -1169,6 +1267,278 @@ namespace SwitchAutoUpdater
                         hbText.Foreground = Green;
                     }
                     hbBusy = false;
+                }));
+            });
+        }
+
+        void UpdateVersionBadges(ConsoleVersions cv)
+        {
+            consoleVersions = cv;
+            LastConsoleVersions = cv;
+            fwBadgeText.Text = cv.HosBadge();
+            fwBadgeText.Foreground = cv.Hos.Length == 0 ? Muted : (cv.HosNewerAvailable ? Amber : Green);
+            fwBadgeText.ToolTip = "Switch firmware " + (cv.HosSource.Length > 0 ? "source: " + cv.HosSource : "not detected") + (cv.Ams.Length > 0 ? " · Atmosphère " + cv.Ams : "") + " · change in Settings…";
+            ssbuBadgeText.Text = cv.SsbuBadge();
+            ssbuBadgeText.Foreground = cv.Ssbu.Length == 0 ? Muted : (cv.SsbuNewerAvailable ? Amber : Green);
+            ssbuBadgeText.ToolTip = "Super Smash Bros. Ultimate version " + (cv.SsbuSource.Length > 0 ? "source: " + cv.SsbuSource : "not detected") + " · change in Settings…";
+        }
+
+        bool versionsBusy = false;
+        void RefreshVersionsAsync()
+        {
+            if (versionsBusy) return;
+            versionsBusy = true;
+            Task.Factory.StartNew(() =>
+            {
+                ConsoleVersions cv = null;
+                try
+                {
+                    var log = new List<string>(); string kind;
+                    var fs = SwitchScanner.OpenSource(AppSettings.Load(), scanModeOverride, log, out kind);
+                    cv = ConsoleVersionDetector.Detect(fs);
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(() => { if (cv != null) UpdateVersionBadges(cv); versionsBusy = false; }));
+            });
+        }
+
+        // ---------------- overlay "Request PC Check" flag ----------------
+        public const string CheckRequestPath = "ultimate/autoupdater/check_request.txt";
+
+        // Returns true if the flag was present (and removes it). Works over Wi-Fi FTP or a plugged-in SD card.
+        public static bool TakeCheckRequest(ISwitchFs fs, List<string> log)
+        {
+            if (fs == null) return false;
+            try
+            {
+                bool present = fs.List("ultimate/autoupdater").Any(e => !e.IsDir && string.Equals(e.Name, "check_request.txt", StringComparison.OrdinalIgnoreCase));
+                if (!present) return false;
+                string text = "";
+                try { var b = fs.ReadBytes(CheckRequestPath, 1024); if (b != null) text = Encoding.UTF8.GetString(b).Replace("\r", " ").Replace("\n", " ").Trim(); } catch { }
+                bool deleted = fs.DeleteFile(CheckRequestPath);
+                log.Add("Switch overlay requested a PC check (" + fs.Describe() + ")" + (text.Length > 0 ? ": " + text : "") + (deleted ? " — request flag cleared." : " — could not delete the request flag."));
+                return deleted;
+            }
+            catch { return false; }
+        }
+
+        void PollCheckRequestAsync()
+        {
+            if (busy || checkRequestBusy) return;
+            checkRequestBusy = true;
+            string modeOverride = scanModeOverride;
+            Task.Factory.StartNew(() =>
+            {
+                bool requested = false;
+                var log = new List<string>();
+                try
+                {
+                    string kind;
+                    var fs = SwitchScanner.OpenSource(AppSettings.Load(), modeOverride, log, out kind);
+                    requested = TakeCheckRequest(fs, log);
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    checkRequestBusy = false;
+                    if (!requested || busy) { if (requested) foreach (var l in log) AppendLog(l); return; }
+                    foreach (var l in log) AppendLog(l);
+                    RunCheckWithRemoteSources("Check for Updates (requested from Switch overlay)", "-Mode Check -PublishStatus", true);
+                }));
+            });
+        }
+
+        // ---------------- Stage firmware for Daybreak ----------------
+        // Upfront notice shown before the user picks a firmware folder/.zip.
+        bool ShowFirmwareNotice()
+        {
+            var w = new Window
+            {
+                Title = "Stage Firmware for Daybreak — please read", Width = 640, SizeToContent = SizeToContent.Height, Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Bg, Foreground = Fg, FontFamily = new FontFamily("Segoe UI"), FontSize = 13,
+                ResizeMode = ResizeMode.NoResize
+            };
+            var sp = new StackPanel { Margin = new Thickness(20) };
+            sp.Children.Add(new TextBlock { Text = "Before staging firmware", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Amber });
+            string[] points =
+            {
+                "Switch Mods Auto-Updater does NOT download Nintendo firmware files and does NOT flash or install firmware automatically.",
+                "You must supply a firmware .zip or extracted folder of .nca files from a source you trust (such as a dump from your own Switch via TegraExplorer, or another trusted source you choose).",
+                "Always update Atmosphère, Hekate, and sys-patch/sigpatches to versions that support the target firmware BEFORE installing in Daybreak.",
+                "Clicking Continue lets you select your local firmware .zip or folder, pushes it cleanly to /firmware/<version>/ on your SD card, and then you open Daybreak on your Switch to install it safely."
+            };
+            foreach (var pt in points)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+                var dot = new TextBlock { Text = "•", Foreground = Amber, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 8, 0) };
+                DockPanel.SetDock(dot, Dock.Left);
+                row.Children.Add(dot);
+                row.Children.Add(new TextBlock { Text = pt, Foreground = Fg, TextWrapping = TextWrapping.Wrap });
+                sp.Children.Add(row);
+            }
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+            var cont = new Button { Content = "Continue", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+            var canc = new Button { Content = "Cancel", Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
+            cont.Click += (s, e) => { w.DialogResult = true; };
+            btns.Children.Add(cont); btns.Children.Add(canc);
+            sp.Children.Add(btns);
+            w.Content = sp;
+            return w.ShowDialog() == true;
+        }
+
+        string PickFirmwareSource()
+        {
+            var w = new Window
+            {
+                Title = "Stage Firmware for Daybreak", Width = 560, SizeToContent = SizeToContent.Height, Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Bg, Foreground = Fg, FontFamily = new FontFamily("Segoe UI"), FontSize = 13,
+                ResizeMode = ResizeMode.NoResize
+            };
+            var sp = new StackPanel { Margin = new Thickness(18) };
+            sp.Children.Add(new TextBlock { Text = "Choose the Switch firmware you already have on this PC.", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Fg, TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = "Pick a folder or a .zip that contains the firmware .nca files. This app never downloads or bundles Nintendo firmware, and it does not install firmware — Daybreak on the Switch does that.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 14) });
+            string choice = null;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var bf = new Button { Content = "Choose folder…", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
+            var bz = new Button { Content = "Choose .zip file…", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
+            var bc = new Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), IsCancel = true };
+            bf.Click += (s, e) => { choice = "folder"; w.DialogResult = true; };
+            bz.Click += (s, e) => { choice = "zip"; w.DialogResult = true; };
+            row.Children.Add(bf); row.Children.Add(bz); row.Children.Add(bc);
+            sp.Children.Add(row);
+            w.Content = sp;
+            if (w.ShowDialog() != true) return null;
+            if (choice == "folder")
+            {
+                using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Select the folder containing the Switch firmware .nca files" })
+                    return fb.ShowDialog() == System.Windows.Forms.DialogResult.OK ? fb.SelectedPath : null;
+            }
+            var od = new OpenFileDialog { Title = "Select the Switch firmware .zip", Filter = "Firmware zip (*.zip)|*.zip|All files (*.*)|*.*" };
+            return od.ShowDialog(this) == true ? od.FileName : null;
+        }
+
+        string AskVersionName(string inferred, FirmwareSource src)
+        {
+            var w = new Window
+            {
+                Title = "Firmware version folder", Width = 520, SizeToContent = SizeToContent.Height, Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Bg, Foreground = Fg, FontFamily = new FontFamily("Segoe UI"), FontSize = 13,
+                ResizeMode = ResizeMode.NoResize
+            };
+            var sp = new StackPanel { Margin = new Thickness(18) };
+            sp.Children.Add(new TextBlock { Text = src.NcaFiles.Count + " firmware .nca file(s) found (" + (src.TotalBytes / 1048576.0).ToString("0.0") + " MB)" + (src.OtherFiles.Count > 0 ? "; " + src.OtherFiles.Count + " non-.nca file(s) will be skipped" : "") + ".", Foreground = Fg, TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = "Version folder name on the SD card (files go to /firmware/<version>/):", Foreground = Muted, Margin = new Thickness(0, 10, 0, 4), TextWrapping = TextWrapping.Wrap });
+            var tb = new TextBox { Text = inferred ?? "", Padding = new Thickness(6, 4, 6, 4), Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
+            sp.Children.Add(tb);
+            var err = new TextBlock { Text = "", Foreground = Red, Margin = new Thickness(0, 4, 0, 0) };
+            sp.Children.Add(err);
+            string result = null;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var ok = new Button { Content = "Next", Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+            var cancel = new Button { Content = "Cancel", Padding = new Thickness(16, 6, 16, 6), IsCancel = true };
+            ok.Click += (s, e) =>
+            {
+                string v = tb.Text.Trim();
+                if (!FirmwareStaging.ValidVersionName(v)) { err.Text = "Use only letters, digits, dots, dashes or underscores (e.g. 23.6.0)."; return; }
+                result = v; w.DialogResult = true;
+            };
+            row.Children.Add(ok); row.Children.Add(cancel);
+            sp.Children.Add(row);
+            w.Content = sp;
+            return w.ShowDialog() == true ? result : null;
+        }
+
+        void StageFirmware()
+        {
+            if (busy) return;
+            if (!ShowFirmwareNotice()) { AppendLog("Stage Firmware cancelled at the notice."); return; }
+            string picked = PickFirmwareSource();
+            if (picked == null) return;
+            var src = FirmwareStaging.Inspect(picked);
+            if (!src.Ok)
+            {
+                AppendLog("Stage Firmware: " + src.Error);
+                MessageBox.Show(this, src.Error, "Stage Firmware for Daybreak", MessageBoxButton.OK, MessageBoxImage.Warning);
+                src.Cleanup();
+                return;
+            }
+            AppendLog("Stage Firmware: " + src.NcaFiles.Count + " .nca file(s) found in " + picked + (src.InferredVersion.Length > 0 ? "; version inferred: " + src.InferredVersion : ""));
+            string version = AskVersionName(src.InferredVersion, src);
+            if (version == null) { src.Cleanup(); return; }
+
+            var pending = FirmwareStaging.PreFirmwareUpdates(allRows);
+            var cv = consoleVersions;
+            string warn = "";
+            if (pending.Count > 0)
+                warn += "Update Atmosphère, Hekate, and patches first before installing new Switch firmware in Daybreak!\n\nUpdates available: " + string.Join(", ", pending.ToArray()) + "\n\n";
+            if (cv != null && cv.Hos.Length > 0)
+            {
+                var cmp = ReleaseChecker.Compare(version, cv.Hos);
+                if (cmp != null && cmp < 0) warn += "Note: " + version + " is older than the Switch firmware currently installed (" + cv.Hos + ").\n\n";
+                else if (cmp != null && cmp == 0) warn += "Note: the Switch is already on firmware " + cv.Hos + ".\n\n";
+            }
+            if (warn.Length > 0)
+            {
+                if (MessageBox.Show(this, warn + "Continue staging firmware " + version + " anyway?", "Stage Firmware for Daybreak", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                { AppendLog("Stage Firmware cancelled after warning."); src.Cleanup(); return; }
+            }
+
+            SetBusy(true, "Stage Firmware for Daybreak");
+            AppendLog("=== Stage Firmware for Daybreak (" + version + ") ===");
+            string modeOverride = scanModeOverride;
+            Task.Factory.StartNew(() =>
+            {
+                var log = new List<string>(); string kind = "";
+                ISwitchFs target = null;
+                try { target = SwitchScanner.OpenSource(AppSettings.Load(), modeOverride, log, out kind); } catch (Exception ex) { log.Add("Could not reach the Switch: " + ex.Message); }
+                bool exists = false; string desc = "";
+                if (target != null)
+                {
+                    desc = target.Describe();
+                    try { exists = target.List(FirmwareStaging.TargetFolder(version)).Count > 0; } catch { }
+                }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    foreach (var l in log) AppendLog(l);
+                    SetBusy(false, null);
+                    if (target == null)
+                    {
+                        src.Cleanup();
+                        MessageBox.Show(this, NotConnectedMsg + ", or insert the Switch SD card into this PC.", "Stage Firmware for Daybreak", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    bool replace = false;
+                    if (exists)
+                    {
+                        var rr = MessageBox.Show(this, "/firmware/" + version + "/ already has files on the Switch SD card.\n\nReplace them with the " + src.NcaFiles.Count + " selected .nca file(s)?", "Stage Firmware for Daybreak", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                        if (rr != MessageBoxResult.Yes) { AppendLog("Stage Firmware cancelled (folder exists)."); src.Cleanup(); return; }
+                        replace = true;
+                    }
+                    var conf = MessageBox.Show(this,
+                        "Copy " + src.NcaFiles.Count + " firmware .nca file(s) (" + (src.TotalBytes / 1048576.0).ToString("0.0") + " MB) to the Switch SD card?\n\n" +
+                        "From:  " + picked + "\nTo:      /firmware/" + version + "/\nVia:     " + desc + "\n\n" +
+                        "Every file is size-verified after copying. Nothing is installed or flashed — you install it yourself with Daybreak on the Switch.",
+                        "Confirm Firmware Staging", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (conf != MessageBoxResult.Yes) { AppendLog("Stage Firmware cancelled by user."); src.Cleanup(); return; }
+
+                    SetBusy(true, "Staging firmware " + version);
+                    bool doReplace = replace;
+                    Task.Factory.StartNew(() =>
+                    {
+                        StageResult res;
+                        try { res = FirmwareStaging.Stage(target, src, version, doReplace, false); }
+                        catch (Exception ex) { res = new StageResult { Message = "Staging failed: " + ex.Message }; }
+                        src.Cleanup();
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            foreach (var l in res.Log) AppendLog(l);
+                            SetBusy(false, null);
+                            if (res.Ok)
+                                MessageBox.Show(this, res.Message + "\n\n" + FirmwareStaging.DaybreakInstructions(version), "Firmware staged for Daybreak", MessageBoxButton.OK, MessageBoxImage.Information);
+                            else
+                                MessageBox.Show(this, res.Message, "Stage Firmware for Daybreak", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        }));
+                    });
                 }));
             });
         }

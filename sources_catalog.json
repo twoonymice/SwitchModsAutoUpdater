@@ -2,6 +2,10 @@
   "_comment": "Switch Mods Auto-Updater sources catalog. Each component describes how to detect it on a Switch SD card (over Wi-Fi FTP or a local SD drive) and which upstream GitHub repo to check. category: CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin. update_type: Hekate Reboot | Wi-Fi Push | Homebrew - Wi-Fi Push. detect keys: paths (any file/folder exists; for Homebrew App an exact SD path), title_id (atmosphere/contents/<tid>), toolbox_names (toolbox.json name contains), files (exact names; Homebrew App file names also match app-store style (name).nro, case-insensitive, in /switch/ or /switch/<folder>/), patterns (wildcards), content_contains (text inside the file at version_file/paths[0]), patches_style (sigpatches). version: toolbox | binary | log | atmosphere | nacp (Homebrew App: version string from the .nro NACP metadata) | unknown. enabled=false hides a component from checks.",
   "catalog_version": 2,
   "smash_title_id": "01006A800016E000",
+  "official_versions": {
+    "hos": "23.6.0",
+    "ssbu": "13.0.5"
+  },
   "components": [
     {
       "id": "atmosphere",
@@ -952,7 +956,10 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "compat": {
+        "shared_abi": "libssbu_pia_manager"
+      }
     },
     {
       "id": "imgui-smash",
@@ -966,7 +973,10 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "compat": {
+        "shared_abi": "libimgui_smash"
+      }
     },
     {
       "id": "nro-hook",
@@ -994,7 +1004,10 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "compat": {
+        "ssbu_match_tag": true
+      }
     },
     {
       "id": "smash-present",

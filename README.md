@@ -119,6 +119,16 @@ On **Check for Updates**, the app downloads the manifest and applies repo moves 
 
 You can edit `sources_catalog.json` freely, or point `manifest_url` at your own manifest.
 
+## What's new in v1.2.0
+
+- **Switch firmware & SSBU version badges.** The top status strip shows "Switch FW: 23.6.0 (Up to date)" and "SSBU: 13.0.5 (Up to date)" next to the Smash Heartbeat (amber "→ Latest …" when sources_catalog.json lists a newer official version under "official_versions"). The Switch firmware is read from sd:/ultimate/autoupdater/console_info.txt, which SwitchUpdater.ovl writes locally whenever it opens; otherwise installed_versions.json is used. Both can be overridden in **Settings…**.
+- **Compatibility column.** Each row is checked against your Switch firmware and SSBU version, including release notes that mention supported HOS versions, the libssbu_pia_manager API version, libimgui_smash, and param-hook builds tagged with the SSBU version.
+- **Stage Firmware for Daybreak…** Copies firmware .nca files you already have (a local folder or .zip) to /firmware/<version>/ on the SD card over Wi-Fi FTP or a plugged-in SD card, size-verifies every file, respects the Smash heartbeat guard, warns if Atmosphère, Hekate or patches have updates, and then shows the Daybreak steps. The app never downloads Nintendo firmware and never installs firmware itself.
+- **Request PC Check (overlay).** The overlay's **Request PC Check** button writes sd:/ultimate/autoupdater/check_request.txt. While idle, the desktop app checks for that flag every 10 seconds, clears it, and runs Check for Updates, which publishes the refreshed status back to the Switch.
+- **Daybreak reminder (overlay).** If /firmware/<folder>/ contains staged .nca files, the overlay shows "Firmware staged: /firmware/<folder>/" with the Daybreak steps; otherwise it shows a short firmware-update hint at the bottom.
+
+The overlay still makes no network calls: it only reads and writes small files on the SD card.
+
 ## Building from source
 
 - **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
