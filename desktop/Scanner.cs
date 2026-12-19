@@ -19,6 +19,9 @@ namespace SwitchAutoUpdater
         public List<string> Paths = new List<string>(), ToolboxNames = new List<string>(), Files = new List<string>(), Patterns = new List<string>();
         public bool Enabled = true;
         public bool Custom = false;
+        // v1.2.3: single release asset placed at a fixed SD path (e.g. asset "geoip.bin" -> target_path "ultimate/moonydetect/geoip.bin").
+        public string Asset = "", TargetPath = "";
+        public bool IsAssetComponent { get { return Asset.Length > 0 && TargetPath.Length > 0; } }
     }
 
     public static class JsonLite
@@ -44,6 +47,40 @@ namespace SwitchAutoUpdater
                 res.Add(s.Groups[1].Value.Replace("\\/", "/"));
             return res;
         }
+        // v1.2.3: top-level members of one {...} object as raw "key": value slices (keeps unknown fields intact).
+        public static List<KeyValuePair<string, string>> Members(string obj)
+        {
+            var res = new List<KeyValuePair<string, string>>();
+            int i = obj.IndexOf('{');
+            if (i < 0) return res;
+            i++;
+            while (i < obj.Length)
+            {
+                while (i < obj.Length && (char.IsWhiteSpace(obj[i]) || obj[i] == ',')) i++;
+                if (i >= obj.Length || obj[i] == '}') break;
+                if (obj[i] != '"') break;
+                int ks = i + 1, ke = ks;
+                while (ke < obj.Length && obj[ke] != '"') { if (obj[ke] == '\\') ke++; ke++; }
+                string key = obj.Substring(ks, ke - ks);
+                i = ke + 1;
+                while (i < obj.Length && obj[i] != ':') i++;
+                i++;
+                while (i < obj.Length && char.IsWhiteSpace(obj[i])) i++;
+                int vs = i, depth = 0; bool inStr = false;
+                for (; i < obj.Length; i++)
+                {
+                    char ch = obj[i];
+                    if (inStr) { if (ch == '\\') i++; else if (ch == '"') inStr = false; continue; }
+                    if (ch == '"') { inStr = true; continue; }
+                    if (ch == '{' || ch == '[') depth++;
+                    else if (ch == '}' || ch == ']') { if (depth == 0) break; depth--; }
+                    else if (ch == ',' && depth == 0) break;
+                }
+                res.Add(new KeyValuePair<string, string>(key, obj.Substring(vs, i - vs).Trim()));
+            }
+            return res;
+        }
+
         public static string Esc(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
 
         // Top-level {...} objects inside the array named key.
@@ -91,6 +128,8 @@ namespace SwitchAutoUpdater
                 e.Note = JsonLite.Str(o, "note");
                 e.Enabled = JsonLite.Bool(o, "enabled", true);
                 e.Custom = JsonLite.Bool(o, "custom", false);
+                e.Asset = JsonLite.Str(o, "asset");
+                e.TargetPath = JsonLite.Str(o, "target_path").Replace('\\', '/').TrimStart('/');
                 // detect block
                 string det = o;
                 int di = o.IndexOf("\"detect\"", StringComparison.Ordinal);
@@ -107,6 +146,8 @@ namespace SwitchAutoUpdater
             }
             return list;
         }
+
+        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "enabled" }, StringComparer.Ordinal);
 
         public static void Save(List<CatalogEntry> list)
         {
@@ -138,11 +179,14 @@ namespace SwitchAutoUpdater
                 if (e.VersionRegex.Length > 0) sb.Append(",\"version_regex\":\"" + JsonLite.Esc(e.VersionRegex) + "\"");
                 if (e.Note.Length > 0) sb.Append(",\"note\":\"" + JsonLite.Esc(e.Note) + "\"");
                 if (e.Custom) sb.Append(",\"custom\":true");
+                if (e.Asset.Length > 0) sb.Append(",\"asset\":\"" + JsonLite.Esc(e.Asset) + "\"");
+                if (e.TargetPath.Length > 0) sb.Append(",\"target_path\":\"" + JsonLite.Esc(e.TargetPath) + "\"");
                 foreach (var oo in oldObjs)
                 {
                     if (!string.Equals(JsonLite.Str(oo, "id"), e.Id, StringComparison.OrdinalIgnoreCase)) continue;
-                    var mx = Regex.Match(oo, "\"compat\"\\s*:\\s*\\{[^{}]*\\}");
-                    if (mx.Success) sb.Append("," + mx.Value);
+                    // v1.2.3: keep every field this writer does not know about (compat, and any future keys) exactly as stored.
+                    foreach (var kv in JsonLite.Members(oo))
+                        if (!KnownKeys.Contains(kv.Key)) sb.Append(",\"" + kv.Key + "\":" + kv.Value);
                     break;
                 }
                 sb.Append(",\"enabled\":" + (e.Enabled ? "true" : "false") + "}");
@@ -525,6 +569,9 @@ namespace SwitchAutoUpdater
         public bool Disabled = false;
         public string BundledWith = "";   // e.g. "Atmosphère" for apps shipped inside the Atmosphère release
         public string VersionNote = "";   // explanation when the installed version cannot be compared with GitHub releases
+        public bool NotInstalled = false; // v1.2.3: asset component (e.g. MoonyDetect GeoIP DB) whose target_path is missing
+        public long Size = -1;            // v1.2.3: file size of an asset component on the SD card
+        public string Sha256 = "";        // v1.2.3: SHA-256 of an asset component on the SD card
     }
 
     public class ScanResult
@@ -673,7 +720,38 @@ namespace SwitchAutoUpdater
                         break;
                     }
                 }
-                if (!found) continue;
+                if (!found)
+                {
+                    // v1.2.3: asset components (asset -> target_path) are listed even when missing, so they can be installed.
+                    if (e.IsAssetComponent && e.Enabled)
+                        res.Components.Add(new DetectedComponent
+                        {
+                            Entry = e, Name = e.Name, Category = e.Category, Path = e.TargetPath, Installed = "not installed",
+                            Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : "Wi-Fi Push", NotInstalled = true
+                        });
+                    continue;
+                }
+                long assetSize = -1;
+                string assetHash = "";
+                if (e.IsAssetComponent)
+                {
+                    // Size of the data file on the SD card (compared with the latest release asset to spot an outdated copy).
+                    try
+                    {
+                        string tp = where.Length > 0 ? where : e.TargetPath;
+                        int sl = tp.LastIndexOf('/');
+                        string dn = sl < 0 ? "" : tp.Substring(0, sl), fn = sl < 0 ? tp : tp.Substring(sl + 1);
+                        var fe = fs.List(dn).FirstOrDefault(x => !x.IsDir && string.Equals(x.Name, fn, StringComparison.OrdinalIgnoreCase));
+                        if (fe != null) assetSize = fe.Size;
+                        else if (fs is LocalSdFs && File.Exists(Path.Combine(((LocalSdFs)fs).RootPath, tp.Replace('/', '\\')))) assetSize = new FileInfo(Path.Combine(((LocalSdFs)fs).RootPath, tp.Replace('/', '\\'))).Length;
+                        if (assetSize > 0 && assetSize <= 64 * 1024 * 1024)
+                        {
+                            var bytes = fs.ReadBytes(tp, (int)assetSize);
+                            if (bytes != null && bytes.Length == assetSize) assetHash = AssetStatus.Sha256Of(bytes);
+                        }
+                    }
+                    catch { }
+                }
 
                 // version detection
                 if (e.VersionMode == "toolbox" && e.TitleId.Length > 0) installed = ToolboxVersion(fs, "atmosphere/contents/" + e.TitleId);
@@ -691,7 +769,7 @@ namespace SwitchAutoUpdater
                 {
                     Entry = e, Name = e.Name, Category = e.Category, Path = where, Installed = installed,
                     Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : (e.Category == "Smash Plugin" ? "Wi-Fi Push" : "Hekate Reboot"),
-                    Disabled = !e.Enabled, Custom = e.Custom
+                    Disabled = !e.Enabled, Custom = e.Custom, Size = assetSize, Sha256 = assetHash
                 });
             }
 
@@ -914,6 +992,93 @@ namespace SwitchAutoUpdater
         }
     }
 
+    // v1.2.3: status of "asset" catalog components (a single release file placed at target_path, e.g. geoip.bin).
+    // Freshness is judged by SHA-256: the digest GitHub shows on the public release assets page vs. the file on the SD card.
+    public static class AssetStatus
+    {
+        public class RemoteAsset { public string Tag = "", Url = "", Sha256 = ""; public long Size = -1; }
+        static readonly Dictionary<string, RemoteAsset> Cache = new Dictionary<string, RemoteAsset>(StringComparer.OrdinalIgnoreCase);
+
+        public static RemoteAsset Latest(string repo, string asset)
+        {
+            string key = repo + "|" + asset;
+            lock (Cache) { RemoteAsset c; if (Cache.TryGetValue(key, out c)) return c; }
+            var ra = new RemoteAsset();
+            ra.Tag = OfflineBundle.LatestTag(repo);
+            if (ra.Tag.Length == 0) ra.Tag = ReleaseChecker.Latest(repo)[0];
+            if (ra.Tag.Length > 0)
+            {
+                ra.Url = OfflineBundle.AssetUrls(repo, ra.Tag).FirstOrDefault(u => string.Equals(OfflineBundle.AssetName(u), asset, StringComparison.OrdinalIgnoreCase)) ?? "";
+                if (ra.Url.Length > 0)
+                {
+                    try
+                    {
+                        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                        var req = (HttpWebRequest)WebRequest.Create("https://github.com/" + repo + "/releases/expanded_assets/" + Uri.EscapeDataString(ra.Tag));
+                        req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion; req.Timeout = 20000;
+                        string html;
+                        using (var r = req.GetResponse()) using (var sr = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) html = sr.ReadToEnd();
+                        int i = html.IndexOf("/releases/download/" + ra.Tag + "/" + asset + "\"", StringComparison.OrdinalIgnoreCase);
+                        if (i >= 0)
+                        {
+                            var m = Regex.Match(html.Substring(i, Math.Min(6000, html.Length - i)), "sha256:([0-9a-fA-F]{64})");
+                            if (m.Success) ra.Sha256 = m.Groups[1].Value.ToLowerInvariant();
+                        }
+                    }
+                    catch { }
+                }
+            }
+            lock (Cache) { Cache[key] = ra; }
+            return ra;
+        }
+
+        public static string Sha256Of(byte[] b)
+        {
+            using (var h = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(h.ComputeHash(b)).Replace("-", "").ToLowerInvariant();
+        }
+
+        public static void Apply(ComponentRow row, DetectedComponent c, bool queryGitHub)
+        {
+            var e = c.Entry;
+            row.UpdateType = c.UpdateType;
+            row.Latest = "—";
+            if (c.NotInstalled)
+            {
+                row.OnSwitch = "no";
+                row.Installed = "Not installed";
+                if (e.Repo.Length == 0) { row.Status = "Not installed"; row.StatusKind = "unknown"; row.Compat = "No public release source"; return; }
+                row.Status = "Update available"; row.StatusKind = "update";
+                if (queryGitHub) { var r0 = Latest(e.Repo, e.Asset); if (r0.Tag.Length > 0) row.Latest = r0.Tag; }
+                row.Compat = e.Asset + " is missing at sd:/" + e.TargetPath + " — install it with Push Updates to Switch or the offline SD bundle";
+                return;
+            }
+            row.OnSwitch = "yes";
+            string sizeTxt = c.Size >= 0 ? " (" + (c.Size / 1048576.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " MiB)" : "";
+            row.Installed = "Installed" + sizeTxt;
+            if (!queryGitHub) { row.Status = "Detected"; row.StatusKind = "none"; row.Compat = "Run Check for Updates to compare with GitHub"; return; }
+            var ra = Latest(e.Repo, e.Asset);
+            if (ra.Tag.Length == 0) { row.Latest = "ERROR"; row.Status = "GitHub error"; row.StatusKind = "error"; row.Compat = "GitHub check failed — re-run Check for Updates"; return; }
+            row.Latest = ra.Tag;
+            if (ra.Url.Length == 0) { row.Status = "Installed"; row.StatusKind = "ok"; row.Compat = "Installed at sd:/" + e.TargetPath + "; the latest release has no " + e.Asset + " asset to compare"; return; }
+            string local = ra.Sha256;
+            string onSd = LocalHash(c);
+            if (local.Length > 0 && onSd.Length > 0)
+            {
+                if (local == onSd) { row.Status = "Up to date"; row.StatusKind = "ok"; row.Compat = "sd:/" + e.TargetPath + " matches " + e.Asset + " from " + ra.Tag + " (SHA-256)"; }
+                else { row.Status = "Update available"; row.StatusKind = "update"; row.Compat = "sd:/" + e.TargetPath + " differs from " + e.Asset + " in " + ra.Tag + " — update it to keep the data fresh"; }
+                return;
+            }
+            if (onSd.Length == 0 && c.Size == 0)
+            {
+                row.Status = "Update available"; row.StatusKind = "update"; row.Compat = "sd:/" + e.TargetPath + " is empty"; return;
+            }
+            row.Status = "Installed"; row.StatusKind = "ok"; row.Compat = "Installed at sd:/" + e.TargetPath + "; could not compare with " + ra.Tag;
+        }
+
+        static string LocalHash(DetectedComponent c) { return c.Sha256 ?? ""; }
+    }
+
     // ---------------- GitHub release check for scanned components ----------------
     public static class ReleaseChecker
     {
@@ -1049,6 +1214,12 @@ namespace SwitchAutoUpdater
                 if (c.BundledWith.Length > 0 && !unversioned) { label = installed; }
                 if (c.VersionNote.Length > 0) { label = "Installed (no version tag)"; why = c.VersionNote; unversioned = true; }
 
+                if (c.Entry != null && c.Entry.IsAssetComponent)
+                {
+                    // v1.2.3: data file shipped as a named release asset (e.g. MoonyDetect GeoIP DB: geoip.bin -> ultimate/moonydetect/geoip.bin).
+                    AssetStatus.Apply(row, c, queryGitHub);
+                    rows.Add(row); continue;
+                }
                 if (c.Custom)
                 {
                     row.Installed = unversioned ? (c.Category == "Homebrew App" ? "Installed (no version tag)" : "Custom / Local") : installed;
@@ -1199,6 +1370,8 @@ namespace SwitchAutoUpdater
                     e.Paths = JsonLite.Arr(det, "paths");
                     e.ToolboxNames = JsonLite.Arr(det, "toolbox_names");
                     e.VersionMode = "unknown";
+                    e.Asset = JsonLite.Str(mo, "asset");
+                    e.TargetPath = JsonLite.Str(mo, "target_path").Replace('\\', '/').TrimStart('/');
                     e.Note = "added from remote sources manifest";
                     cat.Add(e); changes++;
                     log.Add("Sources manifest: added new catalog component " + e.Name + " (" + (repo.Length == 0 ? "no repo" : repo) + ")");

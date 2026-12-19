@@ -24,8 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.2.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.3.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -111,7 +111,7 @@ namespace SwitchAutoUpdater
                 {
                     var k = key.Trim();
                     var e = cat.FirstOrDefault(c => c.Id.Equals(k, StringComparison.OrdinalIgnoreCase) || c.Name.Equals(k, StringComparison.OrdinalIgnoreCase));
-                    if (e != null) items.Add(new BundleItem { Name = e.Name, Category = e.Category, Repo = e.Repo });
+                    if (e != null) items.Add(new BundleItem { Name = e.Name, Category = e.Category, Repo = e.Repo, Asset = e.Asset, TargetPath = e.TargetPath });
                     else items.Add(new BundleItem { Name = k, Category = "", Repo = "" });
                 }
                 var lines = new List<string>();
@@ -119,6 +119,69 @@ namespace SwitchAutoUpdater
                 foreach (var o in res) lines.Add((o.Ok ? "OK   " : "FAIL ") + o.Name + " | " + o.Version + " | " + o.Detail + " | " + string.Join(", ", o.Files.Distinct().ToArray()));
                 File.WriteAllLines(Path.Combine(args[1], "bundle_test_log.txt"), lines.ToArray(), new UTF8Encoding(false));
                 return res.All(o => o.Ok) ? 0 : 1;
+            }
+
+            if (args.Length >= 3 && args[0] == "--push-updates")
+            {
+                // Headless test: --push-updates <sd:root | ftp:host:port[:user:pass]> <catalog-id-or-name>[,...] [outfile] [--dry-run]
+                // The target is always explicit, so this never auto-discovers the real Switch.
+                var sb = new StringBuilder();
+                var cat = Catalog.Load();
+                var items = new List<PushItem>();
+                foreach (var key in args[2].Split(','))
+                {
+                    var k = key.Trim();
+                    if (k.Length == 0) continue;
+                    var e = cat.FirstOrDefault(c => c.Id.Equals(k, StringComparison.OrdinalIgnoreCase) || c.Name.Equals(k, StringComparison.OrdinalIgnoreCase));
+                    if (e != null) items.Add(new PushItem { Name = e.Name, Category = e.Category, Repo = e.Repo, UpdateType = e.UpdateType, Asset = e.Asset, TargetPath = e.TargetPath });
+                    else items.Add(new PushItem { Name = k });
+                }
+                ISwitchFs fs = null; NetworkCredential cred = null;
+                if (args[1].StartsWith("sd:")) fs = new LocalSdFs(args[1].Substring(3));
+                else if (args[1].StartsWith("ftp:"))
+                {
+                    var parts = args[1].Substring(4).Split(':');
+                    int port = parts.Length > 1 ? int.Parse(parts[1]) : 5000;
+                    cred = new NetworkCredential(parts.Length > 2 ? parts[2] : "test", parts.Length > 3 ? parts[3] : "test");
+                    fs = new FtpFs(parts[0], port, cred);
+                }
+                var target = PushEngine.Wrap(fs, cred);
+                string stage = Path.Combine(Path.GetTempPath(), "sua_push_test_" + Guid.NewGuid().ToString("N"));
+                var res = PushEngine.Run(items, target, stage, null, null, Array.IndexOf(args, "--dry-run") >= 0);
+                foreach (var l in res.Log) sb.AppendLine(l);
+                foreach (var ir in res.Items) sb.AppendLine("ITEM | " + ir.Name + " | " + ir.Version + " | " + ir.State + " | " + ir.Verified + "/" + ir.Files + " | " + ir.Detail);
+                if (res.ProtectedSkipped.Count > 0) sb.AppendLine("PROTECTED SKIPPED | " + string.Join(", ", res.ProtectedSkipped.Distinct().ToArray()));
+                sb.AppendLine("RESULT ok=" + res.Ok + " refused=" + res.Refused + " target=" + res.Target + " msg=" + res.Message);
+                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                sb.AppendLine("stage_cleaned=" + !Directory.Exists(stage));
+                string outp = args.Length >= 4 && !args[3].StartsWith("--") ? args[3] : Path.Combine(BaseDir, "push_result.txt");
+                File.WriteAllText(outp, sb.ToString(), new UTF8Encoding(false));
+                return res.Refused ? 3 : 0;
+            }
+
+            if (args.Length >= 1 && args[0] == "--catalog-roundtrip")
+            {
+                // Headless test: --catalog-roundtrip [outfile] — loads and re-saves sources_catalog.json in BaseDir.
+                var sb = new StringBuilder();
+                var cat = Catalog.Load();
+                Catalog.Save(cat);
+                foreach (var e in cat) if (e.Asset.Length > 0 || e.TargetPath.Length > 0) sb.AppendLine("ASSET | " + e.Id + " | " + e.Asset + " | " + e.TargetPath);
+                sb.AppendLine("entries=" + cat.Count);
+                File.WriteAllText(args.Length >= 2 ? args[1] : Path.Combine(BaseDir, "catalog_roundtrip.txt"), sb.ToString(), new UTF8Encoding(false));
+                return 0;
+            }
+
+            if (args.Length >= 1 && args[0] == "--payloads")
+            {
+                // Headless test: --payloads [outfile] — downloads payloads into BaseDir\\payloads; never launches TegraRcmGUI.
+                var res = Payloads.Fetch(null);
+                var sb = new StringBuilder();
+                foreach (var l in res.Log) sb.AppendLine(l);
+                foreach (var l in res.Problems) sb.AppendLine("PROBLEM " + l);
+                foreach (var f in res.Saved) sb.AppendLine("SAVED " + f);
+                sb.AppendLine("tegrarcmgui=" + (res.TegraRcmGui.Length > 0 ? res.TegraRcmGui : "not found"));
+                File.WriteAllText(args.Length >= 2 ? args[1] : Path.Combine(BaseDir, "payloads_result.txt"), sb.ToString(), new UTF8Encoding(false));
+                return res.Problems.Count == 0 ? 0 : 1;
             }
 
             if (args.Length >= 2 && args[0] == "--selftest")
@@ -423,7 +486,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.2.2";
+        public const string AppVersion = "1.2.3";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -852,6 +915,8 @@ namespace SwitchAutoUpdater
         }
         readonly List<Border> badgeBorders = new List<Border>();
 
+        Button pushBtn;
+
         Button MakeButton(string label, bool primary, RoutedEventHandler onClick)
         {
             var b = new Button
@@ -881,8 +946,30 @@ namespace SwitchAutoUpdater
             busyText = MakeText("", 12, Amber);
             busyText.Margin = new Thickness(12, 0, 0, 0);
             titleRow.Children.Add(busyText);
-            DockPanel.SetDock(titleRow, Dock.Left);
-            hs.Children.Add(titleRow);
+            // v1.2.3: big "Push Updates to Switch" button directly under the title, with the smaller
+            // "Can't update via Auto-Updater?" button beside it (moved up from the Live Log bar).
+            var leftCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            titleRow.Margin = new Thickness(0);
+            leftCol.Children.Add(titleRow);
+            var pushRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 2) };
+            pushBtn = MakeButton("Push Updates to Switch", true, (s, e) => OpenPushDialog());
+            pushBtn.FontSize = 15;
+            pushBtn.FontWeight = FontWeights.Bold;
+            pushBtn.Padding = new Thickness(20, 8, 20, 8);
+            pushBtn.Margin = new Thickness(0, 0, 8, 0);
+            pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
+            pushRow.Children.Add(pushBtn);
+            var bundleBtnTop = MakeButton("Can't update via Auto-Updater?", false, (s, e) => OpenBundleDialog());
+            bundleBtnTop.FontSize = 11;
+            bundleBtnTop.Padding = new Thickness(9, 3, 9, 3);
+            bundleBtnTop.Margin = new Thickness(0);
+            bundleBtnTop.VerticalAlignment = VerticalAlignment.Center;
+            bundleBtnTop.Foreground = Muted;
+            bundleBtnTop.ToolTip = "Build a ready-to-copy SD card folder with the latest files, for manual updates with an SD card reader.";
+            pushRow.Children.Add(bundleBtnTop);
+            leftCol.Children.Add(pushRow);
+            DockPanel.SetDock(leftCol, Dock.Left);
+            hs.Children.Add(leftCol);
 
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(right, Dock.Right);
@@ -917,6 +1004,9 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
             bar.Children.Add(MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin()));
             bar.Children.Add(MakeButton("Stage Firmware for Daybreak…", false, (s, e) => StageFirmware()));
+            var payloadsBtn = MakeButton("Payloads / TegraRcmGUI", false, (s, e) => FetchPayloads());
+            payloadsBtn.ToolTip = "Download the latest official Hekate (hekate_ctcaer_*.bin) and Atmosphère (fusee.bin) payloads into the payloads folder next to this app, then open TegraRcmGUI if installed. This app does not inject payloads itself.";
+            bar.Children.Add(payloadsBtn);
             bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
             {
                 try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
@@ -941,15 +1031,6 @@ namespace SwitchAutoUpdater
             logToggleText.Margin = new Thickness(0, 0, 12, 0);
             DockPanel.SetDock(logToggleText, Dock.Left);
             logToggleRow.Children.Add(logToggleText);
-            // v1.2.2: offline SD update bundle — sits on the slim Live Log bar so the top area keeps its compact height.
-            var bundleBtn = MakeButton("Can't update via Auto-Updater?", false, (s, e) => OpenBundleDialog());
-            bundleBtn.Margin = new Thickness(8, 0, 0, 0);
-            bundleBtn.Padding = new Thickness(10, 2, 10, 2);
-            bundleBtn.FontSize = 12;
-            bundleBtn.ToolTip = "Build a ready-to-copy SD card folder with the latest files, for manual updates with an SD card reader.";
-            DockPanel.SetDock(bundleBtn, Dock.Right);
-            bundleBtn.MouseLeftButtonUp += (s, e) => e.Handled = true;   // don't also toggle the Live Log
-            logToggleRow.Children.Add(bundleBtn);
             logSummaryText = MakeText("", 12, Muted);
             logSummaryText.TextWrapping = TextWrapping.NoWrap;
             logSummaryText.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -1233,6 +1314,7 @@ namespace SwitchAutoUpdater
         {
             allRows.Clear();
             if (rows != null) allRows.AddRange(rows);
+            UpdatePushButton();
             BuildFilterPills();
             RefreshGridView();
         }
@@ -1677,6 +1759,97 @@ namespace SwitchAutoUpdater
             });
         }
 
+        // ---------------- v1.2.3: Payloads / TegraRcmGUI ----------------
+        void FetchPayloads()
+        {
+            if (busy) return;
+            SetBusy(true, "Payloads / TegraRcmGUI");
+            AppendLog("=== Payloads / TegraRcmGUI === downloading the latest Hekate and Atmosphère payloads");
+            Task.Factory.StartNew(() =>
+            {
+                Payloads.Result res = null; string error = null;
+                try { res = Payloads.Fetch(null); } catch (Exception ex) { error = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    SetBusy(false, null);
+                    if (error != null || res == null)
+                    {
+                        AppendLog("Payload download failed: " + error);
+                        MessageBox.Show(this, "Could not download the payloads: " + error, "Payloads / TegraRcmGUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    foreach (var l in res.Log) AppendLog(l);
+                    foreach (var l in res.Problems) AppendLog("Problem: " + l);
+                    try { Process.Start("explorer.exe", "\"" + res.Folder + "\""); } catch (Exception ex) { AppendLog("Could not open payloads folder: " + ex.Message); }
+                    string tegra = "";
+                    if (res.TegraRcmGui.Length > 0)
+                    {
+                        try { Process.Start(new ProcessStartInfo(res.TegraRcmGui) { WorkingDirectory = Path.GetDirectoryName(res.TegraRcmGui), UseShellExecute = true }); res.TegraLaunched = true; tegra = "TegraRcmGUI was opened (" + res.TegraRcmGui + "). Pick a .bin file from the payloads folder there."; }
+                        catch (Exception ex) { tegra = "TegraRcmGUI was found at " + res.TegraRcmGui + " but could not be started: " + ex.Message; }
+                    }
+                    else tegra = "TegraRcmGUI was not found in the standard install folders. Open the .bin files in TegraRcmGUI yourself, or copy them to an RCMLoader.";
+                    AppendLog(tegra);
+                    string msg = (res.Saved.Count > 0 ? "Saved " + res.Saved.Count + " payload(s) to:\n" + res.Folder + "\n\n" + string.Join("\n", res.Saved.Select(Path.GetFileName).ToArray()) : "No payloads were saved.")
+                        + (res.Problems.Count > 0 ? "\n\n" + string.Join("\n", res.Problems.ToArray()) : "") + "\n\n" + tegra;
+                    MessageBox.Show(this, msg, "Payloads / TegraRcmGUI", MessageBoxButton.OK, res.Problems.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                }));
+            });
+        }
+
+        // ---------------- v1.2.3: Push Updates to Switch ----------------
+        void UpdatePushButton()
+        {
+            if (pushBtn == null) return;
+            int n = allRows.Count(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase));
+            pushBtn.Content = n > 0 ? "Push Updates to Switch (" + n + ")" : "Push Updates to Switch";
+        }
+
+        static string CategoryOf(ComponentRow r, List<CatalogEntry> cat)
+        {
+            if (!string.IsNullOrEmpty(r.Category)) return r.Category;
+            var e = cat.FirstOrDefault(c => ReleaseChecker.Norm(c.Name) == ReleaseChecker.Norm(r.Component ?? ""));
+            if (e != null) return e.Category;
+            string sec = r.Section;
+            if (sec == SectionMap.Sys) return (r.UpdateType ?? "").IndexOf("Overlay", StringComparison.OrdinalIgnoreCase) >= 0 ? "Overlay" : "Sysmodule";
+            if (sec == SectionMap.Hb) return "Homebrew App";
+            if (sec == SectionMap.Smash) return "Smash Plugin";
+            return "";
+        }
+
+        void OpenPushDialog()
+        {
+            if (busy) return;
+            var cat = Catalog.Load();
+            var updates = allRows.Where(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (updates.Count == 0)
+            {
+                string msg = allRows.Count == 0
+                    ? "No update check has been run yet.\n\nClick \"Check for Updates\" first, then Push Updates to Switch."
+                    : "Everything is up to date — there are no rows marked \"Update available\".\n\nIf you want a fresh copy of everything anyway, use \"Can't update via Auto-Updater?\" to build an offline SD bundle.";
+                AppendLog("Push Updates to Switch: nothing to push (" + (allRows.Count == 0 ? "no check run yet" : "no updates available") + ").");
+                MessageBox.Show(this, msg, "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var items = new List<PushItem>();
+            foreach (var r in updates)
+            {
+                var e = cat.FirstOrDefault(c => c.Name.Equals(r.Component ?? "", StringComparison.OrdinalIgnoreCase) || ReleaseChecker.Norm(c.Name) == ReleaseChecker.Norm(r.Component ?? ""));
+                bool custom = (r.Component ?? "").Contains("(Custom / Local)");
+                items.Add(new PushItem
+                {
+                    Name = r.Component ?? "", Category = CategoryOf(r, cat), Installed = r.Installed ?? "", Latest = r.Latest ?? "",
+                    Repo = (e != null && !custom) ? e.Repo : "", UpdateType = r.UpdateType ?? "",
+                    Asset = e != null ? e.Asset : "", TargetPath = e != null ? e.TargetPath : ""
+                });
+            }
+            string mode = scanModeOverride;
+            var dlg = new PushDialog(this, items,
+                () => { var log = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind); },
+                l => AppendLog(l),
+                () => { AppendLog("Refreshing status after Push Updates to Switch…"); RunUniversalScan("Refresh after push", null, false); });
+            dlg.ShowDialog();
+        }
+
         // ---------------- push plugin ----------------
         // v1.2.2: builds the candidate lists for the offline SD bundle dialog from the table (no Switch access).
         void OpenBundleDialog()
@@ -1685,7 +1858,7 @@ namespace SwitchAutoUpdater
             Func<ComponentRow, BundleItem> mk = r =>
             {
                 var e = cat.FirstOrDefault(c => c.Name.Equals(r.Component, StringComparison.OrdinalIgnoreCase));
-                return new BundleItem { Name = r.Component, Category = r.Category ?? "", Repo = e != null ? e.Repo : "", Status = r.Status ?? "", Latest = r.Latest ?? "" };
+                return new BundleItem { Name = r.Component, Category = (r.Category ?? "").Length > 0 ? r.Category : (e != null ? e.Category : ""), Repo = e != null ? e.Repo : "", Status = r.Status ?? "", Latest = r.Latest ?? "", Asset = e != null ? e.Asset : "", TargetPath = e != null ? e.TargetPath : "" };
             };
             var rows = allRows.Where(r => !(r.Component ?? "").Contains("(Custom / Local)")).ToList();
             var updates = rows.Where(r => (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)).Select(mk).ToList();
@@ -1694,7 +1867,7 @@ namespace SwitchAutoUpdater
             if (rows.Count > 0)
                 everything = rows.Where(r => { var b = mk(r); return b.Repo.Length > 0 || r.OnSwitch == "yes"; }).Select(mk).GroupBy(b => b.Name).Select(g => g.First()).ToList();
             else
-                everything = cat.Where(c => c.Enabled && c.Repo.Length > 0).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo }).ToList();
+                everything = cat.Where(c => c.Enabled && c.Repo.Length > 0).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
             var dlg = new BundleDialog(this, updates, selected, everything);
             dlg.ShowDialog();
         }

@@ -119,6 +119,15 @@ On **Check for Updates**, the app downloads the manifest and applies repo moves 
 
 You can edit `sources_catalog.json` freely, or point `manifest_url` at your own manifest.
 
+## What's new in v1.2.3
+
+- **Push Updates to Switch**: a big primary button directly under the **Switch Mods Auto-Updater** title on the left of the header. It shows the number of pending updates, e.g. `Push Updates to Switch (13)`. If nothing is marked "Update available" it tells you everything is up to date, or to run **Check for Updates** first.
+- The confirmation dialog lists every row marked "Update available" with a checkbox (all ticked by default, with **Select All** / **Select None**), showing the component, `Installed → Latest` and its category. It flags items that need a Switch reboot afterwards (Atmosphère, Hekate, patches, sysmodules, overlays) and items with no public auto-download (manual step), and shows the target (Wi-Fi FTP `ip:port` or SD card drive). Nothing is written until you confirm.
+- Each selected update is downloaded from its public GitHub release page into a temporary folder on the PC first (so GitHub API rate limits don't block it), then pushed to the Switch over Wi-Fi FTP (missing folders are created, every upload is size-verified) or copied to a plugged-in SD card. Downloads and uploads run in the background with live progress in the dialog and the Live Log. Right before the first write, the 3-second double-read Smash heartbeat guard runs; if Smash is running the push is refused and nothing is written. Personal configs (`config.ini`, `hekate_ipl.ini`, `atmosphere/config/`, `bootloader/ini/`, …) are never overwritten. At the end a summary shows what succeeded, what needs a manual step, and a reboot reminder, then the table is refreshed.
+- **Can't update via Auto-Updater?** moved up from the bottom Live Log bar and now sits right next to **Push Updates to Switch** as a smaller secondary button.
+- **Payloads / TegraRcmGUI**: a compact toolbar button that downloads the latest official Hekate payload (`hekate_ctcaer_*.bin`) and Atmosphère payload (`fusee.bin`) into a `payloads\` folder next to the app, opens that folder, and launches `TegraRcmGUI.exe` if it is installed in a standard location (otherwise it tells you where the `.bin` files were saved so you can open them in TegraRcmGUI or copy them to an RCMLoader). The app itself does not inject payloads.
+- **Catalog `asset` / `target_path` support**: components such as **MoonyDetect GeoIP DB** (`asset: geoip.bin` → `target_path: ultimate/moonydetect/geoip.bin`) are detected on the Switch/SD and shown as Installed, Not installed, Up to date or Update available (freshness compared by SHA-256 with the latest release asset). **Push Updates to Switch** and the offline SD bundle both download the named asset and place it at `target_path`. Saving `sources_catalog.json` (Settings or a remote manifest refresh) now keeps `asset`, `target_path` and any other extra fields.
+
 ## What's new in v1.2.2
 
 - **Can't update via Auto-Updater?** A new button on the slim Live Log bar at the bottom (the compact top area is unchanged) opens a dark-themed dialog for building an offline SD update bundle. If Wi-Fi FTP isn't connecting, or you prefer updating by hand with an SD card reader, the app downloads the latest release files from GitHub and lays them out in one ready-to-copy folder structured exactly like the Switch SD card root, together with `HOW_TO_COPY_TO_SD.txt`.
@@ -147,7 +156,7 @@ The overlay still makes no network calls: it only reads and writes small files o
 ## Building from source
 
 - **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
-  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe desktop\SwitchAutoUpdater.cs desktop\Scanner.cs desktop\SettingsWindow.cs`
+  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe desktop\*.cs`
 - **Overlay** (`overlay/src`): devkitPro devkitA64 + libnx and `ppkantorski/libultrahand`; run `make` in `overlay/src` (see `overlay/src/BUILD_NOTES.md`).
 
 ## Privacy

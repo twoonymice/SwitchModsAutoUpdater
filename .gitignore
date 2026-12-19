@@ -12,3 +12,5 @@ pre_update_backups/
 desktop/*.exe
 overlay/src/build/
 *.new.exe
+
+payloads/

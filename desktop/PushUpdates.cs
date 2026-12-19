@@ -1,0 +1,472 @@
+// v1.2.3: "Push Updates to Switch" — downloads every row marked "Update available" into a local staging folder,
+// then writes the staged files to the Switch over Wi-Fi FTP or to a plugged-in SD card, after the Smash heartbeat guard.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public class PushItem
+    {
+        public string Name = "", Category = "", Installed = "", Latest = "", Repo = "", UpdateType = "", Asset = "", TargetPath = "";
+        public bool NeedsReboot { get { return PushEngine.NeedsReboot(Category, UpdateType, Name); } }
+        public bool Manual { get { return Repo.Length == 0; } }
+    }
+
+    public class PushItemResult
+    {
+        public string Name, Version = "", State = "", Detail = "";   // State: ok | failed | manual | skipped
+        public int Files, Verified;
+    }
+
+    public class PushResult
+    {
+        public bool Refused, Cancelled, NoTarget;
+        public string Message = "", Target = "", StageDir = "";
+        public List<PushItemResult> Items = new List<PushItemResult>();
+        public List<string> Log = new List<string>();
+        public List<string> ProtectedSkipped = new List<string>();
+        public int Ok { get { return Items.Count(i => i.State == "ok"); } }
+    }
+
+    // Write access to a Switch SD card (local drive) or Wi-Fi FTP.
+    public interface IPushTarget
+    {
+        string Describe();
+        void MakeDir(string rel);
+        void Put(string rel, string localFile);
+        long Size(string rel);
+        string ReadText(string rel);
+    }
+
+    public class SdPushTarget : IPushTarget
+    {
+        readonly string root;
+        public SdPushTarget(string r) { root = r.TrimEnd('\\', '/') + "\\"; }
+        string P(string rel) { return root + rel.Trim('/').Replace('/', '\\'); }
+        public string Describe() { return "SD card drive " + root; }
+        public void MakeDir(string rel) { Directory.CreateDirectory(P(rel)); }
+        public void Put(string rel, string localFile) { File.Copy(localFile, P(rel), true); }
+        public long Size(string rel) { return File.Exists(P(rel)) ? new FileInfo(P(rel)).Length : -1; }
+        public string ReadText(string rel) { try { return File.Exists(P(rel)) ? File.ReadAllText(P(rel)) : null; } catch { return null; } }
+    }
+
+    public class FtpPushTarget : IPushTarget
+    {
+        readonly FtpFs fs; readonly string ip; readonly int port; readonly NetworkCredential cred;
+        public FtpPushTarget(FtpFs f, NetworkCredential c) { fs = f; ip = f.Ip; port = f.Port; cred = c; }
+        public string Describe() { return "Wi-Fi FTP " + ip + ":" + port; }
+        FtpWebRequest Req(string rel, string method)
+        {
+            var req = (FtpWebRequest)WebRequest.Create("ftp://" + ip + ":" + port + "/" + rel.TrimStart('/'));
+            req.Credentials = cred; req.Method = method; req.UseBinary = true; req.UsePassive = true; req.KeepAlive = false;
+            req.Timeout = 15000; req.ReadWriteTimeout = 180000;
+            return req;
+        }
+        static string DirOf(string rel) { rel = rel.Trim('/'); int i = rel.LastIndexOf('/'); return i < 0 ? "" : rel.Substring(0, i); }
+        static string NameOf(string rel) { rel = rel.Trim('/'); int i = rel.LastIndexOf('/'); return i < 0 ? rel : rel.Substring(i + 1); }
+        public void MakeDir(string rel)
+        {
+            string cur = "";
+            foreach (var part in rel.Trim('/').Split('/'))
+            {
+                if (part.Length == 0) continue;
+                cur = cur.Length == 0 ? part : cur + "/" + part;
+                try { using (var r = Req(cur, WebRequestMethods.Ftp.MakeDirectory).GetResponse()) { } } catch { }
+            }
+        }
+        public void Put(string rel, string localFile)
+        {
+            var req = Req(rel, WebRequestMethods.Ftp.UploadFile);
+            using (var input = File.OpenRead(localFile))
+            using (var output = req.GetRequestStream())
+            {
+                var buf = new byte[262144]; int n;
+                while ((n = input.Read(buf, 0, buf.Length)) > 0) output.Write(buf, 0, n);
+            }
+            using (var r = req.GetResponse()) { }
+        }
+        public long Size(string rel)
+        {
+            try { var req = Req(rel, WebRequestMethods.Ftp.GetFileSize); using (var r = (FtpWebResponse)req.GetResponse()) if (r.ContentLength >= 0) return r.ContentLength; }
+            catch { }
+            string d = DirOf(rel), n = NameOf(rel);
+            var e = fs.List(d).FirstOrDefault(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase));
+            return e != null ? e.Size : -1;
+        }
+        public string ReadText(string rel)
+        {
+            try { var b = fs.ReadBytes(rel, 65536); return b == null ? null : Encoding.UTF8.GetString(b); } catch { return null; }
+        }
+    }
+
+    public static class PushEngine
+    {
+        public const string HeartbeatPath = "ultimate/autoupdater/smash_heartbeat.txt";
+
+        public static bool NeedsReboot(string category, string updateType, string name)
+        {
+            string c = (category ?? "").Trim(), n = (name ?? "").ToLowerInvariant();
+            if (c == "CFW" || c == "Patches" || c == "Sysmodule" || c == "Overlay") return true;
+            if ((updateType ?? "").IndexOf("Hekate Reboot", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return n.StartsWith("atmosph") || n.StartsWith("hekate");
+        }
+
+        public static IPushTarget Wrap(ISwitchFs fs, NetworkCredential cred)
+        {
+            var sd = fs as LocalSdFs;
+            if (sd != null) return new SdPushTarget(sd.RootPath);
+            var ftp = fs as FtpFs;
+            if (ftp != null)
+            {
+                if (cred == null) { string s; cred = AppSettings.Load().ResolveCredential(out s); }
+                return new FtpPushTarget(ftp, cred);
+            }
+            return null;
+        }
+
+        // Smash heartbeat guard: reads smash_heartbeat.txt twice, 3 s apart. 1 = running, 0 = not, -1 = unknown.
+        public static int HeartbeatState(IPushTarget t)
+        {
+            string a = t.ReadText(HeartbeatPath);
+            if (a == null) return 0;
+            Thread.Sleep(3000);
+            string b = t.ReadText(HeartbeatPath);
+            if (b == null) return 0;
+            return a.Trim() != b.Trim() ? 1 : 0;
+        }
+
+        static List<string> FilesUnder(string dir)
+        {
+            if (!Directory.Exists(dir)) return new List<string>();
+            return Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+                .Select(f => f.Substring(dir.Length).TrimStart('\\', '/').Replace('\\', '/')).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        static bool SafeRel(string rel)
+        {
+            if (rel.Length == 0 || rel.Contains(":")) return false;
+            return !rel.Split('/').Any(s => s == "..");
+        }
+
+        // Stages each item into its own folder under stageRoot (SD-root layout), then pushes the staged files.
+        // dryRun: stage + heartbeat guard only, never writes to the target.
+        public static PushResult Run(List<PushItem> items, IPushTarget target, string stageRoot, Action<string> progress, Func<bool> cancelled, bool dryRun)
+        {
+            var res = new PushResult();
+            Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
+            if (target == null) { res.NoTarget = true; res.Message = "No Switch target: connect over Wi-Fi FTP or insert the SD card."; return res; }
+            res.Target = target.Describe();
+            res.StageDir = stageRoot;
+            Directory.CreateDirectory(stageRoot);
+            string work = Path.Combine(stageRoot, "_downloads");
+            Directory.CreateDirectory(work);
+            var staged = new List<KeyValuePair<PushItemResult, List<string>>>();
+            var skippedProtected = res.ProtectedSkipped;
+            try
+            {
+                // 1) Stage locally (nothing touches the Switch yet).
+                int i = 0;
+                foreach (var it in items)
+                {
+                    if (cancelled != null && cancelled()) { res.Cancelled = true; break; }
+                    i++;
+                    var ir = new PushItemResult { Name = it.Name };
+                    res.Items.Add(ir);
+                    if (it.Manual) { ir.State = "manual"; ir.Detail = "No public release source — update it manually."; log("  MANUAL " + it.Name); continue; }
+                    string itemDir = Path.Combine(stageRoot, "item" + i);
+                    Directory.CreateDirectory(itemDir);
+                    log("(" + i + "/" + items.Count + ") Staging " + it.Name + "…");
+                    var bi = new BundleItem { Name = it.Name, Category = it.Category ?? "", Repo = it.Repo, Asset = it.Asset ?? "", TargetPath = it.TargetPath ?? "", Latest = it.Latest ?? "" };
+                    BundleOutcome o;
+                    try { o = OfflineBundle.BuildOne(bi, itemDir, work, skippedProtected, m => log("    " + m)); }
+                    catch (Exception ex) { o = new BundleOutcome { Name = it.Name, Detail = "Failed: " + ex.Message }; }
+                    ir.Version = o.Version;
+                    var files = FilesUnder(itemDir).Where(f =>
+                    {
+                        if (!SafeRel(f)) return false;
+                        if (OfflineBundle.IsProtected(f)) { skippedProtected.Add(f); return false; }
+                        return true;
+                    }).ToList();
+                    if (o.Ok && files.Count > 0)
+                    {
+                        ir.State = "staged"; ir.Files = files.Count; ir.Detail = files.Count + " file(s) staged";
+                        staged.Add(new KeyValuePair<PushItemResult, List<string>>(ir, files.Select(f => itemDir + "|" + f).ToList()));
+                        log("  STAGED " + it.Name + " " + o.Version + " — " + files.Count + " file(s)");
+                    }
+                    else { ir.State = "manual"; ir.Detail = o.Detail.Length > 0 ? o.Detail : "Nothing to install — update it manually."; log("  MANUAL " + it.Name + " — " + ir.Detail); }
+                }
+                try { Directory.Delete(work, true); } catch { }
+
+                // 2) Smash heartbeat guard right before the first write.
+                if (res.Cancelled) { res.Message = "Cancelled before anything was written to the Switch."; foreach (var ir in res.Items) if (ir.State == "staged") ir.State = "skipped"; return res; }
+                if (staged.Count == 0) { res.Message = "Nothing could be staged automatically; see the manual items below."; return res; }
+                log("Checking the Smash heartbeat guard (two reads, 3 s apart)…");
+                int hb = HeartbeatState(target);
+                if (hb == 1)
+                {
+                    res.Refused = true;
+                    res.Message = "Push refused: Smash is running on the Switch. Close Smash (return to the Home Menu) and try again. Nothing was written.";
+                    log("REFUSED: Smash heartbeat is changing — Smash is running.");
+                    foreach (var ir in res.Items) if (ir.State == "staged") ir.State = "skipped";
+                    return res;
+                }
+                log(hb == 0 ? "Smash heartbeat guard: Smash not running." : "Smash heartbeat guard: state unknown.");
+                if (dryRun) { res.Message = "Dry run: " + staged.Count + " component(s) staged; nothing written to " + res.Target + "."; return res; }
+
+                // 3) Push staged files, creating remote folders and verifying sizes.
+                log("Pushing to " + res.Target + "…");
+                foreach (var kv in staged)
+                {
+                    var ir = kv.Key;
+                    if (cancelled != null && cancelled()) { res.Cancelled = true; ir.State = "skipped"; ir.Detail = "Cancelled before this component was written."; continue; }
+                    int ok = 0; string err = "";
+                    foreach (var sf in kv.Value)
+                    {
+                        int bar = sf.IndexOf('|');
+                        string itemDir = sf.Substring(0, bar), rel = sf.Substring(bar + 1);
+                        string local = Path.Combine(itemDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                        try
+                        {
+                            int slash = rel.LastIndexOf('/');
+                            if (slash > 0) target.MakeDir(rel.Substring(0, slash));
+                            long len = new FileInfo(local).Length;
+                            target.Put(rel, local);
+                            long rs = target.Size(rel);
+                            if (rs == len) { ok++; log("    OK  " + rel + " (" + len.ToString("N0") + " bytes, size verified)"); }
+                            else { err = "size mismatch for " + rel + " (local " + len + ", on Switch " + rs + ")"; log("    FAIL " + err); }
+                        }
+                        catch (Exception ex) { err = rel + ": " + ex.Message; log("    FAIL " + err); }
+                    }
+                    ir.Verified = ok;
+                    if (ok == kv.Value.Count) { ir.State = "ok"; ir.Detail = ok + " file(s) pushed and size-verified"; }
+                    else { ir.State = "failed"; ir.Detail = ok + " of " + kv.Value.Count + " file(s) verified" + (err.Length > 0 ? " — " + err : ""); }
+                    log((ir.State == "ok" ? "  PUSHED " : "  FAILED ") + ir.Name + " " + ir.Version + " — " + ir.Detail);
+                }
+                int failed = res.Items.Count(x => x.State == "failed");
+                res.Message = (res.Cancelled ? "Cancelled. " : "") + res.Ok + " component(s) pushed to " + res.Target + (failed > 0 ? ", " + failed + " failed" : "") + ".";
+                return res;
+            }
+            finally { try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { } }
+        }
+    }
+
+    public class PushDialog : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+
+        readonly List<PushItem> items;
+        readonly List<CheckBox> checks = new List<CheckBox>();
+        readonly Func<ISwitchFs> resolveTarget;
+        readonly Action<string> appLog;
+        readonly Action onFinished;
+        ISwitchFs targetFs;
+        IPushTarget target;
+        TextBlock targetText, countText, summaryText;
+        TextBox logBox;
+        ProgressBar progress;
+        Button pushBtn, closeBtn, allBtn, noneBtn;
+        StackPanel listPanel;
+        volatile bool cancel;
+        bool running, finished;
+        public bool PushedAnything { get; private set; }
+
+        public PushDialog(Window owner, List<PushItem> items, Func<ISwitchFs> resolveTarget, Action<string> appLog, Action onFinished)
+        {
+            this.items = items; this.resolveTarget = resolveTarget; this.appLog = appLog; this.onFinished = onFinished;
+            Owner = owner;
+            Title = "Push Updates to Switch";
+            Width = 820; Height = 720; MinWidth = 660; MinHeight = 520;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
+            var wa = SystemParameters.WorkArea;
+            if (Height > wa.Height) Height = wa.Height;
+
+            var root = new DockPanel { Margin = new Thickness(16) };
+            var head = new StackPanel();
+            head.Children.Add(new TextBlock { Text = "Push Updates to Switch", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg });
+            head.Children.Add(new TextBlock
+            {
+                Text = "Tick the updates to install. Each one is downloaded from its public GitHub release into a temporary folder on this PC first, then written to the Switch. The Smash heartbeat guard runs right before anything is written, and your personal configs are never overwritten.",
+                TextWrapping = TextWrapping.Wrap, Foreground = Muted, Margin = new Thickness(0, 6, 0, 8)
+            });
+            targetText = new TextBlock { Text = "Target: looking for your Switch…", Foreground = Accent, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            head.Children.Add(targetText);
+            DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
+
+            var bottom = new StackPanel();
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            pushBtn = Btn("Push Selected Updates", true, (s, e) => ConfirmAndStart());
+            pushBtn.IsEnabled = false;
+            closeBtn = Btn("Close", false, (s, e) => { if (running) cancel = true; else Close(); });
+            btnRow.Children.Add(pushBtn); btnRow.Children.Add(closeBtn);
+            bottom.Children.Add(btnRow);
+            DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
+
+            var body = new DockPanel();
+            var selRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var selBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            allBtn = Btn("Select All", false, (s, e) => SetAll(true)); allBtn.Margin = new Thickness(0, 0, 8, 0);
+            noneBtn = Btn("Select None", false, (s, e) => SetAll(false)); noneBtn.Margin = new Thickness(0);
+            selBtns.Children.Add(allBtn); selBtns.Children.Add(noneBtn);
+            DockPanel.SetDock(selBtns, Dock.Left); selRow.Children.Add(selBtns);
+            countText = new TextBlock { Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            selRow.Children.Add(countText);
+            DockPanel.SetDock(selRow, Dock.Top); body.Children.Add(selRow);
+
+            progress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 4, 0, 6), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
+            DockPanel.SetDock(progress, Dock.Bottom); body.Children.Add(progress);
+            summaryText = new TextBlock { Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+            DockPanel.SetDock(summaryText, Dock.Bottom); body.Children.Add(summaryText);
+            logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap, Height = 150, Margin = new Thickness(0, 6, 0, 0) };
+            DockPanel.SetDock(logBox, Dock.Bottom); body.Children.Add(logBox);
+
+            listPanel = new StackPanel();
+            foreach (var it in items)
+            {
+                var cb = new CheckBox { IsChecked = true, Foreground = Fg, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 6, 8, 6) };
+                cb.Checked += (s, e) => UpdateCount(); cb.Unchecked += (s, e) => UpdateCount();
+                checks.Add(cb);
+                var text = new StackPanel { Margin = new Thickness(0, 3, 0, 3) };
+                text.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold, Foreground = Fg });
+                string ver = (it.Installed.Length > 0 ? it.Installed : "?") + "  →  " + (it.Latest.Length > 0 ? it.Latest : "?");
+                var meta = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+                meta.Inlines.Add(new System.Windows.Documents.Run(ver + "    ·    " + (it.Category.Length > 0 ? it.Category : "Other")));
+                if (it.NeedsReboot) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    needs a Switch reboot afterwards") { Foreground = Amber });
+                if (it.Manual) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    no public auto-download (manual step)") { Foreground = Amber });
+                if (it.Asset.Length > 0 && it.TargetPath.Length > 0) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    " + it.Asset + " → sd:/" + it.TargetPath));
+                text.Children.Add(meta);
+                var row = new DockPanel();
+                DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb); row.Children.Add(text);
+                listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
+            }
+            body.Children.Add(new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Panel, Padding = new Thickness(6) });
+            root.Children.Add(body);
+            Content = root;
+            UpdateCount();
+            Closing += (s, e) => { if (running) { cancel = true; e.Cancel = true; } };
+            Closed += (s, e) => { if (PushedAnything && onFinished != null) onFinished(); };
+
+            var t = new Thread(() =>
+            {
+                ISwitchFs fs = null;
+                try { fs = resolveTarget(); } catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    targetFs = fs;
+                    target = fs == null ? null : PushEngine.Wrap(fs, null);
+                    if (target == null) targetText.Text = "Target: not connected — make sure your PC and Switch are on the same Wi-Fi and ftpsrv is running, or insert the Switch SD card into this PC.";
+                    else targetText.Text = "Target: " + target.Describe() + "  (Switch SD card root)";
+                    UpdateCount();
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        Button Btn(string text, bool primary, RoutedEventHandler h)
+        {
+            var b = new Button { Content = text, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(14, 5, 14, 5), Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand };
+            b.Click += h;
+            return b;
+        }
+
+        void SetAll(bool on) { foreach (var c in checks) c.IsChecked = on; UpdateCount(); }
+
+        List<PushItem> Selected()
+        {
+            var r = new List<PushItem>();
+            for (int i = 0; i < items.Count; i++) if (checks[i].IsChecked == true) r.Add(items[i]);
+            return r;
+        }
+
+        void UpdateCount()
+        {
+            int n = Selected().Count;
+            countText.Text = n + " of " + items.Count + " update(s) selected";
+            pushBtn.IsEnabled = n > 0 && !running && !finished && target != null;
+            pushBtn.Content = n > 0 ? "Push Selected Updates (" + n + ")" : "Push Selected Updates";
+        }
+
+        void Log(string s)
+        {
+            logBox.AppendText(s + "\r\n"); logBox.ScrollToEnd();
+            if (appLog != null) appLog(s);
+        }
+
+        void ConfirmAndStart()
+        {
+            var sel = Selected();
+            if (sel.Count == 0 || target == null || running) return;
+            int reboot = sel.Count(x => x.NeedsReboot), manual = sel.Count(x => x.Manual);
+            string msg = "Push " + sel.Count + " update(s) to the Switch?\n\nTarget: " + target.Describe() + "\n\n"
+                + string.Join("\n", sel.Select(x => "  • " + x.Name + "  (" + x.Installed + " → " + x.Latest + ")" + (x.NeedsReboot ? "  [reboot]" : "") + (x.Manual ? "  [manual]" : "")).ToArray())
+                + "\n\nExisting files are replaced by the latest versions; personal configs (config.ini, hekate_ipl.ini, atmosphere/config/, bootloader/ini/) are never touched."
+                + (reboot > 0 ? "\n" + reboot + " item(s) need a Switch reboot afterwards." : "")
+                + (manual > 0 ? "\n" + manual + " item(s) have no public auto-download and will be listed as manual steps." : "")
+                + "\n\nNothing is written until you click Yes.";
+            if (MessageBox.Show(this, msg, "Confirm Push Updates to Switch", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Log("Push cancelled by user — nothing written."); return; }
+            Start(sel);
+        }
+
+        void Start(List<PushItem> sel)
+        {
+            running = true; cancel = false;
+            allBtn.IsEnabled = false; noneBtn.IsEnabled = false; foreach (var c in checks) c.IsEnabled = false;
+            pushBtn.IsEnabled = false; closeBtn.Content = "Cancel";
+            progress.IsIndeterminate = true; summaryText.Text = "";
+            Log("=== Push Updates to Switch (" + sel.Count + " selected) → " + target.Describe() + " ===");
+            string stage = Path.Combine(Path.GetTempPath(), "sua_push_" + Guid.NewGuid().ToString("N"));
+            var t = new Thread(() =>
+            {
+                PushResult res = null; string error = null;
+                try { res = PushEngine.Run(sel, target, stage, m => Dispatcher.BeginInvoke(new Action(() => Log(m))), () => cancel, false); }
+                catch (Exception ex) { error = ex.Message; }
+                try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    running = false;
+                    progress.IsIndeterminate = false; progress.Value = 100;
+                    closeBtn.Content = "Close";
+                    if (error != null) { summaryText.Text = "Push failed: " + error; Log("Push failed: " + error); finished = true; return; }
+                    finished = true;
+                    PushedAnything = res.Ok > 0;
+                    var sb = new StringBuilder();
+                    if (res.Refused) sb.Append(res.Message);
+                    else
+                    {
+                        int failed = res.Items.Count(x => x.State == "failed");
+                        int manual = res.Items.Count(x => x.State == "manual");
+                        int skipped = res.Items.Count(x => x.State == "skipped");
+                        sb.Append(res.Ok + " succeeded");
+                        if (failed > 0) sb.Append(", " + failed + " failed");
+                        if (manual > 0) sb.Append(", " + manual + " skipped (manual step): " + string.Join(", ", res.Items.Where(x => x.State == "manual").Select(x => x.Name).ToArray()));
+                        if (skipped > 0) sb.Append(", " + skipped + " not written");
+                        sb.Append(".");
+                        if (res.Cancelled) sb.Insert(0, "Cancelled. ");
+                        var rebooted = sel.Where(x => x.NeedsReboot && res.Items.Any(r => r.Name == x.Name && r.State == "ok")).Select(x => x.Name).ToList();
+                        if (rebooted.Count > 0) sb.Append("\nReboot your Switch (restart Atmosphère / Hekate) so these take effect: " + string.Join(", ", rebooted.ToArray()) + ".");
+                        if (res.ProtectedSkipped.Count > 0) sb.Append("\nPersonal config files were left untouched: " + string.Join(", ", res.ProtectedSkipped.Distinct().ToArray()) + ".");
+                    }
+                    summaryText.Text = sb.ToString();
+                    summaryText.Foreground = res.Refused ? Amber : Fg;
+                    Log(sb.ToString().Replace("\n", " "));
+                    if (res.Refused) MessageBox.Show(this, "Push refused: Smash is running on the Switch.\n\nClose Smash (return to the Home Menu) and try again. Nothing was written.", "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+    }
+}
