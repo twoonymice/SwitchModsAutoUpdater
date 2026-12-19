@@ -147,6 +147,7 @@ namespace SwitchAutoUpdater
 
             if (!target.IsDir(rel))
             {
+                BackupManager.BeforeChange(target, rel);   // v1.3.1: automatic backup before deleting
                 target.DeleteFile(rel);
                 res.DeletedFiles++;
                 log("Deleted file: " + rel);
@@ -198,6 +199,8 @@ namespace SwitchAutoUpdater
             }
             log(hb == 0 ? "Smash heartbeat guard: Smash not running." : "Smash heartbeat guard: state unknown.");
 
+            var bkU = BackupManager.Begin("uninstall_" + req.Name);
+            if (bkU != null) { bkU.Target = target.Describe(); log("Automatic backup: files being removed will be saved to " + bkU.Dir); }
             try
             {
                 foreach (var path in req.TargetPaths)
@@ -208,12 +211,16 @@ namespace SwitchAutoUpdater
                 res.Message = "Uninstalled " + req.Name + ": removed " + res.DeletedFiles + " file(s) and " + res.DeletedDirs + " folder(s)." +
                               (res.ProtectedSkipped.Count > 0 ? " Preserved " + res.ProtectedSkipped.Count + " protected config file(s)." : "");
                 log(res.Message);
+                string bkMsgU = BackupManager.End();
+                if (bkMsgU.Length > 0) { log(bkMsgU); res.Message += " " + bkMsgU; }
             }
             catch (Exception ex)
             {
                 res.Ok = false;
                 res.Message = "Uninstall failed: " + ex.Message;
                 log(res.Message);
+                string bkMsgF = BackupManager.End();
+                if (bkMsgF.Length > 0) log(bkMsgF);
             }
             return res;
         }
@@ -293,6 +300,8 @@ namespace SwitchAutoUpdater
                     var clearReq = new UninstallRequest { Name = modFolder, Category = "Cosmetic Mod" };
                     clearReq.TargetPaths.Add(remoteBase);
                     // Already passed heartbeat guard above; delete recursively directly via helper
+                    var bkC = BackupManager.Begin("update_mod_" + modFolder);
+                    if (bkC != null) bkC.Target = target.Describe();
                     ClearModDir(target, remoteBase, log);
                 }
 
@@ -304,6 +313,7 @@ namespace SwitchAutoUpdater
                     string remoteFile = remoteBase + "/" + rel;
                     int slash = remoteFile.LastIndexOf('/');
                     if (slash > 0) target.MakeDir(remoteFile.Substring(0, slash));
+                    BackupManager.BeforeChange(target, remoteFile);
                     target.Put(remoteFile, localFile);
                     res.UploadedFiles++;
                     long expected = new FileInfo(localFile).Length;
@@ -317,12 +327,15 @@ namespace SwitchAutoUpdater
                     ? "Updated cosmetic mod \"" + modFolder + "\" (" + res.VerifiedFiles + " file(s) uploaded and size-verified)."
                     : "Uploaded " + res.UploadedFiles + " file(s), verified " + res.VerifiedFiles + " of " + files.Count + ".";
                 log(res.Message);
+                string bkMsgC = BackupManager.End();
+                if (bkMsgC.Length > 0) { log(bkMsgC); res.Message += " " + bkMsgC; }
                 return res;
             }
             catch (Exception ex)
             {
                 res.Ok = false;
                 res.Message = "Cosmetic mod update failed: " + ex.Message;
+                BackupManager.End();
                 log(res.Message);
                 return res;
             }
@@ -335,7 +348,7 @@ namespace SwitchAutoUpdater
         static void ClearModDir(IPushTarget target, string rel, Action<string> log)
         {
             if (!target.Exists(rel)) return;
-            if (!target.IsDir(rel)) { target.DeleteFile(rel); return; }
+            if (!target.IsDir(rel)) { BackupManager.BeforeChange(target, rel); target.DeleteFile(rel); return; }
             foreach (var e in target.List(rel))
             {
                 if (e.Name == "." || e.Name == "..") continue;

@@ -24,8 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -113,6 +113,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v131")
+            {
+                return SelfTestV131.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v130")
             {
@@ -503,7 +508,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.0";
+        public const string AppVersion = "1.3.1";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -949,6 +954,14 @@ namespace SwitchAutoUpdater
         readonly List<Border> badgeBorders = new List<Border>();
 
         Button pushBtn;
+        Button starterEssentialsBtn;
+        Border overlayBanner;
+        TextBlock overlayBannerText;
+        Button overlayBannerBtn;
+        bool overlayBannerDismissed = false;
+        string overlayBannerMode = "";   // install | update | ""
+        public string OverlayBannerModeForTest { get { return overlayBanner != null && overlayBanner.Visibility == Visibility.Visible ? overlayBannerMode : ""; } }
+        public void EvaluateOverlayBannerForTest(List<ComponentRow> rows) { switchRows.Clear(); switchRows.AddRange(rows); UpdateOverlayBanner(true); }
 
         Button MakeButton(string label, bool primary, RoutedEventHandler onClick)
         {
@@ -1057,13 +1070,38 @@ namespace SwitchAutoUpdater
             cbGuide.FontSize = 12; cbGuide.Padding = new Thickness(11, 3, 11, 3);
             var cbSettings = MakeButton("Open Settings…", false, (s, e) => OpenSettings());
             cbSettings.FontSize = 12; cbSettings.Padding = new Thickness(11, 3, 11, 3); cbSettings.Margin = new Thickness(0);
-            cbBtns.Children.Add(cbGuide); cbBtns.Children.Add(cbSettings);
+            var cbStarter = MakeButton("Starter Essentials…", false, (s, e) => OpenStarter());
+            cbStarter.FontSize = 12; cbStarter.Padding = new Thickness(11, 3, 11, 3);
+            cbBtns.Children.Add(cbGuide); cbBtns.Children.Add(cbStarter); cbBtns.Children.Add(cbSettings);
             DockPanel.SetDock(cbBtns, Dock.Right);
             cbRow.Children.Add(cbBtns);
             cbRow.Children.Add(MakeText("No Switch detected yet — connect over Wi-Fi FTP (ftpsrv) or plug in your Switch SD card to scan & push updates.", 12, Fg));
             connectBanner.Child = cbRow;
             DockPanel.SetDock(connectBanner, Dock.Top);
             root.Children.Add(connectBanner);
+
+            // v1.3.1: suggestion banner when SwitchUpdater.ovl is missing or outdated on the connected Switch.
+            overlayBanner = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x2A, 0x3F)),
+                BorderBrush = Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(12, 6, 8, 6), Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed
+            };
+            var obRow = new DockPanel { LastChildFill = true };
+            var obBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            overlayBannerBtn = MakeButton("Install Switch Overlay", true, (s, e) => InstallSwitchOverlay());
+            overlayBannerBtn.FontSize = 12; overlayBannerBtn.Padding = new Thickness(11, 3, 11, 3);
+            var obX = MakeButton("×", false, (s, e) => { overlayBannerDismissed = true; overlayBanner.Visibility = Visibility.Collapsed; });
+            obX.FontSize = 13; obX.Padding = new Thickness(8, 1, 8, 1); obX.Margin = new Thickness(0);
+            obX.ToolTip = "Dismiss";
+            obBtns.Children.Add(overlayBannerBtn); obBtns.Children.Add(obX);
+            DockPanel.SetDock(obBtns, Dock.Right);
+            obRow.Children.Add(obBtns);
+            overlayBannerText = MakeText("", 12, Fg);
+            obRow.Children.Add(overlayBannerText);
+            overlayBanner.Child = obRow;
+            DockPanel.SetDock(overlayBanner, Dock.Top);
+            root.Children.Add(overlayBanner);
 
             // Buttons + section filter tabs share one compact row (buttons left, tabs right; wraps on narrow windows).
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -1082,6 +1120,12 @@ namespace SwitchAutoUpdater
             payloadsBtn = MakeButton("Payloads / TegraRcmGUI", false, (s, e) => FetchPayloads());
             payloadsBtn.ToolTip = "Download the latest official Hekate (hekate_ctcaer_*.bin) and Atmosphère (fusee.bin) payloads into the payloads folder next to this app, then open TegraRcmGUI if installed. This app does not inject payloads itself.";
             bar.Children.Add(payloadsBtn);
+            var starterBtn = MakeButton("Starter Essentials…", false, (s, e) => OpenStarter());
+            starterBtn.ToolTip = "Install missing essentials (Atmosphère, Hekate, sys-patch, ftpsrv, nx-ovlloader, Ultrahand, SwitchUpdater.ovl) on a blank, stock or partially modded SD card.";
+            starterBtn.Visibility = activePage == AppPage.Smash ? Visibility.Collapsed : Visibility.Visible;
+            starterEssentialsBtn = starterBtn;
+            bar.Children.Add(starterBtn);
+            bar.Children.Add(MakeButton("Backups…", false, (s, e) => OpenBackups()));
             bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
             {
                 try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
@@ -1375,6 +1419,7 @@ namespace SwitchAutoUpdater
             Task.Factory.StartNew(() =>
             {
                 var log = new List<string>();
+                string hkCombo = "", hkSrc = "";
                 ScanResult scan = null;
                 List<ComponentRow> rows = null;
                 string kind = "";
@@ -1393,12 +1438,28 @@ namespace SwitchAutoUpdater
                         if (scan.Ok && rows != null && cv != null) CompatEvaluator.Apply(rows, scan, cv, true);
                         var ftp = fs as FtpFs;
                         if (ftp != null) { scan.FtpIp = ftp.Ip; }
+                        hkCombo = ""; hkSrc = "";
+                        if (fs != null)
+                        {
+                            foreach (var cfg in new[] { "config/ultrahand/config.ini", "config/tesla/config.ini" })
+                            {
+                                try
+                                {
+                                    var cb = fs.ReadBytes(cfg, 65536);
+                                    if (cb == null) continue;
+                                    var hm = Regex.Match(Encoding.UTF8.GetString(cb), @"(?im)^\s*key_combo\s*=\s*(\S+)");
+                                    if (hm.Success) { hkCombo = hm.Groups[1].Value.Trim(); hkSrc = "/" + cfg; break; }
+                                }
+                                catch { }
+                            }
+                        }
                     }
                 }
                 catch (Exception ex) { log.Add("Scan failed: " + ex.Message); }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     foreach (var l in log) AppendLog(l);
+                    overlayHotkey = hkCombo; overlayHotkeySource = hkSrc;
                     if (cv != null) UpdateVersionBadges(cv);
                     if (scan != null && scan.Ok && rows != null)
                     {
@@ -1406,6 +1467,7 @@ namespace SwitchAutoUpdater
                         else { switchRows.Clear(); switchRows.AddRange(rows); switchScanned = true; }
                         if (targetPage == activePage) ShowRows(rows);
                         if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
+                        UpdateOverlayBanner(true);
                         scanText.Text = "Scanned: " + scan.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scan.PatchStyle) : " · Smash Mods");
                         if (kind == "ftp") SetLink(true, scan.FtpIp + ":5000");
                         else if (kind == "sd") { linkText.Text = "● SD card connected (" + scan.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed; }
@@ -1447,6 +1509,8 @@ namespace SwitchAutoUpdater
             if (scanBtn != null) scanBtn.Content = isSmash ? "Scan Smash / SD" : "Scan Switch / SD";
             if (stageFwBtn != null) stageFwBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
             if (payloadsBtn != null) payloadsBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
+            if (starterEssentialsBtn != null) starterEssentialsBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
+            UpdateOverlayBanner(switchRows.Count > 0);
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
 
             sectionFilter = "All";
@@ -1465,9 +1529,99 @@ namespace SwitchAutoUpdater
             dlg.ShowDialog();
         }
 
+        Func<ISwitchFs> OpenSwitchFunc()
+        {
+            string mode = scanModeOverride;
+            return () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
+        }
+
+        static bool IsOverlayRow(ComponentRow r)
+        {
+            string n = (r.Component ?? "").ToLowerInvariant();
+            return (r.CatalogId ?? "") == "switchupdater-ovl" || n.Contains("switchupdater") || n.Contains("switch mods auto-updater overlay");
+        }
+
+        // Shows the suggestion banner when SwitchUpdater.ovl is missing or has an update; hides it when installed and up to date.
+        void UpdateOverlayBanner(bool connected)
+        {
+            if (overlayBanner == null) return;
+            overlayBannerMode = "";
+            if (!connected || overlayBannerDismissed || activePage != AppPage.Switch || switchRows.Count == 0) { overlayBanner.Visibility = Visibility.Collapsed; return; }
+            var ovl = switchRows.FirstOrDefault(IsOverlayRow);
+            bool missing = ovl == null || (ovl.OnSwitch ?? "").Equals("no", StringComparison.OrdinalIgnoreCase) || (ovl.Installed ?? "").StartsWith("not installed", StringComparison.OrdinalIgnoreCase);
+            bool outdated = !missing && (ovl.StatusKind == "update" || (ovl.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase));
+            if (missing)
+            {
+                overlayBannerMode = "install";
+                overlayBannerText.Text = "Tip: Install the SwitchUpdater overlay on your Switch to see update status and request PC checks right from your Switch. Open it with your Ultrahand / Tesla overlay hotkey." + OverlayHotkeyText;
+                overlayBannerBtn.Content = "Install Switch Overlay";
+            }
+            else if (outdated)
+            {
+                overlayBannerMode = "update";
+                overlayBannerText.Text = "Update available for the SwitchUpdater overlay on your Switch.";
+                overlayBannerBtn.Content = "Update Switch Overlay";
+            }
+            overlayBanner.Visibility = overlayBannerMode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        string overlayHotkey = "";   // configured key_combo read from the Switch, if any
+        string overlayHotkeySource = "";
+        string OverlayHotkeyText
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(overlayHotkey))
+                    return "Your configured Ultrahand / Tesla overlay hotkey is " + PrettyCombo(overlayHotkey) + " (from " + overlayHotkeySource + ").";
+                return "Open the overlay menu with your Ultrahand / Tesla overlay hotkey: Ultrahand defaults to ZL + ZR + D-Pad Down and Tesla defaults to L + D-Pad Down + Right Stick click, unless you set a different hotkey in Ultrahand Settings or in /config/ultrahand/config.ini (key_combo=...).";
+            }
+        }
+        static string PrettyCombo(string c)
+        {
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "DUP", "D-Pad Up" }, { "DDOWN", "D-Pad Down" }, { "DLEFT", "D-Pad Left" }, { "DRIGHT", "D-Pad Right" }, { "RS", "Right Stick click" }, { "LS", "Left Stick click" }, { "PLUS", "+" }, { "MINUS", "-" } };
+            return string.Join(" + ", c.Split('+').Select(p => { string t = p.Trim(); string n; return names.TryGetValue(t, out n) ? n : t; }).ToArray());
+        }
+        public void SetOverlayHotkeyForTest(string combo) { overlayHotkey = combo ?? ""; overlayHotkeySource = "/config/ultrahand/config.ini"; }
+
+        void InstallSwitchOverlay()
+        {
+            if (busy) return;
+            var cat = Catalog.Load();
+            var e = cat.FirstOrDefault(c => c.Id == "switchupdater-ovl");
+            if (e == null) { AppendLog("SwitchUpdater overlay is not in sources_catalog.json."); return; }
+            bool loaderMissing = !switchRows.Any(r => (r.CatalogId ?? "") == "nx-ovlloader" || (r.Component ?? "").IndexOf("nx-ovlloader", StringComparison.OrdinalIgnoreCase) >= 0);
+            bool menuMissing = !switchRows.Any(r => { string id = r.CatalogId ?? ""; string n = (r.Component ?? "").ToLowerInvariant(); return id == "ultrahand" || id == "tesla-menu" || n.Contains("ultrahand") || n.Contains("tesla") || n.Contains("ovlmenu"); });
+            if (loaderMissing || menuMissing)
+            {
+                var missing = new List<string>();
+                if (loaderMissing) missing.Add("nx-ovlloader");
+                if (menuMissing) missing.Add("Ultrahand (ovlmenu.ovl)");
+                MessageBox.Show(this, "Note: " + string.Join(" and ", missing.ToArray()) + " " + (missing.Count > 1 ? "were" : "was") + " not detected on your Switch. Overlays need nx-ovlloader plus Ultrahand (or Tesla) to open.\n\n" + OverlayHotkeyText + "\n\nYou can install them with Starter Essentials… on the main page. The overlay file itself will still be installed now.", "Install Switch Overlay", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show(this, "To open and use the SwitchUpdater overlay on your Switch, use your Ultrahand / Tesla overlay hotkey.\n\n" + OverlayHotkeyText, "Install Switch Overlay", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            var row = switchRows.FirstOrDefault(IsOverlayRow);
+            var item = new PushItem { Name = e.Name, Category = e.Category, Repo = e.Repo, UpdateType = e.UpdateType, Installed = row != null ? (row.Installed ?? "") : "not installed", Latest = row != null ? (row.Latest ?? "") : "" };
+            var dlg = new PushDialog(this, new List<PushItem> { item }, OpenSwitchFunc(), l => AppendLog(l), () => { AppendLog("Refreshing after Switch overlay install…"); RunUniversalScan("Refresh after overlay install", null, false); });
+            dlg.Title = "Install Switch Overlay";
+            dlg.ShowDialog();
+        }
+
+        void OpenStarter()
+        {
+            new StarterDialog(this, OpenSwitchFunc(), l => AppendLog(l)).ShowDialog();
+        }
+
+        void OpenBackups()
+        {
+            new BackupsDialog(this, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after restore", null, false); }).ShowDialog();
+        }
+
         void OpenConnectGuide()
         {
-            var dlg = new ConnectGuideDialog(this, () => OpenSettings(), () => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
+            var dlg = new ConnectGuideDialog(this, () => OpenSettings(), () => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false), () => OpenStarter());
             dlg.ShowDialog();
         }
 

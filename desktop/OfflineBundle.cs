@@ -319,6 +319,70 @@ namespace SwitchAutoUpdater
             return results;
         }
 
+        public class SdPushOutcome
+        {
+            public bool Ok, Refused, Blocked;
+            public string Message = "";
+            public int Written, Verified;
+            public List<string> ProtectedSkipped = new List<string>();
+            public List<string> Log = new List<string>();
+            public PreflightReport Preflight;
+        }
+
+        // v1.3.1: "Push directly via USB / SD Card Reader" — downloads the selected components into a temporary
+        // SD-layout folder, then writes them straight onto the chosen SD drive (pre-flight + automatic backup + heartbeat guard).
+        public static SdPushOutcome PushDirectToSd(List<BundleItem> items, string sdRoot, Action<string> progress, Func<bool> cancelled)
+        {
+            var res = new SdPushOutcome();
+            Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
+            if (string.IsNullOrEmpty(sdRoot) || !Directory.Exists(sdRoot)) { res.Message = "The chosen SD card drive is not available."; res.Blocked = true; return res; }
+            string sys = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? "C:\\";
+            if (string.Equals(Path.GetFullPath(sdRoot).TrimEnd('\\') + "\\", sys, StringComparison.OrdinalIgnoreCase) && Path.GetFullPath(sdRoot).TrimEnd('\\').Length <= 2) { res.Message = "Refusing to write to the Windows system drive " + sys + "."; res.Blocked = true; return res; }
+            string stage = Path.Combine(Path.GetTempPath(), "sua_usbsd_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stage);
+            try
+            {
+                log("Downloading selected updates into a temporary folder…");
+                var built = Build(items, stage, "USB / SD card", m => log("  " + m), cancelled);
+                var files = Directory.GetFiles(stage, "*", SearchOption.AllDirectories)
+                    .Select(f => f.Substring(stage.Length).TrimStart('\\', '/').Replace('\\', '/'))
+                    .Where(f => !f.Equals("HOW_TO_COPY_TO_SD.txt", StringComparison.OrdinalIgnoreCase)).ToList();
+                var target = new SdPushTarget(sdRoot);
+                long est = files.Sum(f => new FileInfo(Path.Combine(stage, f.Replace('/', Path.DirectorySeparatorChar))).Length);
+                res.Preflight = Preflight.Run(target, est, "", true);
+                log("Pre-Flight Check:\n" + res.Preflight.Text());
+                if (res.Preflight.Blocked) { res.Blocked = true; res.Refused = res.Preflight.Items.Any(i => i.Name == "Smash Heartbeat Guard" && i.Level == "bad"); res.Message = "Pre-Flight Check blocked writing to " + sdRoot + ". Nothing was written."; return res; }
+                if (files.Count == 0) { res.Message = "Nothing could be downloaded."; return res; }
+                var bk = BackupManager.Begin("usb_sd_bundle");
+                if (bk != null) bk.Target = target.Describe();
+                foreach (var rel in files)
+                {
+                    if (cancelled != null && cancelled()) break;
+                    if (OfflineBundle.IsProtected(rel) || StarterEssentials.IsPersonalConfig(rel)) { res.ProtectedSkipped.Add(rel); continue; }
+                    string local = Path.Combine(stage, rel.Replace('/', Path.DirectorySeparatorChar));
+                    try
+                    {
+                        int slash = rel.LastIndexOf('/');
+                        if (slash > 0) target.MakeDir(rel.Substring(0, slash));
+                        BackupManager.BeforeChange(target, rel);
+                        target.Put(rel, local);
+                        res.Written++;
+                        if (target.Size(rel) == new FileInfo(local).Length) res.Verified++;
+                    }
+                    catch (Exception ex) { log("  FAIL " + rel + ": " + ex.Message); }
+                }
+                string bm = BackupManager.End();
+                if (bm.Length > 0) log(bm);
+                res.Ok = res.Written > 0 && res.Verified == res.Written;
+                int bad = built.Count(o => !o.Ok);
+                res.Message = res.Verified + " of " + files.Count + " file(s) written and size-verified on " + sdRoot + (bad > 0 ? "; " + bad + " component(s) need manual steps." : ".") +
+                              (res.ProtectedSkipped.Count > 0 ? " Personal configs left untouched." : "") + (bm.Length > 0 ? " " + bm : "");
+                log(res.Message);
+                return res;
+            }
+            finally { try { Directory.Delete(stage, true); } catch { } }
+        }
+
         public static void WriteHowTo(string bundle, string modeLabel, List<BundleOutcome> results, List<string> skipped)
         {
             var sb = new StringBuilder();
@@ -380,6 +444,14 @@ namespace SwitchAutoUpdater
         TextBlock countText, summaryText;
         ProgressBar progress;
         Button buildBtn, openBtn, browseBtn, closeBtn;
+        RadioButton rbFolderDest, rbSdDest;
+        ComboBox sdDriveBox;
+        void RefreshSdDrives()
+        {
+            sdDriveBox.Items.Clear();
+            foreach (var d in StarterEssentials.CandidateDrives()) sdDriveBox.Items.Add(StarterEssentials.DescribeDrive(d));
+            if (sdDriveBox.Items.Count > 0) sdDriveBox.SelectedIndex = 0;
+        }
         volatile bool cancel;
         bool running;
         string builtFolder;
@@ -441,6 +513,23 @@ namespace SwitchAutoUpdater
             folderBox = new TextBox { Text = OfflineBundle.DefaultFolder(), Background = Panel2, Foreground = Fg, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4), VerticalContentAlignment = VerticalAlignment.Center };
             folderPanel.Children.Add(folderBox);
             DockPanel.SetDock(folderPanel, Dock.Top); body.Children.Add(folderPanel);
+
+            // v1.3.1: choose between a ready-to-copy folder and writing directly to a USB-mounted / reader SD card.
+            var dest = new StackPanel { Margin = new Thickness(0, 2, 0, 6) };
+            dest.Children.Add(new TextBlock { Text = "Where to put the updates", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+            rbFolderDest = new RadioButton { Content = "Save to a ready-to-copy folder on this PC (folder above + HOW_TO_COPY_TO_SD.txt)", Foreground = Fg, IsChecked = true, GroupName = "bundledest", Margin = new Thickness(0, 2, 0, 2) };
+            rbSdDest = new RadioButton { Content = "Push directly via USB / SD Card Reader (writes the selected updates straight onto the SD card)", Foreground = Fg, GroupName = "bundledest", Margin = new Thickness(0, 2, 0, 2) };
+            var sdRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 0, 2) };
+            sdDriveBox = new ComboBox { Width = 520 };
+            RefreshSdDrives();
+            sdRow.Children.Add(sdDriveBox);
+            sdRow.Children.Add(Btn("Refresh", false, (s2, e2) => RefreshSdDrives()));
+            dest.Children.Add(rbFolderDest); dest.Children.Add(rbSdDest); dest.Children.Add(sdRow);
+            dest.Children.Add(new TextBlock { Text = "To mount your Switch SD card over USB: boot Hekate → Tools → USB Tools → SD Card, then plug the Switch into this PC. Or put the card in a microSD reader. Pick the SD drive carefully — never C:.", Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 0, 2) });
+            dest.Children.Add(new TextBlock { Text = "The direct SD path runs the Pre-Flight Check and backs up existing files automatically before replacing them; personal configs are never overwritten.", Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 0, 2) });
+            DockPanel.SetDock(dest, Dock.Top); body.Children.Add(dest);
+            rbSdDest.Checked += (s2, e2) => { buildBtn.Content = "Push to SD Card"; };
+            rbFolderDest.Checked += (s2, e2) => { buildBtn.Content = "Build Bundle"; };
 
             progress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 2, 0, 4), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
             DockPanel.SetDock(progress, Dock.Top); body.Children.Add(progress);
@@ -514,8 +603,36 @@ namespace SwitchAutoUpdater
 
         void Log(string s) { logBox.AppendText(s + "\r\n"); logBox.ScrollToEnd(); }
 
+        void StartSdPush()
+        {
+            var items = Current().ToList();
+            if (items.Count == 0) return;
+            if (sdDriveBox.SelectedItem == null) { MessageBox.Show(this, "No SD card drive found. Plug in the SD card (reader or Hekate USB Tools) and click Refresh.", Title); return; }
+            string drive = sdDriveBox.SelectedItem.ToString().Split(' ')[0];
+            if (MessageBox.Show(this, "Write " + items.Count + " component(s) directly to SD card drive " + drive + "?\n\nMake sure this is your Switch SD card. Existing files being replaced are backed up automatically; personal configs are never overwritten.", Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            running = true; cancel = false;
+            buildBtn.IsEnabled = false;
+            closeBtn.Content = "Cancel";
+            logBox.Clear(); summaryText.Text = "";
+            progress.IsIndeterminate = true;
+            var thread = new Thread(() =>
+            {
+                OfflineBundle.SdPushOutcome res = null; string error = null;
+                try { res = OfflineBundle.PushDirectToSd(items, drive, msg => Dispatcher.BeginInvoke(new Action(() => Log(msg))), () => cancel); }
+                catch (Exception ex) { error = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    running = false; progress.IsIndeterminate = false; progress.Value = 100;
+                    closeBtn.Content = "Close"; buildBtn.IsEnabled = true;
+                    summaryText.Text = error != null ? "SD push failed: " + error : res.Message + " Safely eject the SD card before putting it back in the Switch.";
+                }));
+            });
+            thread.IsBackground = true; thread.Start();
+        }
+
         void StartBuild()
         {
+            if (rbSdDest != null && rbSdDest.IsChecked == true) { StartSdPush(); return; }
             var items = Current().ToList();
             if (items.Count == 0) return;
             string folder = folderBox.Text.Trim();

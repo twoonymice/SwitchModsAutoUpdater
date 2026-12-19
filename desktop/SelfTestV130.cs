@@ -220,6 +220,7 @@ namespace SwitchAutoUpdater
         public static int Run(string workDir)
         {
             Directory.CreateDirectory(workDir);
+            BackupManager.RootOverride = Path.Combine(workDir, "backups");   // keep test backups out of the real backups folder
             var log = new List<string>();
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) =>

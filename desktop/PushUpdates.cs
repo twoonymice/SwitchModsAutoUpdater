@@ -46,6 +46,7 @@ namespace SwitchAutoUpdater
         string ReadText(string rel);
         bool Exists(string rel);
         bool IsDir(string rel);
+        bool Get(string rel, string localFile);   // v1.3.1: download/copy an existing file (for automatic backups)
         List<FsEntry> List(string rel);
         void DeleteFile(string rel);
         void DeleteDir(string rel);
@@ -76,6 +77,15 @@ namespace SwitchAutoUpdater
             catch { }
             return list;
         }
+        public bool Get(string rel, string localFile)
+        {
+            string p = P(rel);
+            if (!File.Exists(p)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(localFile));
+            File.Copy(p, localFile, true);
+            return true;
+        }
+        public string LocalRoot { get { return root; } }
         public void DeleteFile(string rel) { string p = P(rel); if (File.Exists(p)) File.Delete(p); }
         public void DeleteDir(string rel) { string p = P(rel); if (Directory.Exists(p)) Directory.Delete(p, false); }
     }
@@ -135,6 +145,20 @@ namespace SwitchAutoUpdater
             return e != null && e.IsDir;
         }
         public List<FsEntry> List(string rel) { return fs.List(rel); }
+        public bool Get(string rel, string localFile)
+        {
+            try
+            {
+                var req = Req(rel, WebRequestMethods.Ftp.DownloadFile);
+                Directory.CreateDirectory(Path.GetDirectoryName(localFile));
+                using (var r = req.GetResponse())
+                using (var s = r.GetResponseStream())
+                using (var f = File.Create(localFile))
+                    s.CopyTo(f);
+                return true;
+            }
+            catch { try { if (File.Exists(localFile)) File.Delete(localFile); } catch { } return false; }
+        }
         public void DeleteFile(string rel)
         {
             using (var r = Req(rel, WebRequestMethods.Ftp.DeleteFile).GetResponse()) { }
@@ -259,6 +283,10 @@ namespace SwitchAutoUpdater
                 log(hb == 0 ? "Smash heartbeat guard: Smash not running." : "Smash heartbeat guard: state unknown.");
                 if (dryRun) { res.Message = "Dry run: " + staged.Count + " component(s) staged; nothing written to " + res.Target + "."; return res; }
 
+                // v1.3.1: automatic backup session for every existing file that will be overwritten.
+                var bk = BackupManager.Begin(items.Count == 1 ? "update_" + items[0].Name : "push_updates");
+                if (bk != null) { bk.Target = res.Target; log("Automatic backup: existing files that get overwritten will be saved to " + bk.Dir); }
+
                 // 3) Push staged files, creating remote folders and verifying sizes.
                 log("Pushing to " + res.Target + "…");
                 foreach (var kv in staged)
@@ -276,6 +304,7 @@ namespace SwitchAutoUpdater
                             int slash = rel.LastIndexOf('/');
                             if (slash > 0) target.MakeDir(rel.Substring(0, slash));
                             long len = new FileInfo(local).Length;
+                            BackupManager.BeforeChange(target, rel);   // v1.3.1: automatic backup of the file being overwritten
                             target.Put(rel, local);
                             long rs = target.Size(rel);
                             if (rs == len) { ok++; log("    OK  " + rel + " (" + len.ToString("N0") + " bytes, size verified)"); }
@@ -290,6 +319,8 @@ namespace SwitchAutoUpdater
                 }
                 int failed = res.Items.Count(x => x.State == "failed");
                 res.Message = (res.Cancelled ? "Cancelled. " : "") + res.Ok + " component(s) pushed to " + res.Target + (failed > 0 ? ", " + failed + " failed" : "") + ".";
+                string bkMsg = BackupManager.End();
+                if (bkMsg.Length > 0) { log(bkMsg); res.Message += " " + bkMsg; }
                 return res;
             }
             finally { try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { } }
@@ -298,6 +329,20 @@ namespace SwitchAutoUpdater
 
     public class PushDialog : Window
     {
+        static string CompatWarningFor(List<PushItem> items)
+        {
+            var cv = MainWindow.LastConsoleVersions;
+            if (cv == null) return "";
+            var warns = new List<string>();
+            try
+            {
+                if (cv.HosNewerAvailable) warns.Add("Switch firmware " + cv.Hos + " is older than the latest official " + cv.OfficialHos + " — update Atmosphère/Hekate/sys-patch before installing newer firmware in Daybreak.");
+                if (cv.SsbuNewerAvailable) warns.Add("SSBU " + cv.Ssbu + " is older than the latest " + cv.OfficialSsbu + ".");
+            }
+            catch { }
+            return string.Join(" ", warns.ToArray());
+        }
+
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
         static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
@@ -314,6 +359,8 @@ namespace SwitchAutoUpdater
         ISwitchFs targetFs;
         IPushTarget target;
         TextBlock targetText, countText, summaryText;
+        Border preflightHost;
+        public PreflightReport LastPreflight;
         TextBox logBox;
         ProgressBar progress;
         Button pushBtn, closeBtn, allBtn, noneBtn;
@@ -343,6 +390,9 @@ namespace SwitchAutoUpdater
             });
             targetText = new TextBlock { Text = "Target: looking for your Switch…", Foreground = Accent, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
             head.Children.Add(targetText);
+            preflightHost = new Border { Background = Panel, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8) };
+            preflightHost.Child = new TextBlock { Text = "Pre-Flight Check: waiting for target…", Foreground = Muted };
+            head.Children.Add(preflightHost);
             DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
 
             var bottom = new StackPanel();
@@ -409,6 +459,14 @@ namespace SwitchAutoUpdater
                     if (target == null) targetText.Text = "Target: not connected — make sure your PC and Switch are on the same Wi-Fi and ftpsrv is running, or insert the Switch SD card into this PC.";
                     else targetText.Text = "Target: " + target.Describe() + "  (Switch SD card root)";
                     UpdateCount();
+                    var tg = target;
+                    var pt = new Thread(() =>
+                    {
+                        PreflightReport rep;
+                        try { rep = Preflight.Run(tg, 0, CompatWarningFor(items), true); } catch (Exception ex) { rep = new PreflightReport(); rep.Items.Add(new PreflightItem { Name = "Pre-Flight Check", Level = "warn", Detail = ex.Message }); }
+                        Dispatcher.BeginInvoke(new Action(() => { LastPreflight = rep; preflightHost.Child = Preflight.Render(rep); if (rep.Blocked) pushBtn.IsEnabled = false; }));
+                    });
+                    pt.IsBackground = true; pt.Start();
                 }));
             });
             t.IsBackground = true; t.Start();
@@ -448,6 +506,7 @@ namespace SwitchAutoUpdater
         {
             var sel = Selected();
             if (sel.Count == 0 || target == null || running) return;
+            if (LastPreflight != null && LastPreflight.Blocked) { MessageBox.Show(this, "Pre-Flight Check blocked this push:\n\n" + LastPreflight.Text(), "Pre-Flight Check", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             int reboot = sel.Count(x => x.NeedsReboot), manual = sel.Count(x => x.Manual);
             string msg = "Push " + sel.Count + " update(s) to the Switch?\n\nTarget: " + target.Describe() + "\n\n"
                 + string.Join("\n", sel.Select(x => "  • " + x.Name + "  (" + x.Installed + " → " + x.Latest + ")" + (x.NeedsReboot ? "  [reboot]" : "") + (x.Manual ? "  [manual]" : "")).ToArray())

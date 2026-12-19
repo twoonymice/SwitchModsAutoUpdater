@@ -19,7 +19,7 @@ namespace SwitchAutoUpdater
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
         static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
 
-        public ConnectGuideDialog(Window owner, Action openSettings, Action rescan)
+        public ConnectGuideDialog(Window owner, Action openSettings, Action rescan, Action starter = null)
         {
             Title = "How to Connect / FTP Setup";
             Width = 650; SizeToContent = SizeToContent.Height;
@@ -52,6 +52,12 @@ namespace SwitchAutoUpdater
             var closeBtn = MakeBtn("Close", false);
             closeBtn.IsCancel = true;
             closeBtn.Click += (s, e) => Close();
+            if (starter != null)
+            {
+                var stBtn = MakeBtn("Starter Essentials…", false);
+                stBtn.Click += (s, e) => { Close(); starter(); };
+                btnRow.Children.Add(stBtn);
+            }
             btnRow.Children.Add(settingsBtn);
             btnRow.Children.Add(rescanBtn);
             btnRow.Children.Add(closeBtn);
