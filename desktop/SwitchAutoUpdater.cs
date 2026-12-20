@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.6.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -154,6 +154,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v146")
+            {
+                return SelfTestV146.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v145")
             {
@@ -564,7 +569,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.5";
+        public const string AppVersion = "1.4.6";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -927,7 +932,7 @@ namespace SwitchAutoUpdater
         AppPage activePage = AppPage.Switch;
         readonly bool isTestMode = false;
         TextBlock titleText;
-        Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn;
+        Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn, installFromLinkSwitchBtn;
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         TextBlock fwBadgeText, ssbuBadgeText;
@@ -959,6 +964,7 @@ namespace SwitchAutoUpdater
 
         public void SwitchPageForTest(bool smash) { SwitchPage(smash ? AppPage.Smash : AppPage.Switch, false); }
         public bool InstallModFromLinkVisibleForTest { get { return installModFromLinkBtn != null && installModFromLinkBtn.Visibility == Visibility.Visible; } }
+        public bool InstallFromLinkSwitchVisibleForTest { get { return installFromLinkSwitchBtn != null && installFromLinkSwitchBtn.Visibility == Visibility.Visible; } }
         WrapPanel filterBar;
         readonly List<Border> filterPills = new List<Border>();
         TextBox log;
@@ -1343,9 +1349,12 @@ namespace SwitchAutoUpdater
             pushLocalPluginBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(pushLocalPluginBtn);
             installModFromLinkBtn = MakeButton("Install Mod from Link…", true, (s, e) => OpenInstallModFromLink());
-            installModFromLinkBtn.ToolTip = "Install a Smash mod directly from a GameBanana URL or direct .zip/.7z/.rar link, with optional ARCropolis character slot remapping (c00–c07).";
+            installModFromLinkBtn.ToolTip = "Install a Smash mod or Skyline plugin from a GameBanana URL, GitHub repo/release URL, or direct .zip/.7z/.rar/.nro link, with optional ARCropolis character slot remapping (c00–c07).";
             installModFromLinkBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(installModFromLinkBtn);
+            installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
+            installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
+            bar.Children.Add(installFromLinkSwitchBtn);
             stageFwBtn = MakeButton("Stage Firmware for Daybreak…", false, (s, e) => StageFirmware());
             bar.Children.Add(stageFwBtn);
             payloadsBtn = MakeButton("Payloads / TegraRcmGUI", false, (s, e) => FetchPayloads());
@@ -2152,6 +2161,7 @@ namespace SwitchAutoUpdater
             UpdateOverlayBanner(switchRows.Count > 0);
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
+            if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
 
             sectionFilter = "All";
             ResetSearchForPageSwitch();   // v1.3.12
@@ -3001,6 +3011,15 @@ namespace SwitchAutoUpdater
                 everything = cat.Where(c => c.Enabled && c.Repo.Length > 0 && !CompanionBundling.IsCompanion(c)).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
             var dlg = new BundleDialog(this, updates, selected, everything);
             dlg.ShowDialog();
+        }
+
+        void OpenInstallFromLinkSwitch()
+        {
+            if (busy) return;
+            var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true);
+            if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
+            AppendLog("Installed from link on Switch Mods page: " + (dlg.SwitchInstalledSummary ?? ""));
+            RunUniversalScan("Refresh Switch Mods", null, false);
         }
 
                 void OpenInstallModFromLink()

@@ -18,7 +18,9 @@ namespace SwitchAutoUpdater
     {
         Invalid = 0,
         GameBanana = 1,
-        DirectArchive = 2
+        DirectArchive = 2,
+        GitHubRelease = 3,   // v1.4.6: GitHub repo / releases / tag page (needs API lookup)
+        DirectFile = 4       // v1.4.6: direct standalone .nro / .ovl
     }
 
     public class LinkParseResult
@@ -28,6 +30,7 @@ namespace SwitchAutoUpdater
         public string GameBananaModId = "";
         public string SuggestedFileName = "";
         public string Error = "";
+        public GitHubLinkInfo GitHub = null;   // v1.4.6
     }
 
     public enum ModContentType
@@ -152,7 +155,17 @@ namespace SwitchAutoUpdater
             if (!Uri.TryCreate(raw, UriKind.Absolute, out uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
-                res.Error = "Unrecognized link. Paste a GameBanana URL (e.g. https://gamebanana.com/mods/123456) or a direct https://... .zip / .7z / .rar URL.";
+                res.Error = "Unrecognized link. Paste a GameBanana URL (e.g. https://gamebanana.com/mods/123456), a GitHub repo/release URL, or a direct https://... .zip / .7z / .rar / .nro / .ovl URL.";
+                return res;
+            }
+
+            // v1.4.6: GitHub repo / release pages need an API lookup; direct release asset links download directly.
+            var gh = GitHubLinkEngine.ParseGitHubUrl(raw);
+            if (gh.Kind == GitHubLinkKind.LatestRelease || gh.Kind == GitHubLinkKind.TaggedRelease)
+            {
+                res.Kind = ModLinkKind.GitHubRelease;
+                res.GitHub = gh;
+                res.NormalizedUrl = gh.RepoUrl;
                 return res;
             }
 
@@ -160,6 +173,13 @@ namespace SwitchAutoUpdater
             string fileName = Path.GetFileName(path);
             if (string.IsNullOrEmpty(fileName)) fileName = "mod_download.zip";
             string lower = fileName.ToLowerInvariant();
+            if (lower.EndsWith(".nro") || lower.EndsWith(".ovl"))
+            {
+                res.Kind = ModLinkKind.DirectFile;
+                res.NormalizedUrl = uri.AbsoluteUri;
+                res.SuggestedFileName = fileName;
+                return res;
+            }
             if (lower.EndsWith(".zip") || lower.EndsWith(".7z") || lower.EndsWith(".rar"))
             {
                 res.Kind = ModLinkKind.DirectArchive;
@@ -168,7 +188,7 @@ namespace SwitchAutoUpdater
                 return res;
             }
 
-            res.Error = "Direct links must point to a .zip, .7z, or .rar archive (or paste a GameBanana mod page URL).";
+            res.Error = "Direct links must point to a .zip, .7z, .rar, .nro, or .ovl file (or paste a GameBanana mod page or GitHub repo/release URL).";
             return res;
         }
 

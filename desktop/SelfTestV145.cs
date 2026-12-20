@@ -45,14 +45,14 @@ namespace SwitchAutoUpdater
             // 1. Version & Smash-page-only toolbar button visibility
             try
             {
-                bool verOk = RemoteSources.AppVersion == "1.4.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.5.0";
+                bool verOk = RemoteSources.AppVersion == "1.4.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.6.0";
                 var win = new MainWindow(true);
                 win.SwitchPageForTest(false);
                 bool hiddenOnSwitch = !win.InstallModFromLinkVisibleForTest;
                 win.SwitchPageForTest(true);
                 bool visibleOnSmash = win.InstallModFromLinkVisibleForTest;
                 win.Close();
-                check("1. v1.4.5 version & Install Mod from Link button visible only on Smash Mods page",
+                check("1. v1.4.6 version & Install Mod from Link button visible only on Smash Mods page",
                     verOk && hiddenOnSwitch && visibleOnSmash,
                     "verOk=" + verOk + " hiddenOnSwitch=" + hiddenOnSwitch + " visibleOnSmash=" + visibleOnSmash);
             }

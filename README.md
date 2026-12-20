@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.6
+
+- **Install from Link… (Switch Mods page):** A new **Install from Link…** button on the Switch Mods toolbar installs **sysmodules**, **SD-root packages**, **Tesla / Ultrahand overlays (`.ovl`)** and **homebrew apps (`.nro`)** straight from a link. Paste a GitHub repo or release URL (`github.com/<owner>/<repo>`, `/releases`, `/releases/latest`, or `/releases/tag/<tag>`) or a direct `.zip` / `.7z` / `.rar` / `.nro` / `.ovl` download link.
+- **GitHub releases on both pages:** The Smash Mods **Install Mod from Link…** dialog now also accepts GitHub repo/release links and **direct standalone `.nro` plugin links**, alongside GameBanana and direct archives. The dialog shows the release name, tag, author and a release-notes snippet, plus an asset picker (filename + size, with `.zip` / `.ovl` / `.nro` assets marked ★ and preselected). If a repo has no stable "latest" release, the newest release (including pre-releases) is used.
+- **Automatic package detection & routing (Switch page):** Wrapper folders are unwrapped (`__MACOSX` ignored, zip-slip protected). Sysmodules (`atmosphere/contents/<TitleID>/exefs.nsp`) show their Title ID(s) and whether auto-boot (`boot2.flag`) is enabled; sysmodules and SD-root packages (`atmosphere/`, `switch/`, `bootloader/`, `config/`, `sept/`) are copied to `sd:/` with their exact paths and a full file-tree preview. Overlays go to `sd:/switch/.overlays/<name>.ovl`. Homebrew `.nro` apps go to `sd:/switch/<AppFolder>/<name>.nro` (folder name editable and FAT32-sanitized) or directly to `sd:/switch/<name>.nro`.
+- **Standalone Smash plugins:** A standalone `.nro` (for example `lib*.nro` from a GitHub release) on the Smash Mods page is detected as a Skyline plugin and installed to `sd:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/`, with slot remapping disabled.
+- **Cross-page safety warnings:** A Smash ARCropolis mod or Skyline plugin pasted on the Switch Mods page, or a Switch sysmodule / SD-root package / `.ovl` overlay pasted on the Smash Mods page, shows a clear warning suggesting the other page. Installing anyway requires ticking a confirmation, and then uses the correct destination for that package.
+- **Safe installs:** Both pages support **Live Wi-Fi FTP** and **Offline SD Card** (drive letter picker), run the Smash heartbeat safety check, back up any replaced files first, size-verify every uploaded file, refresh the page after installing, and clean up temporary staging folders.
+
 ## What's new in v1.4.5
 
 - **Install Mod from Link (Smash Mods page):** Paste any **GameBanana mod URL** (e.g. `gamebanana.com/mods/123456`, `/skins/...`, `/sounds/...`) or a direct `.zip` / `.7z` / `.rar` archive link to inspect, download, extract, and install directly to your Switch (over **Live Wi-Fi FTP**) or **Offline SD Card** (by drive letter).

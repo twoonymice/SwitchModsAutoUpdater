@@ -54,6 +54,16 @@ namespace SwitchAutoUpdater
         Image thumbImg;
         TextBlock modNameText, modMetaText, modUrlText, fileCountText, modTypeBadge, guardrailText, validationText, destPreviewText, statusText;
         ComboBox filePicker, targetModeBox, sdDriveBox;
+        // v1.4.6
+        Border crossPageBanner;
+        TextBlock crossPageText, switchFolderLabel, switchNotesText;
+        CheckBox crossPageConfirm, homebrewFlatCheck;
+        StackPanel switchOptionsPanel;
+        TextBox switchFolderBox, treePreviewBox;
+        SwitchPackageAnalysis switchAnalysis;
+        List<LinkInstallPlanItem> switchPlan = new List<LinkInstallPlanItem>();
+        string smashSwitchWarning = "";
+        string downloadDisplayName = "";
         StackPanel filePickerRow, slotRowsPanel, sdDriveRow;
         CheckBox overrideCheck;
 
@@ -64,12 +74,21 @@ namespace SwitchAutoUpdater
         }
         readonly List<SlotRowControl> slotControls = new List<SlotRowControl>();
 
+        readonly bool switchMode;
+        public bool SwitchMode { get { return switchMode; } }
+        public string SwitchInstalledSummary { get; private set; }
+
         public InstallModFromLinkDialog(Window owner, Func<ISwitchFs> openSwitchFs, Action<string> logCallback)
+            : this(owner, openSwitchFs, logCallback, false) { }
+
+        // v1.4.6: switchPage=true opens the dialog in Switch Mods mode (sysmodules, SD-root packs, overlays, homebrew).
+        public InstallModFromLinkDialog(Window owner, Func<ISwitchFs> openSwitchFs, Action<string> logCallback, bool switchPage)
         {
             Owner = owner;
             openSwitch = openSwitchFs;
             parentLog = logCallback;
-            Title = "Install Smash Mod from Link";
+            switchMode = switchPage;
+            Title = switchPage ? "Install from Link (Switch Mods)" : "Install Smash Mod from Link";
             Width = 760; Height = 700; MinWidth = 660; MinHeight = 560;
             Background = Bg; Foreground = Fg;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
@@ -101,7 +120,7 @@ namespace SwitchAutoUpdater
             // Bottom action bar
             var bottom = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = true };
             var bottomBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            installBtn = MakeBtn("Install Mod", true, (s, e) => StartInstall());
+            installBtn = MakeBtn(switchMode ? "Install" : "Install Mod", true, (s, e) => StartInstall());
             installBtn.FontWeight = FontWeights.Bold;
             installBtn.IsEnabled = false;
             closeBtn = MakeBtn("Close", false, (s, e) => Close());
@@ -110,7 +129,7 @@ namespace SwitchAutoUpdater
             bottomBtns.Children.Add(closeBtn);
             DockPanel.SetDock(bottomBtns, Dock.Right);
             bottom.Children.Add(bottomBtns);
-            statusText = new TextBlock { Text = "Paste a GameBanana mod URL or direct .zip / .7z / .rar link to begin.", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 0) };
+            statusText = new TextBlock { Text = switchMode ? "Paste a GitHub repo/release URL or a direct .zip / .7z / .rar / .nro / .ovl link to begin." : "Paste a GameBanana mod URL, GitHub repo/release URL, or direct .zip / .7z / .rar / .nro link to begin.", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 0) };
             bottom.Children.Add(statusText);
             DockPanel.SetDock(bottom, Dock.Bottom);
             root.Children.Add(bottom);
@@ -120,7 +139,7 @@ namespace SwitchAutoUpdater
             var body = new StackPanel();
 
             // ---- Step 1: Link Input ----
-            body.Children.Add(new TextBlock { Text = "1. Mod Link (GameBanana URL or Direct Archive)", FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = Fg, Margin = new Thickness(0, 0, 0, 6) });
+            body.Children.Add(new TextBlock { Text = switchMode ? "1. Link (GitHub Repo / Release or Direct Download)" : "1. Mod Link (GameBanana, GitHub Repo / Release, or Direct Download)", FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = Fg, Margin = new Thickness(0, 0, 0, 6) });
             var linkRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 8) };
             fetchBtn = MakeBtn("Fetch / Inspect", true, (s, e) => StartFetch());
             fetchBtn.Margin = new Thickness(8, 0, 0, 0);
@@ -130,7 +149,7 @@ namespace SwitchAutoUpdater
             {
                 Background = Panel, Foreground = Fg, BorderBrush = BorderCol,
                 Padding = new Thickness(8, 6, 8, 6), VerticalContentAlignment = VerticalAlignment.Center,
-                ToolTip = "Example: https://gamebanana.com/mods/123456 or https://example.com/my_skin.zip"
+                ToolTip = switchMode ? "Example: https://github.com/owner/repo or https://example.com/app.nro" : "Example: https://gamebanana.com/mods/123456, https://github.com/owner/repo or https://example.com/my_skin.zip"
             };
             urlBox.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter && !busy) StartFetch(); };
             linkRow.Children.Add(urlBox);
@@ -164,6 +183,10 @@ namespace SwitchAutoUpdater
                 if (currentProfile != null && !string.IsNullOrEmpty(currentProfile.ProfileUrl))
                 {
                     try { Process.Start(currentProfile.ProfileUrl); } catch { }
+                }
+                else if (currentRelease != null && !string.IsNullOrEmpty(currentRelease.HtmlUrl))
+                {
+                    try { Process.Start(currentRelease.HtmlUrl); } catch { }
                 }
             };
             profInfo.Children.Add(modNameText);
@@ -243,6 +266,50 @@ namespace SwitchAutoUpdater
 
             destPreviewText = new TextBlock { Foreground = Green, FontSize = 12, Margin = new Thickness(0, 4, 0, 8), TextWrapping = TextWrapping.Wrap };
             anStack.Children.Add(destPreviewText);
+
+            // v1.4.6: cross-page safety warning
+            crossPageBanner = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x33, 0x1E, 0x1E)),
+                BorderBrush = Red, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed
+            };
+            var cpStack = new StackPanel();
+            crossPageText = new TextBlock { Foreground = Fg, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            cpStack.Children.Add(crossPageText);
+            crossPageConfirm = new CheckBox
+            {
+                Foreground = Amber, FontSize = 12, Margin = new Thickness(0, 6, 0, 0),
+                Content = switchMode ? "Install anyway from the Switch Mods page (uses the Smash destination shown above)" : "Install anyway from the Smash Mods page (uses Switch SD-root paths)"
+            };
+            crossPageConfirm.Checked += (s, e) => { RebuildSwitchPlan(); UpdateDestPreview(); UpdateInstallButtonState(); };
+            crossPageConfirm.Unchecked += (s, e) => { RebuildSwitchPlan(); UpdateDestPreview(); UpdateInstallButtonState(); };
+            cpStack.Children.Add(crossPageConfirm);
+            crossPageBanner.Child = cpStack;
+            anStack.Children.Add(crossPageBanner);
+
+            // v1.4.6: Switch Mods destination options
+            switchOptionsPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6) };
+            switchFolderLabel = new TextBlock { Text = "Homebrew app folder name (FAT32-safe):", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 0, 0, 3) };
+            switchOptionsPanel.Children.Add(switchFolderLabel);
+            switchFolderBox = new TextBox { Background = Panel2, Foreground = Fg, BorderBrush = BorderCol, Padding = new Thickness(8, 5, 8, 5) };
+            switchFolderBox.TextChanged += (s, e) => { RebuildSwitchPlan(); UpdateDestPreview(); };
+            switchOptionsPanel.Children.Add(switchFolderBox);
+            homebrewFlatCheck = new CheckBox { Content = "Place the .nro directly in sd:/switch/ (no app folder)", Foreground = Fg, FontSize = 12, Margin = new Thickness(0, 6, 0, 4) };
+            homebrewFlatCheck.Checked += (s, e) => { RebuildSwitchPlan(); UpdateDestPreview(); };
+            homebrewFlatCheck.Unchecked += (s, e) => { RebuildSwitchPlan(); UpdateDestPreview(); };
+            switchOptionsPanel.Children.Add(homebrewFlatCheck);
+            switchNotesText = new TextBlock { Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
+            switchOptionsPanel.Children.Add(switchNotesText);
+            switchOptionsPanel.Children.Add(new TextBlock { Text = "File tree preview (destination on SD card):", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 4, 0, 3) });
+            treePreviewBox = new TextBox
+            {
+                IsReadOnly = true, Background = Panel2, Foreground = Fg, BorderBrush = BorderCol,
+                FontFamily = new FontFamily("Consolas"), FontSize = 11, MaxHeight = 150,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            switchOptionsPanel.Children.Add(treePreviewBox);
+            anStack.Children.Add(switchOptionsPanel);
 
             var targetRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
             targetRow.Children.Add(new TextBlock { Text = "Install via:", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
@@ -343,6 +410,11 @@ namespace SwitchAutoUpdater
         {
             if (busy) return;
             var parsed = ModLinkEngine.ParseInputUrl(urlBox.Text);
+            if (switchMode && parsed.Kind == ModLinkKind.GameBanana)
+            {
+                MessageBox.Show(this, "GameBanana links are supported on the Smash Mods page. On the Switch Mods page, paste a GitHub repo/release URL or a direct .zip / .7z / .rar / .nro / .ovl link.", "Unsupported Link", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             if (parsed.Kind == ModLinkKind.Invalid)
             {
                 MessageBox.Show(this, parsed.Error, "Invalid Mod Link", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -352,23 +424,32 @@ namespace SwitchAutoUpdater
             currentProfile = null;
             selectedFile = null;
             currentAnalysis = null;
+            switchAnalysis = null;
+            smashSwitchWarning = "";
+            currentRelease = null;
             folderManuallyEdited = false;
             analysisCard.Visibility = Visibility.Collapsed;
             profileCard.Visibility = Visibility.Collapsed;
             installBtn.IsEnabled = false;
 
-            if (parsed.Kind == ModLinkKind.DirectArchive)
+            if (parsed.Kind == ModLinkKind.GitHubRelease)
+            {
+                StartGitHubFetch(parsed.GitHub);
+                return;
+            }
+
+            if (parsed.Kind == ModLinkKind.DirectArchive || parsed.Kind == ModLinkKind.DirectFile)
             {
                 profileCard.Visibility = Visibility.Visible;
                 thumbImg.Source = null;
                 modNameText.Text = Path.GetFileNameWithoutExtension(parsed.SuggestedFileName);
-                modMetaText.Text = "Direct archive link (" + Path.GetExtension(parsed.SuggestedFileName) + ")";
+                modMetaText.Text = (parsed.Kind == ModLinkKind.DirectFile ? "Direct file link (" : "Direct archive link (") + Path.GetExtension(parsed.SuggestedFileName) + ")";
                 modUrlText.Text = parsed.NormalizedUrl;
                 filePicker.Items.Clear();
                 selectedFile = new GbFileInfo { FileName = parsed.SuggestedFileName, DownloadUrl = parsed.NormalizedUrl };
                 filePicker.Items.Add(new ComboBoxItem { Content = parsed.SuggestedFileName, Tag = selectedFile });
                 filePicker.SelectedIndex = 0;
-                Log("Direct archive detected: " + parsed.SuggestedFileName);
+                Log("Direct download detected: " + parsed.SuggestedFileName);
                 StartDownloadAndAnalyze();
                 return;
             }
@@ -394,6 +475,71 @@ namespace SwitchAutoUpdater
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+        GitHubReleaseInfo currentRelease;
+
+        void StartGitHubFetch(GitHubLinkInfo gh)
+        {
+            SetBusy(true, "Fetching GitHub release for " + gh.Owner + "/" + gh.Repo + "…");
+            Log("Querying GitHub releases for " + gh.Owner + "/" + gh.Repo + (gh.Kind == GitHubLinkKind.TaggedRelease ? " (tag " + gh.Tag + ")" : " (latest)") + "…");
+            var t = new Thread(() =>
+            {
+                GitHubReleaseInfo rel;
+                try { rel = GitHubLinkEngine.FetchRelease(gh); }
+                catch (Exception ex) { rel = new GitHubReleaseInfo { Error = ex.Message }; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    SetBusy(false, null);
+                    if (rel == null || !rel.Ok)
+                    {
+                        string err = rel != null ? rel.Error : "Unknown error";
+                        Log("ERROR: " + err);
+                        MessageBox.Show(this, err, "GitHub Release Lookup Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                    ShowGitHubRelease(rel);
+                }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        void ShowGitHubRelease(GitHubReleaseInfo rel)
+        {
+            currentRelease = rel;
+            profileCard.Visibility = Visibility.Visible;
+            thumbImg.Source = null;
+            modNameText.Text = !string.IsNullOrEmpty(rel.Name) ? rel.Name : (rel.Repo + " " + rel.Tag);
+            var meta = new List<string>();
+            meta.Add("GitHub: " + rel.Repo);
+            if (!string.IsNullOrEmpty(rel.Author)) meta.Add("By " + rel.Author);
+            if (!string.IsNullOrEmpty(rel.Tag)) meta.Add("Tag: " + rel.Tag);
+            if (rel.Prerelease) meta.Add("Pre-release");
+            modMetaText.Text = string.Join("  •  ", meta.ToArray());
+            string notes = (rel.Body ?? "").Replace("\r", "").Trim();
+            if (notes.Length > 280) notes = notes.Substring(0, 280).TrimEnd() + "…";
+            modUrlText.Text = (!string.IsNullOrEmpty(rel.HtmlUrl) ? rel.HtmlUrl : "") + (notes.Length > 0 ? "\n" + notes : "");
+            modUrlText.TextDecorations = null;
+
+            filePicker.Items.Clear();
+            var usable = rel.Assets.Where(a => GitHubLinkEngine.IsInstallableFileName(a.Name)).ToList();
+            foreach (var a in usable)
+            {
+                bool pref = a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase);
+                filePicker.Items.Add(new ComboBoxItem { Content = (pref ? "★ " : "") + a.Name + " (" + ModLinkEngine.FormatBytes(a.Size) + ")", Tag = new GbFileInfo { FileName = a.Name, DownloadUrl = a.DownloadUrl, FileSize = a.Size } });
+            }
+            if (usable.Count == 0)
+            {
+                Log("Release " + rel.Tag + " has no .zip / .7z / .rar / .nro / .ovl assets (" + rel.Assets.Count + " asset(s) total).");
+                MessageBox.Show(this, "The GitHub release " + rel.Tag + " has no installable .zip, .7z, .rar, .nro or .ovl files.", "No Installable Assets", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            int pick = GitHubLinkEngine.PreferredAssetIndex(usable, switchMode);
+            filePicker.SelectedIndex = pick < 0 ? 0 : pick;
+            Log("Loaded GitHub release " + rel.Tag + " (" + usable.Count + " installable asset(s)).");
+            if (usable.Count == 1) StartDownloadAndAnalyze();
+            else statusText.Text = "Select a release asset from the dropdown and click \"Download & Analyze\".";
         }
 
         void ShowProfile(GbModProfile prof)
@@ -496,9 +642,10 @@ namespace SwitchAutoUpdater
                 try
                 {
                     ModLinkEngine.DownloadFile(fileInfo.DownloadUrl, archivePath, m => Log(m));
-                    Log("Extracting " + Path.GetFileName(archivePath) + "…");
+                    string dlExt = Path.GetExtension(archivePath).ToLowerInvariant();
+                    Log(dlExt == ".nro" || dlExt == ".ovl" ? "Staging " + Path.GetFileName(archivePath) + "…" : "Extracting " + Path.GetFileName(archivePath) + "…");
                     string err;
-                    if (!ModLinkEngine.ExtractArchive(archivePath, extractDir, out err))
+                    if (!SwitchLinkEngine.StageDownload(archivePath, extractDir, out err))
                     {
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
@@ -509,15 +656,43 @@ namespace SwitchAutoUpdater
                         return;
                     }
 
+                    if (switchMode)
+                    {
+                        var sw = SwitchLinkEngine.Analyze(extractDir, fileInfo.FileName);
+                        Log("Classified as " + sw.KindLabel + " (" + sw.Files.Count + " file(s)).");
+                        if (sw.LooksLikeSmash) Log("WARNING: " + sw.SmashReason);
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            SetBusy(false, "Ready to configure and install.");
+                            downloadDisplayName = fileInfo.FileName;
+                            ShowSwitchAnalysis(sw);
+                        }));
+                        return;
+                    }
+
                     extractedModRoot = ModLinkEngine.FindModRoot(extractDir);
                     Log("Detected mod root: " + extractedModRoot.Substring(extractDir.Length).TrimStart('\\', '/'));
                     var analysis = ModLinkEngine.AnalyzeMod(extractedModRoot);
                     Log("Classified as " + analysis.ModTypeLabel + " (" + analysis.FileCount + " file(s), " + analysis.Slots.Count + " slot(s)).");
+                    string smashWarn = SwitchLinkEngine.SmashPageSwitchWarning(extractDir);
+                    if (smashWarn.Length > 0) Log("WARNING: " + smashWarn);
 
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         SetBusy(false, "Ready to configure and install.");
+                        smashSwitchWarning = smashWarn;
+                        downloadDisplayName = fileInfo.FileName;
                         ShowAnalysis(analysis);
+                        switchAnalysis = null;
+                        if (smashWarn.Length > 0)
+                        {
+                            // Stage the Switch package from its SD-root-aware root so it can be installed with exact paths if confirmed.
+                            switchAnalysis = SwitchLinkEngine.Analyze(extractDir, fileInfo.FileName);
+                            switchFolderBox.Text = SwitchLinkEngine.SanitizeFat32Name(switchAnalysis.SuggestedName, "Homebrew");
+                            homebrewFlatCheck.IsChecked = false;
+                            RebuildSwitchPlan();
+                        }
+                        ApplySmashCrossPageWarning();
                     }));
                 }
                 catch (Exception ex)
@@ -538,6 +713,9 @@ namespace SwitchAutoUpdater
         {
             currentAnalysis = analysis;
             analysisCard.Visibility = Visibility.Visible;
+            folderBox.Visibility = Visibility.Visible;
+            switchOptionsPanel.Visibility = Visibility.Collapsed;
+            if (!switchMode && smashSwitchWarning.Length == 0) crossPageBanner.Visibility = Visibility.Collapsed;
             modTypeBadge.Text = analysis.ModTypeLabel;
             fileCountText.Text = analysis.FileCount + " file(s) detected";
 
@@ -655,6 +833,20 @@ namespace SwitchAutoUpdater
 
         void UpdateDestPreview()
         {
+            if (UsesSwitchPlan || (switchMode && switchAnalysis != null))
+            {
+                if (switchAnalysis == null) return;
+                bool off = targetModeBox.SelectedIndex == 1;
+                string pre = "sd:/";
+                if (off)
+                {
+                    var sdSel = sdDriveBox.SelectedItem as ComboBoxItem;
+                    string drv = sdSel != null ? (sdSel.Tag as string ?? "") : "";
+                    if (!string.IsNullOrEmpty(drv)) pre = drv;
+                }
+                destPreviewText.Text = "Destination: " + SwitchLinkEngine.DescribeDestinations(switchPlan).Replace("sd:/", pre) + " (" + switchPlan.Count + " file(s))";
+                return;
+            }
             if (currentAnalysis == null) return;
             bool offline = targetModeBox.SelectedIndex == 1;
             string prefix = "sd:/";
@@ -677,6 +869,18 @@ namespace SwitchAutoUpdater
 
         void UpdateInstallButtonState()
         {
+            if (!busy && switchMode && switchAnalysis != null)
+            {
+                bool blocked = switchAnalysis.Kind == SwitchPackageKind.Unknown || switchPlan.Count == 0
+                    || (switchAnalysis.LooksLikeSmash && crossPageConfirm.IsChecked != true);
+                installBtn.IsEnabled = !blocked;
+                return;
+            }
+            if (!busy && !switchMode && smashSwitchWarning.Length > 0 && currentAnalysis != null)
+            {
+                if (crossPageConfirm.IsChecked != true) { installBtn.IsEnabled = false; return; }
+                if (switchAnalysis != null) { installBtn.IsEnabled = switchPlan.Count > 0; return; }
+            }
             if (busy || currentAnalysis == null) { installBtn.IsEnabled = false; return; }
             string err;
             bool valid = ModLinkEngine.ValidateRemaps(currentAnalysis.Slots, CollectRemapRequests(), out err);
@@ -685,7 +889,18 @@ namespace SwitchAutoUpdater
 
         void StartInstall()
         {
-            if (busy || currentAnalysis == null || string.IsNullOrEmpty(extractedModRoot)) return;
+            if (busy) return;
+            if (switchMode)
+            {
+                if (switchAnalysis != null) StartSwitchPlanInstall();
+                return;
+            }
+            if (smashSwitchWarning.Length > 0 && switchAnalysis != null && crossPageConfirm.IsChecked == true)
+            {
+                StartSwitchPlanInstall();
+                return;
+            }
+            if (currentAnalysis == null || string.IsNullOrEmpty(extractedModRoot)) return;
 
             var remaps = CollectRemapRequests();
             string valErr;
@@ -787,6 +1002,156 @@ namespace SwitchAutoUpdater
                         {
                             MessageBox.Show(this, installRes.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                         }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        SetBusy(false, "Install failed.");
+                        Log("ERROR: " + ex.Message);
+                        MessageBox.Show(this, "Install failed:\n\n" + ex.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }));
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+
+        // ---------------- v1.4.6: Switch Mods mode & cross-page warnings ----------------
+        bool UsesSwitchPlan
+        {
+            get
+            {
+                if (switchMode) return switchAnalysis != null;
+                return smashSwitchWarning.Length > 0 && switchAnalysis != null && crossPageConfirm.IsChecked == true;
+            }
+        }
+
+        void ShowSwitchAnalysis(SwitchPackageAnalysis sw)
+        {
+            switchAnalysis = sw;
+            currentAnalysis = null;
+            analysisCard.Visibility = Visibility.Visible;
+            modTypeBadge.Text = sw.KindLabel;
+            fileCountText.Text = sw.Files.Count + " file(s) detected";
+            guardrailBanner.Visibility = Visibility.Collapsed;
+            overrideCheck.Visibility = Visibility.Collapsed;
+            slotRowsPanel.Children.Clear();
+            slotControls.Clear();
+            validationText.Visibility = Visibility.Collapsed;
+            folderBox.Visibility = Visibility.Collapsed;
+            crossPageConfirm.IsChecked = false;
+
+            bool smash = sw.LooksLikeSmash;
+            crossPageBanner.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
+            if (smash) crossPageText.Text = "⚠ " + sw.SmashReason + " Please use \"Install Mod from Link…\" on the Smash Mods page instead, which handles Smash destinations and character slots.";
+
+            switchOptionsPanel.Visibility = Visibility.Visible;
+            bool hb = sw.Kind == SwitchPackageKind.HomebrewApp && !(smash && sw.NroFiles.All(f => Path.GetFileName(f).StartsWith("lib", StringComparison.OrdinalIgnoreCase)));
+            bool smashModFolder = sw.Kind == SwitchPackageKind.SmashMod && sw.NroFiles.Count == 0;
+            switchFolderLabel.Visibility = (hb || smashModFolder) ? Visibility.Visible : Visibility.Collapsed;
+            switchFolderBox.Visibility = switchFolderLabel.Visibility;
+            switchFolderLabel.Text = smashModFolder ? "Smash mod folder name (sd:/ultimate/mods/<name>/):" : "Homebrew app folder name (FAT32-safe):";
+            homebrewFlatCheck.Visibility = hb ? Visibility.Visible : Visibility.Collapsed;
+            homebrewFlatCheck.IsChecked = false;
+            string sugg = sw.SuggestedName;
+            if (string.IsNullOrEmpty(sugg) && currentRelease != null) sugg = currentRelease.Repo.Contains("/") ? currentRelease.Repo.Split('/')[1] : currentRelease.Repo;
+            switchFolderBox.Text = SwitchLinkEngine.SanitizeFat32Name(sugg, "Homebrew");
+            switchNotesText.Text = sw.Notes ?? "";
+            switchNotesText.Visibility = string.IsNullOrEmpty(sw.Notes) ? Visibility.Collapsed : Visibility.Visible;
+            RebuildSwitchPlan();
+            UpdateDestPreview();
+            UpdateInstallButtonState();
+        }
+
+        void ApplySmashCrossPageWarning()
+        {
+            if (switchMode) return;
+            crossPageConfirm.IsChecked = false;
+            if (smashSwitchWarning.Length > 0)
+            {
+                crossPageBanner.Visibility = Visibility.Visible;
+                crossPageText.Text = "⚠ " + smashSwitchWarning + " Please use \"Install from Link…\" on the Switch Mods page instead.";
+                crossPageConfirm.Visibility = Visibility.Visible;
+            }
+            else crossPageBanner.Visibility = Visibility.Collapsed;
+            UpdateInstallButtonState();
+        }
+
+        void RebuildSwitchPlan()
+        {
+            if (switchAnalysis == null || switchFolderBox == null) { return; }
+            bool force = switchMode ? (crossPageConfirm.IsChecked == true) : true;
+            switchPlan = SwitchLinkEngine.BuildPlan(switchAnalysis, switchFolderBox.Text, homebrewFlatCheck.IsChecked == true, force);
+            if (treePreviewBox != null)
+            {
+                var lines = switchPlan.Select(x => "sd:/" + x.RemoteRel).ToList();
+                if (lines.Count > 400) { lines = lines.Take(400).ToList(); lines.Add("… (" + (switchPlan.Count - 400) + " more)"); }
+                treePreviewBox.Text = lines.Count > 0 ? string.Join(Environment.NewLine, lines.ToArray()) : "(nothing to install)";
+            }
+        }
+
+        void StartSwitchPlanInstall()
+        {
+            if (switchPlan == null || switchPlan.Count == 0)
+            {
+                MessageBox.Show(this, "Nothing installable was detected in this package.", "Nothing to Install", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            bool useOfflineSd = targetModeBox.SelectedIndex == 1;
+            string offlineRoot = null;
+            if (useOfflineSd)
+            {
+                var sel = sdDriveBox.SelectedItem as ComboBoxItem;
+                offlineRoot = sel != null ? sel.Tag as string : null;
+                if (string.IsNullOrEmpty(offlineRoot) || !Directory.Exists(offlineRoot))
+                {
+                    MessageBox.Show(this, "Please select a connected SD card drive letter.", "No SD Drive Selected", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+            string destDesc = SwitchLinkEngine.DescribeDestinations(switchPlan);
+            var confirm = MessageBox.Show(this,
+                "Install now?\n\nType: " + switchAnalysis.KindLabel + "\nDestination: " + destDesc + "\nFiles: " + switchPlan.Count + "\n" +
+                "Target: " + (useOfflineSd ? ("Offline SD " + offlineRoot) : "Auto (Live Wi-Fi FTP / Connected SD)") + "\n\n" +
+                "Existing files at the destination will be backed up first, and every uploaded file is size-verified.",
+                "Confirm Install", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            SetBusy(true, "Installing…");
+            string rootRef = switchAnalysis.Root;
+            var planRef = switchPlan.ToList();
+            string label = switchAnalysis.KindLabel;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    IPushTarget target = null;
+                    if (useOfflineSd) target = new SdPushTarget(offlineRoot);
+                    else if (openSwitch != null)
+                    {
+                        var fs = openSwitch();
+                        if (fs != null) target = PushEngine.Wrap(fs, null);
+                    }
+                    var installRes = SwitchLinkEngine.InstallPlan(rootRef, planRef, target, label, m => Log(m));
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        SetBusy(false, installRes.Message);
+                        if (installRes.Ok)
+                        {
+                            InstallSucceeded = true;
+                            SwitchInstalledSummary = installRes.Message;
+                            InstalledFolder = switchFolderBox.Text;
+                            MessageBox.Show(this, installRes.Message, "Installed", MessageBoxButton.OK, MessageBoxImage.Information);
+                            DialogResult = true;
+                            Close();
+                        }
+                        else if (installRes.Refused)
+                            MessageBox.Show(this, installRes.Message, "Install Refused (Smash Running)", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        else
+                            MessageBox.Show(this, installRes.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                     }));
                 }
                 catch (Exception ex)
