@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.5.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -154,6 +154,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v145")
+            {
+                return SelfTestV145.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v136")
             {
@@ -559,7 +564,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.4";
+        public const string AppVersion = "1.4.5";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -922,7 +927,7 @@ namespace SwitchAutoUpdater
         AppPage activePage = AppPage.Switch;
         readonly bool isTestMode = false;
         TextBlock titleText;
-        Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn;
+        Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn;
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         TextBlock fwBadgeText, ssbuBadgeText;
@@ -953,6 +958,7 @@ namespace SwitchAutoUpdater
         public string ProgressDoneTextForTest { get { return busyText != null ? busyText.Text : ""; } }
 
         public void SwitchPageForTest(bool smash) { SwitchPage(smash ? AppPage.Smash : AppPage.Switch, false); }
+        public bool InstallModFromLinkVisibleForTest { get { return installModFromLinkBtn != null && installModFromLinkBtn.Visibility == Visibility.Visible; } }
         WrapPanel filterBar;
         readonly List<Border> filterPills = new List<Border>();
         TextBox log;
@@ -1336,6 +1342,10 @@ namespace SwitchAutoUpdater
             pushLocalPluginBtn = MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin());
             pushLocalPluginBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(pushLocalPluginBtn);
+            installModFromLinkBtn = MakeButton("Install Mod from Link…", true, (s, e) => OpenInstallModFromLink());
+            installModFromLinkBtn.ToolTip = "Install a Smash mod directly from a GameBanana URL or direct .zip/.7z/.rar link, with optional ARCropolis character slot remapping (c00–c07).";
+            installModFromLinkBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
+            bar.Children.Add(installModFromLinkBtn);
             stageFwBtn = MakeButton("Stage Firmware for Daybreak…", false, (s, e) => StageFirmware());
             bar.Children.Add(stageFwBtn);
             payloadsBtn = MakeButton("Payloads / TegraRcmGUI", false, (s, e) => FetchPayloads());
@@ -2141,6 +2151,7 @@ namespace SwitchAutoUpdater
             ApplyStarterCta(missingStarterEssentials, activePage);   // v1.3.6: restore this page's adaptive CTA / Offline Push state
             UpdateOverlayBanner(switchRows.Count > 0);
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
+            if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
 
             sectionFilter = "All";
             ResetSearchForPageSwitch();   // v1.3.12
@@ -2990,6 +3001,99 @@ namespace SwitchAutoUpdater
                 everything = cat.Where(c => c.Enabled && c.Repo.Length > 0 && !CompanionBundling.IsCompanion(c)).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
             var dlg = new BundleDialog(this, updates, selected, everything);
             dlg.ShowDialog();
+        }
+
+                void OpenInstallModFromLink()
+        {
+            if (busy) return;
+            var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l));
+            if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
+
+            var prof = dlg.InstalledProfile;
+            var analysis = dlg.InstalledAnalysis;
+            string folder = dlg.InstalledFolder ?? "";
+
+            if (analysis != null && analysis.IsPureSkylinePlugin)
+            {
+                AppendLog("Installed Skyline plugin(s) from link. Scanning Smash Mods to refresh…");
+                RunUniversalScan("Refresh Smash Mods", null, false);
+                return;
+            }
+
+            // Auto-link GameBanana mapping if installed from a GameBanana URL
+            GbModMapping savedMapping = null;
+            if (prof != null && !string.IsNullOrEmpty(prof.ModId) && !string.IsNullOrEmpty(folder))
+            {
+                try
+                {
+                    var map = GameBananaClient.LoadMappings();
+                    savedMapping = ModLinkEngine.BuildGameBananaMapping(folder, prof, dlg.InstalledFile);
+                    if (savedMapping != null)
+                    {
+                        map[folder] = savedMapping;
+                        GameBananaClient.SaveMappings(map);
+                        AppendLog("Auto-linked \"" + folder + "\" to GameBanana #" + prof.ModId + " in gamebanana_mods.json.");
+                    }
+                }
+                catch (Exception ex) { AppendLog("Could not save GameBanana link: " + ex.Message); }
+            }
+
+            // Add or update the newly installed mod row immediately on the Smash Mods page
+            var existing = smashRows.FirstOrDefault(r => string.Equals(r.ModFolder ?? "", folder, StringComparison.OrdinalIgnoreCase));
+            string displayName = prof != null && !string.IsNullOrEmpty(prof.Name)
+                ? prof.Name
+                : (analysis != null && analysis.InfoToml != null && !string.IsNullOrEmpty(analysis.InfoToml.DisplayName)
+                    ? analysis.InfoToml.DisplayName : folder);
+            string instVer = prof != null && !string.IsNullOrEmpty(prof.Version)
+                ? prof.Version
+                : (prof != null && prof.DateUpdated > 0
+                    ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(prof.DateUpdated).ToString("yyyy-MM-dd")
+                    : "Installed");
+
+            if (existing == null)
+            {
+                existing = new ComponentRow
+                {
+                    Component = displayName,
+                    Category = "Cosmetic Mod",
+                    ModSubType = analysis != null ? analysis.ModTypeLabel : "Cosmetic Mod",
+                    ModFolder = folder,
+                    SwitchPath = "ultimate/mods/" + folder,
+                    IsCosmeticMod = true,
+                    OnSwitch = "Yes",
+                    UpdateType = "Wi-Fi Push"
+                };
+                smashRows.Add(existing);
+            }
+            existing.Component = displayName;
+            existing.Installed = instVer;
+            existing.Latest = prof != null ? prof.LatestDisplay : "n/a";
+            existing.Status = prof != null ? "Up to date (GameBanana)" : "Installed (local)";
+            existing.StatusKind = "ok";
+            existing.OnSwitch = "Yes";
+            if (prof != null && !string.IsNullOrEmpty(prof.ModId))
+            {
+                existing.GameBananaId = prof.ModId;
+                existing.GameBananaUrl = prof.ProfileUrl;
+                existing.Compat = "GameBanana #" + prof.ModId + " — " + displayName;
+                existing.LatestTip = prof.ProfileUrl;
+            }
+            if (analysis != null && analysis.InfoToml != null)
+            {
+                existing.GbInfoToml = analysis.InfoToml;
+                if (!string.IsNullOrEmpty(analysis.InfoToml.Authors)) existing.ModAuthors = analysis.InfoToml.Authors;
+            }
+            else if (prof != null && !string.IsNullOrEmpty(prof.Author))
+            {
+                existing.ModAuthors = prof.Author;
+            }
+
+            if (activePage == AppPage.Smash) ShowRows(smashRows);
+            UpdateSummary();
+            UpdatePushButton();
+            ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
+            if (prof != null && !string.IsNullOrEmpty(prof.ModId))
+                ReloadLinkedGameBananaRow(existing);
         }
 
         void PushPlugin()

@@ -16,6 +16,7 @@ namespace SwitchAutoUpdater
         public string DownloadUrl = "";
         public string Md5 = "";
         public long FileSize = 0;
+        public string Description = "";   // v1.4.5: file description from _aFiles
     }
 
     public class GbModProfile
@@ -26,6 +27,8 @@ namespace SwitchAutoUpdater
         public long DateUpdated = 0;
         public string ProfileUrl = "";
         public string ThumbnailUrl = "";   // v1.3.9: front-page preview image (compact size)
+        public string Author = "";         // v1.4.5: _aSubmitter._sName
+        public string Category = "";       // v1.4.5: _aCategory._sName
         public List<GbFileInfo> Files = new List<GbFileInfo>();
 
         public GbFileInfo PrimaryFile
@@ -94,7 +97,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(urlOrId)) return "";
             string s = urlOrId.Trim();
             if (Regex.IsMatch(s, @"^\d{3,10}$")) return s;
-            var m = Regex.Match(s, @"gamebanana\.com/mods/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
+            var m = Regex.Match(s, @"gamebanana\.com/(?:mods|skins|sounds|maps|guis|effects|gamefiles|wips|sprays)/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
             return m.Success ? m.Groups[1].Value : "";
         }
 
@@ -213,6 +216,10 @@ namespace SwitchAutoUpdater
             p.DateUpdated = upd > 0 ? upd : mod;
             p.ProfileUrl = JsonStr(json, "_sProfileUrl");
             p.ThumbnailUrl = ExtractPreviewThumbnail(json);
+            string subObj = ExtractJsonObjectShared(json, "_aSubmitter");
+            if (subObj.Length > 0) p.Author = JsonStr(subObj, "_sName");
+            string catObj = ExtractJsonObjectShared(json, "_aCategory");
+            if (catObj.Length > 0) p.Category = JsonStr(catObj, "_sName");
             if (string.IsNullOrEmpty(p.ProfileUrl) && !string.IsNullOrEmpty(p.ModId))
                 p.ProfileUrl = "https://gamebanana.com/mods/" + p.ModId;
 
@@ -224,7 +231,8 @@ namespace SwitchAutoUpdater
                     FileName = JsonStr(obj, "_sFile"),
                     DownloadUrl = JsonStr(obj, "_sDownloadUrl"),
                     Md5 = JsonStr(obj, "_sMd5Checksum"),
-                    FileSize = JsonLong(obj, "_nFilesize")
+                    FileSize = JsonLong(obj, "_nFilesize"),
+                    Description = JsonStr(obj, "_sDescription")
                 };
                 if (!string.IsNullOrEmpty(fi.DownloadUrl)) p.Files.Add(fi);
             }

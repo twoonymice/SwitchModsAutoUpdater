@@ -1,0 +1,1072 @@
+// v1.4.5: "Install Mod from Link" engine — GameBanana API v11 & direct archive URL parsing,
+// safe archive extraction (.zip native; .7z/.rar via 7z.exe or tar.exe), ARCropolis mod root unwrapping,
+// mod type classification, character slot detection (c00-c07+), fixed-slot guardrails,
+// two-phase conflict-safe ARCropolis slot remapping, FAT32 folder sanitization, and FTP/SD installation.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SwitchAutoUpdater
+{
+    public enum ModLinkKind
+    {
+        Invalid = 0,
+        GameBanana = 1,
+        DirectArchive = 2
+    }
+
+    public class LinkParseResult
+    {
+        public ModLinkKind Kind = ModLinkKind.Invalid;
+        public string NormalizedUrl = "";
+        public string GameBananaModId = "";
+        public string SuggestedFileName = "";
+        public string Error = "";
+    }
+
+    public enum ModContentType
+    {
+        CosmeticSkin = 0,
+        MovesetGameplay = 1,
+        Stage = 2,
+        AudioUiOther = 3,
+        SkylinePlugin = 4
+    }
+
+    public class FighterSlotInfo
+    {
+        public string Fighter = "";
+        public string Slot = "";       // e.g. "c03"
+        public int SlotIndex = 0;      // e.g. 3
+        public List<string> Sources = new List<string>();
+
+        public string Key { get { return (Fighter ?? "").ToLowerInvariant() + "|" + (Slot ?? "").ToLowerInvariant(); } }
+        public string DisplayLabel { get { return Fighter + " — " + Slot; } }
+    }
+
+    public class ModAnalysis
+    {
+        public string ModRoot = "";
+        public ModContentType ModType = ModContentType.AudioUiOther;
+        public string ModTypeLabel = "Audio / UI / Other";
+        public int FileCount = 0;
+        public List<FighterSlotInfo> Slots = new List<FighterSlotInfo>();
+        public List<string> NroFiles = new List<string>();
+        public bool IsPureSkylinePlugin = false;
+        public bool IsRemappable = false;
+        public bool HasFixedSlotWarning = false;
+        public bool AllowAdvancedOverride = false;
+        public string GuardrailReason = "";
+        public ModInfoToml InfoToml = null;
+    }
+
+    public class SlotRemapRequest
+    {
+        public string Fighter = "";
+        public string FromSlot = "";
+        public string ToSlot = "";
+
+        public bool IsChange
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(Fighter)
+                    && !string.IsNullOrEmpty(FromSlot)
+                    && !string.IsNullOrEmpty(ToSlot)
+                    && !string.Equals(FromSlot.Trim(), ToSlot.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    public class SlotRemapResult
+    {
+        public bool Ok = false;
+        public string Error = "";
+        public int RenamedDirs = 0;
+        public int RenamedUiFiles = 0;
+        public int RenamedAudioFiles = 0;
+        public bool RewroteConfigJson = false;
+        public List<string> Log = new List<string>();
+    }
+
+    public class ModInstallResult
+    {
+        public bool Ok = false;
+        public bool Refused = false;
+        public string Message = "";
+        public string DestinationPath = "";
+        public int UploadedFiles = 0;
+        public int VerifiedFiles = 0;
+        public List<string> Log = new List<string>();
+    }
+
+    public static class ModLinkEngine
+    {
+        public const string SkylinePluginsRelPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
+
+        // Test hook: replaces PushEngine.HeartbeatState(target) when non-null.
+        public static Func<IPushTarget, int> HeartbeatCheckHook = null;
+
+        static readonly string[] ArcropolisRootMarkers = new[]
+        {
+            "fighter", "ui", "stage", "sound", "effect", "stream;", "param",
+            "camera", "assist", "item", "boss", "config.json", "info.toml"
+        };
+
+        static readonly HashSet<string> WindowsReservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        };
+
+        // 1. Parse user-supplied GameBanana or direct archive link.
+        public static LinkParseResult ParseInputUrl(string input)
+        {
+            var res = new LinkParseResult();
+            string raw = (input ?? "").Trim();
+            if (raw.Length == 0)
+            {
+                res.Error = "Please paste a GameBanana mod URL or a direct .zip / .7z / .rar link.";
+                return res;
+            }
+
+            // Try GameBanana URL or raw numeric mod ID
+            string gbId = GameBananaClient.ExtractModId(raw);
+            if (!string.IsNullOrEmpty(gbId))
+            {
+                res.Kind = ModLinkKind.GameBanana;
+                res.GameBananaModId = gbId;
+                res.NormalizedUrl = "https://gamebanana.com/mods/" + gbId;
+                return res;
+            }
+
+            // Try direct HTTP/HTTPS archive URL
+            Uri uri;
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                res.Error = "Unrecognized link. Paste a GameBanana URL (e.g. https://gamebanana.com/mods/123456) or a direct https://... .zip / .7z / .rar URL.";
+                return res;
+            }
+
+            string path = Uri.UnescapeDataString(uri.AbsolutePath ?? "");
+            string fileName = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(fileName)) fileName = "mod_download.zip";
+            string lower = fileName.ToLowerInvariant();
+            if (lower.EndsWith(".zip") || lower.EndsWith(".7z") || lower.EndsWith(".rar"))
+            {
+                res.Kind = ModLinkKind.DirectArchive;
+                res.NormalizedUrl = uri.AbsoluteUri;
+                res.SuggestedFileName = fileName;
+                return res;
+            }
+
+            res.Error = "Direct links must point to a .zip, .7z, or .rar archive (or paste a GameBanana mod page URL).";
+            return res;
+        }
+
+        // 2. Download a remote file to local staging path.
+        public static void DownloadFile(string url, string destPath, Action<string> progress)
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
+            string dir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            if (progress != null) progress("Downloading " + Path.GetFileName(destPath) + "…");
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+            req.Timeout = 30000;
+            req.ReadWriteTimeout = 180000;
+            req.AllowAutoRedirect = true;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            using (var fs = File.Create(destPath))
+            {
+                byte[] buf = new byte[65536];
+                long total = resp.ContentLength;
+                long readTotal = 0;
+                int lastPct = -1;
+                int n;
+                while ((n = stream.Read(buf, 0, buf.Length)) > 0)
+                {
+                    fs.Write(buf, 0, n);
+                    readTotal += n;
+                    if (total > 0 && progress != null)
+                    {
+                        int pct = (int)((readTotal * 100L) / total);
+                        if (pct >= lastPct + 10 || pct == 100)
+                        {
+                            lastPct = pct;
+                            progress("Downloading… " + pct + "% (" + FormatBytes(readTotal) + " / " + FormatBytes(total) + ")");
+                        }
+                    }
+                }
+            }
+        }
+
+        public static string FormatBytes(long bytes)
+        {
+            if (bytes < 0) return "0 B";
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0") + " KB";
+            return (bytes / (1024.0 * 1024.0)).ToString("0.0") + " MB";
+        }
+
+        // 3. Extract .zip natively, or .7z/.rar via 7z.exe / tar.exe if available.
+        public static bool ExtractArchive(string archivePath, string destDir, out string error)
+        {
+            error = "";
+            if (string.IsNullOrEmpty(archivePath) || !File.Exists(archivePath))
+            {
+                error = "Archive file was not found on disk.";
+                return false;
+            }
+            Directory.CreateDirectory(destDir);
+            string ext = Path.GetExtension(archivePath).ToLowerInvariant();
+            if (ext == ".zip")
+            {
+                try
+                {
+                    string fullDest = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    using (var za = ZipFile.OpenRead(archivePath))
+                    {
+                        foreach (var entry in za.Entries)
+                        {
+                            string rel = (entry.FullName ?? "").Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                            if (rel.Length == 0) continue;
+                            string target = Path.GetFullPath(Path.Combine(destDir, rel));
+                            if (!target.StartsWith(fullDest, StringComparison.OrdinalIgnoreCase))
+                                continue; // guard against zip-slip
+                            if (entry.FullName.EndsWith("/") || entry.FullName.EndsWith("\\"))
+                            {
+                                Directory.CreateDirectory(target);
+                            }
+                            else
+                            {
+                                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                                entry.ExtractToFile(target, true);
+                            }
+                        }
+                    }
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    error = "Failed to extract .zip archive: " + ex.Message;
+                    return false;
+                }
+            }
+
+            if (ext == ".7z" || ext == ".rar")
+            {
+                string sevenZip = FindSevenZipExe();
+                if (!string.IsNullOrEmpty(sevenZip))
+                {
+                    string stderr;
+                    int code = RunProcess(sevenZip, "x -y \"-o" + destDir + "\" \"" + archivePath + "\"", out stderr);
+                    if (code == 0) return true;
+                    error = "7-Zip could not extract " + Path.GetFileName(archivePath) + " (exit " + code + "). " + (stderr ?? "").Trim();
+                    return false;
+                }
+
+                string tarExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "tar.exe");
+                if (File.Exists(tarExe))
+                {
+                    string stderr;
+                    int code = RunProcess(tarExe, "-xf \"" + archivePath + "\" -C \"" + destDir + "\"", out stderr);
+                    if (code == 0 && Directory.GetFileSystemEntries(destDir).Length > 0) return true;
+                }
+
+                error = "This mod archive is a " + ext + " file, and 7-Zip (7z.exe) was not found on this PC. Install 7-Zip (https://www.7-zip.org/) or pick a .zip file from the mod's download list.";
+                return false;
+            }
+
+            error = "Unsupported archive format: " + ext + ". Please use a .zip, .7z, or .rar archive.";
+            return false;
+        }
+
+        static string FindSevenZipExe()
+        {
+            string[] candidates = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe"),
+                "7z.exe"
+            };
+            foreach (var c in candidates)
+            {
+                if (c == "7z.exe")
+                {
+                    string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                    foreach (var dir in pathEnv.Split(';'))
+                    {
+                        if (string.IsNullOrWhiteSpace(dir)) continue;
+                        string full = Path.Combine(dir.Trim(), "7z.exe");
+                        if (File.Exists(full)) return full;
+                    }
+                }
+                else if (File.Exists(c)) return c;
+            }
+            return null;
+        }
+
+        static int RunProcess(string exe, string args, out string stderr)
+        {
+            stderr = "";
+            try
+            {
+                var psi = new ProcessStartInfo(exe, args)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string err = p.StandardError.ReadToEnd();
+                    p.WaitForExit(120000);
+                    stderr = err;
+                    return p.HasExited ? p.ExitCode : -1;
+                }
+            }
+            catch (Exception ex)
+            {
+                stderr = ex.Message;
+                return -1;
+            }
+        }
+
+        // 4. Unwrap single wrapper folders / ultimate/mods/<ModName> to find the real ARCropolis mod root.
+        public static string FindModRoot(string extractDir)
+        {
+            if (string.IsNullOrEmpty(extractDir) || !Directory.Exists(extractDir)) return extractDir;
+            string cur = extractDir;
+
+            for (int depth = 0; depth < 6; depth++)
+            {
+                // Special case: archive structured as ultimate/mods/<ModName>/...
+                string ultMods = Path.Combine(cur, "ultimate", "mods");
+                if (Directory.Exists(ultMods))
+                {
+                    var modDirs = GetRealDirs(ultMods);
+                    if (modDirs.Count == 1)
+                    {
+                        cur = modDirs[0];
+                        continue;
+                    }
+                }
+
+                if (HasModRootMarker(cur)) return cur;
+
+                var dirs = GetRealDirs(cur);
+                var files = GetRealFiles(cur);
+                if (dirs.Count == 1 && files.Count == 0)
+                {
+                    cur = dirs[0];
+                    continue;
+                }
+                break;
+            }
+            return cur;
+        }
+
+        static List<string> GetRealDirs(string dir)
+        {
+            return Directory.GetDirectories(dir)
+                .Where(d => !string.Equals(Path.GetFileName(d), "__MACOSX", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        static List<string> GetRealFiles(string dir)
+        {
+            return Directory.GetFiles(dir)
+                .Where(f =>
+                {
+                    string n = Path.GetFileName(f);
+                    return !string.Equals(n, ".DS_Store", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(n, "Thumbs.db", StringComparison.OrdinalIgnoreCase);
+                })
+                .ToList();
+        }
+
+        static bool HasModRootMarker(string dir)
+        {
+            foreach (var m in ArcropolisRootMarkers)
+            {
+                string p = Path.Combine(dir, m);
+                if (Directory.Exists(p) || File.Exists(p)) return true;
+            }
+            // Skyline plugin markers
+            if (Directory.Exists(Path.Combine(dir, "skyline", "plugins"))) return true;
+            if (Directory.Exists(Path.Combine(dir, "atmosphere", "contents", "01006A800016E000"))) return true;
+            if (Directory.GetFiles(dir, "*.nro", SearchOption.TopDirectoryOnly).Length > 0) return true;
+            return false;
+        }
+
+        // 5. Analyze extracted mod: classify type, detect fighter slots, evaluate fixed-slot guardrails.
+        public static ModAnalysis AnalyzeMod(string modRoot)
+        {
+            var a = new ModAnalysis { ModRoot = modRoot ?? "" };
+            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
+            {
+                a.GuardrailReason = "Mod directory does not exist.";
+                return a;
+            }
+
+            var allFiles = Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
+                .Select(f => f.Substring(modRoot.Length).TrimStart('\\', '/').Replace('\\', '/'))
+                .Where(rel => !rel.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)
+                    && !rel.EndsWith("/.DS_Store", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(rel, ".DS_Store", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(rel => rel, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            a.FileCount = allFiles.Count;
+
+            string infoPath = Path.Combine(modRoot, "info.toml");
+            string infoText = "";
+            if (File.Exists(infoPath))
+            {
+                try { infoText = File.ReadAllText(infoPath, Encoding.UTF8); a.InfoToml = GameBananaClient.ParseInfoToml(infoText); }
+                catch { }
+            }
+
+            string configPath = Path.Combine(modRoot, "config.json");
+            string configText = "";
+            if (File.Exists(configPath))
+            {
+                try { configText = File.ReadAllText(configPath, Encoding.UTF8); }
+                catch { }
+            }
+
+            bool hasFighter = false, hasStage = false, hasUiChara = false, hasSound = false, hasUi = false;
+            bool hasMovesetFiles = false, hasUiCharaDb = false;
+
+            var slotMap = new Dictionary<string, FighterSlotInfo>(StringComparer.OrdinalIgnoreCase);
+            Action<string, string, string> addSlot = (fighter, slot, source) =>
+            {
+                if (string.IsNullOrEmpty(fighter) || string.IsNullOrEmpty(slot)) return;
+                string f = fighter.Trim().ToLowerInvariant();
+                string s = slot.Trim().ToLowerInvariant();
+                if (!Regex.IsMatch(s, @"^c\d{2,3}$")) return;
+                int idx;
+                if (!int.TryParse(s.Substring(1), out idx)) return;
+                string key = f + "|" + s;
+                FighterSlotInfo info;
+                if (!slotMap.TryGetValue(key, out info))
+                {
+                    info = new FighterSlotInfo { Fighter = f, Slot = s, SlotIndex = idx };
+                    slotMap[key] = info;
+                }
+                if (!info.Sources.Contains(source)) info.Sources.Add(source);
+            };
+
+            foreach (var rel in allFiles)
+            {
+                string low = rel.ToLowerInvariant();
+                if (low.EndsWith(".nro")) a.NroFiles.Add(rel);
+                if (low.StartsWith("fighter/")) hasFighter = true;
+                if (low.StartsWith("stage/")) hasStage = true;
+                if (low.StartsWith("sound/") || low.StartsWith("stream;/")) hasSound = true;
+                if (low.StartsWith("ui/")) hasUi = true;
+
+                if (low.EndsWith("ui_chara_db.prcxml") || low.EndsWith("ui_chara_db.prc"))
+                    hasUiCharaDb = true;
+
+                if (low.StartsWith("param/") || low.Contains("fighter_param") || low.EndsWith("vl.prc")
+                    || low.Contains("/script/") || low.EndsWith(".acmd"))
+                    hasMovesetFiles = true;
+
+                // Fighter slot folders: fighter/<fighter>/<sub...>/c0X/...
+                var mFighter = Regex.Match(low, @"^fighter/([^/]+)/.+?/(c\d{2,3})(?:/|$)");
+                if (mFighter.Success)
+                {
+                    addSlot(mFighter.Groups[1].Value, mFighter.Groups[2].Value, "fighter/");
+                }
+
+                // UI portraits: ui/replace[_patch]/chara/chara_X/chara_X_<fighter>_0Y.(bntx|nutexb)
+                var mUi = Regex.Match(low, @"^ui/replace(?:_patch)?/chara/chara_\d+/chara_\d+_([a-z0-9_]+)_(\d{2,3})\.(?:bntx|nutexb)$");
+                if (mUi.Success)
+                {
+                    hasUiChara = true;
+                    addSlot(mUi.Groups[1].Value, "c" + mUi.Groups[2].Value, "ui/chara");
+                }
+
+                // Per-slot audio: sound/bank/fighter/(se|vc)_<fighter>_c0X.*
+                var mSnd = Regex.Match(low, @"^sound/bank/fighter/(?:se|vc)_([a-z0-9_]+)_(c\d{2,3})\.");
+                if (mSnd.Success)
+                {
+                    addSlot(mSnd.Groups[1].Value, mSnd.Groups[2].Value, "sound/");
+                }
+            }
+
+            // Also scan config.json for slot references
+            if (configText.Length > 0)
+            {
+                string normCfg = configText.Replace("\\/", "/");
+                foreach (Match m in Regex.Matches(normCfg, @"fighter/([^/""\s]+)/[^""]*?/(c\d{2,3})(?:/|""|$)", RegexOptions.IgnoreCase))
+                    addSlot(m.Groups[1].Value, m.Groups[2].Value, "config.json");
+                foreach (Match m in Regex.Matches(normCfg, @"chara_\d+_([a-z0-9_]+)_(\d{2,3})\.(?:bntx|nutexb)", RegexOptions.IgnoreCase))
+                    addSlot(m.Groups[1].Value, "c" + m.Groups[2].Value, "config.json");
+            }
+
+            a.Slots = slotMap.Values
+                .OrderBy(s => s.Fighter, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(s => s.SlotIndex)
+                .ToList();
+
+            // Classify mod type
+            bool hasArcContent = hasFighter || hasStage || hasUi || hasSound || hasMovesetFiles || File.Exists(configPath);
+            if (a.NroFiles.Count > 0 && !hasArcContent)
+            {
+                a.ModType = ModContentType.SkylinePlugin;
+                a.ModTypeLabel = "Skyline Plugin (.nro)";
+                a.IsPureSkylinePlugin = true;
+            }
+            else if (a.NroFiles.Count > 0 || hasMovesetFiles)
+            {
+                a.ModType = ModContentType.MovesetGameplay;
+                a.ModTypeLabel = "Moveset / Gameplay";
+            }
+            else if (hasFighter || hasUiChara || a.Slots.Count > 0)
+            {
+                a.ModType = ModContentType.CosmeticSkin;
+                a.ModTypeLabel = "Cosmetic / Character Skin";
+            }
+            else if (hasStage)
+            {
+                a.ModType = ModContentType.Stage;
+                a.ModTypeLabel = "Stage";
+            }
+            else
+            {
+                a.ModType = ModContentType.AudioUiOther;
+                a.ModTypeLabel = "Audio / UI / Other";
+            }
+
+            // Evaluate fixed-slot / non-remappable guardrails
+            if (a.Slots.Count == 0)
+            {
+                a.IsRemappable = false;
+                a.HasFixedSlotWarning = false;
+                a.AllowAdvancedOverride = false;
+                a.GuardrailReason = a.IsPureSkylinePlugin
+                    ? "Pure Skyline plugin (.nro) — installs to skyline/plugins/ (no character slots to remap)."
+                    : "No standard c00–c07 character slots detected in this mod.";
+                return a;
+            }
+
+            var warnings = new List<string>();
+            bool blockOverride = false;
+            if (a.NroFiles.Count > 0)
+            {
+                warnings.Add("contains .nro Skyline plugin code that may hardcode character slots");
+                blockOverride = true;
+            }
+            if (hasUiCharaDb)
+            {
+                warnings.Add("contains ui_chara_db.prcxml / .prc slot table entries");
+            }
+            if (hasMovesetFiles)
+            {
+                warnings.Add("contains moveset / gameplay parameter files (param/ or vl.prc)");
+            }
+            if (HasFixedSlotHint(infoText) || HasFixedSlotHint(configText))
+            {
+                warnings.Add("info.toml / config.json indicates fixed-slot dependencies");
+            }
+            bool hasExtraSlots = a.Slots.Any(s => s.SlotIndex >= 8);
+            if (hasExtraSlots && configText.IndexOf("share-to-added", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                warnings.Add("uses added slots (c08+) with share-to-added in config.json");
+            }
+
+            if (warnings.Count > 0)
+            {
+                a.HasFixedSlotWarning = true;
+                a.IsRemappable = false;
+                a.AllowAdvancedOverride = !blockOverride;
+                a.GuardrailReason = "Fixed-slot / Moveset warning: " + string.Join("; ", warnings.ToArray()) + ". Keeping original slots is recommended.";
+            }
+            else
+            {
+                a.IsRemappable = true;
+                a.HasFixedSlotWarning = false;
+                a.AllowAdvancedOverride = false;
+                a.GuardrailReason = "";
+            }
+
+            return a;
+        }
+
+        static bool HasFixedSlotHint(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            return Regex.IsMatch(text, @"fixed[\s_-]?slot|do\s+not\s+(?:move|remap)|must\s+be\s+(?:on|over)\s+c0\d|slot[\s_-]?locked|only\s+works\s+on\s+c0\d", RegexOptions.IgnoreCase);
+        }
+
+        // 6. Validate remapping requests (no duplicate target slots for the same fighter).
+        public static bool ValidateRemaps(List<FighterSlotInfo> detected, List<SlotRemapRequest> requests, out string error)
+        {
+            error = "";
+            if (detected == null || detected.Count == 0) return true;
+
+            var reqMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (requests != null)
+            {
+                foreach (var r in requests)
+                {
+                    if (r == null || string.IsNullOrEmpty(r.Fighter) || string.IsNullOrEmpty(r.FromSlot) || string.IsNullOrEmpty(r.ToSlot))
+                        continue;
+                    string fromS = r.FromSlot.Trim().ToLowerInvariant();
+                    string toS = r.ToSlot.Trim().ToLowerInvariant();
+                    if (!Regex.IsMatch(fromS, @"^c\d{2,3}$") || !Regex.IsMatch(toS, @"^c\d{2,3}$"))
+                    {
+                        error = "Invalid slot format (" + r.FromSlot + " -> " + r.ToSlot + "). Expected c00–c07.";
+                        return false;
+                    }
+                    reqMap[r.Fighter.Trim().ToLowerInvariant() + "|" + fromS] = toS;
+                }
+            }
+
+            var usedTargets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in detected)
+            {
+                string f = d.Fighter.ToLowerInvariant();
+                string fromS = d.Slot.ToLowerInvariant();
+                string toS;
+                if (!reqMap.TryGetValue(f + "|" + fromS, out toS)) toS = fromS;
+                string targetKey = f + "|" + toS;
+                string prevFrom;
+                if (usedTargets.TryGetValue(targetKey, out prevFrom))
+                {
+                    error = "Duplicate target slot for " + d.Fighter + ": both " + prevFrom + " and " + fromS + " map to " + toS + ".";
+                    return false;
+                }
+                usedTargets[targetKey] = fromS;
+            }
+            return true;
+        }
+
+        // 7. Pure, deterministic, conflict-safe two-phase ARCropolis character slot remapper.
+        // Handles swaps like c02 <-> c03 cleanly without collisions. Never modifies .nro files or unrelated fighters.
+        public static SlotRemapResult ApplySlotRemaps(string modRoot, List<SlotRemapRequest> requests)
+        {
+            var res = new SlotRemapResult();
+            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
+            {
+                res.Error = "Mod staging folder does not exist.";
+                return res;
+            }
+
+            var active = (requests ?? new List<SlotRemapRequest>())
+                .Where(r => r != null && r.IsChange)
+                .Select(r => new SlotRemapRequest
+                {
+                    Fighter = r.Fighter.Trim().ToLowerInvariant(),
+                    FromSlot = r.FromSlot.Trim().ToLowerInvariant(),
+                    ToSlot = r.ToSlot.Trim().ToLowerInvariant()
+                })
+                .ToList();
+
+            if (active.Count == 0)
+            {
+                res.Ok = true;
+                res.Log.Add("No slot changes requested; keeping original slots.");
+                return res;
+            }
+
+            // Group by fighter and check target duplicates among active requests
+            var byFighter = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in active)
+            {
+                Dictionary<string, string> fMap;
+                if (!byFighter.TryGetValue(r.Fighter, out fMap))
+                {
+                    fMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    byFighter[r.Fighter] = fMap;
+                }
+                fMap[r.FromSlot] = r.ToSlot;
+            }
+
+            string tokenPrefix = "__remap_tmp_" + Guid.NewGuid().ToString("N").Substring(0, 8) + "_";
+
+            try
+            {
+                // ---- A. Two-phase rename of fighter/<fighter>/**/c0X directories ----
+                var dirMoves = new List<KeyValuePair<string, string>>(); // (srcFull, finalFull)
+                string fighterBase = Path.Combine(modRoot, "fighter");
+                if (Directory.Exists(fighterBase))
+                {
+                    foreach (var kv in byFighter)
+                    {
+                        string fDir = Path.Combine(fighterBase, kv.Key);
+                        if (!Directory.Exists(fDir)) continue;
+                        var allDirs = Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
+                            .OrderByDescending(d => d.Length)
+                            .ToList();
+                        foreach (var d in allDirs)
+                        {
+                            string name = Path.GetFileName(d);
+                            string toSlot;
+                            if (kv.Value.TryGetValue(name, out toSlot))
+                            {
+                                string parent = Path.GetDirectoryName(d);
+                                dirMoves.Add(new KeyValuePair<string, string>(d, Path.Combine(parent, toSlot)));
+                            }
+                        }
+                    }
+                }
+
+                if (dirMoves.Count > 0)
+                {
+                    var dirTemps = new List<KeyValuePair<string, string>>();
+                    int idx = 0;
+                    foreach (var mv in dirMoves)
+                    {
+                        string parent = Path.GetDirectoryName(mv.Key);
+                        string tmp = Path.Combine(parent, tokenPrefix + (idx++) + "__");
+                        Directory.Move(mv.Key, tmp);
+                        dirTemps.Add(new KeyValuePair<string, string>(tmp, mv.Value));
+                    }
+                    foreach (var mv in dirTemps)
+                    {
+                        if (Directory.Exists(mv.Value))
+                            throw new IOException("Target directory already exists: " + mv.Value);
+                        Directory.Move(mv.Key, mv.Value);
+                        res.RenamedDirs++;
+                    }
+                    res.Log.Add("Remapped " + res.RenamedDirs + " fighter slot directory(ies).");
+                }
+
+                // ---- B. Two-phase rename of UI portrait files (ui/replace[_patch]/chara/chara_*/chara_*_<fighter>_XX.(bntx|nutexb)) ----
+                var uiMoves = new List<KeyValuePair<string, string>>();
+                foreach (var uiSub in new[] { Path.Combine("ui", "replace", "chara"), Path.Combine("ui", "replace_patch", "chara") })
+                {
+                    string uiDir = Path.Combine(modRoot, uiSub);
+                    if (!Directory.Exists(uiDir)) continue;
+                    foreach (var file in Directory.GetFiles(uiDir, "*", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileName(file);
+                        var m = Regex.Match(name, @"^(chara_\d+_([a-z0-9_]+)_)(\d{2,3})(\.(?:bntx|nutexb))$", RegexOptions.IgnoreCase);
+                        if (!m.Success) continue;
+                        string fighter = m.Groups[2].Value.ToLowerInvariant();
+                        Dictionary<string, string> fMap;
+                        if (!byFighter.TryGetValue(fighter, out fMap)) continue;
+                        string fromSlot = "c" + m.Groups[3].Value;
+                        string toSlot;
+                        if (!fMap.TryGetValue(fromSlot, out toSlot)) continue;
+                        string toNum = toSlot.Substring(1);
+                        string newName = m.Groups[1].Value + toNum + m.Groups[4].Value;
+                        uiMoves.Add(new KeyValuePair<string, string>(file, Path.Combine(Path.GetDirectoryName(file), newName)));
+                    }
+                }
+                res.RenamedUiFiles = ExecuteTwoPhaseFileMoves(uiMoves, tokenPrefix + "ui_");
+                if (res.RenamedUiFiles > 0) res.Log.Add("Remapped " + res.RenamedUiFiles + " UI portrait file(s).");
+
+                // ---- C. Two-phase rename of per-slot audio files (sound/bank/fighter/(se|vc)_<fighter>_c0X.*) ----
+                var audioMoves = new List<KeyValuePair<string, string>>();
+                string soundFighterDir = Path.Combine(modRoot, "sound", "bank", "fighter");
+                if (Directory.Exists(soundFighterDir))
+                {
+                    foreach (var file in Directory.GetFiles(soundFighterDir, "*", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileName(file);
+                        var m = Regex.Match(name, @"^((?:se|vc)_([a-z0-9_]+)_)(c\d{2,3})(\..+)$", RegexOptions.IgnoreCase);
+                        if (!m.Success) continue;
+                        string fighter = m.Groups[2].Value.ToLowerInvariant();
+                        Dictionary<string, string> fMap;
+                        if (!byFighter.TryGetValue(fighter, out fMap)) continue;
+                        string fromSlot = m.Groups[3].Value.ToLowerInvariant();
+                        string toSlot;
+                        if (!fMap.TryGetValue(fromSlot, out toSlot)) continue;
+                        string newName = m.Groups[1].Value + toSlot + m.Groups[4].Value;
+                        audioMoves.Add(new KeyValuePair<string, string>(file, Path.Combine(Path.GetDirectoryName(file), newName)));
+                    }
+                }
+                res.RenamedAudioFiles = ExecuteTwoPhaseFileMoves(audioMoves, tokenPrefix + "snd_");
+                if (res.RenamedAudioFiles > 0) res.Log.Add("Remapped " + res.RenamedAudioFiles + " per-slot audio file(s).");
+
+                // ---- D. Two-phase token rewrite of config.json ----
+                string cfgPath = Path.Combine(modRoot, "config.json");
+                if (File.Exists(cfgPath))
+                {
+                    string orig = File.ReadAllText(cfgPath, Encoding.UTF8);
+                    string updated = RewriteConfigJson(orig, active);
+                    if (!string.Equals(orig, updated, StringComparison.Ordinal))
+                    {
+                        File.WriteAllText(cfgPath, updated, new UTF8Encoding(false));
+                        res.RewroteConfigJson = true;
+                        res.Log.Add("Updated config.json slot references.");
+                    }
+                }
+
+                res.Ok = true;
+                return res;
+            }
+            catch (Exception ex)
+            {
+                res.Ok = false;
+                res.Error = "Slot remapping failed: " + ex.Message;
+                res.Log.Add(res.Error);
+                return res;
+            }
+        }
+
+        static int ExecuteTwoPhaseFileMoves(List<KeyValuePair<string, string>> moves, string tmpPrefix)
+        {
+            if (moves.Count == 0) return 0;
+            var temps = new List<KeyValuePair<string, string>>();
+            int idx = 0;
+            foreach (var mv in moves)
+            {
+                string parent = Path.GetDirectoryName(mv.Key);
+                string tmp = Path.Combine(parent, tmpPrefix + (idx++) + ".tmp");
+                File.Move(mv.Key, tmp);
+                temps.Add(new KeyValuePair<string, string>(tmp, mv.Value));
+            }
+            int count = 0;
+            foreach (var mv in temps)
+            {
+                if (File.Exists(mv.Value))
+                    throw new IOException("Target file already exists: " + mv.Value);
+                File.Move(mv.Key, mv.Value);
+                count++;
+            }
+            return count;
+        }
+
+        public static string RewriteConfigJson(string json, List<SlotRemapRequest> active)
+        {
+            if (string.IsNullOrEmpty(json) || active == null || active.Count == 0) return json;
+            string result = json;
+            var slotTokens = new List<KeyValuePair<string, string>>();
+            var numTokens = new List<KeyValuePair<string, string>>();
+
+            // Phase 1: replace all matched fighter+fromSlot occurrences with unique temporary tokens
+            for (int i = 0; i < active.Count; i++)
+            {
+                var r = active[i];
+                string fEsc = Regex.Escape(r.Fighter);
+                string sEsc = Regex.Escape(r.FromSlot);
+                string fromNum = r.FromSlot.Substring(1);
+                string toNum = r.ToSlot.Substring(1);
+                string slotTok = "__SMU_SLOT_TOK_" + i + "__";
+                string numTok = "__SMU_NUM_TOK_" + i + "__";
+
+                // Match fighter/<fighter>/<anything>/<cXX>(/|\/|"|$)
+                string fighterPattern = @"(fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)[^""]*?(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, fighterPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // Match (se|vc)_<fighter>_<cXX>.
+                string audioPattern = @"((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=\.)";
+                result = Regex.Replace(result, audioPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
+                string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb))";
+                result = Regex.Replace(result, uiPattern, "$1" + numTok, RegexOptions.IgnoreCase);
+
+                slotTokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
+                numTokens.Add(new KeyValuePair<string, string>(numTok, toNum));
+            }
+
+            // Phase 2: substitute temporary tokens with final target slots
+            foreach (var kv in slotTokens) result = result.Replace(kv.Key, kv.Value);
+            foreach (var kv in numTokens) result = result.Replace(kv.Key, kv.Value);
+            return result;
+        }
+
+        // 8. Sanitize destination folder name for FAT32 / Switch SD card.
+        public static string SanitizeFat32FolderName(string rawName, List<SlotRemapRequest> remaps)
+        {
+            string s = (rawName ?? "").Trim();
+            // Strip archive extensions if someone passed a filename
+            s = Regex.Replace(s, @"\.(?:zip|7z|rar)$", "", RegexOptions.IgnoreCase);
+            // Replace FAT32 illegal characters and control chars
+            var sb = new StringBuilder();
+            foreach (char c in s)
+            {
+                if (c < 32 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|')
+                    sb.Append('_');
+                else
+                    sb.Append(c);
+            }
+            s = Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+            s = Regex.Replace(s, @"_{2,}", "_");
+            s = s.Trim(' ', '.', '_');
+
+            if (s.Length == 0) s = "SmashMod";
+            if (WindowsReservedNames.Contains(s)) s = s + "_mod";
+
+            // Append slot suffix when slots were remapped
+            var changed = (remaps ?? new List<SlotRemapRequest>())
+                .Where(r => r != null && r.IsChange)
+                .Select(r => r.ToSlot.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            string suffix = changed.Count > 0 ? "_" + string.Join("_", changed.Take(3).ToArray()) : "";
+
+            int maxBase = Math.Max(16, 64 - suffix.Length);
+            if (s.Length > maxBase) s = s.Substring(0, maxBase).Trim(' ', '.', '_');
+            if (suffix.Length > 0 && !s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                s = s + suffix;
+
+            return s.Trim(' ', '.');
+        }
+
+        // 9. Build GameBanana auto-link mapping entry for gamebanana_mods.json.
+        public static GbModMapping BuildGameBananaMapping(string destFolderName, GbModProfile profile, GbFileInfo selectedFile)
+        {
+            if (profile == null || string.IsNullOrEmpty(profile.ModId) || string.IsNullOrEmpty(destFolderName))
+                return null;
+            return new GbModMapping
+            {
+                Folder = destFolderName,
+                ModId = profile.ModId,
+                Url = !string.IsNullOrEmpty(profile.ProfileUrl) ? profile.ProfileUrl : ("https://gamebanana.com/mods/" + profile.ModId),
+                Name = profile.Name ?? destFolderName,
+                InstalledVersion = profile.Version ?? "",
+                InstalledDateUpdated = profile.DateUpdated,
+                InstalledMd5 = selectedFile != null ? (selectedFile.Md5 ?? "") : ""
+            };
+        }
+
+        // 10. Install staged mod to Switch (Wi-Fi FTP or Offline SD Card) with heartbeat guard, backup, and size verification.
+        public static ModInstallResult InstallStagedMod(string modRoot, string destFolderName, bool isPureSkylinePlugin, IPushTarget target, Action<string> progress)
+        {
+            var res = new ModInstallResult();
+            Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
+
+            if (target == null)
+            {
+                res.Message = "Could not connect to the Switch over Wi-Fi FTP or find the selected SD card.";
+                return res;
+            }
+            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
+            {
+                res.Message = "Staged mod folder does not exist.";
+                return res;
+            }
+            if (!isPureSkylinePlugin)
+            {
+                if (string.IsNullOrEmpty(destFolderName) || destFolderName.Contains("/") || destFolderName.Contains("\\") || destFolderName.Contains(".."))
+                {
+                    res.Message = "Invalid destination mod folder name.";
+                    return res;
+                }
+            }
+
+            log("Checking the Smash heartbeat guard…");
+            int hb = HeartbeatCheckHook != null ? HeartbeatCheckHook(target) : PushEngine.HeartbeatState(target);
+            if (hb == 1)
+            {
+                res.Refused = true;
+                res.Message = "Install refused: Smash is running on the Switch. Close Smash (return to the Home Menu) and try again. Nothing was written.";
+                log("REFUSED: Smash heartbeat is changing — Smash is running.");
+                return res;
+            }
+            log("Smash heartbeat guard: OK.");
+
+            try
+            {
+                var bk = BackupManager.Begin("install_link_" + (isPureSkylinePlugin ? "plugin" : destFolderName));
+                if (bk != null) bk.Target = target.Describe();
+
+                if (isPureSkylinePlugin)
+                {
+                    var nros = Directory.GetFiles(modRoot, "*.nro", SearchOption.AllDirectories)
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (nros.Count == 0)
+                    {
+                        res.Message = "No .nro plugin files found in the staged archive.";
+                        BackupManager.End();
+                        return res;
+                    }
+                    res.DestinationPath = SkylinePluginsRelPath;
+                    target.MakeDir(SkylinePluginsRelPath);
+                    log("Installing " + nros.Count + " Skyline plugin file(s) to sd:/" + SkylinePluginsRelPath + "/…");
+                    foreach (var localFile in nros)
+                    {
+                        string remoteFile = SkylinePluginsRelPath + "/" + Path.GetFileName(localFile);
+                        BackupManager.BeforeChange(target, remoteFile);
+                        target.Put(remoteFile, localFile);
+                        res.UploadedFiles++;
+                        long expected = new FileInfo(localFile).Length;
+                        long actual = target.Size(remoteFile);
+                        if (actual == expected) res.VerifiedFiles++;
+                        else log("Size mismatch on " + remoteFile + " (expected " + expected + ", got " + actual + ")");
+                    }
+                    res.Ok = res.UploadedFiles == nros.Count && res.VerifiedFiles == nros.Count;
+                    res.Message = res.Ok
+                        ? "Installed " + res.VerifiedFiles + " Skyline plugin file(s) to sd:/" + SkylinePluginsRelPath + "/ (size-verified)."
+                        : "Uploaded " + res.UploadedFiles + " file(s), verified " + res.VerifiedFiles + " of " + nros.Count + ".";
+                }
+                else
+                {
+                    var files = Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
+                        .Select(f => f.Substring(modRoot.Length).TrimStart('\\', '/').Replace('\\', '/'))
+                        .Where(rel => !rel.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase)
+                            && !rel.EndsWith("/.DS_Store", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(rel, ".DS_Store", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (files.Count == 0)
+                    {
+                        res.Message = "No files found inside the staged mod folder.";
+                        BackupManager.End();
+                        return res;
+                    }
+
+                    string remoteBase = "ultimate/mods/" + destFolderName;
+                    res.DestinationPath = remoteBase;
+                    target.MakeDir(remoteBase);
+                    log("Installing " + files.Count + " file(s) to sd:/" + remoteBase + "/ on " + target.Describe() + "…");
+
+                    int idx = 0;
+                    foreach (var rel in files)
+                    {
+                        idx++;
+                        string localFile = Path.Combine(modRoot, rel.Replace('/', Path.DirectorySeparatorChar));
+                        string remoteFile = remoteBase + "/" + rel;
+                        int slash = remoteFile.LastIndexOf('/');
+                        if (slash > 0) target.MakeDir(remoteFile.Substring(0, slash));
+                        BackupManager.BeforeChange(target, remoteFile);
+                        target.Put(remoteFile, localFile);
+                        res.UploadedFiles++;
+                        long expected = new FileInfo(localFile).Length;
+                        long actual = target.Size(remoteFile);
+                        if (actual == expected) res.VerifiedFiles++;
+                        else log("Size mismatch on " + remoteFile + " (expected " + expected + ", got " + actual + ")");
+                        if (idx % 20 == 0 || idx == files.Count)
+                            log("Uploaded " + idx + " / " + files.Count + " file(s)…");
+                    }
+
+                    res.Ok = res.UploadedFiles == files.Count && res.VerifiedFiles == files.Count;
+                    res.Message = res.Ok
+                        ? "Installed \"" + destFolderName + "\" to sd:/" + remoteBase + "/ (" + res.VerifiedFiles + " file(s) size-verified)."
+                        : "Uploaded " + res.UploadedFiles + " file(s), verified " + res.VerifiedFiles + " of " + files.Count + ".";
+                }
+
+                string bkMsg = BackupManager.End();
+                if (bkMsg.Length > 0) log(bkMsg);
+                log(res.Message);
+                return res;
+            }
+            catch (Exception ex)
+            {
+                BackupManager.End();
+                res.Ok = false;
+                res.Message = "Mod install failed: " + ex.Message;
+                log(res.Message);
+                return res;
+            }
+        }
+    }
+}

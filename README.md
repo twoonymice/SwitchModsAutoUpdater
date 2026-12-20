@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.5
+
+- **Install Mod from Link (Smash Mods page):** Paste any **GameBanana mod URL** (e.g. `gamebanana.com/mods/123456`, `/skins/...`, `/sounds/...`) or a direct `.zip` / `.7z` / `.rar` archive link to inspect, download, extract, and install directly to your Switch (over **Live Wi-Fi FTP**) or **Offline SD Card** (by drive letter).
+- **GameBanana API v11 Inspection & File Picker:** Automatically displays mod title, author, category, preview thumbnail, and every downloadable archive in `_aFiles` (with file sizes and descriptions), then unwraps nested wrapper folders (including `ultimate/mods/<Mod>/`) to the real ARCropolis mod root.
+- **ARCropolis Character Slot Remapper (conflict-safe two-phase engine):** Automatically detects fighter codenames and `c00`–`c07` (and `c08`+) slots across `fighter/<fighter>/**`, UI portraits (`ui/replace*/chara/chara_*/chara_*_<fighter>_0X.bntx`), per-slot audio (`sound/bank/fighter/(se|vc)_<fighter>_c0X.*`), and `config.json`. Customize each slot (including conflict-free swaps like `c02 <-> c03`) with duplicate-target validation.
+- **Fixed-Slot & Non-Remappable Guardrails:** Automatically classifies mods (Cosmetic Skin, Moveset/Gameplay, Stage, Audio/UI, Skyline Plugin) and protects mods with `.nro` plugins, `ui_chara_db.prcxml`, moveset `param/` files, or fixed-slot hints from accidental slot corruption.
+- **Auto-Link & Instant Row Refresh:** Newly installed GameBanana mods are automatically saved to `gamebanana_mods.json`, synced to the Switch, and added to the Smash Mods table immediately.
+
 ## What's new in v1.4.4
 
 - **New custom backgrounds**: the faint page backgrounds are updated to Eric's newer custom original artwork. The **Switch Mods** page shows a flat cartoon Nintendo Switch facing forward on a blue circuit-board background, and the **Smash Mods** page shows a white Smash emblem above a floating Final Destination-style stage in a purple and orange nebula. Both are resized to 1280×720, embedded in the exe, and shown at the same faint opacity (0.16).
