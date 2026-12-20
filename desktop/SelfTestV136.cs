@@ -1,0 +1,238 @@
+// v1.3.6: Self-tests (--test-v136) for progressive row-by-row loading, INotifyPropertyChanged rows, scan cancellation,
+// progress counters, adaptive Starter Essentials CTA / Offline Push on both pages, and the Smash Starter Essentials kit.
+// Strictly local: dummy SD folders and stubbed lookups only. NEVER touches a real Switch.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace SwitchAutoUpdater
+{
+    public static class SelfTestV136
+    {
+        static void W(string root, string rel, string text)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            File.WriteAllText(p, text, new UTF8Encoding(false));
+        }
+
+        public static int Run(string workDir)
+        {
+            Directory.CreateDirectory(workDir);
+            BackupManager.RootOverride = Path.Combine(workDir, "backups");
+            var log = new List<string>();
+            int passed = 0, failed = 0;
+            Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
+            string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
+
+            // 1. Version
+            check("1. App version is 1.3.6", RemoteSources.AppVersion == "1.3.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.6.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+
+            // Build dummy Smash SD
+            string sd = Path.Combine(workDir, "smash_sd");
+            W(sd, "atmosphere/package3", "Atmosphere v1.8.0 dummy");
+            W(sd, plug + "/libarcropolis.nro", "arc");
+            W(sd, plug + "/libsmashline_plugin.nro", "sl");
+            W(sd, plug + "/libmoonydetect.nro", "moony");
+            W(sd, "ultimate/moonydetect/geoip.bin", "OLD_GEOIP");
+            for (int i = 1; i <= 6; i++)
+            {
+                W(sd, "ultimate/mods/Skin_" + i + "_c0" + i + "/fighter/mario/model.numdlb", "x");
+                W(sd, "ultimate/mods/Skin_" + i + "_c0" + i + "/info.toml", "display_name = \"Skin " + i + "\"\nurl = \"https://gamebanana.com/mods/" + (900000 + i) + "\"\n");
+            }
+            var scan = SwitchScanner.Scan(new LocalSdFs(sd), ScanScope.SmashOnly);
+            int expected = scan.Components.Count(c => !c.Disabled);
+
+            // 2. Progressive callbacks fire incrementally
+            try
+            {
+                var localIdx = new List<int>(); var resolvedIdx = new List<int>(); var localStatuses = new List<string>();
+                int totalSeen = -1;
+                GameBananaClient.ProfileFetchHook = id => { Thread.Sleep(15); return GameBananaClient.ParseProfilePageJson("{\"_idRow\":" + id + ",\"_sName\":\"Mod " + id + "\",\"_sVersion\":\"\",\"_aFiles\":[]}", id); };
+                var opt = new ProgressiveBuildOptions
+                {
+                    OnTotal = t => totalSeen = t,
+                    OnLocalRow = (r, i, t) => { lock (localIdx) { localIdx.Add(i); localStatuses.Add(r.Status ?? ""); } },
+                    OnResolvedRow = (r, i, t) => { lock (resolvedIdx) resolvedIdx.Add(i); }
+                };
+                var pr = ProgressiveRowBuilder.Build(scan, null, new List<string>(), opt);
+                GameBananaClient.ProfileFetchHook = null;
+                bool incremental = localIdx.Count == expected && localIdx.Select((v, k) => v == k + 1).All(x => x) && localIdx.Count > 1;
+                bool resolvedAll = resolvedIdx.Count == expected && resolvedIdx.Max() == expected;
+                bool checking = localStatuses.Any(s => s == "Checking…");
+                bool resolvedNotChecking = pr.Rows.All(r => r.Status != "Checking…");
+                check("2. Local rows stream one by one (1..N) with 'Checking…', then resolve in place", incremental && resolvedAll && checking && resolvedNotChecking && totalSeen == expected,
+                    "local=" + string.Join(",", localIdx.Select(x => x.ToString()).ToArray()) + " resolved=" + resolvedIdx.Count + " total=" + totalSeen + " expected=" + expected + " checking=" + checking + " resolvedClean=" + resolvedNotChecking);
+                var moony = pr.Rows.FirstOrDefault(r => r.Component == "MoonyDetect");
+                check("2b. Progressive result keeps MoonyDetect bundling and matches non-progressive BuildRows count", moony != null && pr.Rows.Count == ReleaseChecker.BuildRows(scan, null, true, new List<string>()).Count && !pr.Rows.Any(r => (r.Component ?? "").Contains("GeoIP")),
+                    "rows=" + pr.Rows.Count + " moony=" + (moony != null ? moony.Status : "null"));
+            }
+            catch (Exception ex) { GameBananaClient.ProfileFetchHook = null; check("2. progressive callbacks", false, ex.ToString()); }
+
+            // 3. INotifyPropertyChanged in-place updates
+            try
+            {
+                var row = new ComponentRow { Component = "Skin", IsCosmeticMod = true, Latest = "Checking…", Status = "Checking…" };
+                var changed = new List<string>();
+                ((INotifyPropertyChanged)row).PropertyChanged += (s, e) => changed.Add(e.PropertyName);
+                var fresh = new ComponentRow { Component = "Skin", IsCosmeticMod = true, Latest = "Unknown (2)", Status = "Installed", StatusKind = "ok", LikelyCandidates = new List<GbSearchCandidate> { new GbSearchCandidate { ModId = "1", Name = "A" }, new GbSearchCandidate { ModId = "2", Name = "B" } } };
+                row.CopyFrom(fresh);
+                bool inpc = row is INotifyPropertyChanged;
+                bool ok = inpc && row.Latest == "Unknown (2)" && row.Status == "Installed" && row.HasLikelyCandidates && changed.Contains("Latest") && changed.Contains("Status") && changed.Contains("HasLikelyCandidates");
+                row.GameBananaId = "5";
+                ok = ok && !row.HasLikelyCandidates && changed.Last() != null;
+                check("3. ComponentRow (ModRow) implements INotifyPropertyChanged; Latest/Status/HasLikelyCandidates update in place", ok, "inpc=" + inpc + " changed=" + string.Join(",", changed.Distinct().ToArray()) + " latest=" + row.Latest);
+            }
+            catch (Exception ex) { check("3. INotifyPropertyChanged", false, ex.ToString()); }
+
+            // 4. Cancellation
+            try
+            {
+                var cts = new CancellationTokenSource();
+                int local = 0, resolved = 0; bool threw = false;
+                ProgressiveBuildResult pr = null;
+                try
+                {
+                    pr = ProgressiveRowBuilder.Build(scan, null, new List<string>(), new ProgressiveBuildOptions
+                    {
+                        Cancel = cts.Token,
+                        OnLocalRow = (r, i, t) => { local++; if (i == 2) cts.Cancel(); },
+                        OnResolvedRow = (r, i, t) => resolved++
+                    });
+                }
+                catch { threw = true; }
+                check("4. Cancelling an in-flight scan stops cleanly (no throw, no further rows emitted)", !threw && pr != null && pr.Cancelled && local == 2 && resolved == 0, "threw=" + threw + " cancelled=" + (pr != null && pr.Cancelled) + " local=" + local + " resolved=" + resolved);
+
+                var cts2 = new CancellationTokenSource();
+                int resolved2 = 0;
+                var pr2 = ProgressiveRowBuilder.Build(scan, null, new List<string>(), new ProgressiveBuildOptions
+                {
+                    Cancel = cts2.Token, Parallelism = 1,
+                    BeforeResolveForTest = c => Thread.Sleep(20),
+                    OnResolvedRow = (r, i, t) => { resolved2++; if (i == 2) cts2.Cancel(); }
+                });
+                check("4b. Cancelling during the lookup phase stops resolving further rows", pr2.Cancelled && resolved2 < expected, "cancelled=" + pr2.Cancelled + " resolved=" + resolved2 + "/" + expected);
+            }
+            catch (Exception ex) { check("4. cancellation", false, ex.ToString()); }
+
+            // 5. Progress counter & total tracking
+            try
+            {
+                int total = -1, lastLocal = 0, lastResolved = 0; bool totalsConsistent = true;
+                ProgressiveRowBuilder.Build(scan, null, new List<string>(), new ProgressiveBuildOptions
+                {
+                    OnTotal = t => total = t,
+                    OnLocalRow = (r, i, t) => { lastLocal = i; if (t != total) totalsConsistent = false; },
+                    OnResolvedRow = (r, i, t) => { lastResolved = i; if (t != total) totalsConsistent = false; }
+                });
+                check("5. Progress total equals row count; counters reach total", total == expected && lastLocal == expected && lastResolved == expected && totalsConsistent, "total=" + total + " local=" + lastLocal + " resolved=" + lastResolved + " expected=" + expected + " consistent=" + totalsConsistent);
+            }
+            catch (Exception ex) { check("5. progress counters", false, ex.ToString()); }
+
+            // 6. Switch-page Starter Essentials detection + adaptive CTA / Offline Push
+            try
+            {
+                string blank = Path.Combine(workDir, "blank_sd"); Directory.CreateDirectory(blank);
+                W(blank, "Nintendo/x", "x");
+                var missBlank = StarterEssentials.Detect(new SdPushTarget(blank)).Where(e => !e.Installed).Select(e => e.Name).ToList();
+                string full = Path.Combine(workDir, "full_sd");
+                W(full, "atmosphere/package3", "a");
+                W(full, "bootloader/hekate_ipl.ini", "[config]");
+                W(full, "atmosphere/contents/420000000000000B/exefs.nsp", "s");
+                W(full, "atmosphere/contents/420000000000011B/exefs.nsp", "f");
+                W(full, "atmosphere/contents/420000000007E51A/exefs.nsp", "o");
+                W(full, "switch/.overlays/ovlmenu.ovl", "u");
+                W(full, "switch/.overlays/SwitchUpdater.ovl", "s");
+                var missFull = StarterEssentials.Detect(new SdPushTarget(full)).Where(e => !e.Installed).Select(e => e.Name).ToList();
+
+                var win = new MainWindow();
+                win.SwitchPageForTest(false);
+                win.ApplyStarterCtaForTest(missBlank);
+                bool missingCta = win.PrimaryCtaTextForTest.StartsWith("Install Starter Essentials") && win.PrimaryCtaTextForTest.Contains(missBlank.Count + " missing");
+                bool missingManual = win.ManualPushTextForTest == "Offline Push (Essentials)" && win.ManualPushTipForTest.Contains("Starter Essentials");
+                bool toolbarHidden = !win.StarterToolbarVisibleForTest;
+                win.ApplyStarterCtaForTest(missFull);
+                bool fullCta = win.PrimaryCtaTextForTest.StartsWith("Push Updates to Switch");
+                bool fullManual = win.ManualPushTextForTest == "Offline Push";
+                bool toolbarShown = win.StarterToolbarVisibleForTest;
+                check("6. Switch page: missing essentials -> 'Install Starter Essentials (N missing)' + 'Offline Push (Essentials)', secondary Starter button hidden", missBlank.Count == 7 && missingCta && missingManual && toolbarHidden,
+                    "missing=" + missBlank.Count + " cta='" + win.PrimaryCtaTextForTest + "' manual='" + win.ManualPushTextForTest + "' toolbarHidden=" + toolbarHidden);
+                win.ApplyStarterCtaForTest(missFull);
+                check("6b. Switch page: all essentials installed -> 'Push Updates to Switch' + 'Offline Push', secondary Starter button visible", missFull.Count == 0 && fullCta && fullManual && toolbarShown,
+                    "missing=" + missFull.Count + " cta='" + win.PrimaryCtaTextForTest + "' manual='" + win.ManualPushTextForTest + "' toolbar=" + toolbarShown);
+                win.Close();
+            }
+            catch (Exception ex) { check("6. switch starter CTA", false, ex.ToString()); }
+
+            // 7. Smash Starter Essentials kit
+            try
+            {
+                string ssd = Path.Combine(workDir, "smash_kit_sd");
+                W(ssd, "atmosphere/package3", "a");
+                W(ssd, plug + "/libarcropolis.nro", "arc");
+                W(ssd, plug + "/libsmashline_plugin.nro", "sl");
+                var kit = SmashStarterKit.Detect(new SdPushTarget(ssd));
+                var core = kit.Where(e => e.Core).ToList();
+                var opt = kit.Where(e => !e.Core).ToList();
+                var missingCore = SmashStarterKit.MissingCore(new SdPushTarget(ssd));
+                bool coreNames = new[] { "ozone", "arcropolis", "nro-hook", "param-hook", "smashline" }.All(id => core.Any(e => e.Id == id)) && core.Count == 5;
+                bool optNames = new[] { "ultimate-latency", "online-deluxe", "pia-manager", "training-modpack", "moonydetect", "switchupdater-hud" }.All(id => opt.Any(e => e.Id == id));
+                bool pre = core.Where(e => !e.Installed).All(e => e.PreChecked) && opt.All(e => !e.PreChecked);
+                bool missOk = missingCore.Count == 3 && !missingCore.Any(n => n.Contains("ARCropolis") || n == "Smashline");
+                check("7. Smash kit: 5 core essentials + optional add-ons; core pre-checked when missing, optional unchecked; missing core counted", coreNames && optNames && pre && missOk,
+                    "core=" + string.Join(",", core.Select(e => e.Id).ToArray()) + " opt=" + string.Join(",", opt.Select(e => e.Id).ToArray()) + " pre=" + pre + " missingCore=" + string.Join(",", missingCore.ToArray()));
+
+                // Optional missing alone does not trigger CTA
+                string ssd2 = Path.Combine(workDir, "smash_kit_core_sd");
+                W(ssd2, plug + "/libarcropolis.nro", "arc");
+                W(ssd2, plug + "/libsmashline_plugin.nro", "sl");
+                W(ssd2, plug + "/libnro_hook.nro", "n");
+                W(ssd2, plug + "/libparam_hook.nro", "p");
+                W(ssd2, "atmosphere/contents/01006A800016E000/exefs/subsdk9", "o");
+                var miss2 = SmashStarterKit.MissingCore(new SdPushTarget(ssd2));
+
+                var win = new MainWindow();
+                win.SwitchPageForTest(true);
+                win.ApplyStarterCtaForTest(missingCore);
+                bool smashMissing = win.PrimaryCtaTextForTest.StartsWith("Install Smash Starter Essentials") && win.ManualPushTextForTest == "Offline Push (Smash Essentials)";
+                string cta1 = win.PrimaryCtaTextForTest, man1 = win.ManualPushTextForTest;
+                win.ApplyStarterCtaForTest(miss2);
+                bool smashFull = win.PrimaryCtaTextForTest.StartsWith("Push Smash Updates to Switch") && win.ManualPushTextForTest == "Offline Push";
+                check("7b. Smash page: missing core essentials -> 'Install Smash Starter Essentials (N missing)' + 'Offline Push (Smash Essentials)'; all core installed -> normal buttons",
+                    smashMissing && miss2.Count == 0 && smashFull, "missing='" + cta1 + "'/'" + man1 + "' full='" + win.PrimaryCtaTextForTest + "'/'" + win.ManualPushTextForTest + "' miss2=" + miss2.Count);
+                win.Close();
+
+                // Install selected Smash kit items into a local folder target using staged files (no network)
+                string stage = Path.Combine(workDir, "kit_stage");
+                W(stage, "arcropolis/" + plug + "/libarcropolis.nro", "ARC_NEW");
+                W(stage, "smashline/" + plug + "/libsmashline_plugin.nro", "SL_NEW");
+                string outDir = Path.Combine(workDir, "kit_out"); Directory.CreateDirectory(outDir);
+                var defs = SmashStarterKit.Definitions();
+                var sel = defs.Where(e => e.Id == "arcropolis" || e.Id == "smashline").ToList();
+                var overrides = new Dictionary<string, string> { { "arcropolis", Path.Combine(stage, "arcropolis") }, { "smashline", Path.Combine(stage, "smashline") } };
+                var ir = StarterEssentials.Install(new SdPushTarget(outDir), sel, false, false, null, overrides);
+                bool wrote = File.Exists(Path.Combine(outDir, plug.Replace('/', '\\'), "libarcropolis.nro")) && File.Exists(Path.Combine(outDir, plug.Replace('/', '\\'), "libsmashline_plugin.nro"));
+                check("7c. Smash kit installs selected plugins into a local PC folder target", ir.Ok && wrote, ir.Message + " wrote=" + wrote);
+            }
+            catch (Exception ex) { check("7. smash starter kit", false, ex.ToString()); }
+
+            // 8. Offline Push rename
+            try
+            {
+                var win = new MainWindow();
+                bool ok = win.ManualPushTextForTest == "Offline Push";
+                check("8. 'Can't update via Auto-Updater?' renamed to 'Offline Push'", ok, "label='" + win.ManualPushTextForTest + "'");
+                win.Close();
+            }
+            catch (Exception ex) { check("8. Offline Push rename", false, ex.Message); }
+
+            log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
+            File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));
+            return failed == 0 ? 0 : 1;
+        }
+    }
+}

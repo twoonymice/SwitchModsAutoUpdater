@@ -24,42 +24,72 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.6.0")]
 
 namespace SwitchAutoUpdater
 {
-    public class ComponentRow
+    // v1.3.6: rows notify the grid (INotifyPropertyChanged) so progressive loading can update Latest / Status /
+    // Match button visibility in place without rebuilding the view (scroll position and selection are preserved).
+    public class ComponentRow : System.ComponentModel.INotifyPropertyChanged
     {
-        public string Component { get; set; }
-        public string Installed { get; set; }
-        public string Latest { get; set; }
-        public string Status { get; set; }
-        public string StatusKind { get; set; }   // ok | update | error | unknown | none
-        public string UpdateType { get; set; }
-        public string OnSwitch { get; set; }
-        public string Compat { get; set; }
-        public string Category { get; set; }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
-        public string SwitchPath { get; set; }
-        public string CatalogId { get; set; }
-        public string Repo { get; set; }
-        public string Asset { get; set; }
-        public string TargetPath { get; set; }
-        public bool IsCosmeticMod { get; set; }
-        public bool IsDisabled { get; set; }
-        public string GameBananaId { get; set; }
-        public string GameBananaUrl { get; set; }
-        public string ModSubType { get; set; }
-        public List<GbSearchCandidate> LikelyCandidates { get; set; }   // v1.3.5: ranked GameBanana candidates for unlinked cosmetic mods
-        public List<string> CandidateQueries { get; set; }
-        public string ModAuthors { get; set; }
-        public string ModFolder { get; set; }
-        public string LatestTip { get; set; }
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        void Raise(string n) { var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs(n)); }
+        void Set<T>(ref T field, T value, string name, params string[] also)
+        {
+            if (EqualityComparer<T>.Default.Equals(field, value)) return;
+            field = value; Raise(name);
+            foreach (var a in also) Raise(a);
+        }
+
+        string component, installed, latest, status, statusKind, updateType, onSwitch, compat, category, switchPath, catalogId, repo, asset, targetPath;
+        bool isCosmeticMod, isDisabled;
+        string gameBananaId, gameBananaUrl, modSubType, modAuthors, modFolder, latestTip, companionPaths;
+        List<GbSearchCandidate> likelyCandidates;
+        List<string> candidateQueries;
+
+        public string Component { get { return component; } set { Set(ref component, value, "Component", "Section"); } }
+        public string Installed { get { return installed; } set { Set(ref installed, value, "Installed"); } }
+        public string Latest { get { return latest; } set { Set(ref latest, value, "Latest"); } }
+        public string Status { get { return status; } set { Set(ref status, value, "Status"); } }
+        public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind"); } }   // ok | update | error | unknown | none | checking
+        public string UpdateType { get { return updateType; } set { Set(ref updateType, value, "UpdateType", "Section"); } }
+        public string OnSwitch { get { return onSwitch; } set { Set(ref onSwitch, value, "OnSwitch"); } }
+        public string Compat { get { return compat; } set { Set(ref compat, value, "Compat"); } }
+        public string Category { get { return category; } set { Set(ref category, value, "Category", "Section"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
+        public string SwitchPath { get { return switchPath; } set { Set(ref switchPath, value, "SwitchPath"); } }
+        public string CatalogId { get { return catalogId; } set { Set(ref catalogId, value, "CatalogId"); } }
+        public string Repo { get { return repo; } set { Set(ref repo, value, "Repo"); } }
+        public string Asset { get { return asset; } set { Set(ref asset, value, "Asset"); } }
+        public string TargetPath { get { return targetPath; } set { Set(ref targetPath, value, "TargetPath"); } }
+        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText"); } }
+        public bool IsDisabled { get { return isDisabled; } set { Set(ref isDisabled, value, "IsDisabled"); } }
+        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText"); } }
+        public string GameBananaUrl { get { return gameBananaUrl; } set { Set(ref gameBananaUrl, value, "GameBananaUrl"); } }
+        public string ModSubType { get { return modSubType; } set { Set(ref modSubType, value, "ModSubType"); } }
+        public List<GbSearchCandidate> LikelyCandidates { get { return likelyCandidates; } set { likelyCandidates = value; Raise("LikelyCandidates"); Raise("HasLikelyCandidates"); Raise("MatchButtonText"); } }   // v1.3.5: ranked GameBanana candidates for unlinked cosmetic mods
+        public List<string> CandidateQueries { get { return candidateQueries; } set { candidateQueries = value; } }
+        public string ModAuthors { get { return modAuthors; } set { modAuthors = value; } }
+        public string ModFolder { get { return modFolder; } set { modFolder = value; } }
+        public string LatestTip { get { return latestTip; } set { Set(ref latestTip, value, "LatestTip"); } }
         public bool HasLikelyCandidates { get { return IsCosmeticMod && string.IsNullOrEmpty(GameBananaId) && LikelyCandidates != null && LikelyCandidates.Count > 0; } }
         public bool IsUnlinkedCosmetic { get { return IsCosmeticMod && string.IsNullOrEmpty(GameBananaId); } }
         public string MatchButtonText { get { return HasLikelyCandidates ? "Match" : "Find"; } }
-        public string CompanionPaths { get; set; }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
+        public string CompanionPaths { get { return companionPaths; } set { companionPaths = value; } }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
         public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
+
+        // v1.3.6: copies every displayed field from a freshly computed row into this row (in place, raises change notifications).
+        public void CopyFrom(ComponentRow o)
+        {
+            if (o == null || ReferenceEquals(o, this)) return;
+            Component = o.Component; Installed = o.Installed; Category = o.Category; UpdateType = o.UpdateType;
+            OnSwitch = o.OnSwitch; Compat = o.Compat; SwitchPath = o.SwitchPath; CatalogId = o.CatalogId; Repo = o.Repo;
+            Asset = o.Asset; TargetPath = o.TargetPath; IsCosmeticMod = o.IsCosmeticMod; IsDisabled = o.IsDisabled;
+            GameBananaUrl = o.GameBananaUrl; ModSubType = o.ModSubType; CandidateQueries = o.CandidateQueries;
+            ModAuthors = o.ModAuthors; ModFolder = o.ModFolder; CompanionPaths = o.CompanionPaths;
+            LikelyCandidates = o.LikelyCandidates; GameBananaId = o.GameBananaId; LatestTip = o.LatestTip;
+            Latest = o.Latest; Status = o.Status; StatusKind = o.StatusKind;
+        }
     }
 
     // Maps rows to the section filter tabs.
@@ -122,6 +152,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v136")
+            {
+                return SelfTestV136.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v132")
             {
@@ -522,7 +557,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.5";
+        public const string AppVersion = "1.3.6";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -886,6 +921,15 @@ namespace SwitchAutoUpdater
         bool smashScanned = false;
         string sectionFilter = "All";
         public string CurrentHeaderTitle { get { return titleText != null ? titleText.Text : ""; } }
+        // v1.3.6 test hooks
+        public void ApplyStarterCtaForTest(List<string> missing) { ApplyStarterCta(missing); }
+        public string PrimaryCtaTextForTest { get { return pushBtn != null ? (pushBtn.Content ?? "").ToString() : ""; } }
+        public string ManualPushTextForTest { get { return bundleBtnTop != null ? (bundleBtnTop.Content ?? "").ToString() : ""; } }
+        public string ManualPushTipForTest { get { return bundleBtnTop != null ? (bundleBtnTop.ToolTip ?? "").ToString() : ""; } }
+        public bool StarterToolbarVisibleForTest { get { return starterEssentialsBtn != null && starterEssentialsBtn.Visibility == Visibility.Visible; } }
+        public bool StarterMissingForTest { get { return StarterMissing; } }
+        public string ProgressDoneTextForTest { get { return busyText != null ? busyText.Text : ""; } }
+
         public void SwitchPageForTest(bool smash) { SwitchPage(smash ? AppPage.Smash : AppPage.Switch, false); }
         WrapPanel filterBar;
         readonly List<Border> filterPills = new List<Border>();
@@ -894,6 +938,23 @@ namespace SwitchAutoUpdater
         bool logExpanded = false;
         readonly List<Button> buttons = new List<Button>();
         bool busy = false;
+        // v1.3.6: progressive loading state
+        System.Threading.CancellationTokenSource scanCts;
+        int scanGeneration = 0;
+        bool scanLoading = false;
+        AppPage scanPage;
+        Border progressStrip;
+        ProgressBar scanProgress;
+        TextBlock progressCounter, progressElapsed;
+        DispatcherTimer elapsedTimer;
+        System.Diagnostics.Stopwatch scanWatch = new System.Diagnostics.Stopwatch();
+        int progDone = 0, progTotal = 0;
+        string progPhase = "";
+        readonly System.Collections.ObjectModel.ObservableCollection<ComponentRow> viewRows = new System.Collections.ObjectModel.ObservableCollection<ComponentRow>();
+        ListCollectionView liveView;
+        string liveViewFilter = null;
+        AppPage liveViewPage;
+        bool liveViewInit = false;
         string lastKnownIp = null;
         bool linkOnline = false;
         DispatcherTimer hbTimer;
@@ -928,11 +989,10 @@ namespace SwitchAutoUpdater
             Loaded += (s, e) =>
             {
                 if (isTestMode) return;
-                LoadStatusFileIntoHeader();
-                AppendLog("Switch Mods Auto-Updater v" + RemoteSources.AppVersion + " started. Folder: " + Program.BaseDir);
-                try { RemoteSources.EnsureConfig(); } catch { }
-                RunCheckWithRemoteSources("Launch: Check for Updates", "-Mode Check", false);
+                // v1.3.6: let the window paint first, then start the launch check (background work starts from there).
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => StartupAfterRender()));
             };
+
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
@@ -952,6 +1012,15 @@ namespace SwitchAutoUpdater
             checkRequestTimer.Start();
         }
 
+        void StartupAfterRender()
+        {
+            if (isTestMode) return;
+            LoadStatusFileIntoHeader();
+            AppendLog("Switch Mods Auto-Updater v" + RemoteSources.AppVersion + " started. Folder: " + Program.BaseDir);
+            try { RemoteSources.EnsureConfig(); } catch { }
+            RunCheckWithRemoteSources("Launch: Check for Updates", "-Mode Check", false);
+        }
+
         TextBlock MakeText(string t, double size, Brush color, FontWeight? w = null)
         {
             return new TextBlock { Text = t, FontSize = size, Foreground = color, FontWeight = w ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
@@ -968,6 +1037,8 @@ namespace SwitchAutoUpdater
         readonly List<Border> badgeBorders = new List<Border>();
 
         Button pushBtn;
+        Button bundleBtnTop;            // v1.3.6: "Offline Push" (adapts to Starter Essentials when essentials are missing)
+
         Button starterEssentialsBtn;
         Border overlayBanner;
         TextBlock overlayBannerText;
@@ -1014,25 +1085,25 @@ namespace SwitchAutoUpdater
             busyText.Margin = new Thickness(10, 0, 0, 0);
             titleRow.Children.Add(busyText);
             // v1.2.3: big "Push Updates to Switch" button directly under the title, with the smaller
-            // "Can't update via Auto-Updater?" button beside it (moved up from the Live Log bar).
+            // "Offline Push" button beside it (moved up from the Live Log bar).
             var leftCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             titleRow.Margin = new Thickness(0);
             leftCol.Children.Add(titleRow);
             var pushRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 2) };
-            pushBtn = MakeButton("Push Updates to Switch", true, (s, e) => OpenPushDialog());
+            pushBtn = MakeButton("Push Updates to Switch", true, (s, e) => OnPrimaryCtaClick());
             pushBtn.FontSize = 15;
             pushBtn.FontWeight = FontWeights.Bold;
             pushBtn.Padding = new Thickness(20, 8, 20, 8);
             pushBtn.Margin = new Thickness(0, 0, 8, 0);
             pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushRow.Children.Add(pushBtn);
-            var bundleBtnTop = MakeButton("Can't update via Auto-Updater?", false, (s, e) => OpenBundleDialog());
+            bundleBtnTop = MakeButton("Offline Push", false, (s, e) => OnManualPushClick());
             bundleBtnTop.FontSize = 11;
             bundleBtnTop.Padding = new Thickness(9, 3, 9, 3);
             bundleBtnTop.Margin = new Thickness(0);
             bundleBtnTop.VerticalAlignment = VerticalAlignment.Center;
             bundleBtnTop.Foreground = Muted;
-            bundleBtnTop.ToolTip = "Build a ready-to-copy SD card folder with the latest files, for manual updates with an SD card reader.";
+            bundleBtnTop.ToolTip = "Offline Push: save the latest files to a ready-to-copy SD card folder on this PC, or push them directly to a Switch SD card via USB / card reader.";
             pushRow.Children.Add(bundleBtnTop);
             leftCol.Children.Add(pushRow);
             DockPanel.SetDock(leftCol, Dock.Left);
@@ -1257,6 +1328,8 @@ namespace SwitchAutoUpdater
             var gs = new GroupStyle();
             gs.HeaderTemplate = groupHeader;
             grid.GroupStyle.Add(gs);
+            BuildProgressStrip();
+            root.Children.Add(progressStrip);
             var tableBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid };
             root.Children.Add(tableBorder);
 
@@ -1452,86 +1525,305 @@ namespace SwitchAutoUpdater
         string scanModeOverride = null;
 
         // Scans the Switch (Wi-Fi FTP or SD drive), detects installed components from sources_catalog.json,
-        // compares with GitHub, and fills the table. Falls back to switch_updater.ps1 if no source is reachable.
+        // compares with GitHub / GameBanana, and streams rows into the table progressively (v1.3.6).
+        // Falls back to switch_updater.ps1 if no source is reachable.
         void RunUniversalScan(string label, string modeOverride, bool publish, string fallbackArgs = "-Mode Check")
         {
-            if (busy) return;
+            if (busy && !scanLoading) return;          // another non-scan operation is running
+            if (scanLoading) CancelActiveScan("restarted");
             AppPage targetPage = activePage;
+            scanPage = targetPage;
+            var cts = new System.Threading.CancellationTokenSource();
+            scanCts = cts;
+            int gen = ++scanGeneration;
+            var token = cts.Token;
+            scanLoading = true;
             SetBusy(true, label);
+            EnableDuringScan();
+            StartProgress(targetPage);
             AppendLog("=== " + label + " (" + (targetPage == AppPage.Smash ? "Smash Mods" : "Switch Mods") + ") ===");
+            var pageRows = targetPage == AppPage.Smash ? smashRows : switchRows;
+            pageRows.Clear();
+            if (targetPage == activePage) { allRows.Clear(); ResetLiveView(); UpdateSummary(); }
+
             Task.Factory.StartNew(() =>
             {
                 var log = new List<string>();
                 string hkCombo = "", hkSrc = "";
                 ScanResult scan = null;
-                List<ComponentRow> rows = null;
                 string kind = "";
                 ConsoleVersions cv = null;
+                ISwitchFs fs = null;
+                List<string> missingEssentials = null;
                 try
                 {
                     var settings = AppSettings.Load();
-                    var fs = SwitchScanner.OpenSource(settings, modeOverride ?? scanModeOverride, log, out kind);
+                    fs = SwitchScanner.OpenSource(settings, modeOverride ?? scanModeOverride, log, out kind);
+                    if (token.IsCancellationRequested) return;
                     try { cv = ConsoleVersionDetector.Detect(fs); log.AddRange(cv.Log); } catch (Exception ex) { log.Add("Version detection failed: " + ex.Message); }
                     if (fs != null)
                     {
+                        // v1.3.6: Starter Essentials check (same definitions as the Smart Starter Essentials wizard).
+                        try
+                        {
+                            var tgt = PushEngine.Wrap(fs, null);
+                            if (tgt != null) missingEssentials = targetPage == AppPage.Smash ? SmashStarterKit.MissingCore(tgt) : StarterEssentials.Detect(tgt).Where(e => !e.Installed).Select(e => e.Name).ToList();
+                        }
+                        catch { }
                         ScanScope pageScope = targetPage == AppPage.Smash ? ScanScope.SmashOnly : ScanScope.SwitchOnly;
                         scan = SwitchScanner.Scan(fs, pageScope);
                         log.AddRange(scan.Log);
-                        if (scan.Ok) rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), true, log);
-                        if (scan.Ok && rows != null && cv != null) CompatEvaluator.Apply(rows, scan, cv, true);
                         var ftp = fs as FtpFs;
                         if (ftp != null) { scan.FtpIp = ftp.Ip; }
-                        hkCombo = ""; hkSrc = "";
-                        if (fs != null)
+                        foreach (var cfg in new[] { "config/ultrahand/config.ini", "config/tesla/config.ini" })
                         {
-                            foreach (var cfg in new[] { "config/ultrahand/config.ini", "config/tesla/config.ini" })
+                            try
                             {
-                                try
-                                {
-                                    var cb = fs.ReadBytes(cfg, 65536);
-                                    if (cb == null) continue;
-                                    var hm = Regex.Match(Encoding.UTF8.GetString(cb), @"(?im)^\s*key_combo\s*=\s*(\S+)");
-                                    if (hm.Success) { hkCombo = hm.Groups[1].Value.Trim(); hkSrc = "/" + cfg; break; }
-                                }
-                                catch { }
+                                var cb = fs.ReadBytes(cfg, 65536);
+                                if (cb == null) continue;
+                                var hm = Regex.Match(Encoding.UTF8.GetString(cb), @"(?im)^\s*key_combo\s*=\s*(\S+)");
+                                if (hm.Success) { hkCombo = hm.Groups[1].Value.Trim(); hkSrc = "/" + cfg; break; }
                             }
+                            catch { }
                         }
                     }
                 }
                 catch (Exception ex) { log.Add("Scan failed: " + ex.Message); }
-                Dispatcher.BeginInvoke(new Action(() =>
+
+                if (token.IsCancellationRequested) return;
+
+                if (scan == null || !scan.Ok)
                 {
-                    foreach (var l in log) AppendLog(l);
-                    overlayHotkey = hkCombo; overlayHotkeySource = hkSrc;
-                    if (cv != null) UpdateVersionBadges(cv);
-                    if (scan != null && scan.Ok && rows != null)
+                    Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (targetPage == AppPage.Smash) { smashRows.Clear(); smashRows.AddRange(rows); smashScanned = true; }
-                        else { switchRows.Clear(); switchRows.AddRange(rows); switchScanned = true; }
-                        if (targetPage == activePage) ShowRows(rows);
-                        if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
-                        UpdateOverlayBanner(true);
-                        scanText.Text = "Scanned: " + scan.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scan.PatchStyle) : " · Smash Mods");
-                        if (kind == "ftp") SetLink(true, scan.FtpIp + ":5000");
-                        else if (kind == "sd") { linkText.Text = "● SD card connected (" + scan.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed; }
-                        checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
-                        SetBusy(false, null);
-                        RefreshHeartbeatAsync();
-                        // Keep the Switch overlay status file in sync using the existing backend (publishes only if reachable).
-                        if (publish && File.Exists(Program.ScriptPath))
-                            RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
-                    }
-                    else
-                    {
+                        if (gen != scanGeneration) return;
+                        foreach (var l in log) AppendLog(l);
+                        scanLoading = false;
+                        StopProgress(null);
                         scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
                         SetBusy(false, null);
                         if (targetPage == AppPage.Switch && File.Exists(Program.ScriptPath)) RunScript(label + " (backend fallback)", fallbackArgs, true);
                         else { SetLink(false, null); AppendLog(NotConnectedMsg + ", or insert the Switch SD card into this PC."); }
+                    }));
+                    return;
+                }
+
+                // Connected: show header info and switch the progress bar to determinate.
+                var scanRef = scan; var cvRef = cv; string kindRef = kind; var missingRef = missingEssentials;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (gen != scanGeneration) return;
+                    foreach (var l in log) AppendLog(l);
+                    log.Clear();
+                    overlayHotkey = hkCombo; overlayHotkeySource = hkSrc;
+                    if (cvRef != null) UpdateVersionBadges(cvRef);
+                    if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
+                    scanText.Text = "Scanned: " + scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
+                    if (kindRef == "ftp") SetLink(true, scanRef.FtpIp + ":5000");
+                    else if (kindRef == "sd") { linkText.Text = "● SD card connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
+                    ApplyStarterCta(missingRef, targetPage);
+                }));
+
+                var known = ReleaseChecker.LoadKnownVersions();
+                var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 6, QueryRemote = true };
+                opt.OnTotal = total => Dispatcher.BeginInvoke(new Action(() => { if (gen == scanGeneration) SetProgressTotal(total); }));
+                opt.OnLocalRow = (row, idx, total) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (gen != scanGeneration || token.IsCancellationRequested) return;
+                    pageRows.Add(row);
+                    if (targetPage == activePage) { allRows.Add(row); AddToLiveView(row); }
+                    progDone = idx; progTotal = total; progPhase = "local";
+                    UpdateProgressText();
+                    if (targetPage == activePage) { BuildFilterPills(); UpdateSummary(); }
+                }));
+                opt.OnResolvedRow = (row, done, total) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (gen != scanGeneration || token.IsCancellationRequested) return;
+                    progDone = done; progTotal = total; progPhase = "remote";
+                    UpdateProgressText();
+                    if (targetPage == activePage) { UpdateSummary(); UpdatePushButton(); }
+                }));
+
+                ProgressiveBuildResult pr;
+                try { pr = ProgressiveRowBuilder.Build(scan, known, log, opt); }
+                catch (Exception ex) { log.Add("Progressive load failed: " + ex.Message); pr = new ProgressiveBuildResult { Rows = ReleaseChecker.BuildRows(scan, known, true, log) }; }
+
+                if (token.IsCancellationRequested || pr.Cancelled) return;
+
+                try { if (cvRef != null) CompatEvaluator.Apply(pr.Rows, scan, cvRef, true); } catch (Exception ex) { log.Add("Compatibility check failed: " + ex.Message); }
+                var finalRows = pr.Rows;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (gen != scanGeneration || token.IsCancellationRequested) return;
+                    foreach (var l in log) AppendLog(l);
+                    pageRows.Clear(); pageRows.AddRange(finalRows);
+                    if (targetPage == AppPage.Smash) smashScanned = true; else switchScanned = true;
+                    if (targetPage == activePage)
+                    {
+                        // Keep row instances (selection/scroll) — just refresh dependent UI.
+                        allRows.Clear(); allRows.AddRange(finalRows);
+                        SyncLiveView();
+                        BuildFilterPills();
+                        UpdateSummary();
+                        UpdatePushButton();
                     }
+                    UpdateOverlayBanner(true);
+                    checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
+                    scanLoading = false;
+                    double secs = scanWatch.Elapsed.TotalSeconds;
+                    SetBusy(false, null);
+                    StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
+                    RefreshHeartbeatAsync();
+                    if (publish && File.Exists(Program.ScriptPath))
+                        RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
                 }));
             });
         }
 
+        // ---------------- v1.3.6: progressive loading helpers ----------------
+        void CancelActiveScan(string why)
+        {
+            if (scanCts != null) { try { scanCts.Cancel(); } catch { } }
+            scanGeneration++;
+            if (scanLoading) AppendLog("Scan " + why + " — previous background scan cancelled.");
+            scanLoading = false;
+        }
+
+        void EnableDuringScan()
+        {
+            // Keep navigation and rescans usable while rows are still loading.
+            if (pageSwitchBtn != null) pageSwitchBtn.IsEnabled = true;
+            if (scanBtn != null) scanBtn.IsEnabled = true;
+            if (checkBtn != null) checkBtn.IsEnabled = true;
+        }
+
+        void BuildProgressStrip()
+        {
+            var dp = new DockPanel { LastChildFill = true };
+            progressElapsed = new TextBlock { Text = "0.0s", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 2, 0), MinWidth = 42, TextAlignment = TextAlignment.Right };
+            DockPanel.SetDock(progressElapsed, Dock.Right);
+            dp.Children.Add(progressElapsed);
+            progressCounter = new TextBlock { Text = "Connecting…", Foreground = Fg, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), MinWidth = 250 };
+            DockPanel.SetDock(progressCounter, Dock.Left);
+            dp.Children.Add(progressCounter);
+            scanProgress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1, IsIndeterminate = true, Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+            dp.Children.Add(scanProgress);
+            progressStrip = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6), Child = dp, Visibility = Visibility.Collapsed };
+            elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            elapsedTimer.Tick += (s, e) => { if (progressElapsed != null) progressElapsed.Text = scanWatch.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s"; };
+        }
+
+        void StartProgress(AppPage page)
+        {
+            if (progressStrip == null) return;
+            if (busyText != null && !busy) busyText.Text = "";
+            scanWatch.Restart();
+            progDone = 0; progTotal = 0; progPhase = "connect";
+            progressCounter.Text = page == AppPage.Smash ? "Connecting… discovering Smash mods" : "Connecting… discovering components";
+            progressElapsed.Text = "0.0s";
+            scanProgress.IsIndeterminate = true;
+            scanProgress.Value = 0;
+            progressStrip.Visibility = Visibility.Visible;
+            elapsedTimer.Start();
+        }
+
+        void SetProgressTotal(int total)
+        {
+            progTotal = total;
+            scanProgress.IsIndeterminate = false;
+            scanProgress.Maximum = Math.Max(1, total * 2);   // local row + resolved row
+            scanProgress.Value = 0;
+            progPhase = "local";
+            UpdateProgressText();
+        }
+
+        void UpdateProgressText()
+        {
+            if (progressCounter == null) return;
+            if (progPhase == "local")
+            {
+                progressCounter.Text = "Loading mods… " + progDone + " / " + progTotal;
+                scanProgress.Value = progDone;
+            }
+            else if (progPhase == "remote")
+            {
+                progressCounter.Text = "Loaded " + progDone + " / " + progTotal + " — checking GitHub / GameBanana…";
+                scanProgress.Value = progTotal + progDone;
+            }
+        }
+
+        void StopProgress(string doneNote)
+        {
+            if (progressStrip == null) return;
+            elapsedTimer.Stop();
+            scanWatch.Stop();
+            progressStrip.Visibility = Visibility.Collapsed;
+            if (busyText != null)
+            {
+                busyText.Text = doneNote ?? "";
+                busyText.Foreground = Green;
+            }
+        }
+
+        // Live view: an ObservableCollection bound once, so rows can be appended/updated without resetting scroll or selection.
+        void ResetLiveView()
+        {
+            viewRows.Clear();
+            liveView = new ListCollectionView(viewRows);
+            liveViewFilter = sectionFilter; liveViewPage = activePage; liveViewInit = true;
+            ApplyLiveGrouping();
+            grid.ItemsSource = liveView;
+            grid.UnselectAll();
+        }
+
+        void ApplyLiveGrouping()
+        {
+            if (liveView == null) return;
+            liveView.GroupDescriptions.Clear();
+            if (sectionFilter == "All" && allRows.Select(r => r.Section).Distinct().Count() > 1)
+                liveView.GroupDescriptions.Add(new PropertyGroupDescription("Section"));
+        }
+
+        void AddToLiveView(ComponentRow row)
+        {
+            if (!liveViewInit || liveViewFilter != sectionFilter || liveViewPage != activePage) { ResetLiveView(); SyncLiveView(); return; }
+            if (!(sectionFilter == "All" || row.Section == sectionFilter)) return;
+            // Insert so rows stay ordered by section (stable within a section).
+            int order = SectionMap.OrderOf(row.Section);
+            int at = viewRows.Count;
+            for (int i = 0; i < viewRows.Count; i++)
+                if (SectionMap.OrderOf(viewRows[i].Section) > order) { at = i; break; }
+            viewRows.Insert(at, row);
+            if (sectionFilter == "All" && liveView.GroupDescriptions.Count == 0 && allRows.Select(r => r.Section).Distinct().Count() > 1)
+                ApplyLiveGrouping();
+        }
+
+        void SyncLiveView()
+        {
+            if (!liveViewInit || liveViewFilter != sectionFilter || liveViewPage != activePage || !ReferenceEquals(grid.ItemsSource, liveView))
+            {
+                var sel = grid.SelectedItem;
+                ResetLiveView();
+            }
+            var want = allRows.Where(r => sectionFilter == "All" || r.Section == sectionFilter).OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+            // remove rows no longer shown
+            for (int i = viewRows.Count - 1; i >= 0; i--) if (!want.Contains(viewRows[i])) viewRows.RemoveAt(i);
+            for (int i = 0; i < want.Count; i++)
+            {
+                if (i < viewRows.Count && ReferenceEquals(viewRows[i], want[i])) continue;
+                int cur = viewRows.IndexOf(want[i]);
+                if (cur >= 0) viewRows.Move(cur, i); else viewRows.Insert(i, want[i]);
+            }
+            ApplyLiveGrouping();
+        }
+
+        void UpdateSummary()
+        {
+            int upd = 0, err = 0, checking = 0;
+            foreach (var r in allRows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; if (r.StatusKind == "checking") checking++; }
+            summaryText.Text = allRows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "") + (checking > 0 ? " · " + checking + " checking…" : "");
+            summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
+        }
 
         static readonly string[] SwitchFilterNames = { "All", SectionMap.Cfw, SectionMap.Sys, SectionMap.Hb };
         static readonly string[] SmashFilterNames = { "All", SectionMap.Smash, SectionMap.SmashData, SectionMap.Cosmetic };
@@ -1552,7 +1844,7 @@ namespace SwitchAutoUpdater
             if (scanBtn != null) scanBtn.Content = isSmash ? "Scan Smash / SD" : "Scan Switch / SD";
             if (stageFwBtn != null) stageFwBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
             if (payloadsBtn != null) payloadsBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
-            if (starterEssentialsBtn != null) starterEssentialsBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
+            ApplyStarterCta(missingStarterEssentials, activePage);   // v1.3.6: restore this page's adaptive CTA / Offline Push state
             UpdateOverlayBanner(switchRows.Count > 0);
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1560,6 +1852,12 @@ namespace SwitchAutoUpdater
             var cached = isSmash ? smashRows : switchRows;
             bool hasScanned = isSmash ? smashScanned : switchScanned;
             ShowRows(cached);
+            if (scanLoading && target != scanPage)
+            {
+                CancelActiveScan("cancelled by page switch");
+                StopProgress(null);
+                SetBusy(false, null);
+            }
             if (!hasScanned && autoScanIfNeeded && !busy)
             {
                 RunUniversalScan(isSmash ? "Check Smash Mods" : "Check Switch Mods", null, false);
@@ -1654,7 +1952,7 @@ namespace SwitchAutoUpdater
 
         void OpenStarter()
         {
-            new StarterDialog(this, OpenSwitchFunc(), l => AppendLog(l)).ShowDialog();
+            new StarterDialog(this, OpenSwitchFunc(), l => AppendLog(l), activePage == AppPage.Smash).ShowDialog();
         }
 
         void OpenBackups()
@@ -1671,7 +1969,7 @@ namespace SwitchAutoUpdater
         // v1.3.5: opens the GameBanana candidates picker for an unlinked cosmetic mod.
         void OnRowMatchClick(ComponentRow r)
         {
-            if (r == null || busy) return;
+            if (r == null || (busy && !scanLoading)) return;
             Action afterDone = () => { AppendLog("Refreshing after linking " + r.Component + " to GameBanana…"); RunUniversalScan("Refresh after GameBanana link", null, false); };
             var dlg = new GameBananaCandidatesDialog(this, r, l => AppendLog(l), afterDone);
             dlg.ShowDialog();
@@ -1679,7 +1977,7 @@ namespace SwitchAutoUpdater
 
         void OnRowUpdateClick(ComponentRow r)
         {
-            if (r == null || busy) return;
+            if (r == null || (busy && !scanLoading)) return;
             string mode = scanModeOverride;
             Func<ISwitchFs> openFs = () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
             Action afterDone = () => { AppendLog("Refreshing after updating " + r.Component + "…"); RunUniversalScan("Refresh after update", null, false); };
@@ -1721,7 +2019,7 @@ namespace SwitchAutoUpdater
 
         void OnRowUninstallClick(ComponentRow r)
         {
-            if (r == null || busy) return;
+            if (r == null || (busy && !scanLoading)) return;
             var req = UninstallEngine.BuildRequest(r, Catalog.Load());
             string mode = scanModeOverride;
             Func<ISwitchFs> openFs = () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
@@ -1757,6 +2055,14 @@ namespace SwitchAutoUpdater
 
         void RefreshGridView()
         {
+            if (scanLoading)
+            {
+                // v1.3.6: while rows stream in, keep the live ObservableCollection view.
+                liveViewInit = false;
+                SyncLiveView();
+                return;
+            }
+            liveViewInit = false;
             var shown = allRows.Where(r => sectionFilter == "All" || r.Section == sectionFilter)
                                .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
             var view = new ListCollectionView(shown);
@@ -2255,12 +2561,70 @@ namespace SwitchAutoUpdater
             });
         }
 
+        // ---------------- v1.3.6: adaptive primary CTA + Offline Push for missing Starter Essentials ----------------
+        List<string> missingSwitchEssentials = null, missingSmashEssentials = null;   // null = not checked yet (v1.3.6, per page)
+        List<string> missingStarterEssentials { get { return activePage == AppPage.Smash ? missingSmashEssentials : missingSwitchEssentials; } }
+        bool StarterMissing { get { return missingStarterEssentials != null && missingStarterEssentials.Count > 0; } }
+
+        void OnPrimaryCtaClick()
+        {
+            if (StarterMissing) OpenStarter();
+            else OpenPushDialog();
+        }
+
+        void OnManualPushClick()
+        {
+            if (StarterMissing) OpenStarter();   // Starter Essentials wizard has the USB/SD drive, Wi-Fi FTP and local PC folder targets
+            else OpenBundleDialog();
+        }
+
+        void ApplyStarterCta(List<string> missing) { ApplyStarterCta(missing, activePage); }
+
+        void ApplyStarterCta(List<string> missing, AppPage page)
+        {
+            if (page == AppPage.Smash) missingSmashEssentials = missing; else missingSwitchEssentials = missing;
+            if (page != activePage) return;
+            UpdatePushButton();
+            UpdateManualPushButton();
+            UpdateStarterToolbarButton();
+        }
+
+        void UpdateManualPushButton()
+        {
+            if (bundleBtnTop == null) return;
+            if (StarterMissing)
+            {
+                bundleBtnTop.Content = activePage == AppPage.Smash ? "Offline Push (Smash Essentials)" : "Offline Push (Essentials)";
+                bundleBtnTop.ToolTip = "Offline Push — Starter Essentials: build the " + missingStarterEssentials.Count + " missing Starter Essential(s) to a USB / SD card drive or a ready-to-copy folder on this PC:\n• " + string.Join("\n• ", missingStarterEssentials.ToArray());
+            }
+            else
+            {
+                bundleBtnTop.Content = "Offline Push";
+                bundleBtnTop.ToolTip = "Offline Push: save the latest updates to a ready-to-copy SD card folder on this PC, or push them directly to a Switch SD card via USB / card reader.";
+            }
+        }
+
+        void UpdateStarterToolbarButton()
+        {
+            if (starterEssentialsBtn == null) return;
+            // Hide the secondary Starter Essentials button when the big primary button already offers it.
+            starterEssentialsBtn.Visibility = (activePage == AppPage.Smash || StarterMissing) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         // ---------------- v1.2.3: Push Updates to Switch ----------------
         void UpdatePushButton()
         {
             if (pushBtn == null) return;
             string baseLabel = activePage == AppPage.Smash ? "Push Smash Updates to Switch" : "Push Updates to Switch";
             int n = allRows.Count(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase));
+            if (StarterMissing)
+            {
+                int m = missingStarterEssentials.Count;
+                pushBtn.Content = (activePage == AppPage.Smash ? "Install Smash Starter Essentials (" : "Install Starter Essentials (") + m + " missing)";
+                pushBtn.ToolTip = "Some Starter Essentials are missing on the connected Switch / SD card. Opens the Smart Starter Essentials wizard to install only the missing ones:\n• " + string.Join("\n• ", missingStarterEssentials.ToArray());
+                return;
+            }
+            pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushBtn.Content = n > 0 ? baseLabel + " (" + n + ")" : baseLabel;
         }
 
@@ -2285,7 +2649,7 @@ namespace SwitchAutoUpdater
             {
                 string msg = allRows.Count == 0
                     ? "No update check has been run yet.\n\nClick \"Check for Updates\" first, then Push Updates to Switch."
-                    : "Everything is up to date — there are no rows marked \"Update available\".\n\nIf you want a fresh copy of everything anyway, use \"Can't update via Auto-Updater?\" to build an offline SD bundle.";
+                    : "Everything is up to date — there are no rows marked \"Update available\".\n\nIf you want a fresh copy of everything anyway, use \"Offline Push\" to build an offline SD bundle.";
                 AppendLog("Push Updates to Switch: nothing to push (" + (allRows.Count == 0 ? "no check run yet" : "no updates available") + ").");
                 MessageBox.Show(this, msg, "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;

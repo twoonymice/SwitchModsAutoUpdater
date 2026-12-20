@@ -42,7 +42,7 @@ namespace SwitchAutoUpdater
                 "2. Leave Connection Mode on Auto (or pick SD card in Settings…) and click Check for Updates."));
 
             root.Children.Add(MakeCard("Option 3: Offline Manual Update Bundle", Muted,
-                "Even without a Switch connected, click \"Can't update via Auto-Updater?\" at the top to download selected updates into a ready-to-copy SD card folder on your PC."));
+                "Even without a Switch connected, click \"Offline Push\" at the top to download selected updates into a ready-to-copy SD card folder on your PC."));
 
             var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
             var settingsBtn = MakeBtn("Open Settings…", false);

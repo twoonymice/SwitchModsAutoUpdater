@@ -33,10 +33,16 @@ namespace SwitchAutoUpdater
         readonly List<KeyValuePair<CheckBox, StarterEssential>> checks = new List<KeyValuePair<CheckBox, StarterEssential>>();
         StarterTarget chosen;
 
-        public StarterDialog(Window owner, Func<ISwitchFs> openSwitch, Action<string> log)
+        readonly bool smash;
+
+        public StarterDialog(Window owner, Func<ISwitchFs> openSwitch, Action<string> log) : this(owner, openSwitch, log, false) { }
+
+        // v1.3.6: smash=true opens the page-scoped Smash Starter Essentials kit.
+        public StarterDialog(Window owner, Func<ISwitchFs> openSwitch, Action<string> log, bool smash)
         {
+            this.smash = smash;
             this.openSwitch = openSwitch; this.log = log;
-            Title = "Starter Essentials"; Width = 760; Height = 760; Owner = owner;
+            Title = smash ? "Smash Starter Essentials" : "Starter Essentials"; Width = 760; Height = 760; Owner = owner;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             var wa = SystemParameters.WorkArea; if (Height > wa.Height) Height = wa.Height;
@@ -44,11 +50,11 @@ namespace SwitchAutoUpdater
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var root = new StackPanel { Margin = new Thickness(18) };
             scroll.Content = root;
-            root.Children.Add(new TextBlock { Text = "Starter Essentials Kit", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Fg });
+            root.Children.Add(new TextBlock { Text = smash ? "Smash Starter Essentials Kit" : "Starter Essentials Kit", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Fg });
             root.Children.Add(new TextBlock { Text = "For a brand-new, stock, or partially modded Switch SD card. The target is scanned first and only the missing essentials are pre-checked. Existing personal configs are never overwritten, and existing files are backed up automatically before being replaced.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
 
             var tp = new StackPanel();
-            tp.Children.Add(new TextBlock { Text = "1. Where should Starter Essentials be installed?", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 6) });
+            tp.Children.Add(new TextBlock { Text = smash ? "1. Where should Smash Starter Essentials be installed?" : "1. Where should Starter Essentials be installed?", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 6) });
             rbSd = new RadioButton { Content = "Plugged-in SD card drive (works with blank or stock SD cards)", Foreground = Fg, IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
             var driveRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 0, 4) };
             driveBox = new ComboBox { Width = 520, Background = Panel2 };
@@ -77,7 +83,7 @@ namespace SwitchAutoUpdater
             listPanel = new StackPanel();
             listPanel.Children.Add(new TextBlock { Text = "Scan a target to see what is already installed.", Foreground = Muted });
             lp.Children.Add(listPanel);
-            hekateIniBox = new CheckBox { Content = "If bootloader/hekate_ipl.ini does not exist, write a clean starter hekate_ipl.ini", Foreground = Fg, IsChecked = true, Margin = new Thickness(0, 8, 0, 0) };
+            hekateIniBox = new CheckBox { Visibility = smash ? Visibility.Collapsed : Visibility.Visible, Content = "If bootloader/hekate_ipl.ini does not exist, write a clean starter hekate_ipl.ini", Foreground = Fg, IsChecked = true, Margin = new Thickness(0, 8, 0, 0) };
             lp.Children.Add(hekateIniBox);
             root.Children.Add(Card(lp));
 
@@ -137,15 +143,18 @@ namespace SwitchAutoUpdater
             scanBtn.IsEnabled = false;
             var th = new Thread(() =>
             {
-                var items = StarterEssentials.Detect(t.Target);
+                var items = smash ? SmashStarterKit.Detect(t.Target) : StarterEssentials.Detect(t.Target);
                 var pf = Preflight.Run(t.Target, 0, "", false);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     scanBtn.IsEnabled = true;
                     targetInfo.Text = "Target: " + t.Describe;
                     listPanel.Children.Clear(); checks.Clear();
+                    bool coreHeader = false, optHeader = false;
                     foreach (var e in items)
                     {
+                        if (smash && e.Core && !coreHeader) { coreHeader = true; listPanel.Children.Add(new TextBlock { Text = "Core Smash Essentials", FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 2, 0, 2) }); }
+                        if (smash && !e.Core && !optHeader) { optHeader = true; listPanel.Children.Add(new TextBlock { Text = "Optional Smash Add-ons (unchecked — opt in if you want them)", FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 8, 0, 2) }); }
                         var cb = new CheckBox { IsChecked = e.PreChecked, Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
                         var row = new DockPanel();
                         DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb);
@@ -158,7 +167,7 @@ namespace SwitchAutoUpdater
                     }
                     preflightPanel.Children.Clear();
                     preflightPanel.Children.Add(Preflight.Render(pf));
-                    int missing = items.Count(x => !x.Installed);
+                    int missing = items.Count(x => !x.Installed && (!smash || x.Core));
                     status.Text = missing == 0 ? "All Starter Essentials are already installed on this target. Tick any item to reinstall it." : missing + " of " + items.Count + " essentials are missing and pre-checked.";
                     installBtn.IsEnabled = !pf.Blocked;
                 }));
@@ -174,7 +183,7 @@ namespace SwitchAutoUpdater
             if (MessageBox.Show(this, "Install these Starter Essentials to " + chosen.Describe + "?\n\n• " + string.Join("\n• ", sel.Select(x => x.Name + (x.Installed ? " (reinstall)" : "")).ToArray()) + "\n\nExisting files being replaced are backed up automatically. Personal configs are never overwritten.", "Starter Essentials", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             installBtn.IsEnabled = false; scanBtn.IsEnabled = false;
             status.Text = "Downloading and installing…";
-            var t = chosen; bool ini = hekateIniBox.IsChecked == true;
+            var t = chosen; bool ini = !smash && hekateIniBox.IsChecked == true;
             var th = new Thread(() =>
             {
                 StarterInstallResult res;

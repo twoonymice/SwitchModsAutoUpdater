@@ -38,7 +38,7 @@ namespace SwitchAutoUpdater
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
             // 1. Version
-            check("1. App version is 1.3.5", RemoteSources.AppVersion == "1.3.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.5.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.5 or newer (matches assembly version)", ReleaseChecker.Compare(RemoteSources.AppVersion, "1.3.5") >= 0 && typeof(Program).Assembly.GetName().Version.ToString() == RemoteSources.AppVersion + ".0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2. Latest column header
             try

@@ -1,4 +1,4 @@
-// v1.2.2: "Can't update via Auto-Updater?" — offline SD update bundle builder.
+// v1.2.2: "Offline Push" — offline SD update bundle builder.
 // Downloads the latest GitHub release files for chosen components and lays them out in ONE folder
 // structured exactly like the Switch SD card root, plus HOW_TO_COPY_TO_SD.txt. Never contacts the Switch.
 using System;
@@ -485,7 +485,7 @@ namespace SwitchAutoUpdater
         {
             this.updates = updates; this.selected = selected; this.everything = everything;
             Owner = owner;
-            Title = "Can't update via Auto-Updater? — Offline SD Update Bundle";
+            Title = "Offline Push — SD Update Bundle (PC folder or USB / SD card)";
             Width = 760; Height = 720; MinWidth = 640; MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;

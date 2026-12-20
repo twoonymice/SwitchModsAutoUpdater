@@ -13,7 +13,12 @@ namespace SwitchAutoUpdater
         public string[] DetectPaths;
         public bool Installed;
         public string DetectedAt = "", Version = "";
-        public bool PreChecked { get { return !Installed; } }
+        public bool Smash = false;        // v1.3.6: part of the Smash Starter Essentials kit
+        public bool Core = true;          // v1.3.6: core essential (pre-checked when missing) vs optional add-on (unchecked)
+        public string[] DetectPatterns;   // v1.3.6: plugin filename patterns
+        public string ManualNote = "";    // v1.3.6: shown when there is no public release source
+        public string Asset = "";         // v1.3.6: release asset placed at a fixed path
+        public bool PreChecked { get { return !Installed && Core; } }
     }
 
     public class StarterTarget
@@ -173,7 +178,13 @@ namespace SwitchAutoUpdater
                     else
                     {
                         log("Downloading " + e.Name + "…");
+                        if (e.Smash && string.IsNullOrEmpty(e.Repo))
+                        {
+                            string note = e.ManualNote.Length > 0 ? e.ManualNote : e.Name + " must be installed manually.";
+                            res.Failed.Add(e.Name + ": " + note); log("  MANUAL " + e.Name + " — " + note); continue;
+                        }
                         var bi = new BundleItem { Name = e.Id == "switchupdater-ovl" ? "SwitchUpdater Overlay" : e.Name, Category = e.Category, Repo = e.Repo };
+                        if (e.Asset.Length > 0) { bi.Asset = e.Asset; bi.TargetPath = SmashStarterKit.PluginDir + "/" + e.Asset; }
                         if (e.Id == "switchupdater-ovl") { bi.Asset = "SwitchUpdater.ovl"; bi.TargetPath = "switch/.overlays/SwitchUpdater.ovl"; }
                         BundleOutcome o;
                         try { o = OfflineBundle.BuildOne(bi, dir, work, res.ProtectedSkipped, m => log("    " + m)); }
