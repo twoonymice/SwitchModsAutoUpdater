@@ -9,6 +9,19 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.0
+
+- **Shared GameBanana profile & unified status sync (Desktop ↔ Switch SD):**
+  - Automatically mirrors `gamebanana_mods.json` between your PC and `sd:/config/switch_updater/gamebanana_mods.json` (merging missing SD links into the PC on scan, and syncing new links asynchronously in the background without slowing down instant single-row reload).
+  - Writes a unified `sd:/ultimate/autoupdater/status.json` (alongside backward-compatible `update_status.txt`) with Switch Mods updates, Smash plugin updates, linked GameBanana cosmetic mod updates, `linked_gb_count`, and `last_checked_utc` — with zero credentials or passwords ever stored.
+- **`SwitchUpdater.ovl` v1.4.0 (Home Menu overlay — 100% D-Pad only, zero network calls):**
+  - Fixed embedded binary version marker to `v1.4.0` so the desktop scanner accurately detects `1.4.0`.
+  - Added live local `FTP: <ip>:<port>` header (queried locally via `nifmGetCurrentIpAddress` + `sd:/config/ftpsrv/config.ini` port only — never reads or displays passwords, zero network traffic).
+  - Added **D-Pad Left / Right** short-tap tab switching between **Switch Mods** and **Smash Mods** (plugins + linked GameBanana mods), while preserving the 0.6s hold progress bar and 100% D-Pad-only navigation.
+- **`libswitch_updater_hud.nro` v1.4.0 (Smash in-game HUD — 100% D-Pad only, zero network calls):**
+  - Embedded static `SwitchUpdaterHUD v1.4.0` binary version marker and updated `sources_catalog.json` to detect `1.4.0` directly from the `.nro`.
+  - Added **D-Pad Left / Right** short-tap tab switching between **Switch Mods** and **Smash Mods** (plugins + linked GameBanana mods) from `status.json`, while preserving 86% opacity, transparent borders, `R + D-Pad Down` hotkey, 0.6s hold timer, and conflict-free single-hook `FocusHub`.
+
 ## What's new in v1.3.12
 
 - **Search & filter bar**: a compact bar above the table on both the **Switch Mods** and **Smash Mods** pages. The search box filters as you type, matching case-insensitively across component, installed/latest version, status, compatibility, group and update type; with several words, every word must match somewhere in the row. The `×` button or **Esc** clears it. Next to it, a status filter offers **All**, **Updates available**, **Unmatched / Unknown** and **Installed / Up to date**. A counter shows `Showing 12 of 64` while a filter is active. Filtering happens in memory only: no network calls, no re-scan, and rows are never removed from the list. Switching pages resets the search and status filter.

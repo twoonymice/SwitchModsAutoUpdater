@@ -1109,7 +1109,9 @@
           "libswitch_updater_hud.nro"
         ]
       },
-      "version": "unknown",
+      "version": "binary",
+      "version_file": "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro",
+      "version_regex": "SwitchUpdaterHUD v(\\d+\\.\\d+\\.\\d+)",
       "enabled": true,
       "note": "Optional Smash in-game HUD + heartbeat guard (libswitch_updater_hud.nro), shipped in the Switch Mods Auto-Updater release zip."
     },

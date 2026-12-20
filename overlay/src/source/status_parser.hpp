@@ -13,8 +13,11 @@
 
 namespace updater {
 
-static constexpr const char* STATUS_PATH    = "sdmc:/ultimate/autoupdater/update_status.txt";
-static constexpr const char* HEARTBEAT_PATH = "sdmc:/ultimate/autoupdater/smash_heartbeat.txt";
+static constexpr const char* STATUS_PATH       = "sdmc:/ultimate/autoupdater/update_status.txt";
+static constexpr const char* RICH_STATUS_PATH  = "sdmc:/ultimate/autoupdater/status.json";
+static constexpr const char* RICH_STATUS_ALT   = "sdmc:/config/switch_updater/status.json";
+static constexpr const char* FTPSRV_CONFIG     = "sdmc:/config/ftpsrv/config.ini";
+static constexpr const char* HEARTBEAT_PATH    = "sdmc:/ultimate/autoupdater/smash_heartbeat.txt";
 static constexpr int64_t STALE_AFTER_MINUTES = 120;
 static constexpr int64_t HEARTBEAT_ACTIVE_WINDOW_SECS = 10;
 
@@ -38,6 +41,27 @@ struct UpdaterStatus {
     std::string linkRaw;
     std::string lastPinged = "never";
     std::vector<std::string> items;
+};
+
+struct SmashUpdateEntry {
+    std::string name;
+    std::string kind;       // "plugin" | "gamebanana"
+    std::string installed;
+    std::string latest;
+    std::string status;
+    std::string gbId;
+    bool updateAvailable = false;
+};
+
+struct RichStatus {
+    bool present = false;
+    std::string lastChecked;
+    std::string lastCheckedUtc;
+    std::string ftpEndpoint;
+    int linkedGbCount = 0;
+    std::vector<std::string> switchUpdates;
+    std::vector<SmashUpdateEntry> smashUpdates;
+    std::vector<SmashUpdateEntry> linkedGameBanana;
 };
 
 struct HeartbeatStatus {
@@ -93,7 +117,6 @@ inline bool parseEasternMinutes(const std::string& s, int64_t& outMins) {
     } else {
         return false;
     }
-    // Days since 2000-01-01 using civil-from-days formula
     int y = year - (mon <= 2 ? 1 : 0);
     int era = (y >= 0 ? y : y - 399) / 400;
     int yoe = y - era * 400;
@@ -119,7 +142,6 @@ inline UpdaterStatus parseStatusText(const std::string& text) {
     while (std::getline(iss, rawLine)) {
         if (firstLine) {
             firstLine = false;
-            // Strip UTF-8 BOM if present
             if (rawLine.size() >= 3 &&
                 static_cast<unsigned char>(rawLine[0]) == 0xEF &&
                 static_cast<unsigned char>(rawLine[1]) == 0xBB &&
@@ -139,10 +161,7 @@ inline UpdaterStatus parseStatusText(const std::string& text) {
         std::string val = trim(line.substr(eq + 1));
 
         if (key == "last_checked") {
-            if (!val.empty()) {
-                st.lastChecked = val;
-                hasLastChecked = true;
-            }
+            if (!val.empty()) { st.lastChecked = val; hasLastChecked = true; }
         } else if (key == "status") {
             if (!val.empty()) explicitStatus = toUpper(val);
         } else if (key == "item") {
@@ -150,10 +169,7 @@ inline UpdaterStatus parseStatusText(const std::string& text) {
         } else if (key == "link") {
             if (!val.empty()) st.linkRaw = val;
         } else if (key == "last_pinged") {
-            if (!val.empty()) {
-                st.lastPinged = val;
-                hasLastPinged = true;
-            }
+            if (!val.empty()) { st.lastPinged = val; hasLastPinged = true; }
         }
     }
 
@@ -168,7 +184,6 @@ inline UpdaterStatus parseStatusText(const std::string& text) {
         st.state = st.items.empty() ? OverallState::UpToDate : OverallState::UpdateNeeded;
     }
 
-    // Determine LinkState
     std::string linkUp = toUpper(st.linkRaw);
     if (linkUp.empty()) {
         st.linkState = LinkState::Unknown;
@@ -200,6 +215,238 @@ inline UpdaterStatus readUpdaterStatus() {
     std::ostringstream oss;
     oss << f.rdbuf();
     return parseStatusText(oss.str());
+}
+
+// ---------------- v1.4.0: minimal JSON helpers for status.json ----------------
+inline std::string jsonUnescape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '\\' && i + 1 < s.size()) {
+            char n = s[++i];
+            if (n == '"' || n == '\\' || n == '/') out.push_back(n);
+            else if (n == 'n') out.push_back(' ');
+            else if (n == 't') out.push_back(' ');
+            else if (n == 'r') {}
+            else out.push_back(n);
+        } else {
+            out.push_back(s[i]);
+        }
+    }
+    return out;
+}
+
+inline std::string jsonStr(const std::string& json, const std::string& key) {
+    const std::string needle = "\"" + key + "\"";
+    size_t pos = json.find(needle);
+    while (pos != std::string::npos) {
+        size_t i = pos + needle.size();
+        while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+        if (i < json.size() && json[i] == ':') {
+            ++i;
+            while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+            if (i < json.size() && json[i] == '"') {
+                ++i;
+                std::string raw;
+                bool esc = false;
+                while (i < json.size()) {
+                    char c = json[i++];
+                    if (esc) { raw.push_back('\\'); raw.push_back(c); esc = false; }
+                    else if (c == '\\') esc = true;
+                    else if (c == '"') return jsonUnescape(raw);
+                    else raw.push_back(c);
+                }
+            }
+            return "";
+        }
+        pos = json.find(needle, pos + needle.size());
+    }
+    return "";
+}
+
+inline int jsonInt(const std::string& json, const std::string& key, int defVal = 0) {
+    const std::string needle = "\"" + key + "\"";
+    size_t pos = json.find(needle);
+    while (pos != std::string::npos) {
+        size_t i = pos + needle.size();
+        while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+        if (i < json.size() && json[i] == ':') {
+            ++i;
+            while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+            int val = 0;
+            if (std::sscanf(json.c_str() + i, "%d", &val) == 1) return val;
+            return defVal;
+        }
+        pos = json.find(needle, pos + needle.size());
+    }
+    return defVal;
+}
+
+inline bool jsonBool(const std::string& json, const std::string& key, bool defVal = false) {
+    const std::string needle = "\"" + key + "\"";
+    size_t pos = json.find(needle);
+    while (pos != std::string::npos) {
+        size_t i = pos + needle.size();
+        while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+        if (i < json.size() && json[i] == ':') {
+            ++i;
+            while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+            if (json.compare(i, 4, "true") == 0) return true;
+            if (json.compare(i, 5, "false") == 0) return false;
+            return defVal;
+        }
+        pos = json.find(needle, pos + needle.size());
+    }
+    return defVal;
+}
+
+inline std::string extractJsonArray(const std::string& json, const std::string& key) {
+    const std::string needle = "\"" + key + "\"";
+    size_t pos = json.find(needle);
+    while (pos != std::string::npos) {
+        size_t i = pos + needle.size();
+        while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+        if (i < json.size() && json[i] == ':') {
+            ++i;
+            while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
+            if (i < json.size() && json[i] == '[') {
+                size_t start = i;
+                int depth = 0;
+                bool inStr = false, esc = false;
+                for (; i < json.size(); ++i) {
+                    char c = json[i];
+                    if (inStr) {
+                        if (esc) esc = false;
+                        else if (c == '\\') esc = true;
+                        else if (c == '"') inStr = false;
+                    } else {
+                        if (c == '"') inStr = true;
+                        else if (c == '[') ++depth;
+                        else if (c == ']') {
+                            --depth;
+                            if (depth == 0) return json.substr(start, i - start + 1);
+                        }
+                    }
+                }
+            }
+            return "";
+        }
+        pos = json.find(needle, pos + needle.size());
+    }
+    return "";
+}
+
+inline std::vector<std::string> splitJsonObjects(const std::string& arr) {
+    std::vector<std::string> out;
+    int depth = 0;
+    size_t start = std::string::npos;
+    bool inStr = false, esc = false;
+    for (size_t i = 0; i < arr.size(); ++i) {
+        char c = arr[i];
+        if (inStr) {
+            if (esc) esc = false;
+            else if (c == '\\') esc = true;
+            else if (c == '"') inStr = false;
+        } else {
+            if (c == '"') inStr = true;
+            else if (c == '{') {
+                if (depth == 0) start = i;
+                ++depth;
+            } else if (c == '}') {
+                --depth;
+                if (depth == 0 && start != std::string::npos) {
+                    out.push_back(arr.substr(start, i - start + 1));
+                    start = std::string::npos;
+                }
+            }
+        }
+    }
+    return out;
+}
+
+inline RichStatus parseRichStatusJson(const std::string& json) {
+    RichStatus rs;
+    if (json.empty()) return rs;
+    rs.present = true;
+    rs.lastChecked = jsonStr(json, "last_checked");
+    rs.lastCheckedUtc = jsonStr(json, "last_checked_utc");
+    rs.ftpEndpoint = jsonStr(json, "ftp_endpoint");
+    rs.linkedGbCount = jsonInt(json, "linked_gb_count", 0);
+
+    for (const auto& obj : splitJsonObjects(extractJsonArray(json, "switch_updates"))) {
+        std::string name = jsonStr(obj, "name");
+        if (name.empty()) continue;
+        std::string inst = jsonStr(obj, "installed");
+        std::string lat  = jsonStr(obj, "latest");
+        std::string typ  = jsonStr(obj, "update_type");
+        std::string line = name;
+        if (!inst.empty() || !lat.empty()) {
+            line += ": " + (inst.empty() ? "?" : inst) + " -> " + (lat.empty() ? "?" : lat);
+        }
+        if (!typ.empty()) line += " [" + typ + "]";
+        rs.switchUpdates.push_back(line);
+    }
+
+    for (const auto& obj : splitJsonObjects(extractJsonArray(json, "smash_updates"))) {
+        SmashUpdateEntry e;
+        e.name = jsonStr(obj, "name");
+        if (e.name.empty()) continue;
+        e.kind = jsonStr(obj, "kind");
+        e.installed = jsonStr(obj, "installed");
+        e.latest = jsonStr(obj, "latest");
+        e.status = jsonStr(obj, "status");
+        e.gbId = jsonStr(obj, "gb_id");
+        e.updateAvailable = jsonBool(obj, "update_available", true);
+        rs.smashUpdates.push_back(e);
+    }
+
+    for (const auto& obj : splitJsonObjects(extractJsonArray(json, "linked_gamebanana"))) {
+        SmashUpdateEntry e;
+        e.name = jsonStr(obj, "name");
+        if (e.name.empty()) continue;
+        e.kind = "gamebanana";
+        e.installed = jsonStr(obj, "installed");
+        e.latest = jsonStr(obj, "latest");
+        e.status = jsonStr(obj, "status");
+        e.gbId = jsonStr(obj, "gb_id");
+        e.updateAvailable = jsonBool(obj, "update_available", false);
+        rs.linkedGameBanana.push_back(e);
+    }
+
+    return rs;
+}
+
+inline RichStatus readRichStatus() {
+    for (const char* path : { RICH_STATUS_PATH, RICH_STATUS_ALT }) {
+        std::ifstream f(path, std::ios::in | std::ios::binary);
+        if (f.is_open()) {
+            std::ostringstream oss;
+            oss << f.rdbuf();
+            return parseRichStatusJson(oss.str());
+        }
+    }
+    return RichStatus{};
+}
+
+// Reads ONLY the configured port from sdmc:/config/ftpsrv/config.ini (fallback 5000).
+// Never reads or exposes user/pass credentials.
+inline int readFtpsrvPort() {
+    std::ifstream f(FTPSRV_CONFIG, std::ios::in | std::ios::binary);
+    if (!f.is_open()) return 5000;
+    std::string rawLine;
+    while (std::getline(f, rawLine)) {
+        std::string line = trim(rawLine);
+        if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = toLower(trim(line.substr(0, eq)));
+        if (key == "port") {
+            std::string val = trim(line.substr(eq + 1));
+            int p = std::atoi(val.c_str());
+            if (p > 0 && p <= 65535) return p;
+        }
+    }
+    return 5000;
 }
 
 inline HeartbeatStatus readHeartbeatStatus(uint64_t prevCounter, bool hasPrevCounter, int64_t nowUnix) {

@@ -34,7 +34,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.12", RemoteSources.AppVersion == "1.3.12" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.12.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.4.0", RemoteSources.AppVersion == "1.4.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.0.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -514,6 +514,83 @@ namespace SwitchAutoUpdater
                     "bar=" + bar + " all=" + all0 + " kirby=" + kirby + " multi=" + multi + " unknownText=" + unknownText + " intact=" + intact + " updates=" + updates + " unmatched=" + unmatched + " uptodate=" + uptodate + " combo=" + combo + " comboNone=" + comboNone + " count='" + countText + "' cleared=" + cleared + " resetOnSwitch=" + resetOnSwitch + " afterSwitch=" + afterSwitch + " rowH=" + h0 + "/" + h1 + "/" + h2 + " compactKept=" + compactKept + " widthsSame=" + widthsSame + " virt=" + virt);
             }
             catch (Exception ex) { check("16. search / compact", false, ex.ToString()); }
+
+
+            // 17. v1.4.0: binary version detection for SwitchUpdater.ovl (1.4.0) and libswitch_updater_hud.nro (1.4.0).
+            try
+            {
+                string ovlSrc = Path.Combine(Program.BaseDir, "overlay", "SwitchUpdater.ovl");
+                if (!File.Exists(ovlSrc)) ovlSrc = Path.Combine(Program.BaseDir, "sd_card_files", "switch", ".overlays", "SwitchUpdater.ovl");
+                string hudSrc = Path.Combine(Program.BaseDir, "hud", "libswitch_updater_hud.nro");
+                if (!File.Exists(hudSrc)) hudSrc = Path.Combine(Program.BaseDir, "sd_card_files", "optional_smash_hud", "atmosphere", "contents", "01006A800016E000", "romfs", "skyline", "plugins", "libswitch_updater_hud.nro");
+
+                string sdRoot = Path.Combine(workDir, "fake_sd_v140");
+                Directory.CreateDirectory(Path.Combine(sdRoot, "switch", ".overlays"));
+                Directory.CreateDirectory(Path.Combine(sdRoot, "atmosphere", "contents", "01006A800016E000", "romfs", "skyline", "plugins"));
+                if (File.Exists(ovlSrc)) File.Copy(ovlSrc, Path.Combine(sdRoot, "switch", ".overlays", "SwitchUpdater.ovl"), true);
+                else File.WriteAllBytes(Path.Combine(sdRoot, "switch", ".overlays", "SwitchUpdater.ovl"), Encoding.ASCII.GetBytes("SwitchUpdater v1.4.0\0"));
+                if (File.Exists(hudSrc)) File.Copy(hudSrc, Path.Combine(sdRoot, "atmosphere", "contents", "01006A800016E000", "romfs", "skyline", "plugins", "libswitch_updater_hud.nro"), true);
+                else File.WriteAllBytes(Path.Combine(sdRoot, "atmosphere", "contents", "01006A800016E000", "romfs", "skyline", "plugins", "libswitch_updater_hud.nro"), Encoding.ASCII.GetBytes("SwitchUpdaterHUD v1.4.0\0"));
+
+                var fs = new LocalSdFs(sdRoot);
+                var swScan = SwitchScanner.Scan(fs, ScanScope.SwitchOnly);
+                var smScan = SwitchScanner.Scan(fs, ScanScope.SmashOnly);
+                var ovlComp = swScan.Components.FirstOrDefault(c => c.Entry != null && c.Entry.Id == "switchupdater-ovl");
+                var hudComp = smScan.Components.FirstOrDefault(c => c.Entry != null && c.Entry.Id == "switchupdater-hud");
+                bool ok17 = ovlComp != null && ovlComp.Installed == "1.4.0" && hudComp != null && hudComp.Installed == "1.4.0";
+                check("17. v1.4.0: sources_catalog.json binary version detection detects SwitchUpdater.ovl (1.4.0) and libswitch_updater_hud.nro (1.4.0)",
+                    ok17,
+                    "ovl=" + (ovlComp != null ? ovlComp.Installed : "null") + " hud=" + (hudComp != null ? hudComp.Installed : "null") + " realOvl=" + File.Exists(ovlSrc) + " realHud=" + File.Exists(hudSrc));
+            }
+            catch (Exception ex) { check("17. v1.4.0 binary version detection", false, ex.ToString()); }
+
+            // 18. v1.4.0: shared GameBanana profile merge + unified status.json sync with zero credentials.
+            try
+            {
+                string sdRoot = Path.Combine(workDir, "fake_sd_sync_v140");
+                Directory.CreateDirectory(Path.Combine(sdRoot, "config", "switch_updater"));
+                string sdGbJson = "{\n  \"mods\": [\n    { \"folder\": \"sd_only_mod\", \"mod_id\": \"555111\", \"url\": \"https://gamebanana.com/mods/555111\", \"name\": \"SD Only Stage\", \"installed_version\": \"1.0\", \"installed_date_updated\": 1700000000, \"installed_md5\": \"\" }\n  ]\n}\n";
+                File.WriteAllText(Path.Combine(sdRoot, "config", "switch_updater", "gamebanana_mods.json"), sdGbJson, new UTF8Encoding(false));
+
+                string localGbPath = Path.Combine(workDir, "local_gb_v140.json");
+                var localMap = new Dictionary<string, GbModMapping>(StringComparer.OrdinalIgnoreCase);
+                localMap["pc_mod"] = new GbModMapping { Folder = "pc_mod", ModId = "324821", Url = "https://gamebanana.com/mods/324821", Name = "Art & Style Kirby", InstalledVersion = "1.0" };
+                GameBananaClient.SaveMappings(localMap, localGbPath);
+
+                var fs = new LocalSdFs(sdRoot);
+                int merged = ProfileSync.SyncProfileFromSwitch(fs, localGbPath);
+                var afterMerge = GameBananaClient.LoadMappings(localGbPath);
+
+                var swRows = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "sys-patch", Installed = "1.6.2.3", Latest = "v1.6.3.0", Status = "Update available", StatusKind = "update", UpdateType = "Hekate Reboot" }
+                };
+                var smRows = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "MoonyDetect", Installed = "1.2.2", Latest = "1.2.3", Status = "Update available", StatusKind = "update", UpdateType = "Wi-Fi Push" },
+                    new ComponentRow { Component = "Art & Style Kirby", Installed = "1.0", Latest = "1.2", Status = "Update available (GameBanana)", StatusKind = "update", GameBananaId = "324821" }
+                };
+
+                var target = PushEngine.Wrap(fs, null);
+                bool synced = ProfileSync.SyncToSwitch(target, swRows, smRows, "switch:SuperSecretPass@192.168.1.50:5000", localGbPath);
+                string syncedGb = File.ReadAllText(Path.Combine(sdRoot, "config", "switch_updater", "gamebanana_mods.json"), Encoding.UTF8);
+                string syncedStatus = File.ReadAllText(Path.Combine(sdRoot, "ultimate", "autoupdater", "status.json"), Encoding.UTF8);
+
+                bool hasBothLinks = afterMerge.Count == 2 && afterMerge.ContainsKey("pc_mod") && afterMerge.ContainsKey("sd_only_mod") && syncedGb.Contains("pc_mod") && syncedGb.Contains("sd_only_mod");
+                bool hasStatusFields = syncedStatus.Contains("\"schema_version\": 2")
+                    && syncedStatus.Contains("\"last_checked_utc\":")
+                    && syncedStatus.Contains("\"linked_gb_count\": 2")
+                    && syncedStatus.Contains("\"ftp_endpoint\": \"192.168.1.50:5000\"")
+                    && syncedStatus.Contains("sys-patch")
+                    && syncedStatus.Contains("MoonyDetect")
+                    && syncedStatus.Contains("Art & Style Kirby")
+                    && syncedStatus.Contains("324821");
+                bool zeroCreds = !syncedStatus.Contains("SuperSecretPass") && !syncedStatus.Contains("@") && !syncedGb.Contains("SuperSecretPass");
+                check("18. v1.4.0: shared GameBanana profile merge (SD <-> PC) + unified status.json (Switch + Smash plugins + linked GameBanana) with zero credentials",
+                    merged == 1 && synced && hasBothLinks && hasStatusFields && zeroCreds,
+                    "merged=" + merged + " synced=" + synced + " hasBothLinks=" + hasBothLinks + " hasStatusFields=" + hasStatusFields + " zeroCreds=" + zeroCreds);
+            }
+            catch (Exception ex) { check("18. v1.4.0 profile & status sync", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));

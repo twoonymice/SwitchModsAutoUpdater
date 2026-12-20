@@ -17,7 +17,7 @@ NO_ICON     := 1
 
 APP_TITLE   := Switch Auto-Updater
 APP_AUTHOR  := King Bob
-APP_VERSION := 1.2.0
+APP_VERSION := 1.4.0
 
 include $(TOPDIR)/../libultrahand/ultrahand.mk
 

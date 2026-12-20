@@ -49,6 +49,7 @@ namespace SwitchAutoUpdater
             UpdatePushButton();
             string linkedName = mapping != null && !string.IsNullOrEmpty(mapping.Name) ? mapping.Name : row.Component;
             SetRowStatusMessage("Linked " + row.Component + " to GameBanana #" + id + " — checking latest version…");
+                    if (SingleRowProfileHookForTest == null) ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
 
             var mapRef = mapping;
             var t = new Thread(() =>

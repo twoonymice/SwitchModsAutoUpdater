@@ -14,7 +14,15 @@
 
 namespace {
 
+// Guaranteed embedded version marker for desktop binary version detection (sources_catalog.json).
+static const char* const kOverlayVersion = "v1.4.0";
+static const char* const kOverlayVersionMarker = "SwitchUpdater v1.4.0";
+
 static std::atomic<bool> g_requestRefresh{false};
+static bool g_nifmOk = false;
+
+// 0 = Switch Mods tab, 1 = Smash Mods tab (toggled with D-Pad Left / Right tap).
+static int g_activeTab = 0;
 
 static int64_t currentSwitchUnixTime() {
     u64 ts = 0;
@@ -24,15 +32,33 @@ static int64_t currentSwitchUnixTime() {
     return static_cast<int64_t>(std::time(nullptr));
 }
 
-// Troubleshooting hint shown in the overlay when the PC <-> Switch Wi-Fi link is not healthy.
-// Returns an empty string when the link is OK (nothing to troubleshoot).
+// Purely local OS query (zero network traffic): reads Switch LAN IP via nifm and
+// ftpsrv port from sdmc:/config/ftpsrv/config.ini (fallback 5000). Never reads password.
+static std::string readLiveFtpHeader() {
+    const int port = updater::readFtpsrvPort();
+    u32 ip = 0;
+    if (g_nifmOk && R_SUCCEEDED(nifmGetCurrentIpAddress(&ip)) && ip != 0) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "FTP: %u.%u.%u.%u:%d",
+                      static_cast<unsigned>(ip & 0xFFu),
+                      static_cast<unsigned>((ip >> 8) & 0xFFu),
+                      static_cast<unsigned>((ip >> 16) & 0xFFu),
+                      static_cast<unsigned>((ip >> 24) & 0xFFu),
+                      port);
+        return buf;
+    }
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "FTP: offline (port %d)", port);
+    return buf;
+}
+
 static std::string troubleshootHint(const updater::UpdaterStatus& st) {
     static const char* kNotConnected =
         "Not connected \xE2\x80\x94 make sure your PC and Switch are on the same Wi-Fi (or hotspot) and ftpsrv is running.";
     static const char* kStale =
         "Link is stale \xE2\x80\x94 reconnect your PC and Switch to the same Wi-Fi and run a check.";
     if (st.state == updater::OverallState::Missing) {
-        return kNotConnected;  // update_status.txt missing
+        return kNotConnected;
     }
     switch (st.linkState) {
         case updater::LinkState::Offline:
@@ -60,13 +86,8 @@ static std::string linkLabel(const updater::UpdaterStatus& st) {
     }
 }
 
-
 // ---------------------------------------------------------------------------
-// Console info writer (v1.2.0): whenever the overlay opens, write a tiny 100%
-// local SD file sdmc:/ultimate/autoupdater/console_info.txt with the Switch
-// firmware (HOS) version, the Atmosphère version and a timestamp.
-// The PC app reads this file (Wi-Fi FTP or SD card) for its firmware badges and
-// compatibility checks. Local SD card writes only - zero network calls.
+// Console info writer (local SD card only - zero network calls).
 // ---------------------------------------------------------------------------
 static std::string g_consoleInfoSummary;
 
@@ -79,8 +100,6 @@ static std::string readHosVersion() {
     return buf;
 }
 
-// Atmosphère reports its version through ExosphereApiVersion (config item 65000):
-// bits 56-63 major, 48-55 minor, 40-47 micro.
 static std::string readAtmosphereVersion() {
     u64 v = 0;
     if (R_FAILED(splGetConfig(static_cast<SplConfigItem>(65000), &v)) || v == 0) return "unknown";
@@ -95,8 +114,8 @@ static void writeConsoleInfo() {
     const std::string ams = readAtmosphereVersion();
     g_consoleInfoSummary = "FW " + hos + " | AMS " + ams;
 
-    mkdir("sdmc:/ultimate", 0777);              // ok if it already exists
-    mkdir("sdmc:/ultimate/autoupdater", 0777);  // ok if it already exists
+    mkdir("sdmc:/ultimate", 0777);
+    mkdir("sdmc:/ultimate/autoupdater", 0777);
 
     const int64_t now = currentSwitchUnixTime();
     char stamp[32] = "unknown";
@@ -108,15 +127,13 @@ static void writeConsoleInfo() {
 
     FILE* f = std::fopen("sdmc:/ultimate/autoupdater/console_info.txt", "w");
     if (f == nullptr) return;
-    std::fprintf(f, "hos_version=%s\nams_version=%s\ntimestamp=%s\nunix_time=%lld\nwritten_by=SwitchUpdater.ovl\n",
-                 hos.c_str(), ams.c_str(), stamp, static_cast<long long>(now));
+    std::fprintf(f, "hos_version=%s\nams_version=%s\ntimestamp=%s\nunix_time=%lld\nwritten_by=%s\n",
+                 hos.c_str(), ams.c_str(), stamp, static_cast<long long>(now), kOverlayVersionMarker);
     std::fclose(f);
 }
 
-
 // ---------------------------------------------------------------------------
-// Daybreak firmware reminder (v1.2.0): scan sdmc:/firmware/ for staged firmware
-// folders that contain .nca files. Local SD card reads only.
+// Daybreak firmware reminder: scan sdmc:/firmware/ for staged .nca files.
 // ---------------------------------------------------------------------------
 static bool dirHasNca(const std::string& dir) {
     DIR* d = opendir(dir.c_str());
@@ -130,7 +147,6 @@ static bool dirHasNca(const std::string& dir) {
     return found;
 }
 
-// Returns staged firmware folder names (e.g. "23.6.0"), sorted.
 static std::vector<std::string> findStagedFirmware() {
     std::vector<std::string> out;
     DIR* d = opendir("sdmc:/firmware/");
@@ -141,18 +157,13 @@ static std::vector<std::string> findStagedFirmware() {
         if (dirHasNca("sdmc:/firmware/" + n)) out.push_back(n);
     }
     closedir(d);
-    if (out.empty() && dirHasNca("sdmc:/firmware/")) out.push_back("");  // .nca files directly in /firmware/
+    if (out.empty() && dirHasNca("sdmc:/firmware/")) out.push_back("");
     std::sort(out.begin(), out.end());
     return out;
 }
 
-
 // ---------------------------------------------------------------------------
-// "Request PC Check" (v1.2.0): writes a tiny local flag file
-// sdmc:/ultimate/autoupdater/check_request.txt. The PC app polls for it (over
-// Wi-Fi FTP or a plugged-in SD card), deletes it and runs Check for Updates,
-// which publishes the refreshed update_status.txt back to the Switch.
-// Local SD card writes only - zero network calls from the Switch.
+// "Request PC Check": writes local flag file sdmc:/ultimate/autoupdater/check_request.txt.
 // ---------------------------------------------------------------------------
 static const char* kCheckRequestPath = "sdmc:/ultimate/autoupdater/check_request.txt";
 
@@ -173,20 +184,19 @@ static bool writeCheckRequest() {
     }
     FILE* f = std::fopen(kCheckRequestPath, "w");
     if (f == nullptr) return false;
-    std::fprintf(f, "requested\ntimestamp=%s\nunix_time=%lld\nrequested_by=SwitchUpdater.ovl\n",
-                 stamp, static_cast<long long>(now));
+    std::fprintf(f, "requested\ntimestamp=%s\nunix_time=%lld\nrequested_by=%s\n",
+                 stamp, static_cast<long long>(now), kOverlayVersionMarker);
     std::fclose(f);
     return true;
 }
 
 // ---------------------------------------------------------------------------
-// D-Pad-only controls (v1.3.2).
-//   D-Pad Up / Down : move the selection (snappy, handled by libtesla).
-//   Hold D-Pad Right (~0.6 s): activate the focused action (Refresh Status / Request PC Check).
-//   Hold D-Pad Left  (~0.6 s): back / close the overlay.
-//   A, B, X, Y and the analog sticks never navigate, select, or confirm.
-// A live hold progress bar is drawn in the footer while Left/Right is held; releasing
-// early cancels; after firing, the direction must be released before it can fire again.
+// D-Pad-only controls (v1.4.0):
+//   D-Pad Up / Down         : move selection
+//   Tap D-Pad Left / Right  : switch tabs (Switch Mods <-> Smash Mods)
+//   Hold D-Pad Right (0.6s) : activate focused action (Refresh / Request PC Check)
+//   Hold D-Pad Left  (0.6s) : back / close overlay
+//   A, B, X, Y and analog sticks are never used.
 // ---------------------------------------------------------------------------
 static constexpr u64 kDpadHoldNs = 600'000'000ULL;       // 0.6 s
 static constexpr u64 kDpadConfirmNs = 1'400'000'000ULL;  // confirmation text duration
@@ -220,8 +230,6 @@ static std::string holdBar(float progress) {
     return bar;
 }
 
-// OverlayFrame subclass that paints the D-Pad footer (and the live hold progress bar)
-// over libtesla's default "B Back / A OK" footer.
 class DpadOverlayFrame : public tsl::elm::OverlayFrame {
 public:
     DpadOverlayFrame(const std::string& title, const std::string& subtitle)
@@ -231,7 +239,6 @@ public:
         tsl::elm::OverlayFrame::draw(renderer);
         const s32 fbH = tsl::cfg::FramebufferHeight;
         const s32 fbW = tsl::cfg::FramebufferWidth;
-        // Repaint the footer strip with the frame background colour.
         renderer->drawRect(0, fbH - 72, fbW, 72, renderer->a(tsl::defaultBackgroundColor));
         if (ult::useBottomLine)
             renderer->drawRect(15, fbH - 73, fbW - 30, 1, renderer->a(tsl::bottomSeparatorColor));
@@ -246,35 +253,31 @@ public:
 
         if (g_hold.dir != DpadHoldDir::None) {
             const bool right = g_hold.dir == DpadHoldDir::Right;
-            std::string label = right ? "Hold D-Pad Right " : "Hold D-Pad Left ";
+            std::string label = right ? "Hold Right (Select) " : "Hold Left (Back) ";
             label += holdBar(g_hold.progress);
             char pct[48];
             if (g_hold.fired) {
                 if (!g_hold.confirm.empty() && now < g_hold.confirmUntilNs)
                     std::snprintf(pct, sizeof(pct), "  %s", g_hold.confirm.c_str());
                 else
-                    std::snprintf(pct, sizeof(pct), "  release to use again");
+                    std::snprintf(pct, sizeof(pct), "  release");
             } else {
                 const float left = 0.6f * (1.0f - g_hold.progress);
-                std::snprintf(pct, sizeof(pct), " %3d%%  %.1fs left",
+                std::snprintf(pct, sizeof(pct), " %3d%%  %.1fs",
                               static_cast<int>(g_hold.progress * 100.0f + 0.5f), left);
             }
             label += pct;
-            renderer->drawString(label, false, x, fbH - 40, 19,
+            renderer->drawString(label, false, x, fbH - 40, 18,
                                  renderer->a(g_hold.fired ? okCol : warnCol));
-            // Smooth filling bar
             const s32 bx = x, by = fbH - 28, bw = fbW - 2 * x - 20, bh = 8;
             renderer->drawRect(bx, by, bw, bh, renderer->a(trackCol));
             const s32 fw = static_cast<s32>(bw * g_hold.progress);
             if (fw > 0) renderer->drawRect(bx, by, fw, bh, renderer->a(g_hold.fired ? okCol : fillCol));
         } else if (!g_hold.confirm.empty() && now < g_hold.confirmUntilNs) {
-            renderer->drawString(g_hold.confirm + "!", false, x, fbH - 40, 20, renderer->a(okCol));
-            renderer->drawString("D-Pad only: Up/Down Navigate | Hold Right Select | Hold Left Back",
-                                 false, x, fbH - 16, 14, renderer->a(textCol));
+            renderer->drawString(g_hold.confirm, false, x, fbH - 36, 19, renderer->a(okCol));
         } else {
-            renderer->drawString("D-Pad only:  Up/Down Navigate", false, x, fbH - 42, 18, renderer->a(textCol));
-            renderer->drawString("Hold Right 0.6s Select/Toggle | Hold Left 0.6s Back/Close",
-                                 false, x, fbH - 18, 15, renderer->a(textCol));
+            renderer->drawString("D-Pad: Tap L/R Tab | Hold R Select | Hold L Back",
+                                 false, x - 6, fbH - 36, 16, renderer->a(textCol));
         }
     }
 };
@@ -282,7 +285,9 @@ public:
 class SwitchUpdaterGui : public tsl::Gui {
 private:
     updater::UpdaterStatus m_status;
+    updater::RichStatus m_rich;
     updater::HeartbeatStatus m_heartbeat;
+    std::string m_ftpHeader;
     uint64_t m_lastHbCounter = 0;
     bool m_hasLastHbCounter = false;
     u64 m_lastAutoRefreshTick = 0;
@@ -296,6 +301,8 @@ private:
 
     void reloadData() {
         m_status = updater::readUpdaterStatus();
+        m_rich = updater::readRichStatus();
+        m_ftpHeader = readLiveFtpHeader();
         m_heartbeat = updater::readHeartbeatStatus(
             m_lastHbCounter, m_hasLastHbCounter, currentSwitchUnixTime());
         if (m_heartbeat.present) {
@@ -306,10 +313,16 @@ private:
     }
 
     void updateDynamicValues() {
-        if (m_lastCheckedItem) m_lastCheckedItem->setValue(m_status.lastChecked);
+        if (m_lastCheckedItem) m_lastCheckedItem->setValue(
+            !m_rich.lastChecked.empty() ? m_rich.lastChecked : m_status.lastChecked);
         if (m_wifiLinkItem)    m_wifiLinkItem->setValue(linkLabel(m_status));
         if (m_lastPingedItem)  m_lastPingedItem->setValue(m_status.lastPinged);
         if (m_heartbeatItem)   m_heartbeatItem->setValue(m_heartbeat.summary);
+    }
+
+    std::vector<std::string> switchPendingList() const {
+        if (m_rich.present) return m_rich.switchUpdates;
+        return m_status.items;
     }
 
 public:
@@ -318,76 +331,182 @@ public:
     }
 
     virtual tsl::elm::Element* createUI() override {
-        auto* frame = new DpadOverlayFrame("Switch Auto-Updater", g_consoleInfoSummary.empty() ? "v1.2.0" : ("v1.2.0  " + g_consoleInfoSummary));
+        std::string sub = std::string(kOverlayVersion) +
+                          (g_consoleInfoSummary.empty() ? "" : ("  " + g_consoleInfoSummary));
+        auto* frame = new DpadOverlayFrame("Switch Auto-Updater", sub);
         auto* list = new tsl::elm::List();
 
-        // Big clear status banner
+        // Top bar: Live FTP IP:port + Switch Mods / Smash Mods tab indicator
         list->addItem(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-            tsl::Color bgColor;
-            tsl::Color borderColor;
-            tsl::Color titleColor;
-            std::string headline;
-            std::string subtitle;
+            const s32 bx = x + 4, by = y + 2, bw = w - 8;
+            const bool isSmash = (g_activeTab == 1);
+            const tsl::Color ftpCol = (m_ftpHeader.find("offline") == std::string::npos)
+                ? tsl::Color(0x4, 0xE, 0xF, 0xF)
+                : tsl::Color(0xF, 0xB, 0x3, 0xF);
+            renderer->drawRect(bx, by, bw, 28, renderer->a(tsl::Color(0x1, 0x2, 0x3, 0xD)));
+            renderer->drawString(m_ftpHeader, false, bx + 10, by + 20, 16, renderer->a(ftpCol));
 
-            if (m_status.state == updater::OverallState::UpdateNeeded) {
-                bgColor     = tsl::Color(0x5, 0x1, 0x1, 0xC);
-                borderColor = tsl::Color(0xF, 0x3, 0x3, 0xF);
-                titleColor  = tsl::Color(0xF, 0x4, 0x4, 0xF);
-                headline    = "UPDATE NEEDED";
-                subtitle    = std::to_string(m_status.items.size()) +
-                              (m_status.items.size() == 1 ? " update pending" : " updates pending");
-            } else if (m_status.state == updater::OverallState::UpToDate) {
-                bgColor     = tsl::Color(0x1, 0x4, 0x2, 0xC);
-                borderColor = tsl::Color(0x3, 0xD, 0x5, 0xF);
-                titleColor  = tsl::Color(0x4, 0xF, 0x6, 0xF);
-                headline    = "No update required thus far";
-                subtitle    = "All tracked mods & CFW are up to date";
-            } else {
-                bgColor     = tsl::Color(0x5, 0x4, 0x1, 0xC);
-                borderColor = tsl::Color(0xF, 0xB, 0x2, 0xF);
-                titleColor  = tsl::Color(0xF, 0xC, 0x3, 0xF);
-                headline    = "Status file not found";
-                subtitle    = "Run switch_updater.ps1 -Mode Check";
+            // Tab pills
+            const s32 ty = by + 34, th = 30, half = (bw - 6) / 2;
+            const tsl::Color activeBg = tsl::Color(0x2, 0x5, 0x9, 0xE);
+            const tsl::Color activeBd = tsl::Color(0x4, 0xD, 0xF, 0xF);
+            const tsl::Color idleBg   = tsl::Color(0x2, 0x2, 0x3, 0xB);
+            const tsl::Color activeTx = tsl::Color(0xF, 0xF, 0xF, 0xF);
+            const tsl::Color idleTx   = tsl::Color(0x9, 0x9, 0xA, 0xF);
+
+            renderer->drawRect(bx, ty, half, th, renderer->a(!isSmash ? activeBg : idleBg));
+            if (!isSmash) renderer->drawRect(bx, ty + th - 2, half, 2, renderer->a(activeBd));
+            renderer->drawString(!isSmash ? "[Switch Mods]" : "Switch Mods", false, bx + 16, ty + 21, 16,
+                                 renderer->a(!isSmash ? activeTx : idleTx));
+
+            const s32 rx = bx + half + 6;
+            renderer->drawRect(rx, ty, half, th, renderer->a(isSmash ? activeBg : idleBg));
+            if (isSmash) renderer->drawRect(rx, ty + th - 2, half, 2, renderer->a(activeBd));
+            renderer->drawString(isSmash ? "[Smash Mods]" : "Smash Mods", false, rx + 20, ty + 21, 16,
+                                 renderer->a(isSmash ? activeTx : idleTx));
+        }), 70);
+
+        if (g_activeTab == 0) {
+            // ---------------- SWITCH MODS TAB ----------------
+            const auto swItems = switchPendingList();
+            const bool anyData = m_rich.present || m_status.state != updater::OverallState::Missing;
+            const bool swUpdate = !swItems.empty();
+
+            list->addItem(new tsl::elm::CustomDrawer([anyData, swUpdate, swItems](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                tsl::Color bgColor, borderColor, titleColor;
+                std::string headline, subtitle;
+
+                if (!anyData) {
+                    bgColor     = tsl::Color(0x5, 0x4, 0x1, 0xC);
+                    borderColor = tsl::Color(0xF, 0xB, 0x2, 0xF);
+                    titleColor  = tsl::Color(0xF, 0xC, 0x3, 0xF);
+                    headline    = "Status file not found";
+                    subtitle    = "Run Check for Updates in PC app";
+                } else if (swUpdate) {
+                    bgColor     = tsl::Color(0x5, 0x1, 0x1, 0xC);
+                    borderColor = tsl::Color(0xF, 0x3, 0x3, 0xF);
+                    titleColor  = tsl::Color(0xF, 0x4, 0x4, 0xF);
+                    headline    = "UPDATE NEEDED";
+                    subtitle    = std::to_string(swItems.size()) +
+                                  (swItems.size() == 1 ? " Switch update pending" : " Switch updates pending");
+                } else {
+                    bgColor     = tsl::Color(0x1, 0x4, 0x2, 0xC);
+                    borderColor = tsl::Color(0x3, 0xD, 0x5, 0xF);
+                    titleColor  = tsl::Color(0x4, 0xF, 0x6, 0xF);
+                    headline    = "No update required thus far";
+                    subtitle    = "All tracked Switch CFW & apps up to date";
+                }
+
+                const s32 pad = 4, bx = x + pad, by = y + pad, bw = w - pad * 2, bh = h - pad * 2;
+                renderer->drawRect(bx, by, bw, bh, renderer->a(bgColor));
+                renderer->drawRect(bx, by, bw, 2, renderer->a(borderColor));
+                renderer->drawRect(bx, by + bh - 2, bw, 2, renderer->a(borderColor));
+                renderer->drawRect(bx, by, 2, bh, renderer->a(borderColor));
+                renderer->drawRect(bx + bw - 2, by, 2, bh, renderer->a(borderColor));
+                renderer->drawString(headline, false, bx + 14, by + 32, 22, renderer->a(titleColor));
+                renderer->drawString(subtitle, false, bx + 14, by + 58, 16, renderer->a(tsl::Color(0xD, 0xD, 0xD, 0xF)));
+            }), 82);
+
+            if (swUpdate) {
+                list->addItem(new tsl::elm::CategoryHeader("Pending Switch Updates"));
+                for (const auto& item : swItems) {
+                    auto wrapped = updater::wrapText(item, 36);
+                    const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20);
+                    list->addItem(new tsl::elm::CustomDrawer([wrapped](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                        s32 cy = y + 20;
+                        for (size_t i = 0; i < wrapped.size(); ++i) {
+                            std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
+                            renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(tsl::Color(0xF, 0xB, 0xB, 0xF)));
+                            cy += 20;
+                        }
+                    }), rowH);
+                }
+            }
+        } else {
+            // ---------------- SMASH MODS TAB ----------------
+            const bool richOk = m_rich.present;
+            const size_t smashPending = m_rich.smashUpdates.size();
+            const int linkedGb = m_rich.linkedGbCount;
+
+            list->addItem(new tsl::elm::CustomDrawer([richOk, smashPending, linkedGb](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                tsl::Color bgColor, borderColor, titleColor;
+                std::string headline, subtitle;
+
+                if (!richOk) {
+                    bgColor     = tsl::Color(0x5, 0x4, 0x1, 0xC);
+                    borderColor = tsl::Color(0xF, 0xB, 0x2, 0xF);
+                    titleColor  = tsl::Color(0xF, 0xC, 0x3, 0xF);
+                    headline    = "No Smash sync yet";
+                    subtitle    = "Run Smash scan in PC app v1.4.0";
+                } else if (smashPending > 0) {
+                    bgColor     = tsl::Color(0x5, 0x1, 0x1, 0xC);
+                    borderColor = tsl::Color(0xF, 0x3, 0x3, 0xF);
+                    titleColor  = tsl::Color(0xF, 0x4, 0x4, 0xF);
+                    headline    = "SMASH UPDATES READY";
+                    subtitle    = std::to_string(smashPending) +
+                                  (smashPending == 1 ? " update | " : " updates | ") +
+                                  std::to_string(linkedGb) + " GameBanana linked";
+                } else {
+                    bgColor     = tsl::Color(0x1, 0x4, 0x2, 0xC);
+                    borderColor = tsl::Color(0x3, 0xD, 0x5, 0xF);
+                    titleColor  = tsl::Color(0x4, 0xF, 0x6, 0xF);
+                    headline    = "Smash Mods up to date";
+                    subtitle    = std::to_string(linkedGb) + " linked GameBanana mod" + (linkedGb == 1 ? "" : "s");
+                }
+
+                const s32 pad = 4, bx = x + pad, by = y + pad, bw = w - pad * 2, bh = h - pad * 2;
+                renderer->drawRect(bx, by, bw, bh, renderer->a(bgColor));
+                renderer->drawRect(bx, by, bw, 2, renderer->a(borderColor));
+                renderer->drawRect(bx, by + bh - 2, bw, 2, renderer->a(borderColor));
+                renderer->drawRect(bx, by, 2, bh, renderer->a(borderColor));
+                renderer->drawRect(bx + bw - 2, by, 2, bh, renderer->a(borderColor));
+                renderer->drawString(headline, false, bx + 14, by + 32, 21, renderer->a(titleColor));
+                renderer->drawString(subtitle, false, bx + 14, by + 58, 16, renderer->a(tsl::Color(0xD, 0xD, 0xD, 0xF)));
+            }), 82);
+
+            if (richOk && !m_rich.smashUpdates.empty()) {
+                list->addItem(new tsl::elm::CategoryHeader("Pending Smash & GameBanana Updates"));
+                for (const auto& e : m_rich.smashUpdates) {
+                    std::string tag = (e.kind == "gamebanana") ? "[GB" + (e.gbId.empty() ? "" : " #" + e.gbId) + "] " : "[Plugin] ";
+                    std::string line = tag + e.name;
+                    if (!e.installed.empty() || !e.latest.empty()) {
+                        line += ": " + (e.installed.empty() ? "?" : e.installed) + " -> " + (e.latest.empty() ? "?" : e.latest);
+                    }
+                    auto wrapped = updater::wrapText(line, 36);
+                    const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20);
+                    const bool isGb = (e.kind == "gamebanana");
+                    list->addItem(new tsl::elm::CustomDrawer([wrapped, isGb](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                        s32 cy = y + 20;
+                        tsl::Color col = isGb ? tsl::Color(0xF, 0xD, 0x7, 0xF) : tsl::Color(0xF, 0xB, 0xB, 0xF);
+                        for (size_t i = 0; i < wrapped.size(); ++i) {
+                            std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
+                            renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(col));
+                            cy += 20;
+                        }
+                    }), rowH);
+                }
             }
 
-            const s32 pad = 4;
-            const s32 bx = x + pad;
-            const s32 by = y + pad;
-            const s32 bw = w - pad * 2;
-            const s32 bh = h - pad * 2;
-
-            renderer->drawRect(bx, by, bw, bh, renderer->a(bgColor));
-            // Border (2px)
-            renderer->drawRect(bx, by, bw, 2, renderer->a(borderColor));
-            renderer->drawRect(bx, by + bh - 2, bw, 2, renderer->a(borderColor));
-            renderer->drawRect(bx, by, 2, bh, renderer->a(borderColor));
-            renderer->drawRect(bx + bw - 2, by, 2, bh, renderer->a(borderColor));
-
-            renderer->drawString(headline, false, bx + 14, by + 32, 22, renderer->a(titleColor));
-            renderer->drawString(subtitle, false, bx + 14, by + 58, 16, renderer->a(tsl::Color(0xD, 0xD, 0xD, 0xF)));
-        }), 82);
-
-        // If updates are pending, list every item= line clearly
-        if (m_status.state == updater::OverallState::UpdateNeeded && !m_status.items.empty()) {
-            list->addItem(new tsl::elm::CategoryHeader("Pending Updates"));
-            for (const auto& item : m_status.items) {
-                auto wrapped = updater::wrapText(item, 36);
-                const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20);
-                list->addItem(new tsl::elm::CustomDrawer([wrapped](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-                    s32 cy = y + 20;
-                    for (size_t i = 0; i < wrapped.size(); ++i) {
-                        std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
-                        renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(tsl::Color(0xF, 0xB, 0xB, 0xF)));
-                        cy += 20;
-                    }
-                }), rowH);
+            if (richOk) {
+                list->addItem(new tsl::elm::CategoryHeader("GameBanana Profile"));
+                list->addItem(new tsl::elm::ListItem("Linked GameBanana Mods", std::to_string(linkedGb)));
+                size_t shown = 0;
+                for (const auto& g : m_rich.linkedGameBanana) {
+                    if (shown >= 8) break;
+                    std::string val = g.updateAvailable ? ("Update: " + g.latest) : (g.status.empty() ? "Installed" : g.status);
+                    std::string label = g.name + (g.gbId.empty() ? "" : " (#" + g.gbId + ")");
+                    if (label.size() > 26) label = label.substr(0, 25) + "~";
+                    list->addItem(new tsl::elm::ListItem(label, val));
+                    ++shown;
+                }
             }
         }
 
         // Status details
         list->addItem(new tsl::elm::CategoryHeader("Status Details"));
 
-        m_lastCheckedItem = new tsl::elm::ListItem("Last checked", m_status.lastChecked);
+        m_lastCheckedItem = new tsl::elm::ListItem("Last checked",
+            !m_rich.lastChecked.empty() ? m_rich.lastChecked : m_status.lastChecked);
         list->addItem(m_lastCheckedItem);
 
         m_wifiLinkItem = new tsl::elm::ListItem("Wi-Fi Link", linkLabel(m_status));
@@ -399,7 +518,6 @@ public:
         m_heartbeatItem = new tsl::elm::ListItem("Smash Heartbeat", m_heartbeat.summary);
         list->addItem(m_heartbeatItem);
 
-        // Wi-Fi troubleshooting line (only when OFFLINE / STALE / UNKNOWN / status file missing)
         {
             const std::string hint = troubleshootHint(m_status);
             if (!hint.empty()) {
@@ -429,43 +547,26 @@ public:
         auto* refreshItem = new tsl::elm::ListItem("Refresh Status", "Re-read SD");
         m_refreshItem = refreshItem;
         refreshItem->setClickListener([](u64 keys) {
-            // D-Pad-only: A never confirms. Touch taps still work.
-            if (keys & KEY_A) {
-                return false;  // A never confirms (D-Pad Right hold activates the item)
-            }
-            if (false) {
-                tsl::swapTo<SwitchUpdaterGui>();
-                return true;
-            }
+            if (keys & KEY_A) return false;
             return false;
         });
         list->addItem(refreshItem);
 
-        // Request PC Check: ask the PC app to run Check for Updates (flag file on SD)
         const bool requestPending = checkRequestPending();
         auto* requestItem = new tsl::elm::ListItem("Request PC Check", requestPending ? "Waiting for PC" : "");
         m_requestItem = requestItem;
         requestItem->setClickListener([](u64 keys) {
-            // D-Pad-only: A never confirms. Touch taps still work.
-            if (keys & KEY_A) {
-                return false;  // A never confirms (D-Pad Right hold activates the item)
-            }
-            if (false) {
-                writeCheckRequest();
-                tsl::swapTo<SwitchUpdaterGui>();
-                return true;
-            }
+            if (keys & KEY_A) return false;
             return false;
         });
         list->addItem(requestItem);
         if (requestPending) {
             list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-                renderer->drawString("Check requested â waiting for PC app...",
+                renderer->drawString("Check requested — waiting for PC app...",
                                      false, x + 12, y + 20, 15, renderer->a(tsl::Color(0xF, 0xC, 0x3, 0xF)));
             }), 28);
         }
 
-        // Daybreak firmware reminder: staged firmware found in sdmc:/firmware/<folder>/
         const std::vector<std::string> stagedFw = findStagedFirmware();
         if (!stagedFw.empty()) {
             const std::string stagedFolder = stagedFw.back();
@@ -478,24 +579,15 @@ public:
             }), 54);
         }
 
-        // Hint footer
         list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-            renderer->drawString("D-Pad only: Up/Down move | Hold Right select | Hold Left back",
+            renderer->drawString("D-Pad only: Up/Down move | Tap L/R tab | Hold R/L action",
                                  false, x + 8, y + 22, 14, renderer->a(tsl::Color(0x9, 0x9, 0x9, 0xF)));
         }), 34);
-
-        if (stagedFw.empty()) {
-            list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-                renderer->drawString("FW updates: Stage in PC app, then install via Album -> Daybreak",
-                                     false, x + 8, y + 18, 14, renderer->a(tsl::Color(0x9, 0x9, 0x9, 0xF)));
-            }), 26);
-        }
 
         frame->setContent(list);
         return frame;
     }
 
-    // Fire the focused action after a completed D-Pad Right hold.
     void activateFocused() {
         tsl::elm::Element* f = this->getFocusedElement();
         const u64 now = armTicksToNs(armGetSystemTick());
@@ -518,7 +610,6 @@ public:
                              HidAnalogStickState joyStickPosLeft, HidAnalogStickState joyStickPosRight) override {
         (void)touchPos; (void)joyStickPosLeft; (void)joyStickPosRight;
         constexpr u64 kFace = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y;
-        // A/B/X/Y are swallowed: never confirmation / back buttons.
         if ((keysDown | keysHeld) & kFace) {
             resetHold();
             return true;
@@ -534,8 +625,17 @@ public:
         else if (left && !right && !updown && others == 0) dir = DpadHoldDir::Left;
 
         if (dir == DpadHoldDir::None) {
+            // Short tap (< 0.6s) released before hold fired -> switch Switch Mods <-> Smash Mods tab!
+            if (g_hold.dir != DpadHoldDir::None && !g_hold.fired && !updown && others == 0) {
+                const int nextTab = (g_hold.dir == DpadHoldDir::Right) ? 1 : 0;
+                resetHold();
+                if (nextTab != g_activeTab) {
+                    g_activeTab = nextTab;
+                    tsl::swapTo<SwitchUpdaterGui>();
+                    return true;
+                }
+            }
             resetHold();
-            // Let Up/Down (and anything else not a face button) reach default navigation.
             (void)keysDown;
             return false;
         }
@@ -546,22 +646,22 @@ public:
             g_hold.progress = 0.0f;
         }
         if (!g_hold.fired) {
-            const u64 elapsed = now - g_hold.startNs;
-            g_hold.progress = elapsed >= kDpadHoldNs ? 1.0f : static_cast<float>(elapsed) / static_cast<float>(kDpadHoldNs);
+            const u64 elapsed = (now >= g_hold.startNs) ? (now - g_hold.startNs) : 0ULL;
+            g_hold.progress = std::min(1.0f, static_cast<float>(elapsed) / static_cast<float>(kDpadHoldNs));
             if (elapsed >= kDpadHoldNs) {
-                g_hold.fired = true;  // must release before it can fire again
+                g_hold.fired = true;
                 g_hold.progress = 1.0f;
                 if (dir == DpadHoldDir::Right) {
-                    activateFocused();  // may swap the GUI: do nothing afterwards
+                    activateFocused();
                     return true;
                 } else {
                     g_hold.confirm.clear();
-                    tsl::goBack();      // single GUI: closes the overlay
+                    tsl::goBack();
                     return true;
                 }
             }
         }
-        return true;  // consume Left/Right so focus never moves sideways
+        return true;
     }
 
     virtual void update() override {
@@ -569,16 +669,19 @@ public:
             tsl::swapTo<SwitchUpdaterGui>();
             return;
         }
-        // Lightweight auto-refresh every 3 seconds
         const u64 nowTick = armGetSystemTick();
         const u64 elapsedNs = armTicksToNs(nowTick - m_lastAutoRefreshTick);
         if (elapsedNs >= 3'000'000'000ULL) {
             auto prevState = m_status.state;
             auto prevCount = m_status.items.size();
+            auto prevRichSw = m_rich.switchUpdates.size();
+            auto prevRichSm = m_rich.smashUpdates.size();
+            auto prevFtp = m_ftpHeader;
             auto prevHint = troubleshootHint(m_status);
             reloadData();
             if (m_status.state != prevState || m_status.items.size() != prevCount ||
-                troubleshootHint(m_status) != prevHint) {
+                m_rich.switchUpdates.size() != prevRichSw || m_rich.smashUpdates.size() != prevRichSm ||
+                m_ftpHeader != prevFtp || troubleshootHint(m_status) != prevHint) {
                 tsl::swapTo<SwitchUpdaterGui>();
             } else {
                 updateDynamicValues();
@@ -590,10 +693,16 @@ public:
 class SwitchUpdaterOverlay : public tsl::Overlay {
 public:
     virtual void initServices() override {
-        ult::useStickNavigation = false;   // D-Pad only: analog sticks never navigate
-        tsl::overrideBackButton = true;    // B never goes back / closes; D-Pad Left hold does
+        ult::useStickNavigation = false;
+        tsl::overrideBackButton = true;
+        g_nifmOk = R_SUCCEEDED(nifmInitialize(NifmServiceType_User));
     }
-    virtual void exitServices() override {}
+    virtual void exitServices() override {
+        if (g_nifmOk) {
+            nifmExit();
+            g_nifmOk = false;
+        }
+    }
 
     virtual void onShow() override {
         writeConsoleInfo();
@@ -604,7 +713,7 @@ public:
     virtual void onHide() override {}
 
     virtual std::unique_ptr<tsl::Gui> loadInitialGui() override {
-        writeConsoleInfo();  // also covers the very first open
+        writeConsoleInfo();
         return initially<SwitchUpdaterGui>();
     }
 };

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.12.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.12.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -559,7 +559,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.12";
+        public const string AppVersion = "1.4.0";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -979,6 +979,7 @@ namespace SwitchAutoUpdater
         bool liveViewInit = false;
         string lastKnownIp = null;
         bool linkOnline = false;
+        string lastFtpEndpoint = "";
         DispatcherTimer hbTimer;
         DispatcherTimer checkRequestTimer;
         bool checkRequestBusy = false;
@@ -1847,6 +1848,7 @@ namespace SwitchAutoUpdater
                         }
                         catch { }
                         ScanScope pageScope = targetPage == AppPage.Smash ? ScanScope.SmashOnly : ScanScope.SwitchOnly;
+                        ProfileSync.SyncProfileFromSwitch(fs, null, log);
                         scan = SwitchScanner.Scan(fs, pageScope);
                         log.AddRange(scan.Log);
                         var ftp = fs as FtpFs;
@@ -1895,7 +1897,7 @@ namespace SwitchAutoUpdater
                     if (cvRef != null) UpdateVersionBadges(cvRef);
                     if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
                     scanText.Text = "Scanned: " + scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
-                    if (kindRef == "ftp") SetLink(true, scanRef.FtpIp + ":5000");
+                    if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
                     else if (kindRef == "sd") { linkText.Text = "● SD card connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
                     ApplyStarterCta(missingRef, targetPage);
                 }));
@@ -1949,6 +1951,7 @@ namespace SwitchAutoUpdater
                     double secs = scanWatch.Elapsed.TotalSeconds;
                     SetBusy(false, null);
                     StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
+                    ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
                     RefreshHeartbeatAsync();
                     if (publish && File.Exists(Program.ScriptPath))
                         RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
