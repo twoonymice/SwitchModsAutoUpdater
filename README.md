@@ -9,6 +9,22 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.12
+
+- **Disable / Enable toggle in the Status column:** every eligible installed row on both the Switch Mods and Smash Mods pages shows **one** compact toggle directly to the right of its status. It reads **Disable** while the item is enabled and flips in place to **Enable** once disabled (and back). Only that row refreshes, with no full rescan.
+  - Smash cosmetic mods move between `ultimate/mods/<mod>` and `ultimate/disabled_mods/<mod>`.
+  - Smash plugins move between `skyline/plugins/<file>.nro` and `skyline/plugins/temporarily disabled/<file>.nro`.
+  - Sysmodules rename `atmosphere/contents/<TitleID>/flags/boot2.flag` to `boot2.flag.disabled` and back (takes effect after a reboot). Disabling **ftpsrv** first asks for confirmation, because Wi-Fi FTP stops after the next reboot and you would need the SD card or USB to turn it back on.
+  - Overlays move between `switch/.overlays/<file>.ovl` and `switch/.overlays/disabled/<file>.ovl`.
+  - Homebrew apps move between `switch/<App>` and `switch/disabled/<App>` (folder or loose `.nro`).
+  - Disabled items are listed with status **Disabled** and an **Enable** button, and the Status filter has a **Disabled** option.
+  - Works over Wi-Fi FTP and in offline SD card mode. Smash items use the Smash heartbeat guard.
+  - Core boot/CFW pieces have no Disable button: Atmosphère, Hekate, sigpatches, sys-patch, Ozone, and Atmosphère's bundled Daybreak, Haze and Reboot to Payload.
+- **Linked-source status:** a mod with no known source shows **Installed**. Once it is linked (GameBanana for cosmetic mods, GitHub or a custom source for Switch mods / Smash plugins) and no newer update is found, it shows **Up to date** (or **Bundle up to date**), both on a full scan and on the single-row refresh right after linking. A newer version still shows **Update available**.
+- **Update Type for Smash cosmetic mods** is now **Wi-Fi Push**, the same as every other mod, instead of the mod subtype (Fighter / UI, Stage, ...).
+
+SwitchUpdater.ovl and libswitch_updater_hud.nro are unchanged from v1.4.9 (overlay/HUD v1.4.0).
+
 ## What's new in v1.4.11
 
 - **One universal orange "Link Source" button:** every unlinked row on both the Switch Mods and Smash Mods pages (unlinked Switch mods / Smash plugins such as Tinfoil, sigpatches, Ultimate Latency or smash-present, and unlinked Smash cosmetic mods) now shows the same orange **Link Source** button in the **Update** column. It uses an orange background (`#EA580C`, white text, `#F97316` on hover) so it is clearly different from the blue **Update** button. The old blue **Match** button in the **Latest** column on Smash cosmetic mods is gone, and the Latest column is plain text again.

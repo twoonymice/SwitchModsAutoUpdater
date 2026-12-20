@@ -389,7 +389,7 @@ namespace SwitchAutoUpdater
             }
             else
             {
-                statusText = "Installed";   // v1.3.5: linked to GameBanana but nothing local to compare -> simply Installed
+                statusText = "Up to date (GameBanana)";   // v1.4.12: linked to GameBanana and no newer update detected -> Up to date (was "Installed")
                 statusKind = "ok";
             }
         }

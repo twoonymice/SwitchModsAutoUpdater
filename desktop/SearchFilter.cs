@@ -19,7 +19,8 @@ namespace SwitchAutoUpdater
         public const string Updates = "Updates available";
         public const string Unmatched = "Unmatched / Unknown";
         public const string UpToDate = "Installed / Up to date";
-        public static readonly string[] StatusFilters = { All, Updates, Unmatched, UpToDate };
+        public const string Disabled = "Disabled";   // v1.4.12
+        public static readonly string[] StatusFilters = { All, Updates, Unmatched, UpToDate, Disabled };
 
         public static string[] Terms(string query)
         {
@@ -47,13 +48,20 @@ namespace SwitchAutoUpdater
 
         public static bool IsUpToDate(ComponentRow r)
         {
+            if (IsDisabledStatus(r)) return false;   // v1.4.12
             if (IsUpdate(r) || r.StatusKind == "checking" || r.StatusKind == "error") return false;
             string st = r.Status ?? "";
             return r.StatusKind == "ok" || r.StatusKind == "bundled" || st.StartsWith("Installed", StringComparison.OrdinalIgnoreCase) || st.IndexOf("Up to date", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        public static bool IsDisabledStatus(ComponentRow r)
+        {
+            return r != null && (r.IsDisabled || r.StatusKind == "disabled" || (r.Status ?? "").Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase));
+        }
+
         public static bool MatchesStatus(ComponentRow r, string status)
         {
+            if (status == Disabled) return IsDisabledStatus(r);
             if (string.IsNullOrEmpty(status) || status == All) return true;
             if (status == Updates) return IsUpdate(r);
             if (status == Unmatched) return IsUnmatched(r);

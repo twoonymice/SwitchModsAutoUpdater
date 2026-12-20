@@ -575,6 +575,7 @@ namespace SwitchAutoUpdater
         public bool Custom = false;
         public bool Disabled = false;
         public bool IsDisabledPlugin = false; // v1.3.0: plugin found in skyline/plugins/temporarily disabled/
+        public bool DisabledByUser = false;  // v1.4.12: disabled via the Disable toggle (cosmetic disabled_mods, overlays/disabled, switch/disabled, boot2.flag.disabled)
         public bool IsCosmeticMod = false;    // v1.3.0: folder found in /ultimate/mods/
         public string ModSubType = "";        // v1.3.0: Fighter / Stage / UI / Sound / Cosmetic Mod
         public string GameBananaId = "";      // v1.3.0: GameBanana mod ID (from info.toml, mapping, or SSBU search)
@@ -849,6 +850,7 @@ namespace SwitchAutoUpdater
                     res.Components.Add(new DetectedComponent { Name = f.Name + " (Custom / Local)", Category = "Overlay", Path = "switch/.overlays/" + f.Name, Installed = "installed", UpdateType = "Hekate Reboot", Custom = true });
                 }
                 int hbCount = ScanHomebrew(fs, catalog, res);
+                ScanDisabledSwitchItems(fs, catalog, res, matchedTids, matchedOverlays);   // v1.4.12
                 res.Log.Add("Homebrew apps: " + hbCount + " .nro file(s) found in /switch/, /switch/<folder>/ and /hbmenu.nro.");
             }
 
@@ -869,12 +871,128 @@ namespace SwitchAutoUpdater
                     });
                 }
                 int modCount = ScanCosmeticMods(fs, res);
+            int disabledModCount = ScanDisabledCosmeticMods(fs, res);   // v1.4.12
+            if (disabledModCount > 0) res.Log.Add("Smash scan: " + disabledModCount + " disabled cosmetic mod(s) in /ultimate/disabled_mods/.");
                 res.Log.Add("Smash scan: " + plugins.Count + " active plugin(s), " + disabledPlugins.Count + " disabled plugin(s), " + modCount + " cosmetic mod(s) in /ultimate/mods/.");
             }
 
             CompanionBundling.Merge(res, catalog);
             res.Log.Add("Scan (" + scope + ") of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected.");
             return res;
+        }
+
+        // ---------------- v1.4.12: disabled items ----------------
+        public static bool SysmoduleFlagDisabled(ISwitchFs fs, string contentsDir)
+        {
+            if (fs == null || string.IsNullOrEmpty(contentsDir)) return false;
+            string d = contentsDir.TrimEnd('/');
+            try { return fs.Exists(d + "/flags/boot2.flag.disabled") && !fs.Exists(d + "/flags/boot2.flag"); } catch { return false; }
+        }
+
+        static int ScanDisabledCosmeticMods(ISwitchFs fs, ScanResult res)
+        {
+            int count = 0;
+            List<FsEntry> entries;
+            try { entries = fs.List("ultimate/disabled_mods").Where(e => e.IsDir && e.Name != "." && e.Name != "..").OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList(); }
+            catch { return 0; }
+            var mappings = GameBananaClient.LoadMappings();
+            foreach (var dir in entries)
+            {
+                string folder = dir.Name;
+                string relPath = "ultimate/disabled_mods/" + folder;
+                ModInfoToml toml = null;
+                try
+                {
+                    var tb = fs.ReadBytes(relPath + "/info.toml", 65536);
+                    if (tb != null && tb.Length > 0) toml = GameBananaClient.ParseInfoToml(Encoding.UTF8.GetString(tb));
+                }
+                catch { }
+                string subType = (toml != null && !string.IsNullOrEmpty(toml.Category)) ? toml.Category : "Cosmetic Mod";
+                GbModMapping mapping;
+                mappings.TryGetValue(folder, out mapping);
+                string gbId = (toml != null && !string.IsNullOrEmpty(toml.GameBananaId)) ? toml.GameBananaId : (mapping != null ? mapping.ModId : "");
+                string displayName = (toml != null && !string.IsNullOrEmpty(toml.DisplayName)) ? toml.DisplayName : folder;
+                res.Components.Add(new DetectedComponent
+                {
+                    Name = displayName, Category = "Cosmetic Mod", Path = relPath, Installed = "Disabled",
+                    Repo = "", UpdateType = subType, Custom = true, IsCosmeticMod = true, IsDisabledPlugin = true,
+                    DisabledByUser = true, ModSubType = subType, GameBananaId = gbId,
+                    GameBananaUrl = !string.IsNullOrEmpty(gbId) ? ("https://gamebanana.com/mods/" + gbId) : "",
+                    InfoToml = toml, GbMapping = mapping, ModFolder = folder, ModAuthors = toml != null ? (toml.Authors ?? "") : ""
+                });
+                count++;
+            }
+            return count;
+        }
+
+        static void ScanDisabledSwitchItems(ISwitchFs fs, List<CatalogEntry> catalog, ScanResult res, HashSet<string> matchedTids, HashSet<string> matchedOverlays)
+        {
+            // Sysmodules disabled by renaming flags/boot2.flag -> flags/boot2.flag.disabled
+            foreach (var c in res.Components)
+            {
+                if (c == null || c.Category != "Sysmodule") continue;
+                string p = (c.Path ?? "").Split(',')[0].Trim();
+                if (!p.StartsWith("atmosphere/contents/", StringComparison.OrdinalIgnoreCase)) continue;
+                if (SysmoduleFlagDisabled(fs, p)) { c.DisabledByUser = true; }
+            }
+
+            // Overlays moved to switch/.overlays/disabled/
+            List<FsEntry> dovl = new List<FsEntry>();
+            try { dovl = fs.List("switch/.overlays/disabled").Where(e => !e.IsDir && e.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase)).ToList(); } catch { }
+            foreach (var f in dovl)
+            {
+                CatalogEntry hit = null;
+                foreach (var e in catalog.Where(e => e.Category == "Overlay"))
+                {
+                    if (e.Files.Any(n => string.Equals(n, f.Name, StringComparison.OrdinalIgnoreCase)) || e.Patterns.Any(pt => WildcardMatch(f.Name, pt))) { hit = e; break; }
+                }
+                res.Components.Add(new DetectedComponent
+                {
+                    Entry = hit, Name = hit != null ? hit.Name : f.Name + " (Custom / Local)", Category = "Overlay",
+                    Path = "switch/.overlays/disabled/" + f.Name, Installed = "Disabled", Repo = hit != null ? hit.Repo : "",
+                    UpdateType = "Hekate Reboot", Custom = hit == null, DisabledByUser = true
+                });
+            }
+
+            // Homebrew moved to switch/disabled/ (folders or loose .nro files)
+            var hbCatalog = catalog.Where(e => e.Category == "Homebrew App").ToList();
+            List<FsEntry> dhb = new List<FsEntry>();
+            try { dhb = fs.List("switch/disabled"); } catch { }
+            var files = new List<NroFile>();
+            foreach (var f in dhb) if (IsNro(f)) files.Add(new NroFile { Path = "switch/disabled/" + f.Name, Name = f.Name, Size = f.Size });
+            foreach (var d in dhb)
+            {
+                if (!d.IsDir || d.Name.StartsWith(".")) continue;
+                foreach (var f in fs.List("switch/disabled/" + d.Name))
+                    if (IsNro(f)) files.Add(new NroFile { Path = "switch/disabled/" + d.Name + "/" + f.Name, Name = f.Name, Size = f.Size });
+            }
+            var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in hbCatalog)
+            {
+                var hits = files.Where(f => !matched.Contains(f.Path) && HomebrewMatch(e, f)).ToList();
+                if (hits.Count == 0) continue;
+                foreach (var h in hits) matched.Add(h.Path);
+                res.Components.Add(new DetectedComponent
+                {
+                    Entry = e, Name = e.Name, Category = "Homebrew App", Path = string.Join(", ", hits.Select(h => h.Path).ToArray()),
+                    Installed = "Disabled", Repo = e.Repo, UpdateType = e.UpdateType.Length > 0 ? e.UpdateType : HomebrewUpdateType,
+                    Custom = e.Custom, DisabledByUser = true, BundledWith = e.VersionMode == "atmosphere" ? "Atmosphère" : ""
+                });
+            }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in files)
+            {
+                if (matched.Contains(f.Path)) continue;
+                string title = "", ver = "";
+                try { ReadNroNacp(fs, f.Path, out title, out ver); } catch { }
+                string label = title.Length > 0 && !title.Equals(NormNro(f.Name), StringComparison.OrdinalIgnoreCase) ? title + " (" + f.Name + ")" : f.Name;
+                if (!seen.Add(NormNro(f.Name))) continue;
+                res.Components.Add(new DetectedComponent
+                {
+                    Name = label + " (Custom / Local)", Category = "Homebrew App", Path = f.Path, Installed = "Disabled",
+                    UpdateType = HomebrewUpdateType, Custom = true, DisabledByUser = true
+                });
+            }
         }
 
         // v1.3.0: Scans /ultimate/mods/ for ARCropolis cosmetic mods (strictly on Smash Mods page).
@@ -1033,6 +1151,7 @@ namespace SwitchAutoUpdater
             foreach (var d in top)
             {
                 if (!d.IsDir || d.Name.StartsWith(".")) continue;   // skips .overlays and hidden folders
+                if (d.Name.Equals("disabled", StringComparison.OrdinalIgnoreCase)) continue;   // v1.4.12: scanned separately as Disabled
                 foreach (var f in fs.List("switch/" + d.Name))
                     if (IsNro(f)) files.Add(new NroFile { Path = "switch/" + d.Name + "/" + f.Name, Name = f.Name, Size = f.Size });
             }
@@ -1352,7 +1471,7 @@ namespace SwitchAutoUpdater
                 row.TargetPath = c.Entry != null ? c.Entry.TargetPath : "";
                 row.IsCosmeticMod = c.IsCosmeticMod;
                 row.GbInfoToml = c.InfoToml;   // v1.3.10
-                row.IsDisabled = c.IsDisabledPlugin;
+                row.IsDisabled = c.IsDisabledPlugin || c.DisabledByUser;   // v1.4.12
                 row.GameBananaId = c.GameBananaId ?? "";
                 row.GameBananaUrl = c.GameBananaUrl ?? "";
                 row.ModSubType = c.ModSubType ?? "";
@@ -1360,7 +1479,7 @@ namespace SwitchAutoUpdater
                 if (c.IsCosmeticMod)
                 {
                     row.OnSwitch = "yes";
-                    row.UpdateType = !string.IsNullOrEmpty(c.ModSubType) ? c.ModSubType : "Cosmetic Mod";
+                    row.UpdateType = "Wi-Fi Push";   // v1.4.12: consistent Update Type across all mods (mod subtype stays in Category/ModSubType)
                     if (c.IsDisabledPlugin)
                     {
                         row.Installed = "Disabled"; row.Latest = "—"; row.Status = "Disabled"; row.StatusKind = "none";
@@ -1494,6 +1613,8 @@ namespace SwitchAutoUpdater
             CompanionBundling.ApplyToRows(rows, scan, queryGitHub);
             PostPushState.Apply(rows, scan, queryGitHub);   // v1.4.7: pushed tag/SHA-256 records + pending reboot
             SourceLinks.ApplyToRows(rows, scan, queryGitHub);   // v1.4.8: linked / bundled sources + Link Source… action
+            LinkedStatusRule.Apply(rows);   // v1.4.12: unlinked -> Installed, linked with no newer update -> Up to date
+            DisableToggle.ApplyDisabledStatuses(rows, scan);   // v1.4.12: user-disabled items show Disabled
             return rows;
         }
 

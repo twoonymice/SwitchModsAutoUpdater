@@ -57,7 +57,7 @@ namespace SwitchAutoUpdater
         void DeleteDir(string rel);
     }
 
-    public class SdPushTarget : IPushTarget
+    public partial class SdPushTarget : IPushTarget
     {
         readonly string root;
         public SdPushTarget(string r) { root = r.TrimEnd('\\', '/') + "\\"; }
@@ -95,10 +95,13 @@ namespace SwitchAutoUpdater
         public void DeleteDir(string rel) { string p = P(rel); if (Directory.Exists(p)) Directory.Delete(p, false); }
     }
 
-    public class FtpPushTarget : IPushTarget
+    public partial class FtpPushTarget : IPushTarget
     {
         readonly FtpFs fs; readonly string ip; readonly int port; readonly NetworkCredential cred;
         public FtpPushTarget(FtpFs f, NetworkCredential c) { fs = f; ip = f.Ip; port = f.Port; cred = c; }
+        internal string FtpIp { get { return ip; } }
+        internal int FtpPort { get { return port; } }
+        internal NetworkCredential FtpCred { get { return cred; } }
         public string Describe() { return "Wi-Fi FTP " + ip + ":" + port; }
         FtpWebRequest Req(string rel, string method)
         {

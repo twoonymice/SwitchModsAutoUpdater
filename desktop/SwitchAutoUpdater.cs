@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.11.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.11.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.12.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.12.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -64,7 +64,15 @@ namespace SwitchAutoUpdater
         public string Asset { get { return asset; } set { Set(ref asset, value, "Asset"); } }
         public string TargetPath { get { return targetPath; } set { Set(ref targetPath, value, "TargetPath"); } }
         public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
-        public bool IsDisabled { get { return isDisabled; } set { Set(ref isDisabled, value, "IsDisabled"); } }
+        public bool IsDisabled { get { return isDisabled; } set { Set(ref isDisabled, value, "IsDisabled", "DisableToggleText", "IsDisabledState", "ShowDisableToggle"); } }
+        // v1.4.12: single Disable / Enable toggle shown to the right of the status pill.
+        public bool ShowDisableToggle { get { try { return DisableToggle.CanToggle(this); } catch { return false; } } }
+        public bool IsDisabledState { get { try { return DisableToggle.IsDisabledRow(this); } catch { return isDisabled; } } }
+        public string DisableToggleText { get { return IsDisabledState ? "Enable" : "Disable"; } }
+        public void RaiseToggleChanged()
+        {
+            Raise("IsDisabled"); Raise("ShowDisableToggle"); Raise("IsDisabledState"); Raise("DisableToggleText"); Raise("Status"); Raise("StatusKind");
+        }
         public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
         public string GameBananaUrl { get { return gameBananaUrl; } set { Set(ref gameBananaUrl, value, "GameBananaUrl"); } }
         public string ModSubType { get { return modSubType; } set { Set(ref modSubType, value, "ModSubType"); } }
@@ -105,6 +113,7 @@ namespace SwitchAutoUpdater
             LikelyCandidates = o.LikelyCandidates; GameBananaId = o.GameBananaId; LatestTip = o.LatestTip;
             Latest = o.Latest; Status = o.Status; StatusKind = o.StatusKind;
             ActionLabel = o.ActionLabel; SourceLinked = o.SourceLinked; SourceOverridden = o.SourceOverridden;   // v1.4.8
+            RaiseToggleChanged();   // v1.4.12
         }
     }
 
@@ -168,6 +177,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1412")
+            {
+                return SelfTestV1412.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1411")
             {
@@ -608,7 +622,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.11";
+        public const string AppVersion = "1.4.12";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1541,6 +1555,13 @@ namespace SwitchAutoUpdater
             selTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, selBrush));
             cellStyle.Triggers.Add(selTrigger);
             grid.CellStyle = cellStyle;
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.12: Disable / Enable toggle in the Status column
+            {
+                var b = e2.OriginalSource as Button;
+                if (b == null || !(b.Tag is string) || (string)b.Tag != "DisableToggle") return;
+                e2.Handled = true;
+                OnRowDisableToggleClick(b.DataContext as ComponentRow);
+            }));
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
             var rowSelTrigger = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
@@ -1735,8 +1756,23 @@ namespace SwitchAutoUpdater
 
         DataGridTemplateColumn StatusCol()
         {
+            // v1.4.12: status text + ONE compact Disable/Enable toggle directly to its right ("Disable" when enabled -> flips to "Enable" when disabled).
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<DockPanel LastChildFill='True'>" +
+                "<Button x:Name='toggleBtn' Tag='DisableToggle' DockPanel.Dock='Right' Content='{Binding DisableToggleText}' VerticalAlignment='Center' Margin='6,1,2,1' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False'>" +
+                "<Button.Style><Style TargetType='Button'>" +
+"<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                "<Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'>" +
+                "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
+                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                "<Setter Property='Background' Value='#2A2230'/><Setter Property='BorderBrush' Value='#5A3A44'/><Setter Property='Foreground' Value='#E3A3AE'/>" +
+                "<Style.Triggers>" +
+                "<DataTrigger Binding='{Binding ShowDisableToggle}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding IsDisabledState}' Value='True'><Setter Property='Background' Value='#17332B'/><Setter Property='BorderBrush' Value='#2F6B57'/><Setter Property='Foreground' Value='#7FE0B8'/></DataTrigger>" +
+                "<Trigger Property='IsMouseOver' Value='True'><Setter Property='BorderBrush' Value='#9AA6BF'/></Trigger>" +
+                "</Style.Triggers>" +
+                                "</Style></Button.Style></Button>" +
                 "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
                 "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
                 "<Style.Triggers>" +
@@ -1744,8 +1780,10 @@ namespace SwitchAutoUpdater
                 "<DataTrigger Binding='{Binding StatusKind}' Value='update'><Setter Property='Foreground' Value='#FFB84D'/></DataTrigger>" +
                 "<DataTrigger Binding='{Binding StatusKind}' Value='error'><Setter Property='Foreground' Value='#FF6B6B'/></DataTrigger>" +
                 "<DataTrigger Binding='{Binding StatusKind}' Value='bundled'><Setter Property='Foreground' Value='#7EB6FF'/></DataTrigger>" +
-                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DataTemplate>";
-            return new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+                "<DataTrigger Binding='{Binding StatusKind}' Value='disabled'><Setter Property='Foreground' Value='#8C93A6'/></DataTrigger>" +
+                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DockPanel></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+            return col;
         }
 
         // v1.3.0: Styled dark-mode per-row Update and Uninstall button columns (zero bright white default buttons).
@@ -2472,7 +2510,9 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (fresh != null) r.CopyFrom(fresh);
-                    else { SourceLinks.ApplyToRow(r, null, true); }
+                    else { SourceLinks.ApplyToRow(r, null, true); SourceLinks.ApplyBundleLabels(r); }
+                    LinkedStatusRule.ApplyToRow(r);   // v1.4.12: linked + no newer update -> Up to date; unlinked -> Installed
+                    r.RaiseToggleChanged();
                     AppendLog("  " + r.Component + ": source " + (r.ShowLinkSource ? "unlinked" : (r.Repo ?? "")) + " — " + r.Status + " (row refreshed in place).");
                     UpdateSummary();
                     UpdatePushButton();
@@ -2591,6 +2631,81 @@ namespace SwitchAutoUpdater
             });
             dlg.Title = chosen.Count > 1 ? "Update bundle (" + chosen.Count + " mods)" : "Update " + r.Component;
             dlg.ShowDialog();
+        }
+
+        // v1.4.12: single Disable / Enable toggle — moves/flags the item, then refreshes ONLY this row in place.
+        public int SingleRowToggleRefreshesForTest = 0;
+        public static Func<ComponentRow, bool> FtpsrvConfirmHookForTest = null;
+        public static Func<ISwitchFs> ToggleSourceHookForTest = null;
+
+        public void ToggleRowForTest(ComponentRow r) { ToggleRowEnabled(r); }
+
+        void OnRowDisableToggleClick(ComponentRow r)
+        {
+            if (r == null || (busy && !scanLoading)) return;
+            if (DisableToggle.NeedsFtpsrvConfirmation(r))
+            {
+                bool yes;
+                if (FtpsrvConfirmHookForTest != null) yes = FtpsrvConfirmHookForTest(r);
+                else yes = MessageBox.Show(this, DisableToggle.FtpsrvWarning, "Disable ftpsrv?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+                if (!yes) { AppendLog("Disable ftpsrv cancelled — nothing was changed."); return; }
+            }
+            ToggleRowEnabled(r);
+        }
+
+        void ToggleRowEnabled(ComponentRow row)
+        {
+            if (row == null || !DisableToggle.CanToggle(row)) return;
+            string mode = scanModeOverride;
+            string before = DisableToggle.ButtonText(row);
+            SetRowStatusMessage((before == "Disable" ? "Disabling " : "Enabling ") + row.Component + "…");
+            var t = new Thread(() =>
+            {
+                DisableResult res;
+                try
+                {
+                    ISwitchFs fs;
+                    if (ToggleSourceHookForTest != null) fs = ToggleSourceHookForTest();
+                    else { var l = new List<string>(); string kind; fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); }
+                    var target = fs != null ? PushEngine.Wrap(fs, null) : null;
+                    res = DisableToggle.Run(row, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
+                }
+                catch (Exception ex) { res = new DisableResult { Message = "Could not change " + row.Component + ": " + ex.Message }; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (res.Ok)
+                    {
+                        SingleRowToggleRefreshesForTest++;
+                        if (!string.IsNullOrEmpty(res.NewPath)) row.SwitchPath = res.NewPath;
+                        if (res.NowDisabled)
+                        {
+                            row.IsDisabled = true;
+                            DisableToggle.MarkDisabled(row);
+                        }
+                        else
+                        {
+                            row.IsDisabled = false;
+                            row.Installed = row.IsCosmeticMod ? "Installed" : (string.IsNullOrEmpty(row.Installed) || row.Installed == "Disabled" ? "installed" : row.Installed);
+                            bool linked = LinkedStatusRule.IsLinked(row);
+                            row.Status = linked ? (row.IsCosmeticMod ? "Up to date (GameBanana)" : "Up to date") : "Installed";
+                            row.StatusKind = "ok";
+                            if (linked && !row.IsCosmeticMod) { try { SourceLinks.ApplyBundleLabels(row); } catch { } }
+                            row.Compat = "Enabled — row refreshed in place." + (DisableToggle.KindOf(row) == DisableKind.Sysmodule || DisableToggle.KindOf(row) == DisableKind.Overlay ? " Reboot the Switch so it takes effect." : "");
+                        }
+                        row.RaiseToggleChanged();
+                        ApplyRowFilter();
+                        UpdateSummary();
+                        UpdatePushButton();
+                        SetRowStatusMessage(res.Message);
+                    }
+                    else
+                    {
+                        AppendLog(res.Message);
+                        if (busyText != null) { busyText.Text = res.Message; busyText.Foreground = res.Refused ? Accent : new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)); }
+                    }
+                }));
+            });
+            t.IsBackground = true; t.Start();
         }
 
         void OnRowUninstallClick(ComponentRow r)

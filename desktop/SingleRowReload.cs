@@ -63,13 +63,16 @@ namespace SwitchAutoUpdater
                     GameBananaClient.EvaluateStatus(prof, row.GbInfoToml, mapRef, out instDisp, out latDisp, out stText, out stKind);
                     if (!string.IsNullOrEmpty(instDisp) && instDisp != "Installed") row.Installed = instDisp;
                     row.Latest = prof != null ? latDisp : ("GameBanana #" + id);
-                    row.Status = prof != null ? stText : "Installed";
+                    row.Status = prof != null ? stText : "Up to date (GameBanana)";   // v1.4.12: linked -> Up to date when no newer update is known
                     row.StatusKind = prof != null ? stKind : "ok";
                     if (prof != null)
                     {
                         if (!string.IsNullOrEmpty(prof.ProfileUrl)) row.GameBananaUrl = prof.ProfileUrl;
                         row.Compat = "GameBanana: " + prof.Name + " (#" + prof.ModId + ")";
                     }
+                    LinkedStatusRule.ApplyToRow(row);   // v1.4.12
+                    if (row.Status == "Installed" && !string.IsNullOrEmpty(row.GameBananaId)) { row.Status = "Up to date (GameBanana)"; row.StatusKind = "ok"; }
+                    row.RaiseToggleChanged();
                     UpdateSummary();
                     UpdatePushButton();
                     string nm = prof != null && !string.IsNullOrEmpty(prof.Name) ? prof.Name : linkedName;

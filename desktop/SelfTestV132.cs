@@ -63,8 +63,8 @@ namespace SwitchAutoUpdater
                 GameBananaClient.EvaluateStatus(profV, vt, null, out i2, out l2, out s2, out k2);
                 var profV2 = GameBananaClient.ParseProfilePageJson("{\"_idRow\":324821,\"_sName\":\"Art & Style Kirby\",\"_sVersion\":\"2.0\",\"_aFiles\":[]}", "324821");
                 GameBananaClient.EvaluateStatus(profV2, vt, null, out i3, out l3, out s3, out k3);
-                bool ok = s1 == "Installed" && k1 == "ok" && s2 == "Up to date (GameBanana)" && s3 == "Update available (GameBanana)";
-                check("3. Linked GameBanana mod without local version/date/md5 shows 'Installed'", ok, "linked=" + s1 + ", same=" + s2 + ", newer=" + s3);
+                bool ok = s1 == "Up to date (GameBanana)" && k1 == "ok" && s2 == "Up to date (GameBanana)" && s3 == "Update available (GameBanana)";
+                check("3. Linked GameBanana mod without local version/date/md5 shows Up to date (GameBanana) (v1.4.12 linked-source rule)", ok, "linked=" + s1 + ", same=" + s2 + ", newer=" + s3);
             }
             catch (Exception ex) { check("3. EvaluateStatus Installed", false, ex.Message); }
 
@@ -169,7 +169,7 @@ namespace SwitchAutoUpdater
                 bool kirbyOk = kirby != null && kirby.GameBananaId == "324821";   // author match + strong similarity? see detail
                 bool readmeOk = readme != null && readme.GameBananaId == "555111";
                 bool mysteryOk = mystery != null && mystery.Latest == "Unknown" && !mystery.HasLikelyCandidates;
-                bool linkedOk = linked != null && linked.Status == "Installed";
+                bool linkedOk = linked != null && linked.Status == "Up to date (GameBanana)";
                 int hitsAfterFirst = hits;
                 var rows2 = ReleaseChecker.BuildRows(scan, null, true, new List<string>());
                 bool cacheOk = hits == hitsAfterFirst;
