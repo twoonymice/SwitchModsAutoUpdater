@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.12.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.12.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.13.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.13.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -177,6 +177,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1413")
+            {
+                return SelfTestV1413.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1412")
             {
@@ -622,7 +627,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.12";
+        public const string AppVersion = "1.4.13";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -2493,6 +2498,9 @@ namespace SwitchAutoUpdater
         public void OpenLinkSourceDialog(ComponentRow r)
         {
             if (r == null) return;
+            // v1.4.13: binary fingerprint reads the row's file read-only from the same source the scan uses (Wi-Fi FTP or offline SD).
+            string fpMode = scanModeOverride;
+            BinaryFingerprint.FsProvider = () => { var lg = new List<string>(); string k; return SwitchScanner.OpenSource(AppSettings.Load(), fpMode, lg, out k); };
             var dlg = new LinkSourceDialog(this, r, l => AppendLog(l), () => RefreshRowSourceInPlace(r));
             dlg.ShowDialog();
         }

@@ -9,6 +9,20 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.13
+
+- **Binary fingerprinting in Link Source:** when you open **Link Source** for an unlinked Switch mod or Smash plugin, the app reads that file (read-only, from the offline SD card or over Wi-Fi FTP, scanning up to about 6 MB in the background) and looks inside it for clues about where it came from:
+  - embedded `https://github.com/<owner>/<repo>` links (generic toolchain/SDK repos such as rust-lang, skyline-dev/skyline and switchbrew/libnx are ignored, and the SN0W fork is never offered);
+  - known internal symbols / crate signatures, for example `ssbu_online_deluxe_set_render_config` -> SSBU Online Deluxe (official upstream, `saad-script/ssbu-online-deluxe`), `nx_over` -> SSBU Online Deluxe (bundled up to v1.4.3, replaced in v2.0.0), `smash_present` -> a refined `smash-present` search, `moonydetect`, `switch_updater_hud`, `arcropolis`, `training_modpack`, `smashline`, `imgui_smash`, `ssbu_pia` / `pia_manager` and `ultrahand`;
+  - the NRO / OVL NACP title, author and version stored in the file's asset section.
+  A one-line status in the dialog shows what was found, for example `Binary fingerprint: Found symbol: ssbu_online_deluxe_set_render_config -> saad-script/ssbu-online-deluxe (92% match)`, and the GitHub search can use a better query derived from the fingerprint.
+- **Green Suggested Sources panel:** when there is at least one suggested source (from the binary fingerprint and/or the built-in catalog), the whole Suggested Sources box is highlighted in emerald green with the header **Suggested Sources — Most Likely**. Fingerprint suggestions show the evidence they matched.
+- **Confidence badges:** every Suggested Source and every Live GitHub match shows a `% match` badge (green ≥80%, amber 60-79%, slate <60%), and Live GitHub matches are sorted with the highest confidence first.
+
+Self-tests: 182/182 passing (167 previous + 15 new v1.4.13).
+
+SwitchUpdater.ovl and libswitch_updater_hud.nro are unchanged from v1.4.9 (overlay/HUD v1.4.0).
+
 ## What's new in v1.4.12
 
 - **Disable / Enable toggle in the Status column:** every eligible installed row on both the Switch Mods and Smash Mods pages shows **one** compact toggle directly to the right of its status. It reads **Disable** while the item is enabled and flips in place to **Enable** once disabled (and back). Only that row refreshes, with no full rescan.

@@ -17,6 +17,7 @@ namespace SwitchAutoUpdater
         public string UpdatedAt = "";
         public bool Fork = false;
         public bool Archived = false;
+        public int Confidence = 0;   // v1.4.13: 0-100 match confidence shown as a badge
         public string StarsText { get { return "★ " + Stars.ToString("N0"); } }
         public string UpdatedText
         {

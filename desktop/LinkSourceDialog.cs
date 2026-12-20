@@ -44,6 +44,21 @@ namespace SwitchAutoUpdater
         public bool AutoSearchEnabled = true;
         bool AutoSearchDone = false;
         int ghSearchSeq = 0;
+        // v1.4.13: binary fingerprint + green Suggested Sources panel + confidence badges
+        public Border SuggestionsBox;
+        public TextBlock SuggestionsHeader;
+        public TextBlock FingerprintText;
+        public FingerprintResult Fingerprint { get; private set; }
+        public List<FingerprintCandidate> DisplayedSuggestions = new List<FingerprintCandidate>();
+        public readonly List<TextBlock> SuggestionBadges = new List<TextBlock>();
+        public readonly List<TextBlock> GhBadges = new List<TextBlock>();
+        public bool FingerprintEnabled = true;
+        public bool FingerprintDone = false;
+        public bool SuggestionsHighlighted { get; private set; }
+        bool userEditedSearch = false;
+        bool ghResultsShown = false;
+        string lastGhQuery = "";
+        GhSearchResult lastGhResult = null;
 
         public void RunGitHubSearch()
         {
@@ -75,7 +90,11 @@ namespace SwitchAutoUpdater
         {
             GhResultsPanel.Children.Clear();
             GhLinkButtons.Clear();
-            GhCandidates = res != null ? res.Items : new List<GhRepoCandidate>();
+            GhBadges.Clear();
+            ghResultsShown = res != null && res.Ok;
+            lastGhResult = res; lastGhQuery = q;
+            var files0 = SourceLinks.DetectedFiles(row);
+            GhCandidates = res != null ? GitHubCandidateScore.Rank(res.Items, row != null ? row.Component : "", files0.Count > 0 ? files0[0] : "", Fingerprint) : new List<GhRepoCandidate>();
             if (res == null || !res.Ok)
             {
                 GhStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
@@ -88,7 +107,7 @@ namespace SwitchAutoUpdater
                 GhStatusText.Text = "No GitHub repos found for \"" + q + "\". Try different words, or paste a repo link below.";
                 return;
             }
-            GhStatusText.Text = GhCandidates.Count + " candidate repo(s) for \"" + q + "\" — click Link to use one.";
+            GhStatusText.Text = GhCandidates.Count + " candidate repo(s) for \"" + q + "\" — sorted by match confidence; click Link to use one.";
             foreach (var c in GhCandidates)
             {
                 var cand = c;
@@ -101,6 +120,10 @@ namespace SwitchAutoUpdater
                 DockPanel.SetDock(link, Dock.Right);
                 line.Children.Add(link);
                 GhLinkButtons.Add(link);
+                var gbadge = MakeBadge(cand.Confidence);
+                DockPanel.SetDock(gbadge, Dock.Right);
+                line.Children.Add(gbadge);
+                GhBadges.Add((TextBlock)gbadge.Child);
                 var txt = new StackPanel();
                 var head = new TextBlock { TextWrapping = TextWrapping.Wrap };
                 head.Inlines.Add(new System.Windows.Documents.Run(cand.FullName) { FontWeight = FontWeights.SemiBold, Foreground = ComboFg });
@@ -125,6 +148,108 @@ namespace SwitchAutoUpdater
             LinkBox.Text = c.FullName;
             StatusText.Text = "Selected " + c.FullName + "…";
             SaveAndCheck();
+        }
+
+        // v1.4.13: confidence badge, same color coding as the GameBanana match confidence
+        public static string BadgeText(int confidence) { return Math.Max(0, Math.Min(100, confidence)) + "% match"; }
+        public static Color BadgeColor(int confidence)
+        {
+            if (confidence >= 80) return Color.FromRgb(0x4A, 0xDE, 0x80);
+            if (confidence >= 60) return Color.FromRgb(0xFF, 0xB8, 0x4D);
+            return Color.FromRgb(0x94, 0xA3, 0xB8);
+        }
+        public static Border MakeBadge(int confidence)
+        {
+            var col = BadgeColor(confidence);
+            return new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0x33, col.R, col.G, col.B)),
+                BorderBrush = new SolidColorBrush(col), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = BadgeText(confidence), Foreground = new SolidColorBrush(col), FontSize = 11.5, FontWeight = FontWeights.SemiBold }
+            };
+        }
+
+        static readonly Brush GreenPanelBg = new SolidColorBrush(Color.FromArgb(0xCC, 0x11, 0x35, 0x26));
+        static readonly Brush GreenPanelBorder = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
+        static readonly Brush GreenHeader = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+        static readonly Brush GreenItemBg = new SolidColorBrush(Color.FromArgb(0xB3, 0x0B, 0x2A, 0x1D));
+        static readonly Brush GreenItemBorder = new SolidColorBrush(Color.FromArgb(0x99, 0x22, 0xC5, 0x5E));
+
+        public void RenderSuggestions()
+        {
+            SuggestionsPanel.Children.Clear();
+            SuggestionBadges.Clear();
+            DisplayedSuggestions = BinaryFingerprint.MergeSuggestions(Suggestions, Fingerprint);
+            bool green = DisplayedSuggestions.Count > 0;
+            SuggestionsHighlighted = green;
+            if (SuggestionsBox != null)
+            {
+                SuggestionsBox.Background = green ? GreenPanelBg : Panel;
+                SuggestionsBox.BorderBrush = green ? GreenPanelBorder : BorderCol;
+                SuggestionsBox.BorderThickness = new Thickness(green ? 1.5 : 1);
+            }
+            if (SuggestionsHeader != null)
+            {
+                SuggestionsHeader.Text = green ? "Suggested Sources — Most Likely" : "Suggested Sources";
+                SuggestionsHeader.Foreground = green ? GreenHeader : Fg;
+            }
+            if (!green) SuggestionsPanel.Children.Add(T("No known canonical source for this mod — check the live GitHub matches or paste a GitHub repo or release link below.", 12, Muted));
+            foreach (var s in DisplayedSuggestions)
+            {
+                var sg = s;
+                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                var use = B("Use", false); use.Padding = new Thickness(10, 2, 10, 2); use.Margin = new Thickness(8, 0, 0, 0);
+                use.Click += (a, b) => ApplyFingerprintSuggestion(sg);
+                DockPanel.SetDock(use, Dock.Right);
+                line.Children.Add(use);
+                var badge = MakeBadge(sg.Confidence);
+                DockPanel.SetDock(badge, Dock.Right);
+                line.Children.Add(badge);
+                SuggestionBadges.Add((TextBlock)badge.Child);
+                var txt = new StackPanel();
+                txt.Children.Add(T((sg.Mode == "bundle" ? "[Bundle] " : "[Single repo] ") + sg.Label + "  (" + sg.Repo + ")", 12, ComboFg, true));
+                if (sg.Note.Length > 0) txt.Children.Add(T(sg.Note, 11.5, green ? new SolidColorBrush(Color.FromRgb(0xC9, 0xD6, 0xCF)) : Muted));
+                if (sg.FromFingerprint && sg.Reason.Length > 0) txt.Children.Add(T(sg.Reason, 11, GreenHeader));
+                line.Children.Add(txt);
+                SuggestionsPanel.Children.Add(new Border { Background = green ? GreenItemBg : Panel, BorderBrush = green ? GreenItemBorder : BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 5, 8, 3), Margin = new Thickness(0, 0, 0, 4), Child = line });
+            }
+        }
+
+        public void ApplyFingerprintSuggestion(FingerprintCandidate s)
+        {
+            if (s == null) return;
+            LinkBox.Text = s.Repo;
+            if (s.Mode == "bundle") ScopeBundle.IsChecked = true; else ScopeSingle.IsChecked = true;
+            StatusText.Text = "Selected " + s.Label + ". Click Save & Check.";
+        }
+
+        // v1.4.13: asynchronous binary fingerprint (read-only, SD or FTP)
+        public void StartFingerprint()
+        {
+            if (!FingerprintEnabled) { FingerprintDone = true; FingerprintText.Text = ""; if (AutoSearchEnabled && !AutoSearchDone) { AutoSearchDone = true; RunGitHubSearch(); } return; }
+            FingerprintText.Text = "Scanning binary fingerprint…";
+            var t = new Thread(() =>
+            {
+                FingerprintResult fp;
+                try { fp = BinaryFingerprint.InspectRow(row); } catch (Exception ex) { fp = new FingerprintResult { Error = ex.GetType().Name }; }
+                try { Dispatcher.BeginInvoke(new Action(() => ApplyFingerprint(fp))); } catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        public void ApplyFingerprint(FingerprintResult fp)
+        {
+            Fingerprint = fp;
+            FingerprintDone = true;
+            FingerprintText.Text = fp != null ? fp.StatusLine : "";
+            FingerprintText.ToolTip = fp != null && fp.DetectedSignals.Count > 0 ? string.Join("\n", fp.DetectedSignals.ToArray()) : null;
+            RenderSuggestions();
+            if (fp != null && fp.Ok && fp.ImprovedSearchQuery.Length > 0 && !userEditedSearch && GhSearchRuns == 0)
+                GhSearchBox.Text = fp.ImprovedSearchQuery;
+            if (AutoSearchEnabled && !AutoSearchDone) { AutoSearchDone = true; RunGitHubSearch(); }
+            else if (ghResultsShown && lastGhResult != null) ShowGitHubResults(lastGhQuery, lastGhResult);
         }
 
         public bool SkipValidationForTest = false;
@@ -163,27 +288,19 @@ namespace SwitchAutoUpdater
             string note = SourceLinks.SourceNote(r != null ? r.CatalogId : "");
             if (note.Length > 0) root.Children.Add(T(note, 12, new SolidColorBrush(Color.FromRgb(0x7E, 0xB6, 0xFF))));
 
-            // 2. Suggested sources
+            // 2. Suggested sources (v1.4.13: whole panel highlighted green when there is at least one suggestion; confidence badges)
             root.Children.Add(new Border { Height = 8 });
-            root.Children.Add(T("Suggested Sources — click Use on a standalone repo or a bundle", 13, Fg, true));
             SuggestionsPanel = new StackPanel();
             Suggestions = SourceLinks.Suggestions(r != null ? r.CatalogId : "", r != null ? r.Component : "");
-            if (Suggestions.Count == 0) SuggestionsPanel.Children.Add(T("No known canonical source for this mod — paste a GitHub repo or release link below.", 12, Muted));
-            foreach (var s in Suggestions)
-            {
-                var sg = s;
-                var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                var use = B("Use", false); use.Padding = new Thickness(10, 2, 10, 2); use.Margin = new Thickness(8, 0, 0, 0);
-                use.Click += (a, b) => ApplySuggestion(sg);
-                DockPanel.SetDock(use, Dock.Right);
-                line.Children.Add(use);
-                var txt = new StackPanel();
-                txt.Children.Add(T((sg.Mode == "bundle" ? "[Bundle] " : "[Single repo] ") + sg.Label + "  (" + sg.Repo + ")", 12, ComboFg, true));
-                if (sg.Note.Length > 0) txt.Children.Add(T(sg.Note, 11.5, Muted));
-                line.Children.Add(txt);
-                SuggestionsPanel.Children.Add(new Border { Background = Panel, BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 5, 8, 3), Child = line });
-            }
-            root.Children.Add(SuggestionsPanel);
+            var sugInner = new StackPanel();
+            SuggestionsHeader = T("Suggested Sources — click Use on a standalone repo or a bundle", 13, Fg, true);
+            sugInner.Children.Add(SuggestionsHeader);
+            FingerprintText = T(FingerprintEnabled ? "Scanning binary fingerprint…" : "", 11.5, new SolidColorBrush(Color.FromRgb(0xA7, 0xF3, 0xD0)));
+            sugInner.Children.Add(FingerprintText);
+            sugInner.Children.Add(SuggestionsPanel);
+            SuggestionsBox = new Border { Background = Panel, BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 8, 10, 6), Child = sugInner };
+            root.Children.Add(SuggestionsBox);
+            RenderSuggestions();
 
             // v1.4.11: live GitHub matches (searched automatically when the dialog opens)
             root.Children.Add(new Border { Height = 8 });
@@ -195,6 +312,7 @@ namespace SwitchAutoUpdater
             searchRow.Children.Add(GhSearchBtn);
             GhSearchBox = new TextBox { Background = ComboBg, Foreground = ComboFg, CaretBrush = ComboFg, BorderBrush = BorderCol, BorderThickness = new Thickness(1), Padding = new Thickness(8, 5, 8, 5), Text = GitHubRepoSearch.QueryForRow(r) };
             GhSearchBox.KeyDown += (a, b) => { if (b.Key == System.Windows.Input.Key.Enter) { b.Handled = true; RunGitHubSearch(); } };
+            GhSearchBox.TextChanged += (a, b) => { if (GhSearchBox.IsKeyboardFocusWithin) userEditedSearch = true; };
             searchRow.Children.Add(GhSearchBox);
             root.Children.Add(searchRow);
             GhSearchBtn.Click += (a, b) => RunGitHubSearch();
@@ -251,7 +369,12 @@ namespace SwitchAutoUpdater
             btns.Children.Add(rightBtns);
             root.Children.Add(btns);
             Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            Loaded += (a, b) => { if (!AutoSearchDone) { AutoSearchDone = true; if (AutoSearchEnabled) RunGitHubSearch(); else GhStatusText.Text = "Click Search GitHub to look for matching repos."; } };
+            Loaded += (a, b) =>
+            {
+                if (FingerprintDone) return;
+                if (!AutoSearchEnabled) GhStatusText.Text = "Click Search GitHub to look for matching repos.";
+                StartFingerprint();   // v1.4.13: fingerprint first, then the live GitHub auto-search (possibly with an improved query)
+            };
         }
 
         static string CatalogDefaultRepo(ComponentRow r)
@@ -276,6 +399,11 @@ namespace SwitchAutoUpdater
             var eff = SourceLinks.Resolve(row.CatalogId ?? "", CatalogDefaultRepo(row));
             string member = SourceLinks.DefaultMember(row);
             var sug = Suggestions.FirstOrDefault(s => s.Repo.Equals(n.Repo, StringComparison.OrdinalIgnoreCase));
+            if (sug == null)
+            {
+                var ds = DisplayedSuggestions.FirstOrDefault(s => s.Repo.Equals(n.Repo, StringComparison.OrdinalIgnoreCase));   // v1.4.13 fingerprint suggestion
+                if (ds != null) sug = new SourceSuggestion { Repo = ds.Repo, Label = ds.Label, Note = ds.Note, Mode = ds.Mode, BundleId = ds.BundleId, MemberFile = ds.MemberFile };
+            }
             if (sug != null && sug.MemberFile.Length > 0) member = sug.MemberFile;
             string bundleId = "";
             if (bundle)

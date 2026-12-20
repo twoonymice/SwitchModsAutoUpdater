@@ -336,7 +336,7 @@ namespace SwitchAutoUpdater
             return List(dir).Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
-        public byte[] ReadBytes(string rel, int maxBytes)
+        public virtual byte[] ReadBytes(string rel, int maxBytes)
         {
             try
             {
@@ -355,7 +355,7 @@ namespace SwitchAutoUpdater
         }
 
         // Reads count bytes starting at offset (FTP REST). Used for NRO asset/NACP metadata without downloading whole apps.
-        public byte[] ReadRange(string rel, long offset, int count)
+        public virtual byte[] ReadRange(string rel, long offset, int count)
         {
             try
             {
