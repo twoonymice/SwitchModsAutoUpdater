@@ -21,6 +21,7 @@ namespace SwitchAutoUpdater
         public bool Custom = false;
         // v1.2.3: single release asset placed at a fixed SD path (e.g. asset "geoip.bin" -> target_path "ultimate/moonydetect/geoip.bin").
         public string Asset = "", TargetPath = "";
+        public string CompanionOf = "";   // v1.3.5: catalog id of the parent mod this data/companion file belongs to (bundled into the parent's single row)
         public bool IsAssetComponent { get { return Asset.Length > 0 && TargetPath.Length > 0; } }
     }
 
@@ -130,6 +131,8 @@ namespace SwitchAutoUpdater
                 e.Custom = JsonLite.Bool(o, "custom", false);
                 e.Asset = JsonLite.Str(o, "asset");
                 e.TargetPath = JsonLite.Str(o, "target_path").Replace('\\', '/').TrimStart('/');
+                e.CompanionOf = JsonLite.Str(o, "companion_of").Trim();
+                if (e.CompanionOf.Length == 0 && e.Id == "moonydetect-geoip") e.CompanionOf = "moonydetect";   // v1.3.5: older catalogs without companion_of
                 // detect block
                 string det = o;
                 int di = o.IndexOf("\"detect\"", StringComparison.Ordinal);
@@ -147,7 +150,7 @@ namespace SwitchAutoUpdater
             return list;
         }
 
-        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "enabled" }, StringComparer.Ordinal);
+        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "companion_of", "enabled" }, StringComparer.Ordinal);
 
         public static void Save(List<CatalogEntry> list)
         {
@@ -181,6 +184,7 @@ namespace SwitchAutoUpdater
                 if (e.Custom) sb.Append(",\"custom\":true");
                 if (e.Asset.Length > 0) sb.Append(",\"asset\":\"" + JsonLite.Esc(e.Asset) + "\"");
                 if (e.TargetPath.Length > 0) sb.Append(",\"target_path\":\"" + JsonLite.Esc(e.TargetPath) + "\"");
+                if (e.CompanionOf.Length > 0) sb.Append(",\"companion_of\":\"" + JsonLite.Esc(e.CompanionOf) + "\"");
                 foreach (var oo in oldObjs)
                 {
                     if (!string.Equals(JsonLite.Str(oo, "id"), e.Id, StringComparison.OrdinalIgnoreCase)) continue;
@@ -577,6 +581,11 @@ namespace SwitchAutoUpdater
         public string GameBananaUrl = "";     // v1.3.0: GameBanana mod profile URL
         public ModInfoToml InfoToml = null;   // v1.3.0: parsed info.toml if present
         public GbModMapping GbMapping = null; // v1.3.0: saved mapping from gamebanana_mods.json
+        public string ModFolder = "";         // v1.3.5: folder name in /ultimate/mods/
+        public string ModAuthors = "";        // v1.3.5: info.toml authors
+        public string GbIdSource = "";        // v1.3.5: info.toml | readme | mapping
+        public List<DetectedComponent> Companions = new List<DetectedComponent>();   // v1.3.5: companion/data files bundled into this row
+        public CatalogEntry CompanionParent = null;   // v1.3.5: set when this component is an orphan companion shown under its parent's name
         public string BundledWith = "";   // e.g. "Atmosphère" for apps shipped inside the Atmosphère release
         public string VersionNote = "";   // explanation when the installed version cannot be compared with GitHub releases
         public bool NotInstalled = false; // v1.2.3: asset component (e.g. MoonyDetect GeoIP DB) whose target_path is missing
@@ -861,6 +870,7 @@ namespace SwitchAutoUpdater
                 res.Log.Add("Smash scan: " + plugins.Count + " active plugin(s), " + disabledPlugins.Count + " disabled plugin(s), " + modCount + " cosmetic mod(s) in /ultimate/mods/.");
             }
 
+            CompanionBundling.Merge(res, catalog);
             res.Log.Add("Scan (" + scope + ") of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected.");
             return res;
         }
@@ -887,9 +897,10 @@ namespace SwitchAutoUpdater
 
                 string subType = (toml != null && !string.IsNullOrEmpty(toml.Category)) ? toml.Category : "";
                 int childCount = 0;
+                List<FsEntry> children = null;
                 try
                 {
-                    var children = fs.List(relPath);
+                    children = fs.List(relPath);
                     childCount = children.Count;
                     if (string.IsNullOrEmpty(subType))
                     {
@@ -909,6 +920,13 @@ namespace SwitchAutoUpdater
                 GbModMapping mapping;
                 mappings.TryGetValue(folder, out mapping);
                 string gbId = (toml != null && !string.IsNullOrEmpty(toml.GameBananaId)) ? toml.GameBananaId : (mapping != null ? mapping.ModId : "");
+                string gbSrc = (toml != null && !string.IsNullOrEmpty(toml.GameBananaId)) ? "info.toml" : (gbId.Length > 0 ? "mapping" : "");
+                // v1.3.5: no GameBanana link in info.toml/mapping -> look for one in small readme/credits text files already listed in the folder.
+                if (gbId.Length == 0 && children != null)
+                {
+                    string rid = GameBananaDiscovery.FindGameBananaIdInFolderText(fs, relPath, children);
+                    if (rid.Length > 0) { gbId = rid; gbSrc = "readme"; }
+                }
                 string gbUrl = !string.IsNullOrEmpty(gbId) ? ("https://gamebanana.com/mods/" + gbId) : (mapping != null ? mapping.Url : "");
                 string displayName = (toml != null && !string.IsNullOrEmpty(toml.DisplayName)) ? toml.DisplayName : folder;
                 string installedVer = (toml != null && !string.IsNullOrEmpty(toml.Version)) ? toml.Version : (mapping != null && !string.IsNullOrEmpty(mapping.InstalledVersion) ? mapping.InstalledVersion : (isDisabled ? "Disabled" : "Installed (" + childCount + " item" + (childCount == 1 ? "" : "s") + ")"));
@@ -928,7 +946,10 @@ namespace SwitchAutoUpdater
                     GameBananaId = gbId,
                     GameBananaUrl = gbUrl,
                     InfoToml = toml,
-                    GbMapping = mapping
+                    GbMapping = mapping,
+                    ModFolder = folder,
+                    ModAuthors = toml != null ? (toml.Authors ?? "") : "",
+                    GbIdSource = gbSrc
                 });
                 count++;
             }
@@ -1315,7 +1336,6 @@ namespace SwitchAutoUpdater
         public static List<ComponentRow> BuildRows(ScanResult scan, Dictionary<string, string> knownVersions, bool queryGitHub, List<string> log)
         {
             var rows = new List<ComponentRow>();
-            int gbSearchBudget = 5;
             foreach (var c in scan.Components)
             {
                 if (c.Disabled) continue;
@@ -1344,17 +1364,20 @@ namespace SwitchAutoUpdater
                         rows.Add(row); continue;
                     }
                     string gbId = c.GameBananaId ?? "";
-                    if (queryGitHub && string.IsNullOrEmpty(gbId) && gbSearchBudget > 0)
+                    GbMatchResult match = null;
+                    if (queryGitHub && gbId.Length == 0)
                     {
-                        gbSearchBudget--;
-                        gbId = GameBananaClient.TryHighConfidenceSearchSsbu(c.Name);
-                        if (!string.IsNullOrEmpty(gbId))
+                        // v1.3.5: smarter discovery - cleaned titles, author boost, ranked candidates (cached per scan session).
+                        match = GameBananaDiscovery.FindCandidates(c.ModFolder, c.Name, c.ModAuthors, true);
+                        if (match.AutoLinkId.Length > 0)
                         {
+                            gbId = match.AutoLinkId;
                             row.GameBananaId = gbId;
                             row.GameBananaUrl = "https://gamebanana.com/mods/" + gbId;
+                            if (log != null) log.Add("GameBanana auto-linked /ultimate/mods/" + c.ModFolder + " -> #" + gbId + " (" + match.AutoLinkReason + ").");
                         }
                     }
-                    if (queryGitHub && !string.IsNullOrEmpty(gbId))
+                    if (queryGitHub && gbId.Length > 0)
                     {
                         scan.QueriedRepos.Add("gamebanana:" + gbId);
                         var prof = GameBananaClient.FetchProfile(gbId, true);
@@ -1370,9 +1393,25 @@ namespace SwitchAutoUpdater
                     else
                     {
                         row.Installed = c.Installed;
-                        row.Latest = !string.IsNullOrEmpty(gbId) ? ("GB #" + gbId) : "Local";
+                        if (gbId.Length > 0)
+                        {
+                            row.Latest = "GB #" + gbId;
+                        }
+                        else
+                        {
+                            // v1.3.5: unlinked cosmetic mods show "Unknown" / "Unknown (N)" instead of "Local".
+                            if (match == null) match = GameBananaDiscovery.FindCandidates(c.ModFolder, c.Name, c.ModAuthors, false);
+                            row.LikelyCandidates = match.Candidates ?? new List<GbSearchCandidate>();
+                            row.CandidateQueries = match.Queries ?? new List<string>();
+                            row.ModAuthors = c.ModAuthors ?? "";
+                            row.ModFolder = c.ModFolder ?? "";
+                            row.Latest = row.LikelyCandidates.Count > 0 ? ("Unknown (" + row.LikelyCandidates.Count + ")") : "Unknown";
+                            row.LatestTip = match.Offline && queryGitHub ? "GameBanana could not be reached. Click Update to link a GameBanana URL manually." : GameBananaDiscovery.CandidatesTooltip(row.LikelyCandidates);
+                        }
                         row.Status = "Installed"; row.StatusKind = "ok";
                         row.Compat = "Cosmetic mod in /" + row.SwitchPath + " — click Update to link GameBanana or replace from PC";
+                        if (gbId.Length == 0 && row.LikelyCandidates != null && row.LikelyCandidates.Count > 0)
+                            row.Compat = row.LikelyCandidates.Count + " likely GameBanana match" + (row.LikelyCandidates.Count == 1 ? "" : "es") + " — click Match to review & link";
                     }
                     rows.Add(row); continue;
                 }
@@ -1448,6 +1487,7 @@ namespace SwitchAutoUpdater
                 else { row.Status = "Installed newer than latest release"; row.StatusKind = "ok"; row.Compat = "—"; }
                 rows.Add(row);
             }
+            CompanionBundling.ApplyToRows(rows, scan, queryGitHub);
             return rows;
         }
 

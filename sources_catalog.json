@@ -1082,6 +1082,7 @@
     },
     {
       "id": "moonydetect-geoip",
+      "companion_of": "moonydetect",
       "name": "MoonyDetect GeoIP DB",
       "category": "Smash Plugin",
       "repo": "twoonymice/MoonyDetect",

@@ -70,11 +70,16 @@ namespace SwitchAutoUpdater
         public string GameBananaId = "";
         public string GameBananaUrl = "";
         public string Category = "";
+        public string Authors = "";       // v1.3.5: info.toml authors/author
+        public string Description = "";   // v1.3.5: info.toml description
+        public string Url = "";           // v1.3.5: info.toml url field as written
     }
 
     public static class GameBananaClient
     {
+        // v1.3.5: internal JSON/HTTP helpers exposed to GameBananaDiscovery.
         public const int SsbuGameId = 6498;
+        public static Func<string, GbModProfile> ProfileFetchHook = null;   // v1.3.5: self-test stub
         static readonly Dictionary<string, GbModProfile> ProfileCache = new Dictionary<string, GbModProfile>(StringComparer.OrdinalIgnoreCase);
 
         public static string MappingPath
@@ -103,7 +108,10 @@ namespace SwitchAutoUpdater
             if (mVer.Success) info.Version = mVer.Groups[1].Value.Trim();
             var mCat = Regex.Match(text, @"^\s*category\s*=\s*""([^""]+)""", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             if (mCat.Success) info.Category = mCat.Groups[1].Value.Trim();
-            var mGb = Regex.Match(text, @"https?://(?:www\.)?gamebanana\.com/mods/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
+            info.Authors = GameBananaDiscovery.ParseTomlAuthors(text);
+            info.Description = GameBananaDiscovery.ParseTomlDescription(text);
+            info.Url = GameBananaDiscovery.ParseTomlUrl(text);
+            var mGb = Regex.Match(text, @"(?:https?://)?(?:www\.)?gamebanana\.com/mods/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
             if (mGb.Success)
             {
                 info.GameBananaId = mGb.Groups[1].Value;
@@ -112,32 +120,32 @@ namespace SwitchAutoUpdater
             return info;
         }
 
-        static string JsonUnescape(string s)
+        internal static string JsonUnescape(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
             return s.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\").Replace("\\n", "\n").Replace("\\r", "").Replace("\\t", "\t");
         }
 
-        static string JsonEscape(string s)
+        internal static string JsonEscape(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
             return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n");
         }
 
-        static string JsonStr(string json, string key)
+        internal static string JsonStr(string json, string key)
         {
             var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
             return m.Success ? JsonUnescape(m.Groups[1].Value) : "";
         }
 
-        static long JsonLong(string json, string key)
+        internal static long JsonLong(string json, string key)
         {
             var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(\\d+)");
             long v;
             return m.Success && long.TryParse(m.Groups[1].Value, out v) ? v : 0;
         }
 
-        static string ExtractJsonArray(string json, string key)
+        internal static string ExtractJsonArray(string json, string key)
         {
             var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\\[");
             if (!m.Success) return "";
@@ -162,7 +170,7 @@ namespace SwitchAutoUpdater
             return "";
         }
 
-        static List<string> SplitTopLevelObjects(string arrayJson)
+        internal static List<string> SplitTopLevelObjects(string arrayJson)
         {
             var list = new List<string>();
             if (string.IsNullOrEmpty(arrayJson)) return list;
@@ -221,7 +229,7 @@ namespace SwitchAutoUpdater
             return string.IsNullOrEmpty(p.Name) && p.Files.Count == 0 ? null : p;
         }
 
-        static string HttpGet(string url)
+        internal static string HttpGet(string url)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var req = (HttpWebRequest)WebRequest.Create(url);
@@ -238,6 +246,7 @@ namespace SwitchAutoUpdater
         {
             modId = ExtractModId(modId);
             if (string.IsNullOrEmpty(modId)) return null;
+            if (ProfileFetchHook != null) return ProfileFetchHook(modId);   // v1.3.5: self-test stub
             if (useCache)
             {
                 lock (ProfileCache)
@@ -335,7 +344,7 @@ namespace SwitchAutoUpdater
             }
             else
             {
-                statusText = "GameBanana #" + profile.ModId;
+                statusText = "Installed";   // v1.3.5: linked to GameBanana but nothing local to compare -> simply Installed
                 statusKind = "ok";
             }
         }

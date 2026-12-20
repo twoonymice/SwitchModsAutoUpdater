@@ -251,7 +251,7 @@ namespace SwitchAutoUpdater
                     && !smRows.Any(r => r.Category == "CFW" || r.Category == "Sysmodule" || r.Category == "Overlay" || r.Category == "Homebrew App");
                 bool smHasAll = smRows.Any(r => r.Category == "Smash Plugin" && !r.IsDisabled)
                     && smRows.Any(r => r.Category == "Smash Plugin" && r.IsDisabled)
-                    && smRows.Any(r => r.Category == "Smash Data")
+                    && smRows.Count(r => r.Component == "MoonyDetect") == 1 && !smRows.Any(r => r.Component == "MoonyDetect GeoIP DB")   // v1.3.5: geoip.bin bundled into the MoonyDetect row
                     && smRows.Any(r => r.Category == "Cosmetic Mod" && r.Component == "Test Mario Skin" && r.GameBananaId == "57503");
                 check("1b. SmashOnly scan excludes Switch & finds plugins/disabled/data/cosmetics", smNoSwitch && smHasAll, "rows=" + smRows.Count + ", ScannedSwitch=" + smScan.ScannedSwitchPaths + ", ScannedSmash=" + smScan.ScannedSmashPaths);
             }

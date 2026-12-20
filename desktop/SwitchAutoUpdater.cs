@@ -24,8 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.5.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -50,6 +50,15 @@ namespace SwitchAutoUpdater
         public string GameBananaId { get; set; }
         public string GameBananaUrl { get; set; }
         public string ModSubType { get; set; }
+        public List<GbSearchCandidate> LikelyCandidates { get; set; }   // v1.3.5: ranked GameBanana candidates for unlinked cosmetic mods
+        public List<string> CandidateQueries { get; set; }
+        public string ModAuthors { get; set; }
+        public string ModFolder { get; set; }
+        public string LatestTip { get; set; }
+        public bool HasLikelyCandidates { get { return IsCosmeticMod && string.IsNullOrEmpty(GameBananaId) && LikelyCandidates != null && LikelyCandidates.Count > 0; } }
+        public bool IsUnlinkedCosmetic { get { return IsCosmeticMod && string.IsNullOrEmpty(GameBananaId); } }
+        public string MatchButtonText { get { return HasLikelyCandidates ? "Match" : "Find"; } }
+        public string CompanionPaths { get; set; }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
         public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
     }
 
@@ -113,6 +122,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v132")
+            {
+                return SelfTestV132.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v131")
             {
@@ -508,7 +522,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.1";
+        public const string AppVersion = "1.3.5";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1215,7 +1229,7 @@ namespace SwitchAutoUpdater
 
             grid.Columns.Add(TextCol("Component", "Component", 230, true));
             grid.Columns.Add(TextCol("Installed", "Installed", 185, false));
-            grid.Columns.Add(TextCol("Latest (GitHub)", "Latest", 110, false));
+            grid.Columns.Add(LatestCol());   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
             grid.Columns.Add(StatusCol());
             grid.Columns.Add(TextCol("Update Type", "UpdateType", 110, false));
             grid.Columns.Add(TextCol("On Switch", "OnSwitch", 80, false));
@@ -1224,6 +1238,14 @@ namespace SwitchAutoUpdater
             grid.Columns.Add(compat);
             grid.Columns.Add(ActionButtonCol("Update", false));
             grid.Columns.Add(ActionButtonCol("Uninstall", true));
+            // v1.3.5: compact "Match" buttons inside the Latest column (routed click).
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>
+            {
+                var b = e2.OriginalSource as Button;
+                if (b == null || !(b.Tag is string) || (string)b.Tag != "GbMatch") return;
+                e2.Handled = true;
+                OnRowMatchClick(b.DataContext as ComponentRow);
+            }));
 
             var groupHeader = (DataTemplate)XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
@@ -1257,6 +1279,27 @@ namespace SwitchAutoUpdater
             st.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
             if (bold) st.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
             col.ElementStyle = st;
+            return col;
+        }
+
+        // v1.3.5: "Latest" column. Unlinked cosmetic mods show "Unknown" / "Unknown (N)" with a tooltip of likely
+        // GameBanana matches, plus a compact "Match" button (only when likely candidates exist) that opens the picker.
+        DataGridTemplateColumn LatestCol()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<DockPanel LastChildFill='True' ToolTip='{Binding LatestTip}'>" +
+                "<Button DockPanel.Dock='Right' Content='Match' FontSize='10.5' FontWeight='SemiBold' Padding='5,0,5,0' Margin='4,3,2,3' Height='21' Cursor='Hand' " +
+                "Background='#2B3A55' BorderBrush='#4C8DFF' BorderThickness='1' Foreground='#9CC2FF' ToolTip='{Binding LatestTip}' Tag='GbMatch'>" +
+                "<Button.Style><Style TargetType='Button'>" +
+                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border CornerRadius='4' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
+                "<Style.Triggers><DataTrigger Binding='{Binding HasLikelyCandidates}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +
+                "<Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#4C8DFF'/><Setter Property='Foreground' Value='White'/></Trigger></Style.Triggers>" +
+                "</Style></Button.Style></Button>" +
+                "<TextBlock Text='{Binding Latest}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>" +
+                "</DockPanel></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Latest", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 124 };
             return col;
         }
 
@@ -1622,6 +1665,15 @@ namespace SwitchAutoUpdater
         void OpenConnectGuide()
         {
             var dlg = new ConnectGuideDialog(this, () => OpenSettings(), () => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false), () => OpenStarter());
+            dlg.ShowDialog();
+        }
+
+        // v1.3.5: opens the GameBanana candidates picker for an unlinked cosmetic mod.
+        void OnRowMatchClick(ComponentRow r)
+        {
+            if (r == null || busy) return;
+            Action afterDone = () => { AppendLog("Refreshing after linking " + r.Component + " to GameBanana…"); RunUniversalScan("Refresh after GameBanana link", null, false); };
+            var dlg = new GameBananaCandidatesDialog(this, r, l => AppendLog(l), afterDone);
             dlg.ShowDialog();
         }
 
@@ -2275,7 +2327,7 @@ namespace SwitchAutoUpdater
             if (rows.Count > 0)
                 everything = rows.Where(r => { var b = mk(r); return b.Repo.Length > 0 || r.OnSwitch == "yes"; }).Select(mk).GroupBy(b => b.Name).Select(g => g.First()).ToList();
             else
-                everything = cat.Where(c => c.Enabled && c.Repo.Length > 0).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
+                everything = cat.Where(c => c.Enabled && c.Repo.Length > 0 && !CompanionBundling.IsCompanion(c)).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
             var dlg = new BundleDialog(this, updates, selected, everything);
             dlg.ShowDialog();
         }

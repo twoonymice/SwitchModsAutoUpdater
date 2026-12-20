@@ -100,6 +100,7 @@ namespace SwitchAutoUpdater
             if (!string.IsNullOrEmpty(row.SwitchPath))
             {
                 req.TargetPaths.Add(row.SwitchPath.Trim('/'));
+                AddCompanionPaths(req, row, catalog);
                 return req;
             }
             if (!string.IsNullOrEmpty(row.TargetPath))
@@ -119,6 +120,37 @@ namespace SwitchAutoUpdater
                 }
             }
             return req;
+        }
+
+        // v1.3.5: uninstalling a parent mod also removes its bundled companion/data files (e.g. MoonyDetect -> /ultimate/moonydetect/geoip.bin),
+        // and an orphan companion row shown under the parent's name also removes the parent's plugin file.
+        static void AddCompanionPaths(UninstallRequest req, ComponentRow row, List<CatalogEntry> catalog)
+        {
+            if (catalog == null) catalog = Catalog.Load();
+            string id = row.CatalogId ?? "";
+            foreach (var ce in CompanionBundling.CompanionsOf(id, catalog))
+            {
+                string tp = (ce.TargetPath ?? "").Trim('/');
+                if (tp.Length > 0 && !req.TargetPaths.Contains(tp, StringComparer.OrdinalIgnoreCase)) req.TargetPaths.Add(tp);
+            }
+            foreach (var tp in (row.CompanionPaths ?? "").Split(';'))
+            {
+                string t = tp.Trim().Trim('/');
+                if (t.Length > 0 && !req.TargetPaths.Contains(t, StringComparer.OrdinalIgnoreCase)) req.TargetPaths.Add(t);
+            }
+            var self = catalog.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (self != null)
+            {
+                // Orphan companion row: include the parent plugin file.
+                var comp = catalog.FirstOrDefault(c => CompanionBundling.IsCompanion(c) && req.TargetPaths.Contains((c.TargetPath ?? "").Trim('/'), StringComparer.OrdinalIgnoreCase) && string.Equals(c.CompanionOf, id, StringComparison.OrdinalIgnoreCase));
+                if (comp != null && self.Category == "Smash Plugin")
+                {
+                    string plugDir = "atmosphere/contents/" + Catalog.SmashTitleId() + "/romfs/skyline/plugins/";
+                    foreach (var f in self.Files) if (!req.TargetPaths.Contains(plugDir + f, StringComparer.OrdinalIgnoreCase)) req.TargetPaths.Add(plugDir + f);
+                    if (self.Patterns.Count > 0 && self.Id == "moonydetect" && !req.TargetPaths.Contains(plugDir + "libmoonydetect.nro", StringComparer.OrdinalIgnoreCase)) req.TargetPaths.Add(plugDir + "libmoonydetect.nro");
+                    if (self.Files.Count == 0 && self.Id == "moonydetect") req.TargetPaths.Add(plugDir + "libmoonydetect.nro");
+                }
+            }
         }
 
         static bool SafePath(string rel)
@@ -518,6 +550,8 @@ namespace SwitchAutoUpdater
         TextBlock gbInfoText, statusText;
         Button gbResolveBtn, gbUpdateBtn, localZipBtn, localFolderBtn, closeBtn;
         GbModProfile currentProfile;
+        GbCandidatesPanel candPanel;   // v1.3.5
+        bool linkedHere = false;       // v1.3.5
 
         public CosmeticModUpdateDialog(Window owner, ComponentRow row, Func<ISwitchFs> openTarget, Action<string> log, Action onDone)
         {
@@ -528,7 +562,7 @@ namespace SwitchAutoUpdater
             this.onDone = onDone;
 
             Title = "Update Cosmetic Mod — " + row.Component;
-            Width = 600; SizeToContent = SizeToContent.Height;
+            Width = 660; SizeToContent = SizeToContent.Height;
             Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             ResizeMode = ResizeMode.NoResize;
@@ -565,6 +599,20 @@ namespace SwitchAutoUpdater
             gbUpdateBtn.IsEnabled = false;
             gbUpdateBtn.Click += (s, e) => UpdateFromGameBanana();
             gbSp.Children.Add(gbUpdateBtn);
+            // v1.3.5: ranked GameBanana candidates with Search / Link / Open Page.
+            gbSp.Children.Add(new TextBlock { Text = "Likely GameBanana matches", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 4, 0, 6) });
+            candPanel = new GbCandidatesPanel(row, log, (c, p) =>
+            {
+                linkedHere = true;
+                currentProfile = p;
+                gbUrlBox.Text = p != null ? p.ProfileUrl : c.ProfileUrl;
+                var pf = p != null ? p.PrimaryFile : null;
+                gbInfoText.Text = (p != null ? p.Name : c.Name) + "  ·  Linked" + (p != null ? "  ·  Latest: " + p.LatestDisplay : "") + (pf != null ? "  ·  File: " + pf.FileName : "");
+                gbInfoText.Foreground = Green;
+                gbUpdateBtn.IsEnabled = pf != null;
+            });
+            gbSp.Children.Add(candPanel);
+
             gbBorder.Child = gbSp;
             root.Children.Add(gbBorder);
 
@@ -596,6 +644,7 @@ namespace SwitchAutoUpdater
 
             Content = root;
             Loaded += (s, e) => { if (!string.IsNullOrEmpty(row.GameBananaId)) ResolveGbUrlAsync(); };
+            Closed += (s, e) => { if (linkedHere && onDone != null) onDone(); };   // v1.3.5: refresh the row after linking
         }
 
         static string ExtractModFolder(ComponentRow r)

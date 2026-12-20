@@ -208,6 +208,31 @@ namespace SwitchAutoUpdater
 
         public static BundleOutcome BuildOne(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress)
         {
+            var o = BuildOneCore(it, bundle, work, skipped, progress);
+            // v1.3.5: a parent mod also stages its bundled companion/data files (e.g. MoonyDetect -> geoip.bin at ultimate/moonydetect/).
+            if (o.Ok && !(it.Asset.Length > 0 && it.TargetPath.Length > 0))
+            {
+                try
+                {
+                    var cat = Catalog.Load();
+                    var parent = cat.FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase));
+                    if (parent != null)
+                        foreach (var ce in CompanionBundling.CompanionsOf(parent.Id, cat))
+                        {
+                            if (ce.Asset.Length == 0 || ce.TargetPath.Length == 0) continue;
+                            var co = new BundleOutcome { Name = ce.Name };
+                            co = BuildAsset(new BundleItem { Name = ce.Name, Category = ce.Category, Repo = ce.Repo.Length > 0 ? ce.Repo : it.Repo, Asset = ce.Asset, TargetPath = ce.TargetPath }, bundle, work, skipped, progress, co);
+                            if (co.Ok) { o.Files.AddRange(co.Files); if (progress != null) progress("Bundled companion " + ce.Name + ": " + co.Detail); }
+                            else { o.Ok = false; o.Detail = "Companion " + ce.Name + " failed: " + co.Detail; if (progress != null) progress(o.Detail); }
+                        }
+                }
+                catch (Exception ex) { if (progress != null) progress("Companion files: " + ex.Message); }
+            }
+            return o;
+        }
+
+        static BundleOutcome BuildOneCore(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress)
+        {
             var o = new BundleOutcome { Name = it.Name };
             if (it.Repo.Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
             if (it.Asset.Length > 0 && it.TargetPath.Length > 0) return BuildAsset(it, bundle, work, skipped, progress, o);
