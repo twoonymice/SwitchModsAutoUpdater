@@ -26,7 +26,7 @@ namespace SwitchAutoUpdater
         static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
 
         ComboBox modeBox, sdBox;
-        TextBox hostBox, portBox, userBox, manifestBox, selfBox, customNameBox, customRepoBox, fwBox, ssbuBox;
+        TextBox hostBox, portBox, userBox, manifestBox, selfBox, customNameBox, customRepoBox, fwBox, ssbuBox, maxBackupCountBox, maxBackupSizeBox;
         PasswordBox passBox;
         CheckBox clearPass;
         DataGrid catalogGrid;
@@ -126,6 +126,20 @@ namespace SwitchAutoUpdater
             if (det != null)
                 sp.Children.Add(new TextBlock { Text = "Currently detected: Switch FW " + (det.Hos.Length > 0 ? det.Hos + " (" + det.HosSource + ")" : "unknown") + " · SSBU " + (det.Ssbu.Length > 0 ? det.Ssbu + " (" + det.SsbuSource + ")" : "unknown"), Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
 
+            sp.Children.Add(new TextBlock { Text = "Automatic backups", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 0) });
+            sp.Children.Add(L("Oldest backup snapshots are automatically pruned after each new backup when either limit is exceeded (0 = unlimited)."));
+            var bkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
+            maxBackupCountBox = T(settings.MaxBackupCount.ToString()); maxBackupCountBox.Width = 90; maxBackupCountBox.Margin = new Thickness(0, 0, 16, 0);
+            maxBackupSizeBox = T(settings.MaxBackupSizeMb.ToString()); maxBackupSizeBox.Width = 110;
+            bkRow.Children.Add(new TextBlock { Text = "Max snapshots", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            bkRow.Children.Add(maxBackupCountBox);
+            bkRow.Children.Add(new TextBlock { Text = "Max total size (MB)", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            bkRow.Children.Add(maxBackupSizeBox);
+            sp.Children.Add(bkRow);
+            int curBkCount; long curBkBytes;
+            BackupManager.GetUsage(out curBkCount, out curBkBytes);
+            sp.Children.Add(new TextBlock { Text = "Current backups: " + curBkCount + " snapshot" + (curBkCount == 1 ? "" : "s") + " using " + BackupManager.FormatBytes(curBkBytes) + " in " + BackupManager.Root, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+
             sp.Children.Add(new TextBlock { Text = "Tracked components (sources_catalog.json)", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 4) });
             catalogGrid = new DataGrid { AutoGenerateColumns = false, Height = 240, CanUserAddRows = false, Background = Panel, Foreground = Fg, RowBackground = Panel, HeadersVisibility = DataGridHeadersVisibility.Column };
             catalogGrid.Columns.Add(new DataGridCheckBoxColumn { Header = "Track", Binding = new System.Windows.Data.Binding("Enabled") { Mode = System.Windows.Data.BindingMode.TwoWay, UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged }, Width = 60 });
@@ -185,6 +199,8 @@ namespace SwitchAutoUpdater
             settings.SelfUpdateRepo = selfBox.Text.Trim();
             settings.SwitchFwOverride = fwBox.Text.Trim();
             settings.SsbuOverride = ssbuBox.Text.Trim();
+            int mbc; if (int.TryParse(maxBackupCountBox.Text.Trim(), out mbc) && mbc >= 0) settings.MaxBackupCount = mbc;
+            int mbs; if (int.TryParse(maxBackupSizeBox.Text.Trim(), out mbs) && mbs >= 0) settings.MaxBackupSizeMb = mbs;
             if (clearPass.IsChecked == true) { settings.FtpUser = ""; settings.FtpPass = null; }
             else
             {

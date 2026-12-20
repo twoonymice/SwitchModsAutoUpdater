@@ -34,7 +34,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.15" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.15.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.16" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.16.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -261,7 +261,7 @@ namespace SwitchAutoUpdater
                         win.UpdateLayout();
                         win.UpdateLayout();
                         fills.Add("win=" + win.ActualWidth.ToString("0"));
-                        double cols = 0; foreach (var c in g.Columns) cols += c.ActualWidth;
+                        double cols = 0; foreach (var c in g.Columns) if (c.Visibility == Visibility.Visible) cols += c.ActualWidth;
                         double gw = g.ActualWidth;
                         double tb = win.TableBorderForTest.ActualWidth;
                         bool ok = gw > 0 && Math.Abs(gw - tb) <= 14 && (Math.Abs(cols - gw) <= 24 || (cols > gw && cols <= 1115 + 2)) && gw > win.ActualWidth - 60;

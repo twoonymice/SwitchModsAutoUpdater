@@ -972,18 +972,81 @@ namespace SwitchAutoUpdater
                         }
                     }
 
+                    ISwitchFs conflictFs = null;
                     IPushTarget target = null;
                     if (useOfflineSd)
                     {
+                        conflictFs = new LocalSdFs(offlineRoot);
                         target = new SdPushTarget(offlineRoot);
                     }
                     else if (openSwitch != null)
                     {
-                        var fs = openSwitch();
-                        if (fs != null) target = PushEngine.Wrap(fs, null);
+                        conflictFs = openSwitch();
+                        if (conflictFs != null) target = PushEngine.Wrap(conflictFs, null);
                     }
 
+                    // v1.4.16: Pre-Install ARCropolis mod conflict check (runs on background thread, never freezes UI).
+                    HashSet<string> incomingFiles = null;
+                    if (!analysisRef.IsPureSkylinePlugin && conflictFs != null && target != null)
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => SetBusy(true, "Checking enabled mods for file conflicts…")));
+                        incomingFiles = ModConflictDetector.ScanLocalDirectory(modRootRef, CancellationToken.None);
+                        var checkRes = ModConflictDetector.CheckIncomingAgainstEnabled(
+                            destFolder,
+                            incomingFiles,
+                            conflictFs,
+                            false,
+                            p => Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (p.TotalMods > 0)
+                                    SetBusy(true, "Checking conflicts (" + p.ScannedMods + " / " + p.TotalMods + "): " + p.CurrentMod + "…");
+                            })),
+                            CancellationToken.None);
+
+                        if (checkRes.HasConflicts)
+                        {
+                            var ctx = new ConflictWarningContext
+                            {
+                                ModName = destFolder,
+                                IsInstall = true,
+                                ConflictsByMod = checkRes.ConflictsByMod,
+                                AllOverlappingFiles = checkRes.AllOverlappingFiles
+                            };
+                            ConflictWarningDecision decision = ConflictWarningDecision.Cancel;
+                            Dispatcher.Invoke(new Action(() => { decision = ConflictWarningDialog.Prompt(this, ctx); }));
+
+                            if (decision == ConflictWarningDecision.Cancel)
+                            {
+                                Log("Install of " + destFolder + " cancelled due to mod conflict.");
+                                Dispatcher.BeginInvoke(new Action(() => SetBusy(false, "Install cancelled — nothing was written.")));
+                                return;
+                            }
+                            if (decision == ConflictWarningDecision.DisableConflictingAndProceed)
+                            {
+                                foreach (var conflictingFolder in checkRes.ConflictsByMod.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+                                {
+                                    Log("Disabling conflicting mod: " + conflictingFolder + "…");
+                                    var synth = new ComponentRow
+                                    {
+                                        Component = conflictingFolder,
+                                        ModFolder = conflictingFolder,
+                                        Category = "Cosmetic Mod",
+                                        IsCosmeticMod = true,
+                                        OnSwitch = "yes",
+                                        SwitchPath = "ultimate/mods/" + conflictingFolder
+                                    };
+                                    var disRes = DisableToggle.Run(synth, target, m => Log(m));
+                                    if (disRes.Ok) ModConflictDetector.Cache.RemoveMod(conflictingFolder);
+                                    else Log("Warning: could not disable " + conflictingFolder + ": " + disRes.Message);
+                                }
+                            }
+                        }
+                    }
+
+                    Dispatcher.BeginInvoke(new Action(() => SetBusy(true, "Installing mod…")));
                     var installRes = ModLinkEngine.InstallStagedMod(modRootRef, destFolder, analysisRef.IsPureSkylinePlugin, target, m => Log(m));
+                    if (installRes.Ok && !analysisRef.IsPureSkylinePlugin && incomingFiles != null)
+                        ModConflictDetector.Cache.UpsertMod(destFolder, incomingFiles);
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         SetBusy(false, installRes.Message);

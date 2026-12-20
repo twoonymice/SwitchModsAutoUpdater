@@ -94,8 +94,106 @@ namespace SwitchAutoUpdater
                 if (s.BackedUp.Count == 0 && s.Created.Count == 0 && s.Failed.Count == 0) { try { Directory.Delete(s.Dir, true); } catch { } return ""; }
             }
             catch { }
-            if (s.BackedUp.Count == 0) return "";
-            return "Backup: " + s.BackedUp.Count + " existing file(s) saved to " + s.Dir + " (restore from Backups…)." + (s.Failed.Count > 0 ? " " + s.Failed.Count + " could not be backed up." : "");
+            // v1.4.16: auto-backup retention cap (never deletes the backup that was just created).
+            string pruneNote = "";
+            try
+            {
+                var st = AppSettings.Load();
+                long freedBytes;
+                int pruned = PruneOldBackups(st.MaxBackupCount, st.MaxBackupSizeMb, s.Dir, out freedBytes);
+                if (pruned > 0)
+                    pruneNote = " Pruned " + pruned + " old backup(s) (" + FormatBytes(freedBytes) + " freed).";
+            }
+            catch { }
+            if (s.BackedUp.Count == 0) return pruneNote.Trim();
+            return "Backup: " + s.BackedUp.Count + " existing file(s) saved to " + s.Dir + " (restore from Backups…)." + (s.Failed.Count > 0 ? " " + s.Failed.Count + " could not be backed up." : "") + pruneNote;
+        }
+
+        // v1.4.16: backup usage & retention cap pruning.
+        public static long GetDirectorySizeBytes(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return 0;
+            long total = 0;
+            try
+            {
+                foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try { total += new FileInfo(f).Length; } catch { }
+                }
+            }
+            catch { }
+            return total;
+        }
+
+        public static void GetUsage(out int count, out long totalBytes)
+        {
+            count = 0; totalBytes = 0;
+            if (!Directory.Exists(Root)) return;
+            foreach (var d in Directory.GetDirectories(Root))
+            {
+                count++;
+                totalBytes += GetDirectorySizeBytes(d);
+            }
+        }
+
+        public static string FormatBytes(long bytes)
+        {
+            if (bytes >= 1024L * 1024L * 1024L) return (bytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.00") + " GB";
+            if (bytes >= 1024L * 1024L) return (bytes / (1024.0 * 1024.0)).ToString("0.1") + " MB";
+            if (bytes >= 1024L) return (bytes / 1024.0).ToString("0.0") + " KB";
+            return bytes + " B";
+        }
+
+        // Prunes the oldest backup snapshot folders when exceeding maxCount (>0) or maxSizeMb (>0).
+        // Never deletes keepDir (the backup that was just created).
+        public static int PruneOldBackups(int maxCount, int maxSizeMb, string keepDir, out long freedBytes)
+        {
+            freedBytes = 0;
+            if (maxCount <= 0 && maxSizeMb <= 0) return 0;
+            if (!Directory.Exists(Root)) return 0;
+
+            string keepFull = string.IsNullOrEmpty(keepDir) ? "" : Path.GetFullPath(keepDir).TrimEnd('\\', '/');
+            var entries = new List<KeyValuePair<string, long>>();
+            foreach (var d in Directory.GetDirectories(Root))
+                entries.Add(new KeyValuePair<string, long>(d, GetDirectorySizeBytes(d)));
+
+            // Sort oldest-first: CreationTimeUtc ascending, then folder name ascending (yyyy-MM-dd_HHmmss_...).
+            entries.Sort((a, b) =>
+            {
+                int cmp = Directory.GetCreationTimeUtc(a.Key).CompareTo(Directory.GetCreationTimeUtc(b.Key));
+                if (cmp != 0) return cmp;
+                return string.Compare(Path.GetFileName(a.Key), Path.GetFileName(b.Key), StringComparison.OrdinalIgnoreCase);
+            });
+
+            long maxBytes = maxSizeMb > 0 ? (long)maxSizeMb * 1024L * 1024L : long.MaxValue;
+            long totalBytes = entries.Sum(e => e.Value);
+            int pruned = 0;
+
+            while ((maxCount > 0 && entries.Count > maxCount) || (maxSizeMb > 0 && totalBytes > maxBytes))
+            {
+                int victimIdx = -1;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    string full = Path.GetFullPath(entries[i].Key).TrimEnd('\\', '/');
+                    if (keepFull.Length > 0 && string.Equals(full, keepFull, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    victimIdx = i;
+                    break;
+                }
+                if (victimIdx < 0) break;
+
+                var victim = entries[victimIdx];
+                entries.RemoveAt(victimIdx);
+                try
+                {
+                    Directory.Delete(victim.Key, true);
+                    totalBytes -= victim.Value;
+                    freedBytes += victim.Value;
+                    pruned++;
+                }
+                catch { }
+            }
+            return pruned;
         }
 
         public static List<BackupInfo> List()

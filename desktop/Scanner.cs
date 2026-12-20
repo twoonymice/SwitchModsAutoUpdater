@@ -398,6 +398,8 @@ namespace SwitchAutoUpdater
         public string SelfUpdateRepo = "";
         public string SwitchFwOverride = "";   // v1.2.0: manual Switch firmware (blank = auto-detect)
         public string SsbuOverride = "";       // v1.2.0: manual SSBU version (blank = auto)
+        public int MaxBackupCount = 10;        // v1.4.16: auto-backup retention cap (0 = unlimited)
+        public int MaxBackupSizeMb = 2048;     // v1.4.16: auto-backup total size cap in MB (0 = unlimited)
 
         public static string Path_ { get { return Path.Combine(Program.BaseDir, "updater_config.json"); } }
 
@@ -420,6 +422,8 @@ namespace SwitchAutoUpdater
                 s.SelfUpdateRepo = JsonLite.Str(j, "self_update_repo");
                 s.SwitchFwOverride = JsonLite.Str(j, "switch_fw_override");
                 s.SsbuOverride = JsonLite.Str(j, "ssbu_override");
+                var mbc = Regex.Match(j, "\"max_backup_count\"\\s*:\\s*(\\d+)"); if (mbc.Success) s.MaxBackupCount = int.Parse(mbc.Groups[1].Value);
+                var mbs = Regex.Match(j, "\"max_backup_size_mb\"\\s*:\\s*(\\d+)"); if (mbs.Success) s.MaxBackupSizeMb = int.Parse(mbs.Groups[1].Value);
             }
             catch { }
             return s;
@@ -439,7 +443,9 @@ namespace SwitchAutoUpdater
             sb.Append("  \"manifest_url\": \"" + JsonLite.Esc(ManifestUrl) + "\",\r\n");
             sb.Append("  \"self_update_repo\": \"" + JsonLite.Esc(SelfUpdateRepo) + "\",\r\n");
             sb.Append("  \"switch_fw_override\": \"" + JsonLite.Esc(SwitchFwOverride) + "\",\r\n");
-            sb.Append("  \"ssbu_override\": \"" + JsonLite.Esc(SsbuOverride) + "\"\r\n");
+            sb.Append("  \"ssbu_override\": \"" + JsonLite.Esc(SsbuOverride) + "\",\r\n");
+            sb.Append("  \"max_backup_count\": " + Math.Max(0, MaxBackupCount) + ",\r\n");
+            sb.Append("  \"max_backup_size_mb\": " + Math.Max(0, MaxBackupSizeMb) + "\r\n");
             sb.Append("}\r\n");
             File.WriteAllText(Path_, sb.ToString(), new UTF8Encoding(false));
         }

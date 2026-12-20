@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.15.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.15.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.16.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.16.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -45,6 +45,8 @@ namespace SwitchAutoUpdater
 
         string component, installed, latest, status, statusKind, updateType, onSwitch, compat, category, switchPath, catalogId, repo, asset, targetPath;
         string safetyLevel, safetyLabel, safetyReason;
+        int conflictCount;
+        string conflictLevel = "na", conflictLabel = "—", conflictTip = "";
         bool isCosmeticMod, isDisabled;
         string gameBananaId, gameBananaUrl, modSubType, modAuthors, modFolder, latestTip, companionPaths;
         List<GbSearchCandidate> likelyCandidates;
@@ -62,6 +64,13 @@ namespace SwitchAutoUpdater
         public string SafetyLabel { get { return safetyLabel; } set { Set(ref safetyLabel, value, "SafetyLabel"); } }
         public string SafetyReason { get { return safetyReason; } set { Set(ref safetyReason, value, "SafetyReason"); } }
         public System.Windows.Media.Brush SafetyBrush { get { return SafetyClassifier.BrushForLevel(safetyLevel); } }
+        // v1.4.16: ARCropolis mod conflict status (Smash Mods page)
+        public int ConflictCount { get { return conflictCount; } set { Set(ref conflictCount, value, "ConflictCount"); } }
+        public string ConflictLevel { get { return conflictLevel; } set { Set(ref conflictLevel, value, "ConflictLevel", "ConflictBrush", "IsConflictClickable"); } }
+        public string ConflictLabel { get { return conflictLabel; } set { Set(ref conflictLabel, value, "ConflictLabel"); } }
+        public string ConflictTip { get { return conflictTip; } set { Set(ref conflictTip, value, "ConflictTip"); } }
+        public System.Windows.Media.Brush ConflictBrush { get { return ModConflictDetector.BrushForLevel(conflictLevel); } }
+        public bool IsConflictClickable { get { return conflictLevel == "conflict"; } }
         public string Compat { get { return compat; } set { Set(ref compat, value, "Compat"); } }
         public string Category { get { return category; } set { Set(ref category, value, "Category", "Section"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
         public string SwitchPath { get { return switchPath; } set { Set(ref switchPath, value, "SwitchPath"); } }
@@ -128,6 +137,7 @@ namespace SwitchAutoUpdater
             RaiseToggleChanged();   // v1.4.12
             RaiseBrowserLinkChanged();   // v1.4.14
             SafetyLevel = o.SafetyLevel; SafetyLabel = o.SafetyLabel; SafetyReason = o.SafetyReason;   // v1.4.15
+            ConflictCount = o.ConflictCount; ConflictLevel = o.ConflictLevel; ConflictLabel = o.ConflictLabel; ConflictTip = o.ConflictTip;   // v1.4.16
         }
     }
 
@@ -202,6 +212,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1416")
+            {
+                return SelfTestV1416.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1415")
             {
@@ -563,7 +578,13 @@ namespace SwitchAutoUpdater
                 }
 
                 if (row.StatusKind == "update")
-                    row.Compat = "Check FW 23.6.0 / Atmosphère 1.12.3 + cross-plugin ABI (PIA Manager, imgui-smash) before updating";
+                {
+                    bool smashRow = row.IsCosmeticMod || row.Category == "Smash Plugin" || row.Category == "Smash Data"
+                        || row.Category == "Cosmetic Mod" || row.Category == "Moveset Mod" || row.Category == "Stage / Audio Mod";
+                    row.Compat = smashRow
+                        ? "SSBU 13.0.5 — verify cross-plugin ABI (PIA Manager, imgui-smash) before updating"
+                        : "Check FW 23.6.0 / Atmosphère 1.12.3 before updating";
+                }
                 else if (row.StatusKind == "error")
                     row.Compat = "GitHub check failed — re-run Check for Updates";
                 else if (row.StatusKind == "unknown")
@@ -662,7 +683,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.15";
+        public const string AppVersion = "1.4.16";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1030,7 +1051,7 @@ namespace SwitchAutoUpdater
         readonly bool isTestMode = false;
         TextBlock titleText;
         Button howToConnectBtn;   // v1.4.8
-        Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn, installFromLinkSwitchBtn;
+        Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn, checkConflictsBtn, installFromLinkSwitchBtn;
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         TextBlock fwBadgeText, ssbuBadgeText;
@@ -1064,6 +1085,7 @@ namespace SwitchAutoUpdater
         public void SwitchPageForTest(bool smash) { SwitchPage(smash ? AppPage.Smash : AppPage.Switch, false); }
         public void ShowRowsForTest(List<ComponentRow> rows) { ShowRows(rows); }
         public bool InstallModFromLinkVisibleForTest { get { return installModFromLinkBtn != null && installModFromLinkBtn.Visibility == Visibility.Visible; } }
+        public bool CheckConflictsVisibleForTest { get { return checkConflictsBtn != null && checkConflictsBtn.Visibility == Visibility.Visible; } }
         public bool InstallFromLinkSwitchVisibleForTest { get { return installFromLinkSwitchBtn != null && installFromLinkSwitchBtn.Visibility == Visibility.Visible; } }
         WrapPanel filterBar;
         readonly List<Border> filterPills = new List<Border>();
@@ -1479,6 +1501,11 @@ namespace SwitchAutoUpdater
             installModFromLinkBtn.ToolTip = "Install a Smash mod or Skyline plugin from a GameBanana URL, GitHub repo/release URL, or direct .zip/.7z/.rar/.nro link, with optional ARCropolis character slot remapping (c00–c07).";
             installModFromLinkBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(installModFromLinkBtn);
+            // v1.4.16: ARCropolis-style Mod Conflict Detector button (Smash Mods page).
+            checkConflictsBtn = MakeButton("Check Conflicts", false, (s, e) => OpenConflictDetector(null));
+            checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
+            checkConflictsBtn.Visibility = Visibility.Collapsed;
+            bar.Children.Add(checkConflictsBtn);
             installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
@@ -1604,6 +1631,14 @@ namespace SwitchAutoUpdater
                 e2.Handled = true;
                 OnRowDisableToggleClick(b.DataContext as ComponentRow);
             }));
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.16: click conflict badge to inspect mod conflicts
+            {
+                var b = e2.OriginalSource as Button;
+                if (b == null || !(b.Tag is string) || (string)b.Tag != "ConflictInspect") return;
+                e2.Handled = true;
+                var rr = b.DataContext as ComponentRow;
+                if (rr != null) OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr));
+            }));
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.14: open-in-browser icon next to the mod name
             {
                 var b = e2.OriginalSource as Button;
@@ -1639,6 +1674,7 @@ namespace SwitchAutoUpdater
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
             var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
             safetyCol = SafetyCol(); grid.Columns.Add(safetyCol);   // v1.4.15: Wi-Fi Safe (Smash) / Online Risk (Switch)
+            conflictsCol = ConflictsCol(); conflictsCol.Visibility = Visibility.Collapsed; grid.Columns.Add(conflictsCol);   // v1.4.16: Conflicts (Smash Mods only)
             var compat = TextCol("Compatibility", "Compat", 1, false);
             compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
             compat.MinWidth = 60;
@@ -1852,6 +1888,31 @@ namespace SwitchAutoUpdater
 
         DataGridTemplateColumn safetyCol;   // v1.4.15: header switches between "Online Risk" (Switch) and "Wi-Fi Safe" (Smash)
         public DataGridColumn SafetyColumnForTest { get { return safetyCol; } }
+        DataGridTemplateColumn conflictsCol;   // v1.4.16: visible on Smash Mods page immediately between Wi-Fi Safe and Compatibility
+        public DataGridColumn ConflictsColumnForTest { get { return conflictsCol; } }
+
+        // v1.4.16: ARCropolis mod conflict status column (clickable when conflicts exist).
+        DataGridTemplateColumn ConflictsCol()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<Grid VerticalAlignment='Center'>" +
+                "<TextBlock Text='{Binding ConflictLabel}' Foreground='{Binding ConflictBrush}' ToolTip='{Binding ConflictTip}' FontSize='11.5' FontWeight='SemiBold' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'>" +
+                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Visibility' Value='Visible'/>" +
+                "<Style.Triggers><DataTrigger Binding='{Binding IsConflictClickable}' Value='True'><Setter Property='Visibility' Value='Collapsed'/></DataTrigger></Style.Triggers>" +
+                "</Style></TextBlock.Style></TextBlock>" +
+                "<Button Tag='ConflictInspect' Content='{Binding ConflictLabel}' ToolTip='{Binding ConflictTip}' HorizontalAlignment='Left' VerticalAlignment='Center' Padding='6,1,6,1' FontSize='11' FontWeight='SemiBold' Cursor='Hand' Focusable='False' Background='#3A2A14' Foreground='#FBBF24' BorderBrush='#92400E' BorderThickness='1'>" +
+                "<Button.Style><Style TargetType='Button'>" +
+                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                "<Border CornerRadius='8' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'>" +
+                "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
+                "<Style.Triggers><DataTrigger Binding='{Binding IsConflictClickable}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers>" +
+                "</Style></Button.Style></Button>" +
+                "</Grid></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Conflicts", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 88, MinWidth = 65 };
+            return col;
+        }
 
         // v1.4.15: color-coded Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods) column with informative tooltip.
         DataGridTemplateColumn SafetyCol()
@@ -2196,6 +2257,7 @@ namespace SwitchAutoUpdater
                     double secs = scanWatch.Elapsed.TotalSeconds;
                     SetBusy(false, null);
                     StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
+                    if (targetPage == AppPage.Smash) StartBackgroundConflictScan();
                     ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
                     RefreshHeartbeatAsync();
                     if (publish && File.Exists(Program.ScriptPath))
@@ -2374,6 +2436,7 @@ namespace SwitchAutoUpdater
             ApplyPageBackground();   // v1.3.9: swap the faint page artwork
             bool isSmash = target == AppPage.Smash;
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
+            if (conflictsCol != null) conflictsCol.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
             if (titleText != null) titleText.Text = pageTitle;
@@ -2390,6 +2453,7 @@ namespace SwitchAutoUpdater
             UpdateOverlayBanner(switchRows.Count > 0);
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
+            if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
 
             sectionFilter = "All";
@@ -2397,6 +2461,7 @@ namespace SwitchAutoUpdater
             var cached = isSmash ? smashRows : switchRows;
             bool hasScanned = isSmash ? smashScanned : switchScanned;
             ShowRows(cached);
+            FitColumnsToWidth();
             if (scanLoading && target != scanPage)
             {
                 CancelActiveScan("cancelled by page switch");
@@ -2771,24 +2836,180 @@ namespace SwitchAutoUpdater
             ToggleRowEnabled(r);
         }
 
+        void StartBackgroundConflictScan()
+        {
+            string mode = scanModeOverride;
+            Task.Run(() =>
+            {
+                try
+                {
+                    var log = new List<string>(); string kind;
+                    var fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind);
+                    if (fs == null) return;
+                    var res = ModConflictDetector.ScanEnabledMods(fs, false, null, CancellationToken.None);
+                    if (res.Cancelled) return;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        ModConflictDetector.ApplyToRows(smashRows, res);
+                        if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, res);
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        void OpenConflictDetector(string focusMod)
+        {
+            string mode = scanModeOverride;
+            Func<ISwitchFs> openFs = ToggleSourceHookForTest != null
+                ? ToggleSourceHookForTest
+                : (Func<ISwitchFs>)(() => { var l = new List<string>(); string k; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out k); });
+            var dlg = new ConflictDetectorDialog(this, openFs, smashRows, focusMod, l => AppendLog(l), (result, disabledFolders) =>
+            {
+                if (disabledFolders != null && disabledFolders.Count > 0)
+                {
+                    var set = new HashSet<string>(disabledFolders, StringComparer.OrdinalIgnoreCase);
+                    foreach (var r in smashRows)
+                    {
+                        string f = ModConflictDetector.ExtractModFolderName(r);
+                        if (set.Contains(f) && !DisableToggle.IsDisabledRow(r))
+                        {
+                            r.SwitchPath = DisableToggle.CosmeticDisabledDir + "/" + f;
+                            r.IsDisabled = true;
+                            DisableToggle.MarkDisabled(r);
+                            r.RaiseToggleChanged();
+                        }
+                    }
+                }
+                ModConflictDetector.ApplyToRows(smashRows, result);
+                if (activePage == AppPage.Smash)
+                {
+                    ModConflictDetector.ApplyToRows(allRows, result);
+                    ApplyRowFilter();
+                    UpdateSummary();
+                    UpdatePushButton();
+                }
+            });
+            dlg.ShowDialog();
+        }
+
         void ToggleRowEnabled(ComponentRow row)
         {
             if (row == null || !DisableToggle.CanToggle(row)) return;
             string mode = scanModeOverride;
             string before = DisableToggle.ButtonText(row);
+            bool isArcEnable = DisableToggle.KindOf(row) == DisableKind.Cosmetic && DisableToggle.IsDisabledRow(row);
+            bool isArcDisable = DisableToggle.KindOf(row) == DisableKind.Cosmetic && !DisableToggle.IsDisabledRow(row);
+            string modFolder = ModConflictDetector.ExtractModFolderName(row);
+
             SetRowStatusMessage((before == "Disable" ? "Disabling " : "Enabling ") + row.Component + "…");
             var t = new Thread(() =>
             {
-                DisableResult res;
+                DisableResult res = null;
+                var alsoDisabledFolders = new List<string>();
+                HashSet<string> enabledModFiles = null;
                 try
                 {
                     ISwitchFs fs;
                     if (ToggleSourceHookForTest != null) fs = ToggleSourceHookForTest();
                     else { var l = new List<string>(); string kind; fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); }
                     var target = fs != null ? PushEngine.Wrap(fs, null) : null;
-                    res = DisableToggle.Run(row, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
+
+                    // v1.4.16: Pre-Enable conflict check for ARCropolis /ultimate/mods/ mods.
+                    if (isArcEnable && fs != null && target != null && !string.IsNullOrEmpty(modFolder))
+                    {
+                        string disabledRel = DisableToggle.CosmeticDisabledDir + "/" + modFolder;
+                        IncomingConflictCheckResult checkRes = null;
+                        bool cacheWarm = ModConflictDetector.Cache.IsPopulatedFor(fs.Describe());
+                        if (!cacheWarm && ConflictWarningDialog.DecisionHookForTest == null)
+                        {
+                            // Cold cache in interactive UI: show non-blocking progress bar dialog with Cancel.
+                            Dispatcher.Invoke(new Action(() =>
+                            {
+                                var progDlg = new ConflictScanProgressDialog(this, "Checking Mod Conflicts — " + row.Component, (onProg, tok) =>
+                                {
+                                    enabledModFiles = ModConflictDetector.ScanSingleMod(fs, disabledRel, tok);
+                                    if (tok.IsCancellationRequested) return new IncomingConflictCheckResult { Cancelled = true };
+                                    return ModConflictDetector.CheckIncomingAgainstEnabled(modFolder, enabledModFiles, fs, false, onProg, tok);
+                                });
+                                progDlg.ShowDialog();
+                                checkRes = progDlg.WasCancelled ? new IncomingConflictCheckResult { Cancelled = true } : progDlg.Result;
+                            }));
+                        }
+                        else
+                        {
+                            enabledModFiles = ModConflictDetector.ScanSingleMod(fs, disabledRel, CancellationToken.None);
+                            checkRes = ModConflictDetector.CheckIncomingAgainstEnabled(modFolder, enabledModFiles, fs, false, null, CancellationToken.None);
+                        }
+
+                        if (checkRes != null && checkRes.Cancelled)
+                        {
+                            Dispatcher.BeginInvoke(new Action(() => SetRowStatusMessage("Enable cancelled.")));
+                            return;
+                        }
+                        if (checkRes != null && checkRes.HasConflicts)
+                        {
+                            var ctx = new ConflictWarningContext
+                            {
+                                ModName = modFolder,
+                                IsInstall = false,
+                                ConflictsByMod = checkRes.ConflictsByMod,
+                                AllOverlappingFiles = checkRes.AllOverlappingFiles
+                            };
+                            ConflictWarningDecision decision = ConflictWarningDecision.Cancel;
+                            Dispatcher.Invoke(new Action(() => { decision = ConflictWarningDialog.Prompt(this, ctx); }));
+
+                            if (decision == ConflictWarningDecision.Cancel)
+                            {
+                                Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    AppendLog("Enable of " + row.Component + " cancelled due to mod conflict.");
+                                    SetRowStatusMessage("Enable cancelled — nothing was changed.");
+                                }));
+                                return;
+                            }
+                            if (decision == ConflictWarningDecision.DisableConflictingAndProceed)
+                            {
+                                foreach (var cf in checkRes.ConflictsByMod.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+                                {
+                                    var synth = new ComponentRow
+                                    {
+                                        Component = cf,
+                                        ModFolder = cf,
+                                        Category = "Cosmetic Mod",
+                                        IsCosmeticMod = true,
+                                        OnSwitch = "yes",
+                                        SwitchPath = "ultimate/mods/" + cf
+                                    };
+                                    var dRes = DisableToggle.Run(synth, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
+                                    if (dRes.Ok)
+                                    {
+                                        alsoDisabledFolders.Add(cf);
+                                        ModConflictDetector.Cache.RemoveMod(cf);
+                                    }
+                                    else
+                                    {
+                                        res = dRes;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (res == null)
+                        res = DisableToggle.Run(row, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
+
+                    if (res.Ok)
+                    {
+                        if (isArcDisable && !string.IsNullOrEmpty(modFolder))
+                            ModConflictDetector.Cache.RemoveMod(modFolder);
+                        else if (isArcEnable && !string.IsNullOrEmpty(modFolder))
+                            ModConflictDetector.Cache.UpsertMod(modFolder, enabledModFiles ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                    }
                 }
                 catch (Exception ex) { res = new DisableResult { Message = "Could not change " + row.Component + ": " + ex.Message }; }
+                var updatedConflicts = (isArcEnable || isArcDisable) ? ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot()) : null;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (res.Ok)
@@ -2808,9 +3029,32 @@ namespace SwitchAutoUpdater
                             row.Status = linked ? (row.IsCosmeticMod ? "Up to date (GameBanana)" : "Up to date") : "Installed";
                             row.StatusKind = "ok";
                             if (linked && !row.IsCosmeticMod) { try { SourceLinks.ApplyBundleLabels(row); } catch { } }
-                            row.Compat = "Enabled — row refreshed in place." + (DisableToggle.KindOf(row) == DisableKind.Sysmodule || DisableToggle.KindOf(row) == DisableKind.Overlay ? " Reboot the Switch so it takes effect." : "");
+                            row.Compat = row.IsCosmeticMod ? "SSBU 13.0.5 (ARCropolis)" : ("Enabled — row refreshed in place." + (DisableToggle.KindOf(row) == DisableKind.Sysmodule || DisableToggle.KindOf(row) == DisableKind.Overlay ? " Reboot the Switch so it takes effect." : ""));
                         }
                         row.RaiseToggleChanged();
+
+                        if (alsoDisabledFolders.Count > 0)
+                        {
+                            var set = new HashSet<string>(alsoDisabledFolders, StringComparer.OrdinalIgnoreCase);
+                            foreach (var r2 in smashRows.Concat(allRows).Distinct())
+                            {
+                                string f2 = ModConflictDetector.ExtractModFolderName(r2);
+                                if (set.Contains(f2) && !DisableToggle.IsDisabledRow(r2))
+                                {
+                                    r2.SwitchPath = DisableToggle.CosmeticDisabledDir + "/" + f2;
+                                    r2.IsDisabled = true;
+                                    DisableToggle.MarkDisabled(r2);
+                                    r2.RaiseToggleChanged();
+                                }
+                            }
+                        }
+
+                        if (updatedConflicts != null)
+                        {
+                            ModConflictDetector.ApplyToRows(smashRows, updatedConflicts);
+                            if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, updatedConflicts);
+                        }
+
                         ApplyRowFilter();
                         UpdateSummary();
                         UpdatePushButton();

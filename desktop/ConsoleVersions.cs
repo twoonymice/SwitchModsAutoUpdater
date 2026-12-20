@@ -210,7 +210,10 @@ namespace SwitchAutoUpdater
             string cat = c != null ? (c.Category ?? "") : (row.Category ?? "");
             string installed = row.Installed ?? "";
             string latest = row.Latest ?? "";
-            bool isSmash = cat == "Smash Plugin";
+            bool isSmashPlugin = cat == "Smash Plugin";
+            bool isSmashData = cat == "Smash Data";
+            bool isArcMod = row.IsCosmeticMod || cat == "Cosmetic Mod" || cat == "Moveset Mod" || cat == "Stage / Audio Mod";
+            string ssbuVer = (cv != null && cv.Ssbu.Length > 0) ? cv.Ssbu : "13.0.5";
 
             // --- Shared Smash plugin ABI rules ---
             if (id == "param-hook" || name.Contains("param-hook") || name.Contains("param_hook"))
@@ -229,11 +232,11 @@ namespace SwitchAutoUpdater
                 var lv = Regex.Match(latest, @"(\d+)\.");
                 if (mv.Success && lv.Success && mv.Groups[1].Value != lv.Groups[1].Value)
                     extra = " — latest release is API v" + lv.Groups[1].Value + "; plugins built for API v" + mv.Groups[1].Value + " need a matching build";
-                return "libssbu_pia_manager " + api + " shared ABI" + extra + (cv.Ssbu.Length > 0 ? " (SSBU " + cv.Ssbu + ")" : "");
+                return "SSBU " + ssbuVer + " (libssbu_pia_manager " + api + " shared ABI" + extra + ")";
             }
             if (id == "imgui-smash" || name.Contains("imgui"))
             {
-                return "libimgui_smash shared ABI — keep imgui-smash and plugins using it in sync" + (cv.Ssbu.Length > 0 ? " (SSBU " + cv.Ssbu + ")" : "");
+                return "SSBU " + ssbuVer + " (libimgui_smash shared ABI — keep imgui-smash and plugins in sync)";
             }
 
             // --- Release notes mentioning supported HOS ---
@@ -258,11 +261,23 @@ namespace SwitchAutoUpdater
                 if (row.StatusKind == "update") return "Verify " + Fw(cv) + " compatibility before updating" + (cv.Ams.Length > 0 && cat == "Patches" ? " (Atmosphère " + cv.Ams + ")" : "");
                 return fwKnown ? "Compatible (" + Fw(cv) + ")" + (supported.Length == 0 ? "" : "") : "Switch FW unknown — open SwitchUpdater.ovl once or set it in Settings";
             }
-            if (isSmash)
+            if (isArcMod)
             {
-                if (cv.SsbuNewerAvailable) return "Newer SSBU " + cv.OfficialSsbu + " is out — check plugin support for it before updating Smash";
-                if (row.StatusKind == "update") return "Verify SSBU " + (cv.Ssbu.Length > 0 ? cv.Ssbu : "version") + " + cross-plugin ABI compatibility before updating";
-                return cv.Ssbu.Length > 0 ? "Compatible with SSBU " + cv.Ssbu + " as installed" : "SSBU version unknown — set it in Settings";
+                if (cv.SsbuNewerAvailable) return "SSBU " + ssbuVer + " (newer SSBU " + cv.OfficialSsbu + " available — verify ARCropolis mod support)";
+                if (cat == "Moveset Mod" || row.Section == SectionMap.Moveset)
+                    return "SSBU " + ssbuVer + " — moveset/param check";
+                return "SSBU " + ssbuVer + " (ARCropolis)";
+            }
+            if (isSmashData)
+            {
+                if (cv.SsbuNewerAvailable) return "SSBU " + ssbuVer + " (newer SSBU " + cv.OfficialSsbu + " available — verify Smash data)";
+                return "SSBU " + ssbuVer;
+            }
+            if (isSmashPlugin)
+            {
+                if (cv.SsbuNewerAvailable) return "SSBU " + ssbuVer + " — newer SSBU " + cv.OfficialSsbu + " is out; check plugin ABI support before updating Smash";
+                if (row.StatusKind == "update") return "SSBU " + ssbuVer + " (Skyline / PIA / imgui-smash ABI — verify before updating)";
+                return "SSBU " + ssbuVer + " (Skyline / PIA / imgui-smash ABI)";
             }
             // Sysmodules, overlays, homebrew apps
             if (row.StatusKind == "update") return "Verify " + Fw(cv) + (cv.Ams.Length > 0 ? " / Atmosphère " + cv.Ams : "") + " compatibility before updating";

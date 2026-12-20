@@ -46,7 +46,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version check
             check("1. App version is 1.4.15",
-                RemoteSources.AppVersion == "1.4.15" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.15.0",
+                RemoteSources.AppVersion == "1.4.16" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.16.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2 & 3. Columns & zero clipping at 1040 / 1200 / 1366 on BOTH pages
@@ -76,7 +76,7 @@ namespace SwitchAutoUpdater
                 win.SwitchPageForTest(false);
                 win.ShowRowsForTest(swRows);
                 Pump(win);
-                var swHeaders = win.GridForTest.Columns.Select(c => Convert.ToString(c.Header)).ToList();
+                var swHeaders = win.GridForTest.Columns.Where(c => c.Visibility == Visibility.Visible).Select(c => Convert.ToString(c.Header)).ToList();
                 bool swNoOnSwitch = !swHeaders.Contains("On Switch");
                 bool swHasOnlineRisk = swHeaders.Contains("Online Risk");
 
@@ -84,7 +84,7 @@ namespace SwitchAutoUpdater
                 foreach (int w in new[] { 1040, 1200, 1366 })
                 {
                     win.Width = w; win.Height = 760; Pump(win);
-                    double totalCol = win.GridForTest.Columns.Sum(c => c.ActualWidth);
+                    double totalCol = win.GridForTest.Columns.Where(c => c.Visibility == Visibility.Visible).Sum(c => c.ActualWidth);
                     double avail = win.GridForTest.ActualWidth;
                     if (avail > 100 && totalCol > avail + 20)
                         clipProblems.Add("Switch@" + w + ": cols=" + Math.Round(totalCol) + " > avail=" + Math.Round(avail));
@@ -95,14 +95,14 @@ namespace SwitchAutoUpdater
                 win.SwitchPageForTest(true);
                 win.ShowRowsForTest(smRows);
                 Pump(win);
-                var smHeaders = win.GridForTest.Columns.Select(c => Convert.ToString(c.Header)).ToList();
+                var smHeaders = win.GridForTest.Columns.Where(c => c.Visibility == Visibility.Visible).Select(c => Convert.ToString(c.Header)).ToList();
                 bool smNoOnSwitch = !smHeaders.Contains("On Switch");
                 bool smHasWifiSafe = smHeaders.Contains("Wi-Fi Safe");
 
                 foreach (int w in new[] { 1040, 1200, 1366 })
                 {
                     win.Width = w; win.Height = 760; Pump(win);
-                    double totalCol = win.GridForTest.Columns.Sum(c => c.ActualWidth);
+                    double totalCol = win.GridForTest.Columns.Where(c => c.Visibility == Visibility.Visible).Sum(c => c.ActualWidth);
                     double avail = win.GridForTest.ActualWidth;
                     if (avail > 100 && totalCol > avail + 20)
                         clipProblems.Add("Smash@" + w + ": cols=" + Math.Round(totalCol) + " > avail=" + Math.Round(avail));
