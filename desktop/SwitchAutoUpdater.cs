@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.9.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -158,6 +158,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v149")
+            {
+                return SelfTestV149.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v148")
             {
@@ -583,7 +588,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.8";
+        public const string AppVersion = "1.4.9";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1094,8 +1099,11 @@ namespace SwitchAutoUpdater
         TextBlock overlayBannerText;
         Button overlayBannerBtn;
         bool overlayBannerDismissed = false;
-        string overlayBannerMode = "";   // install | update | ""
+        string overlayBannerMode = "";   // install | update | reboot | ""   (v1.4.9: "reboot" = reboot reminder)
+        Button overlayBannerX;   // v1.4.9
         public string OverlayBannerModeForTest { get { return overlayBanner != null && overlayBanner.Visibility == Visibility.Visible ? overlayBannerMode : ""; } }
+        public string OverlayBannerButtonTextForTest { get { return overlayBannerBtn != null ? (overlayBannerBtn.Content as string ?? "") : ""; } }   // v1.4.9
+        public bool OverlayBannerButtonVisibleForTest { get { return overlayBannerBtn != null && overlayBannerBtn.Visibility == Visibility.Visible; } }
         public void EvaluateOverlayBannerForTest(List<ComponentRow> rows) { switchRows.Clear(); switchRows.AddRange(rows); UpdateOverlayBanner(true); }
 
         Button MakeButton(string label, bool primary, RoutedEventHandler onClick)
@@ -1367,9 +1375,10 @@ namespace SwitchAutoUpdater
             };
             var obRow = new DockPanel { LastChildFill = true };
             var obBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            overlayBannerBtn = MakeButton("Install Switch Overlay", true, (s, e) => InstallSwitchOverlay());
+            overlayBannerBtn = MakeButton("Install Switch Overlay", true, (s, e) => { if (overlayBannerMode == "reboot") DismissRebootReminder(null); else InstallSwitchOverlay(); });   // v1.4.9
             overlayBannerBtn.FontSize = 12; overlayBannerBtn.Padding = new Thickness(11, 3, 11, 3);
-            var obX = MakeButton("×", false, (s, e) => { overlayBannerDismissed = true; overlayBanner.Visibility = Visibility.Collapsed; });
+            var obX = MakeButton("×", false, (s, e) => { if (overlayBannerMode == "reboot") { DismissRebootReminder(null); return; } overlayBannerDismissed = true; overlayBanner.Visibility = Visibility.Collapsed; });   // v1.4.9
+            overlayBannerX = obX;
             obX.FontSize = 13; obX.Padding = new Thickness(8, 1, 8, 1); obX.Margin = new Thickness(0);
             obX.ToolTip = "Dismiss";
             obBtns.Children.Add(overlayBannerBtn); obBtns.Children.Add(obX);
@@ -2272,6 +2281,14 @@ namespace SwitchAutoUpdater
                 overlayBannerText.Text = "Update available for the SwitchUpdater overlay on your Switch.";
                 overlayBannerBtn.Content = "Update Switch Overlay";
             }
+            else if (!missing && ovl.Status == PostPushState.RebootStatus && PostPushState.IsPendingReboot(ovl.Component))
+            {
+                // v1.4.9: overlay already updated on the Switch, only a reboot is needed -> reminder, never "Update Switch Overlay".
+                overlayBannerMode = "reboot";
+                overlayBannerText.Text = "Switch Overlay is updated — reboot your Switch to load it.";
+                overlayBannerBtn.Content = "I've Rebooted / Dismiss";
+            }
+            if (overlayBannerX != null) overlayBannerX.Visibility = overlayBannerMode == "reboot" ? Visibility.Collapsed : Visibility.Visible;
             overlayBanner.Visibility = overlayBannerMode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -2449,6 +2466,37 @@ namespace SwitchAutoUpdater
             return null;
         }
 
+        // v1.4.9: clears the persisted reboot reminder for one component (or for the overlay row when name is null),
+        // flipping "Updated — reboot Switch" rows to "Up to date" in place and hiding the reboot reminder banner.
+        public void DismissRebootReminder(string name)
+        {
+            var targets = new List<string>();
+            if (string.IsNullOrEmpty(name))
+            {
+                var ovl = switchRows.FirstOrDefault(IsOverlayRow);
+                targets.Add(ovl != null ? ovl.Component : "SwitchUpdater Overlay");
+            }
+            else targets.Add(name);
+            foreach (var t in targets)
+            {
+                PostPushState.ClearPendingReboot(t);
+                string k = PostPushState.Key(t);
+                foreach (var row in switchRows.Concat(smashRows).Concat(allRows).Where(x => PostPushState.Key(x.Component) == k).Distinct())
+                {
+                    if (row.Status == PostPushState.RebootStatus || row.Status == SourceLinks.BundleReboot)
+                    {
+                        row.Status = row.Status == SourceLinks.BundleReboot ? SourceLinks.BundleUpToDate : "Up to date";
+                        row.StatusKind = "ok";
+                        row.Compat = "Reboot confirmed — up to date.";
+                    }
+                }
+                AppendLog("  " + t + ": reboot reminder cleared (marked as rebooted).");
+            }
+            UpdateSummary();
+            UpdatePushButton();
+            UpdateOverlayBanner(switchRows.Count > 0);
+        }
+
         ContextMenu BuildRowContextMenu()
         {
             var cm = new ContextMenu { Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)), Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x45, 0x5C)) };
@@ -2462,7 +2510,9 @@ namespace SwitchAutoUpdater
                 AppendLog("Reset source of " + r.Component + " to the catalog default.");
                 RefreshRowSourceInPlace(r);
             };
-            cm.Items.Add(link); cm.Items.Add(reset);
+            var rebooted = new MenuItem { Header = "I've Rebooted — Clear Reboot Reminder", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };   // v1.4.9
+            rebooted.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) DismissRebootReminder(r.Component); };
+            cm.Items.Add(link); cm.Items.Add(reset); cm.Items.Add(rebooted);
             cm.Opened += (s, e) =>
             {
                 var r = cm.PlacementTarget is FrameworkElement ? ((FrameworkElement)cm.PlacementTarget).DataContext as ComponentRow : null;
@@ -2470,6 +2520,7 @@ namespace SwitchAutoUpdater
                 link.IsEnabled = !cosmetic;
                 link.Header = r != null && r.SourceLinked && r.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…";
                 reset.Visibility = r != null && SourceLinks.HasCustom(SourceLinks.RowKey(r)) ? Visibility.Visible : Visibility.Collapsed;
+                rebooted.Visibility = r != null && PostPushState.IsPendingReboot(r.Component) ? Visibility.Visible : Visibility.Collapsed;   // v1.4.9
             };
             return cm;
         }

@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.9
+
+- **SwitchUpdater overlay / HUD compared by release asset SHA-256:** `SwitchUpdater.ovl` and `libswitch_updater_hud.nro` are now compared against the `sha256:` digest of the matching asset in the latest GitHub release (`releases/latest`). A desktop-only release bump (v1.4.7 → v1.4.8 → v1.4.9) that ships the same overlay binary no longer shows a false **Update available** or brings back the **Update Switch Overlay** banner. If GitHub omits the digest, the previous pushed-tag + SHA-256 comparison is used.
+- **Reboot reminder remembered:** After a reboot-type update is pushed, `reboot_pending: true` is saved in `installed_versions.json` (`pushed_releases`). After restarting the app, the row still shows **Updated — reboot Switch** while the pushed file is unchanged.
+- **Reboot reminder banner:** When the Switch overlay on the Switch is already the latest binary but is waiting for a reboot, the banner says **"Switch Overlay is updated — reboot your Switch to load it."** with an **I've Rebooted / Dismiss** button instead of **Update Switch Overlay**. Dismissing clears `reboot_pending`, flips the row to **Up to date** in place and hides the banner. Any row waiting for a reboot can also be cleared with right-click **I've Rebooted — Clear Reboot Reminder**.
+
 ## What's new in v1.4.8
 
 - **Source linking for "Bundled / custom" mods:** Rows with no tracked source now show a **Link Source…** button in the Action column. Right-click any row for **Link / Change Source…**, plus **Reset Source to Default** when you have overridden it. The **Link Source…** dialog lists suggested sources (standalone repos and bundles), accepts `owner/repo`, a GitHub repo / release / tag / download URL, or a direct https archive/file URL, and lets you link the mod as a **Single mod** or as part of a **Bundle**. Links are saved in `custom_sources.json` next to `updater_config.json`, so catalog updates never wipe them. After **Save & Check**, only that row refreshes in place.

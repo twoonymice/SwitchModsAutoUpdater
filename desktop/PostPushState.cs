@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
     public class PushedReleaseRecord
     {
         public string Name = "", Tag = "", PushedAt = "";
+        public bool RebootPending = false;   // v1.4.9: persisted "reboot_pending" (survives app restarts)
         public List<PushedFileRecord> Files = new List<PushedFileRecord>();
     }
 
@@ -30,6 +31,118 @@ namespace SwitchAutoUpdater
         static readonly object Gate = new object();
         static readonly HashSet<string> PendingReboot = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public static Func<string, string> LatestTagHookForTest = null;
+        // v1.4.9: tests supply the latest release JSON (GitHub releases/latest shape) instead of contacting GitHub.
+        public static Func<string, string> ReleaseJsonHookForTest = null;
+        static readonly Dictionary<string, Dictionary<string, string>> DigestCache = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+        public const string OvlRel = "switch/.overlays/SwitchUpdater.ovl";
+        public const string HudRel = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro";
+
+        // Returns "SwitchUpdater.ovl" / "libswitch_updater_hud.nro" for the app's own overlay / HUD rows, else "".
+        public static string SwitchUpdaterAssetFor(ComponentRow row)
+        {
+            if (row == null) return "";
+            string id = (row.CatalogId ?? "").ToLowerInvariant();
+            string n = (row.Component ?? "").ToLowerInvariant();
+            if (id == "switchupdater-hud" || n.Contains("hud")) return "libswitch_updater_hud.nro";
+            if (id == "switchupdater-ovl" || n.Contains("switchupdater") || n.Contains("switch mods auto-updater overlay")) return "SwitchUpdater.ovl";
+            return "";
+        }
+
+        static string FetchReleaseJson(string repo)
+        {
+            if (ReleaseJsonHookForTest != null) return ReleaseJsonHookForTest(repo) ?? "";
+            try
+            {
+                System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.github.com/repos/" + repo + "/releases/latest");
+                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion; req.Timeout = 20000;
+                req.Accept = "application/vnd.github+json";
+                using (var r = req.GetResponse()) using (var sr = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
+            }
+            catch { return ""; }
+        }
+
+        // v1.4.9: SHA-256 digests ("sha256:...") of the assets of the latest release, keyed by asset name (lowercase).
+        // Empty when GitHub is unreachable or the API omits "digest" (caller then falls back to tag comparison).
+        public static Dictionary<string, string> LatestAssetDigests(string repo)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(repo)) return map;
+            lock (DigestCache) { Dictionary<string, string> c; if (DigestCache.TryGetValue(repo, out c)) return c; }
+            string json = FetchReleaseJson(repo);
+            if (json.Length == 0) return map;   // transient failure: don't cache
+            foreach (var a in SplitAssetObjects(json))
+            {
+                string name = JsonLite.Str(a, "name");
+                var m = Regex.Match(a, "\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"");
+                if (name.Length > 0 && m.Success) map[name.ToLowerInvariant()] = m.Groups[1].Value.ToLowerInvariant();
+            }
+            lock (DigestCache) DigestCache[repo] = map;
+            return map;
+        }
+
+        public static void ClearDigestCache() { lock (DigestCache) DigestCache.Clear(); }
+
+        // Top-level objects of the "assets" array.
+        static List<string> SplitAssetObjects(string json)
+        {
+            var res = new List<string>();
+            var m = Regex.Match(json, "\"assets\"\\s*:\\s*\\[");
+            if (!m.Success) return res;
+            int depth = 0, start = -1; bool inStr = false;
+            for (int i = m.Index + m.Length; i < json.Length; i++)
+            {
+                char ch = json[i];
+                if (inStr) { if (ch == '\\') i++; else if (ch == '"') inStr = false; continue; }
+                if (ch == '"') { inStr = true; continue; }
+                if (ch == '{') { if (depth == 0) start = i; depth++; }
+                else if (ch == '}') { depth--; if (depth == 0 && start >= 0) { res.Add(json.Substring(start, i - start + 1)); start = -1; } }
+                else if (ch == ']' && depth == 0) break;
+            }
+            return res;
+        }
+
+        public static string LatestAssetDigest(string repo, string asset)
+        {
+            string d; return LatestAssetDigests(repo).TryGetValue(asset.ToLowerInvariant(), out d) ? d : "";
+        }
+
+        static string HashOnSwitch(ISwitchFs fs, string rel)
+        {
+            if (fs == null) return "";
+            try
+            {
+                if (!fs.Exists(rel)) return "";
+                byte[] b = fs.ReadBytes(rel, 64 * 1024 * 1024);
+                return b == null ? "" : AssetStatus.Sha256Of(b);
+            }
+            catch { return ""; }
+        }
+
+        // v1.4.9: compare the actual binary on the Switch with the latest release asset digest.
+        // Returns 1 = identical to latest asset, 0 = differs, -1 = cannot tell (no digest / unreadable) -> fall back.
+        public static int CompareSwitchUpdaterAsset(ComponentRow row, ISwitchFs fs, bool queryGitHub)
+        {
+            string asset = SwitchUpdaterAssetFor(row);
+            if (asset.Length == 0 || fs == null) return -1;
+            string repo = string.IsNullOrEmpty(row.Repo) ? "twoonymice/SwitchModsAutoUpdater" : row.Repo;
+            string digest = "";
+            if (queryGitHub || ReleaseJsonHookForTest != null) digest = LatestAssetDigest(repo, asset);
+            else lock (DigestCache) { Dictionary<string, string> c; string d; if (DigestCache.TryGetValue(repo, out c) && c.TryGetValue(asset, out d)) digest = d; }
+            if (digest.Length == 0) return -1;
+            string onSwitch = HashOnSwitch(fs, asset == "SwitchUpdater.ovl" ? OvlRel : HudRel);
+            if (onSwitch.Length == 0)
+            {
+                // path differs (custom layout): use the recorded pushed file if it is this asset and still unchanged
+                var rec = Find(row.Component);
+                if (rec != null)
+                    foreach (var f in rec.Files)
+                        if (f.Rel.ToLowerInvariant().EndsWith(asset) && f.Sha256.Length > 0 && HashOnSwitch(fs, f.Rel) == f.Sha256) { onSwitch = f.Sha256; break; }
+            }
+            if (onSwitch.Length == 0) return -1;
+            return onSwitch == digest ? 1 : 0;
+        }
 
         public static string StorePath { get { return StorePathOverride ?? Path.Combine(Program.BaseDir ?? ".", "installed_versions.json"); } }
 
@@ -42,9 +155,57 @@ namespace SwitchAutoUpdater
             return t.ToLowerInvariant();
         }
 
-        public static void MarkPendingReboot(string name) { lock (Gate) PendingReboot.Add(Key(name)); }
-        public static bool IsPendingReboot(string name) { lock (Gate) return PendingReboot.Contains(Key(name)); }
+        // v1.4.9: pending reboot is kept in memory AND persisted as "reboot_pending": true in installed_versions.json (pushed_releases).
+        public static void MarkPendingReboot(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            lock (Gate) PendingReboot.Add(Key(name));
+            SetPersistedReboot(name, true);
+        }
+        public static bool IsPendingReboot(string name)
+        {
+            lock (Gate) if (PendingReboot.Contains(Key(name))) return true;
+            try { var r = Find(name); return r != null && r.RebootPending; } catch { return false; }
+        }
+        // v1.4.9: "I've Rebooted / Dismiss" — clears memory + persisted flag.
+        public static void ClearPendingReboot(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            lock (Gate) PendingReboot.Remove(Key(name));
+            SetPersistedReboot(name, false);
+        }
+        public static List<string> PendingRebootNames()
+        {
+            var names = new List<string>();
+            try { foreach (var r in Load()) if (r.RebootPending) names.Add(r.Name); } catch { }
+            lock (Gate) foreach (var k in PendingReboot) if (!names.Any(n => Key(n) == k)) names.Add(k);
+            return names;
+        }
+
+        static void SetPersistedReboot(string name, bool pending)
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    var list = Load();
+                    var rec = list.FirstOrDefault(r => Key(r.Name) == Key(name));
+                    if (rec == null)
+                    {
+                        if (!pending) return;
+                        rec = new PushedReleaseRecord { Name = name, PushedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") };
+                        list.Add(rec);
+                    }
+                    if (rec.RebootPending == pending) return;
+                    rec.RebootPending = pending;
+                    Save(list);
+                }
+            }
+            catch { }
+        }
         public static void ClearPendingRebootForTest() { lock (Gate) PendingReboot.Clear(); }
+        // v1.4.9: simulates an app restart — forgets the in-memory session flags only (persisted flags stay).
+        public static void ForgetSessionPendingRebootForTest() { lock (Gate) PendingReboot.Clear(); }
 
         // ---------------- persistence in installed_versions.json ----------------
         static string ReadStore()
@@ -60,6 +221,7 @@ namespace SwitchAutoUpdater
             foreach (var o in JsonLite.Objects(json, "pushed_releases"))
             {
                 var r = new PushedReleaseRecord { Name = JsonLite.Str(o, "name"), Tag = JsonLite.Str(o, "tag"), PushedAt = JsonLite.Str(o, "pushed_at") };
+                r.RebootPending = Regex.IsMatch(o, "\"reboot_pending\"\\s*:\\s*true");   // v1.4.9
                 foreach (var f in JsonLite.Objects(o, "files"))
                     r.Files.Add(new PushedFileRecord { Rel = JsonLite.Str(f, "path"), Sha256 = JsonLite.Str(f, "sha256").ToLowerInvariant(), Size = ParseLong(NumStr(f, "size")) });
                 if (r.Name.Length > 0) list.Add(r);
@@ -88,7 +250,7 @@ namespace SwitchAutoUpdater
             {
                 var r = list[i];
                 if (i > 0) sb.Append(",");
-                sb.Append("\r\n        { \"name\": \"" + JsonLite.Esc(r.Name) + "\", \"tag\": \"" + JsonLite.Esc(r.Tag) + "\", \"pushed_at\": \"" + JsonLite.Esc(r.PushedAt) + "\", \"files\": [");
+                sb.Append("\r\n        { \"name\": \"" + JsonLite.Esc(r.Name) + "\", \"tag\": \"" + JsonLite.Esc(r.Tag) + "\", \"pushed_at\": \"" + JsonLite.Esc(r.PushedAt) + "\", \"reboot_pending\": " + (r.RebootPending ? "true" : "false") + ", \"files\": [");
                 for (int j = 0; j < r.Files.Count; j++)
                 {
                     var f = r.Files[j];
@@ -218,13 +380,49 @@ namespace SwitchAutoUpdater
             if (row == null || row.IsCosmeticMod) return;
             if ((row.OnSwitch ?? "").Equals("no", StringComparison.OrdinalIgnoreCase)) return;
             bool pending = IsPendingReboot(row.Component);
+            int digestCmp = -1;
+            try { digestCmp = CompareSwitchUpdaterAsset(row, fs, queryGitHub); } catch { digestCmp = -1; }
+            if (digestCmp == 1)
+            {
+                // v1.4.9: the binary on the Switch IS the latest release asset (SHA-256 digest) — a desktop-only release bump
+                // (v1.4.7 -> v1.4.8 -> v1.4.9 with the same SwitchUpdater.ovl) never means "Update available".
+                if (pending) { SetRebootRow(row); return; }
+                if (row.StatusKind == "update" || row.StatusKind == "ok" || row.StatusKind == "none")
+                {
+                    var recD = Find(row.Component);
+                    if (recD != null && recD.Tag.Length > 0 && !string.IsNullOrEmpty(row.Latest) && row.Latest.StartsWith("v")) row.Installed = row.Latest;
+                    row.Status = "Up to date"; row.StatusKind = "ok";
+                    row.Compat = "The file on the Switch is identical to " + SwitchUpdaterAssetFor(row) + " in the latest release " + (row.Latest ?? "") + " (SHA-256 digest from the GitHub Releases API).";
+                }
+                return;
+            }
+            if (digestCmp == 0)
+            {
+                // Same release tag as the one pushed, and the pushed files are unchanged -> the recorded push wins (fallback path).
+                var recS = Find(row.Component);
+                string latestS = row.Latest ?? "";
+                if (recS != null && recS.Tag.Length > 0 && latestS.StartsWith("v") && NormTag(latestS) == NormTag(recS.Tag) && RecordedFilesMatch(recS, fs))
+                    digestCmp = -1;
+            }
+            if (digestCmp == 0)
+            {
+                // The binary on the Switch differs from the latest release asset -> genuinely out of date.
+                if (row.StatusKind != "update") { row.Status = "Update available"; row.StatusKind = "update"; }
+                row.Compat = "sd:/" + (SwitchUpdaterAssetFor(row) == "SwitchUpdater.ovl" ? OvlRel : HudRel) + " differs from " + SwitchUpdaterAssetFor(row) + " in the latest release " + (row.Latest ?? "") + " (SHA-256 digest).";
+                return;
+            }
             if (pending)
             {
                 var rec0 = Find(row.Component);
-                if (rec0 != null && !string.IsNullOrEmpty(rec0.Tag)) row.Installed = rec0.Tag;
-                row.Status = RebootStatus; row.StatusKind = "ok";
-                row.Compat = "Just pushed to the Switch — reboot the Switch (restart Atmosphère / Hekate) so it takes effect.";
-                return;
+                // Persisted pending reboot only counts while the pushed files are still on the Switch unchanged.
+                bool inMem; lock (Gate) inMem = PendingReboot.Contains(Key(row.Component));
+                if (!inMem && rec0 != null && rec0.Files.Count > 0 && fs != null && !RecordedFilesMatch(rec0, fs)) { /* fall through to normal checks */ }
+                else
+                {
+                    if (rec0 != null && !string.IsNullOrEmpty(rec0.Tag)) row.Installed = rec0.Tag;
+                    SetRebootRow(row);
+                    return;
+                }
             }
             if (row.StatusKind != "update") return;
             var rec = Find(row.Component);
@@ -236,6 +434,12 @@ namespace SwitchAutoUpdater
             row.Installed = rec.Tag;
             row.Status = "Up to date"; row.StatusKind = "ok";
             row.Compat = "The file on the Switch matches " + rec.Tag + " pushed by this app (SHA-256 recorded in installed_versions.json).";
+        }
+
+        static void SetRebootRow(ComponentRow row)
+        {
+            row.Status = RebootStatus; row.StatusKind = "ok";
+            row.Compat = "Updated by this app — reboot the Switch (restart Atmosphère / Hekate) so it takes effect.";
         }
 
         public static void Apply(List<ComponentRow> rows, ScanResult scan, bool queryGitHub)

@@ -40,7 +40,7 @@ namespace SwitchAutoUpdater
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
             // 1. Version
-            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.8.0",
+            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.9.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2-4. Layout at 1024, 1200, 1366 on startup Switch page, Smash page and after switching back
@@ -232,7 +232,7 @@ namespace SwitchAutoUpdater
                 PostPushState.ApplyToRow(rebuilt, new LocalSdFs(sd), true);
                 bool pendingOk = rebuilt.Status == PostPushState.RebootStatus && rebuilt.StatusKind == "ok";
                 win.Close();
-                check("8. Per-row Update / Update Switch Overlay refreshes only that row in place (0 full rescans), status 'Updated — reboot Switch' (ok badge), other rows untouched, overlay banner cleared, failed push unchanged", sysOk && ovlOk && bannerBefore == "update" && bannerAfter == "" && scansAfter == scansBefore && failOk && pendingOk,
+                check("8. Per-row Update / Update Switch Overlay refreshes only that row in place (0 full rescans), status 'Updated — reboot Switch' (ok badge), other rows untouched, overlay banner cleared, failed push unchanged", sysOk && ovlOk && bannerBefore == "update" && bannerAfter == "reboot" /* v1.4.9: reboot reminder banner instead of cleared */ && scansAfter == scansBefore && failOk && pendingOk,
                     "bannerBefore=" + bannerBefore + " bannerAfter=" + bannerAfter + " sys=" + sys.Status + " ovl=" + ovl.Status + " scans=" + scansBefore + "->" + scansAfter + " fail=" + failOk + " pending=" + rebuilt.Status);
             }
             catch (Exception ex) { check("8. Single-row refresh", false, ex.ToString()); }
