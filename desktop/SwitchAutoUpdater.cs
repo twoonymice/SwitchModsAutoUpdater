@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.16.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.16.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.17.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.17.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -46,7 +46,7 @@ namespace SwitchAutoUpdater
         string component, installed, latest, status, statusKind, updateType, onSwitch, compat, category, switchPath, catalogId, repo, asset, targetPath;
         string safetyLevel, safetyLabel, safetyReason;
         int conflictCount;
-        string conflictLevel = "na", conflictLabel = "—", conflictTip = "";
+        string conflictLevel = "none", conflictLabel = "None", conflictTip = "";   // v1.4.17: default "None" (never "—")
         bool isCosmeticMod, isDisabled;
         string gameBananaId, gameBananaUrl, modSubType, modAuthors, modFolder, latestTip, companionPaths;
         List<GbSearchCandidate> likelyCandidates;
@@ -212,6 +212,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1417")
+            {
+                return SelfTestV1417.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1416")
             {
@@ -683,7 +688,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.16";
+        public const string AppVersion = "1.4.17";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -2106,6 +2111,7 @@ namespace SwitchAutoUpdater
         }
 
         string scanModeOverride = null;
+        public int FullScanCountForTest { get; private set; }   // v1.4.17: tracks full RunUniversalScan invocations
 
         // Scans the Switch (Wi-Fi FTP or SD drive), detects installed components from sources_catalog.json,
         // compares with GitHub / GameBanana, and streams rows into the table progressively (v1.3.6).
@@ -2113,6 +2119,7 @@ namespace SwitchAutoUpdater
         void RunUniversalScan(string label, string modeOverride, bool publish, string fallbackArgs = "-Mode Check")
         {
             if (busy && !scanLoading) return;          // another non-scan operation is running
+            FullScanCountForTest++;
             if (scanLoading) CancelActiveScan("restarted");
             AppPage targetPage = activePage;
             scanPage = targetPage;
@@ -2471,6 +2478,11 @@ namespace SwitchAutoUpdater
             if (!hasScanned && autoScanIfNeeded && !busy)
             {
                 RunUniversalScan(isSmash ? "Check Smash Mods" : "Check Switch Mods", null, false);
+            }
+            else if (isSmash && hasScanned && smashRows.Count > 0 && !ModConflictDetector.Cache.HasData && !busy)
+            {
+                // v1.4.17: populate Conflicts column in background when switching to Smash Mods if not scanned yet.
+                StartBackgroundConflictScan();
             }
         }
 
@@ -3070,6 +3082,39 @@ namespace SwitchAutoUpdater
             t.IsBackground = true; t.Start();
         }
 
+        // v1.4.17: remove an uninstalled row in place without triggering a full Switch/SD rescan.
+        public void RemoveUninstalledRowInPlace(ComponentRow r)
+        {
+            if (r == null) return;
+            allRows.RemoveAll(x => x == r);
+            switchRows.RemoveAll(x => x == r);
+            smashRows.RemoveAll(x => x == r);
+            viewRows.Remove(r);
+
+            if (ModConflictDetector.IsArcModRow(r) || r.IsCosmeticMod)
+            {
+                string folder = ModConflictDetector.ExtractModFolderName(r);
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    ModConflictDetector.Cache.RemoveMod(folder);
+                    if (ModConflictDetector.Cache.HasData)
+                    {
+                        var updated = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                        ModConflictDetector.ApplyToRows(smashRows, updated);
+                        if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, updated);
+                    }
+                }
+            }
+
+            BuildFilterPills();
+            RefreshGridView();
+            UpdateSummary();
+            UpdatePushButton();
+            UpdateOverlayBanner(switchRows.Count > 0);
+            SetRowStatusMessage("Uninstalled " + (r.Component ?? "item") + " — removed from list in place.");
+            AppendLog("Uninstalled " + (r.Component ?? "item") + " — removed row in place (no full rescan).");
+        }
+
         void OnRowUninstallClick(ComponentRow r)
         {
             if (r == null || (busy && !scanLoading)) return;
@@ -3078,8 +3123,7 @@ namespace SwitchAutoUpdater
             Func<ISwitchFs> openFs = () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
             var dlg = new UninstallDialog(this, req, openFs, l => AppendLog(l), () =>
             {
-                AppendLog("Refreshing after uninstalling " + r.Component + "…");
-                RunUniversalScan("Refresh after uninstall", null, false);
+                RemoveUninstalledRowInPlace(r);
             });
             dlg.ShowDialog();
         }
@@ -3744,7 +3788,7 @@ namespace SwitchAutoUpdater
             dlg = new PushDialog(this, items,
                 () => { var log = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind); },
                 l => AppendLog(l),
-                () => { MarkPushedForReboot(dlg.LastResult, items); AppendLog("Refreshing status after Push Updates to Switch…"); RunUniversalScan("Refresh after push", null, false); });
+                () => { RefreshRowsAfterPush(dlg.LastResult, items); });   // v1.4.17: update pushed rows in place (no full rescan)
             dlg.ShowDialog();
         }
 
@@ -3770,16 +3814,203 @@ namespace SwitchAutoUpdater
             dlg.ShowDialog();
         }
 
+        // v1.4.17: insert or update a Switch Mods row after Install from Link without triggering a full rescan.
+        public ComponentRow UpsertInstalledSwitchRowInPlace(SwitchPackageAnalysis swAnalysis, List<LinkInstallPlanItem> plan, string folderOrName, string repo, string version, string summary)
+        {
+            string cat = "Homebrew App";
+            string swPath = "";
+            string updType = "Wi-Fi Push";
+            string name = !string.IsNullOrEmpty(folderOrName) ? folderOrName.Trim() : "";
+
+            if (swAnalysis != null)
+            {
+                if (string.IsNullOrEmpty(name)) name = swAnalysis.SuggestedName ?? "";
+                if (swAnalysis.Kind == SwitchPackageKind.Overlay)
+                {
+                    cat = "Overlay";
+                    var ovl = plan != null ? plan.FirstOrDefault(p => (p.RemoteRel ?? "").EndsWith(".ovl", StringComparison.OrdinalIgnoreCase)) : null;
+                    swPath = ovl != null ? ovl.RemoteRel : (swAnalysis.OvlFiles.Count > 0 ? "switch/.overlays/" + Path.GetFileName(swAnalysis.OvlFiles[0]) : "");
+                    if (string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(swPath)) name = Path.GetFileNameWithoutExtension(swPath);
+                }
+                else if (swAnalysis.Kind == SwitchPackageKind.Sysmodule)
+                {
+                    cat = "Sysmodule";
+                    updType = "Hekate Reboot";
+                    if (swAnalysis.SysmoduleTitleIds != null && swAnalysis.SysmoduleTitleIds.Count > 0)
+                        swPath = "atmosphere/contents/" + swAnalysis.SysmoduleTitleIds[0];
+                }
+                else if (swAnalysis.Kind == SwitchPackageKind.HomebrewApp)
+                {
+                    cat = "Homebrew App";
+                    var nro = plan != null ? plan.FirstOrDefault(p => (p.RemoteRel ?? "").EndsWith(".nro", StringComparison.OrdinalIgnoreCase)) : null;
+                    swPath = nro != null ? nro.RemoteRel : (!string.IsNullOrEmpty(name) ? "switch/" + name : "");
+                }
+                else if (swAnalysis.Kind == SwitchPackageKind.SdRootPack)
+                {
+                    cat = (swAnalysis.SysmoduleTitleIds != null && swAnalysis.SysmoduleTitleIds.Count > 0) ? "Sysmodule" : "Homebrew App";
+                    updType = cat == "Sysmodule" ? "Hekate Reboot" : "Wi-Fi Push";
+                    if (swAnalysis.SysmoduleTitleIds != null && swAnalysis.SysmoduleTitleIds.Count > 0)
+                        swPath = "atmosphere/contents/" + swAnalysis.SysmoduleTitleIds[0];
+                }
+            }
+            if (string.IsNullOrEmpty(swPath) && plan != null && plan.Count > 0)
+                swPath = (plan[0].RemoteRel ?? "").Trim('/');
+            if (string.IsNullOrEmpty(name))
+                name = !string.IsNullOrEmpty(swPath) ? Path.GetFileNameWithoutExtension(swPath) : "Installed Switch Mod";
+
+            var existing = switchRows.FirstOrDefault(r =>
+                (!string.IsNullOrEmpty(swPath) && string.Equals((r.SwitchPath ?? "").Trim('/'), swPath.Trim('/'), StringComparison.OrdinalIgnoreCase)) ||
+                string.Equals(r.Component ?? "", name, StringComparison.OrdinalIgnoreCase));
+
+            if (existing == null)
+            {
+                existing = new ComponentRow
+                {
+                    Component = name,
+                    Category = cat,
+                    SwitchPath = swPath,
+                    UpdateType = updType,
+                    OnSwitch = "yes"
+                };
+                switchRows.Add(existing);
+            }
+            else
+            {
+                existing.Category = cat;
+                if (!string.IsNullOrEmpty(swPath)) existing.SwitchPath = swPath;
+                existing.UpdateType = updType;
+                existing.OnSwitch = "yes";
+            }
+
+            existing.IsDisabled = false;
+            existing.Repo = repo ?? "";
+            existing.Installed = !string.IsNullOrEmpty(version) ? version : "Installed";
+            existing.Latest = !string.IsNullOrEmpty(version) ? version : "—";
+            existing.Status = !string.IsNullOrEmpty(repo) ? "Up to date" : "Installed";
+            existing.StatusKind = "ok";
+            existing.Compat = "Installed from link — row added in place.";
+            var sa = SafetyClassifier.AssessSwitchComponent(existing.CatalogId ?? "", existing.Component ?? "", existing.Category ?? "", existing.SwitchPath ?? "");
+            existing.SafetyLevel = sa.Level;
+            existing.SafetyLabel = sa.Label;
+            existing.SafetyReason = sa.Reason;
+            existing.RaiseToggleChanged();
+
+            if (activePage == AppPage.Switch)
+            {
+                if (!allRows.Contains(existing)) allRows.Add(existing);
+                BuildFilterPills();
+                RefreshGridView();
+            }
+            UpdateSummary();
+            UpdatePushButton();
+            UpdateOverlayBanner(switchRows.Count > 0);
+            SetRowStatusMessage("Installed " + existing.Component + " — updated row in place.");
+            AppendLog("Installed " + existing.Component + " on Switch Mods page (row updated in place, no full rescan).");
+            return existing;
+        }
+
+        // v1.4.17: insert or update Skyline plugin row(s) in place after Install from Link or Push Local Plugin.
+        public List<ComponentRow> UpsertInstalledSkylinePluginsInPlace(IEnumerable<string> nroNames, string repo, string version, GbModProfile prof = null)
+        {
+            var result = new List<ComponentRow>();
+            var files = (nroNames ?? new string[0])
+                .Where(f => !string.IsNullOrEmpty(f))
+                .Select(f => Path.GetFileName(f.Replace('\\', '/')))
+                .Where(f => !string.IsNullOrEmpty(f))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (files.Count == 0 && prof != null && !string.IsNullOrEmpty(prof.Name))
+                files.Add(prof.Name + ".nro");
+
+            string plugDir = "atmosphere/contents/" + Catalog.SmashTitleId() + "/romfs/skyline/plugins/";
+            foreach (var fileName in files)
+            {
+                string baseName = Path.GetFileNameWithoutExtension(fileName);
+                string relPath = plugDir + fileName;
+                string displayName = (files.Count == 1 && prof != null && !string.IsNullOrEmpty(prof.Name)) ? prof.Name : baseName;
+
+                var existing = smashRows.FirstOrDefault(r =>
+                    string.Equals((r.SwitchPath ?? "").Trim('/'), relPath, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(r.Component ?? "", displayName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(r.Component ?? "", baseName, StringComparison.OrdinalIgnoreCase));
+
+                if (existing == null)
+                {
+                    existing = new ComponentRow
+                    {
+                        Component = displayName,
+                        Category = "Smash Plugin",
+                        SwitchPath = relPath,
+                        UpdateType = "Wi-Fi Push",
+                        OnSwitch = "yes",
+                        ConflictLevel = "none",
+                        ConflictLabel = "None",
+                        ConflictTip = "Conflict scanning applies to ARCropolis /ultimate/mods/ mods."
+                    };
+                    smashRows.Add(existing);
+                }
+                else
+                {
+                    existing.Component = displayName;
+                    existing.Category = "Smash Plugin";
+                    existing.SwitchPath = relPath;
+                    existing.OnSwitch = "yes";
+                }
+
+                existing.IsDisabled = false;
+                existing.Repo = repo ?? "";
+                existing.Installed = !string.IsNullOrEmpty(version) ? version : (prof != null && !string.IsNullOrEmpty(prof.Version) ? prof.Version : "Installed");
+                existing.Latest = !string.IsNullOrEmpty(version) ? version : (prof != null ? prof.LatestDisplay : "—");
+                existing.Status = (!string.IsNullOrEmpty(repo) || prof != null) ? "Up to date" : "Installed";
+                existing.StatusKind = "ok";
+                existing.Compat = "SSBU 13.0.5 (Skyline plugin — installed in place)";
+                if (prof != null && !string.IsNullOrEmpty(prof.ModId))
+                {
+                    existing.GameBananaId = prof.ModId;
+                    existing.GameBananaUrl = prof.ProfileUrl;
+                }
+                var sa = SafetyClassifier.AssessRow(existing);
+                existing.SafetyLevel = sa.Level;
+                existing.SafetyLabel = sa.Label;
+                existing.SafetyReason = sa.Reason;
+                existing.RaiseToggleChanged();
+
+                if (activePage == AppPage.Smash && !allRows.Contains(existing)) allRows.Add(existing);
+                result.Add(existing);
+            }
+
+            if (activePage == AppPage.Smash)
+            {
+                BuildFilterPills();
+                RefreshGridView();
+            }
+            UpdateSummary();
+            UpdatePushButton();
+            if (result.Count > 0)
+            {
+                string names = string.Join(", ", result.Select(x => x.Component).ToArray());
+                SetRowStatusMessage("Installed " + names + " — updated row in place.");
+                AppendLog("Installed Skyline plugin(s) in place (" + names + ", no full rescan).");
+            }
+            return result;
+        }
+
         void OpenInstallFromLinkSwitch()
         {
             if (busy) return;
             var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true);
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
             AppendLog("Installed from link on Switch Mods page: " + (dlg.SwitchInstalledSummary ?? ""));
-            RunUniversalScan("Refresh Switch Mods", null, false);
+            UpsertInstalledSwitchRowInPlace(
+                dlg.InstalledSwitchAnalysis,
+                dlg.InstalledSwitchPlan,
+                !string.IsNullOrEmpty(dlg.InstalledDisplayName) ? dlg.InstalledDisplayName : dlg.InstalledFolder,
+                dlg.InstalledRepo,
+                dlg.InstalledVersion,
+                dlg.SwitchInstalledSummary);
         }
 
-                void OpenInstallModFromLink()
+        void OpenInstallModFromLink()
         {
             if (busy) return;
             var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l));
@@ -3791,8 +4022,7 @@ namespace SwitchAutoUpdater
 
             if (analysis != null && analysis.IsPureSkylinePlugin)
             {
-                AppendLog("Installed Skyline plugin(s) from link. Scanning Smash Mods to refresh…");
-                RunUniversalScan("Refresh Smash Mods", null, false);
+                UpsertInstalledSkylinePluginsInPlace(analysis.NroFiles, dlg.InstalledRepo, dlg.InstalledVersion, prof);
                 return;
             }
 
@@ -3877,6 +4107,11 @@ namespace SwitchAutoUpdater
                 existing.ModAuthors = prof.Author;
             }
 
+            if (ModConflictDetector.Cache.HasData)
+            {
+                var updated = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                ModConflictDetector.ApplyToRows(smashRows, updated);
+            }
             if (activePage == AppPage.Smash) ShowRows(smashRows);
             UpdateSummary();
             UpdatePushButton();
@@ -3921,7 +4156,10 @@ namespace SwitchAutoUpdater
                 RunScript("Push Local Plugin", "-Mode PushPlugin -LocalFile \"" + file + "\"", false, (exit2, out2) =>
                 {
                     if (exit2 == 0 && out2.Contains("Verified:"))
+                    {
+                        UpsertInstalledSkylinePluginsInPlace(new[] { fi.Name }, "", "");
                         MessageBox.Show(this, fi.Name + " was pushed and size-verified on the Switch.", "Push Local Plugin", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
                     else if (out2.Contains("REFUSED"))
                         MessageBox.Show(this, "Push refused: Smash is running. Close Smash and try again.", "Push Local Plugin", MessageBoxButton.OK, MessageBoxImage.Warning);
                     else

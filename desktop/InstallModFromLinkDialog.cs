@@ -78,6 +78,12 @@ namespace SwitchAutoUpdater
         readonly bool switchMode;
         public bool SwitchMode { get { return switchMode; } }
         public string SwitchInstalledSummary { get; private set; }
+        // v1.4.17: structured install metadata so MainWindow updates only the installed row(s) in place (no full rescan).
+        public SwitchPackageAnalysis InstalledSwitchAnalysis { get; private set; }
+        public List<LinkInstallPlanItem> InstalledSwitchPlan { get; private set; }
+        public string InstalledRepo { get; private set; }
+        public string InstalledVersion { get; private set; }
+        public string InstalledDisplayName { get; private set; }
 
         public InstallModFromLinkDialog(Window owner, Func<ISwitchFs> openSwitchFs, Action<string> logCallback)
             : this(owner, openSwitchFs, logCallback, false) { }
@@ -1057,6 +1063,9 @@ namespace SwitchAutoUpdater
                             InstalledProfile = profileRef;
                             InstalledFile = fileRef;
                             InstalledAnalysis = analysisRef;
+                            InstalledRepo = currentRelease != null ? (currentRelease.Repo ?? "") : "";
+                            InstalledVersion = currentRelease != null ? (currentRelease.Tag ?? "") : "";
+                            InstalledDisplayName = !string.IsNullOrEmpty(downloadDisplayName) ? downloadDisplayName : destFolder;
                             MessageBox.Show(this, installRes.Message, "Mod Installed", MessageBoxButton.OK, MessageBoxImage.Information);
                             DialogResult = true;
                             Close();
@@ -1211,6 +1220,11 @@ namespace SwitchAutoUpdater
                             InstallSucceeded = true;
                             SwitchInstalledSummary = installRes.Message;
                             InstalledFolder = switchFolderBox.Text;
+                            InstalledSwitchAnalysis = switchAnalysis;
+                            InstalledSwitchPlan = planRef;
+                            InstalledRepo = currentRelease != null ? (currentRelease.Repo ?? "") : "";
+                            InstalledVersion = currentRelease != null ? (currentRelease.Tag ?? "") : "";
+                            InstalledDisplayName = !string.IsNullOrEmpty(downloadDisplayName) ? downloadDisplayName : switchFolderBox.Text;
                             MessageBox.Show(this, installRes.Message, "Installed", MessageBoxButton.OK, MessageBoxImage.Information);
                             DialogResult = true;
                             Close();

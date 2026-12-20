@@ -31,6 +31,7 @@ namespace SwitchAutoUpdater
     {
         public string Name, Version = "", State = "", Detail = "";   // State: ok | failed | manual | skipped
         public int Files, Verified;
+        public bool InstalledDisabled = false;   // v1.4.17: true when user chose "Install Disabled (Offline)" on safety warning
         public List<PushedFileRecord> PushedFiles = new List<PushedFileRecord>();   // v1.4.7: SD path + SHA-256 of each pushed file
     }
 
@@ -317,6 +318,7 @@ namespace SwitchAutoUpdater
                                 }
                             }
                         }
+                        ir.InstalledDisabled = installDisabled;
                         ir.State = "staged"; ir.Files = files.Count; ir.Detail = files.Count + " file(s) staged" + (installDisabled ? " (disabled/offline)" : "");
                         var pairs = files.Select(f => itemDir + "|" + f + "|" + (installDisabled ? SafetyClassifier.RewriteRelForDisabled(f) : f)).ToList();
                         staged.Add(new KeyValuePair<PushItemResult, List<string>>(ir, pairs));

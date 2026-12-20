@@ -117,6 +117,11 @@ namespace SwitchAutoUpdater
             }
         }
 
+        public bool HasData
+        {
+            get { lock (sync) { return populated || index.Count > 0; } }
+        }
+
         public bool IsPopulatedFor(string key)
         {
             lock (sync)
@@ -172,6 +177,7 @@ namespace SwitchAutoUpdater
                         if (!string.IsNullOrEmpty(f)) set.Add(f);
                 }
                 index[folderName] = set;
+                populated = true;
             }
         }
 
@@ -539,8 +545,8 @@ namespace SwitchAutoUpdater
                 if (!IsArcModRow(row) || DisableToggle.IsDisabledRow(row))
                 {
                     row.ConflictCount = 0;
-                    row.ConflictLevel = "na";
-                    row.ConflictLabel = "—";
+                    row.ConflictLevel = "none";
+                    row.ConflictLabel = "None";   // v1.4.17: always show "None" when no conflicts (never "—")
                     row.ConflictTip = DisableToggle.IsDisabledRow(row)
                         ? "Mod is disabled (not active in /ultimate/mods/)."
                         : "Conflict scanning applies to ARCropolis /ultimate/mods/ mods.";

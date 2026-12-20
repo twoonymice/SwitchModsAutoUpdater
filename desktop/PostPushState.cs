@@ -487,7 +487,13 @@ namespace SwitchAutoUpdater
                 string tag = !string.IsNullOrEmpty(ir.Version) ? ir.Version : (it != null ? it.Latest : "");
                 if (!string.IsNullOrEmpty(tag) && tag != "—") row.Installed = tag;
                 row.OnSwitch = "yes";
-                if (reboot)
+                if (ir.InstalledDisabled)
+                {
+                    row.IsDisabled = true;
+                    DisableToggle.MarkDisabled(row);
+                    row.Compat = "Installed disabled (offline) — row refreshed in place.";
+                }
+                else if (reboot)
                 {
                     row.Status = PostPushState.RebootStatus; row.StatusKind = "ok";
                     row.Compat = "Just pushed to the Switch — reboot the Switch (restart Atmosphère / Hekate) so it takes effect.";
@@ -498,11 +504,15 @@ namespace SwitchAutoUpdater
                     row.Compat = "Just updated by this app.";
                 }
                 SourceLinks.ApplyBundleLabels(row);   // v1.4.8: "Bundle updated — reboot Switch" / "Bundle up to date"
+                row.RaiseToggleChanged();
                 AppendLog("  " + row.Component + ": " + row.Status + " (row refreshed in place).");
             }
+            ApplyRowFilter();
             UpdateSummary();
             UpdatePushButton();
             UpdateOverlayBanner(switchRows.Count > 0);
+            int okCount = res.Items.Count(x => x.State == "ok");
+            if (okCount > 0) SetRowStatusMessage("Updated " + okCount + " item" + (okCount == 1 ? "" : "s") + " in place.");
         }
 
         // v1.4.7: cosmetic mod updated from PC — refresh just that row.

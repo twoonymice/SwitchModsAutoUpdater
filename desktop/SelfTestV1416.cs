@@ -61,7 +61,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version
             check("1. App version is 1.4.16 (1.4.16.0)",
-                RemoteSources.AppVersion == "1.4.16" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.16.0",
+                RemoteSources.AppVersion == "1.4.17" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.17.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2 & 3. Conflicts column placement & zero clipping at 1040 / 1200 / 1366 px
@@ -81,7 +81,7 @@ namespace SwitchAutoUpdater
                 {
                     new ComponentRow { Component = "Mario Red Skin", ModFolder = "MarioRed", Category = "Cosmetic Mod", IsCosmeticMod = true, Installed = "Installed", Latest = "1.0", Status = "Up to date", StatusKind = "ok", UpdateType = "Wi-Fi Push", OnSwitch = "yes", SwitchPath = "ultimate/mods/MarioRed", SafetyLevel = "safe", SafetyLabel = "Wi-Fi Safe", ConflictLevel = "conflict", ConflictLabel = "1 conflict", ConflictCount = 1, Compat = "SSBU 13.0.5 (ARCropolis)" },
                     new ComponentRow { Component = "Kirby Clean", ModFolder = "KirbyClean", Category = "Cosmetic Mod", IsCosmeticMod = true, Installed = "Installed", Latest = "1.0", Status = "Up to date", StatusKind = "ok", UpdateType = "Wi-Fi Push", OnSwitch = "yes", SwitchPath = "ultimate/mods/KirbyClean", SafetyLevel = "safe", SafetyLabel = "Wi-Fi Safe", ConflictLevel = "none", ConflictLabel = "None", ConflictCount = 0, Compat = "SSBU 13.0.5 (ARCropolis)" },
-                    new ComponentRow { Component = "HDR Plugin", Category = "Smash Plugin", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", UpdateType = "Wi-Fi Push", OnSwitch = "yes", SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libhdr.nro", SafetyLevel = "unsafe", SafetyLabel = "Wi-Fi Unsafe", ConflictLevel = "na", ConflictLabel = "—", Compat = "SSBU 13.0.5 (Skyline / PIA / imgui-smash ABI)" }
+                    new ComponentRow { Component = "HDR Plugin", Category = "Smash Plugin", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", UpdateType = "Wi-Fi Push", OnSwitch = "yes", SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libhdr.nro", SafetyLevel = "unsafe", SafetyLabel = "Wi-Fi Unsafe", ConflictLevel = "none", ConflictLabel = "None", Compat = "SSBU 13.0.5 (Skyline / PIA / imgui-smash ABI)" }
                 };
 
                 // Switch Mods page: Conflicts column hidden, Check Conflicts button hidden
@@ -179,8 +179,8 @@ namespace SwitchAutoUpdater
                     && scanRes.ByMod.ContainsKey("ModA") && scanRes.ByMod.ContainsKey("ModB") && !scanRes.ByMod.ContainsKey("ModC_Clean")
                     && rows[0].ConflictLabel == "1 conflict" && rows[0].ConflictLevel == "conflict"
                     && rows[2].ConflictLabel == "None" && rows[2].ConflictLevel == "none"
-                    && rows[3].ConflictLabel == "—" && rows[3].ConflictLevel == "na"
-                    && rows[4].ConflictLabel == "—" && rows[4].ConflictLevel == "na";
+                    && rows[3].ConflictLabel == "None" && rows[3].ConflictLevel == "none"
+                    && rows[4].ConflictLabel == "None" && rows[4].ConflictLevel == "none";
 
                 check("4. Conflict detection ignores metadata (info.toml/readme.txt/preview.png), catches overlapping fighter/ui paths, clean -> None, disabled/plugin -> —",
                     ignoredOk && overlapOk,

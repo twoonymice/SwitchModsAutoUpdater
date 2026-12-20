@@ -22,6 +22,7 @@ namespace SwitchAutoUpdater
         public string Name = "";
         public string Category = "";
         public List<string> TargetPaths = new List<string>();
+        public List<string> ExcludePaths = new List<string>();   // v1.4.17: preserved subpaths (e.g. atmosphere/exefs_patches/NxThemesInstaller)
         public string Warning = "";
     }
 
@@ -96,16 +97,23 @@ namespace SwitchAutoUpdater
                 req.TargetPaths.AddRange(new[] { "bootloader/sys", "bootloader/res", "bootloader/update.bin" });
                 return req;
             }
+            // v1.4.17: sigpatches spans three locations; preserve NxThemesInstaller inside atmosphere/exefs_patches.
+            if (id == "sigpatches" || n.Contains("sigpatches"))
+            {
+                req.TargetPaths.AddRange(new[] { "atmosphere/exefs_patches", "atmosphere/kip_patches", "bootloader/patches.ini" });
+                req.ExcludePaths.Add("atmosphere/exefs_patches/NxThemesInstaller");
+                return req;
+            }
 
             if (!string.IsNullOrEmpty(row.SwitchPath))
             {
-                req.TargetPaths.Add(row.SwitchPath.Trim('/'));
+                AddSplitPaths(req.TargetPaths, row.SwitchPath);
                 AddCompanionPaths(req, row, catalog);
                 return req;
             }
             if (!string.IsNullOrEmpty(row.TargetPath))
             {
-                req.TargetPaths.Add(row.TargetPath.Trim('/'));
+                AddSplitPaths(req.TargetPaths, row.TargetPath);
                 return req;
             }
             if (catalog != null)
@@ -113,7 +121,7 @@ namespace SwitchAutoUpdater
                 var e = catalog.FirstOrDefault(c => c.Name.Equals(row.Component ?? "", StringComparison.OrdinalIgnoreCase) || c.Id.Equals(row.CatalogId ?? "", StringComparison.OrdinalIgnoreCase));
                 if (e != null)
                 {
-                    if (!string.IsNullOrEmpty(e.TargetPath)) req.TargetPaths.Add(e.TargetPath.Trim('/'));
+                    if (!string.IsNullOrEmpty(e.TargetPath)) AddSplitPaths(req.TargetPaths, e.TargetPath);
                     else if (!string.IsNullOrEmpty(e.TitleId)) req.TargetPaths.Add("atmosphere/contents/" + e.TitleId);
                     else if (e.Category == "Overlay" && e.Files.Count > 0) req.TargetPaths.Add("switch/.overlays/" + e.Files[0]);
                     else if (e.Category == "Smash Plugin" && e.Files.Count > 0) req.TargetPaths.Add("atmosphere/contents/" + Catalog.SmashTitleId() + "/romfs/skyline/plugins/" + e.Files[0]);
@@ -153,6 +161,34 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v1.4.17: split comma-separated multi-path strings (e.g. "a/b, c/d") into trimmed relative paths.
+        public static void AddSplitPaths(List<string> dest, string raw)
+        {
+            if (dest == null || string.IsNullOrEmpty(raw)) return;
+            foreach (var part in raw.Split(','))
+            {
+                string p = part.Trim().Replace('\\', '/').Trim('/');
+                if (p.Length > 0 && !dest.Contains(p, StringComparer.OrdinalIgnoreCase))
+                    dest.Add(p);
+            }
+        }
+
+        static bool IsExcludedPath(UninstallRequest req, string rel)
+        {
+            if (req == null || req.ExcludePaths == null || req.ExcludePaths.Count == 0 || string.IsNullOrEmpty(rel)) return false;
+            string p = rel.Replace('\\', '/').Trim('/');
+            foreach (var ex in req.ExcludePaths)
+            {
+                if (string.IsNullOrEmpty(ex)) continue;
+                string e = ex.Replace('\\', '/').Trim('/');
+                if (e.Length == 0) continue;
+                if (p.Equals(e, StringComparison.OrdinalIgnoreCase) ||
+                    p.StartsWith(e + "/", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         static bool SafePath(string rel)
         {
             if (string.IsNullOrEmpty(rel) || rel.Contains(":")) return false;
@@ -165,10 +201,15 @@ namespace SwitchAutoUpdater
             return true;
         }
 
-        static bool DeleteRecursive(IPushTarget target, string rel, UninstallResult res, Action<string> log)
+        static bool DeleteRecursive(IPushTarget target, string rel, UninstallRequest req, UninstallResult res, Action<string> log)
         {
             rel = rel.Replace('\\', '/').Trim('/');
             if (!SafePath(rel)) { log("Skipped unsafe path: " + rel); return false; }
+            if (IsExcludedPath(req, rel))
+            {
+                log("Preserved excluded path: " + rel);
+                return false;
+            }
             if (IsProtectedConfig(rel))
             {
                 res.ProtectedSkipped.Add(rel);
@@ -192,7 +233,7 @@ namespace SwitchAutoUpdater
             {
                 if (entry.Name == "." || entry.Name == "..") continue;
                 string child = rel + "/" + entry.Name;
-                if (!DeleteRecursive(target, child, res, log)) allChildrenRemoved = false;
+                if (!DeleteRecursive(target, child, req, res, log)) allChildrenRemoved = false;
             }
             if (allChildrenRemoved)
             {
@@ -235,14 +276,28 @@ namespace SwitchAutoUpdater
             if (bkU != null) { bkU.Target = target.Describe(); log("Automatic backup: files being removed will be saved to " + bkU.Dir); }
             try
             {
-                foreach (var path in req.TargetPaths)
+                // v1.4.17: expand any comma-separated paths even if a caller built UninstallRequest directly.
+                var expandedPaths = new List<string>();
+                foreach (var raw in req.TargetPaths) AddSplitPaths(expandedPaths, raw);
+                foreach (var path in expandedPaths)
                 {
-                    DeleteRecursive(target, path, res, log);
+                    DeleteRecursive(target, path, req, res, log);
                 }
-                res.Ok = true;
-                res.Message = "Uninstalled " + req.Name + ": removed " + res.DeletedFiles + " file(s) and " + res.DeletedDirs + " folder(s)." +
-                              (res.ProtectedSkipped.Count > 0 ? " Preserved " + res.ProtectedSkipped.Count + " protected config file(s)." : "");
-                log(res.Message);
+                if (res.DeletedFiles == 0 && res.DeletedDirs == 0)
+                {
+                    res.Ok = false;
+                    res.Message = "Nothing was removed for " + req.Name + ": no matching files or folders were found at " +
+                                  string.Join(", ", expandedPaths.ToArray()) + "." +
+                                  (res.ProtectedSkipped.Count > 0 ? " (" + res.ProtectedSkipped.Count + " protected config file(s) were preserved.)" : "");
+                    log("FAILED: " + res.Message);
+                }
+                else
+                {
+                    res.Ok = true;
+                    res.Message = "Uninstalled " + req.Name + ": removed " + res.DeletedFiles + " file(s) and " + res.DeletedDirs + " folder(s)." +
+                                  (res.ProtectedSkipped.Count > 0 ? " Preserved " + res.ProtectedSkipped.Count + " protected config file(s)." : "");
+                    log(res.Message);
+                }
                 string bkMsgU = BackupManager.End();
                 if (bkMsgU.Length > 0) { log(bkMsgU); res.Message += " " + bkMsgU; }
             }
