@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.1
+
+- **Real photo backgrounds**: the faint page backgrounds behind the dark UI are now real photographs instead of generated artwork. The **Switch Mods** page shows a real Nintendo Switch handheld photo on a dark background, and the **Smash Mods** page shows a real photo of a GameCube console with a GameCube controller in the foreground. Both are free-licensed (Public domain / CC BY 4.0), center-cropped to 1280×720, embedded in the exe, and shown at the same faint opacity. See **Artwork & Attribution** below for photographer and license credits.
+
 ## What's new in v1.4.0
 
 - **Shared GameBanana profile & unified status sync (Desktop ↔ Switch SD):**
@@ -211,7 +215,9 @@ The overlay still makes no network calls: it only reads and writes small files o
 
 ## Artwork & Attribution
 
-- Both embedded background wallpapers (`desktop/assets/bg_switch_mods.jpg` and `desktop/assets/bg_smash_mods.jpg`) are original artwork created specifically for Switch Mods Auto-Updater, with no third-party copyrighted assets, characters, or logos.
+- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): "Nintendo Switch Portable" — a real photo of a Nintendo Switch in handheld mode with grey Joy-Cons attached, by **Owen1962**. Source: <https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Portable.png>. License: **Public domain** (released by the author). Changes: the transparent background was filled with a near-black colour, then the image was center-cropped to 16:9 and resized to 1280×720.
+- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): "Nintendo GameCube w zasobach muzeum Gry i Komputery Minionej Ery we Wrocławiu" — a real photo of a Nintendo GameCube console with a GameCube controller in the foreground, by **Wojciech Pędzich**. Source: <https://commons.wikimedia.org/wiki/File:Nintendo_GameCube_w_zasobach_muzeum_Gry_i_Komputery_Minionej_Ery_we_Wroc%C5%82awiu.jpg>. License: **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>). Changes: cropped to 16:9, resized to 1280×720, and slightly darkened.
+- Nintendo, Nintendo Switch, GameCube and Super Smash Bros. are trademarks of Nintendo. These photographs are used only as faint decorative backgrounds and do not imply endorsement.
 - Candidate preview thumbnails shown in the GameBanana matcher are loaded live from GameBanana's public API and belong to their respective mod creators on GameBanana.
 
 ## Privacy
