@@ -39,6 +39,8 @@ namespace SwitchAutoUpdater
         public Dictionary<string, HashSet<string>> ModFileIndex = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, ModConflictEntry> ByMod = new Dictionary<string, ModConflictEntry>(StringComparer.OrdinalIgnoreCase);
         public List<FileConflictPair> OverlappingFiles = new List<FileConflictPair>();
+        public ArcEnabledState ArcState = null;   // v1.4.18
+        public List<string> ArcDisabledMods = new List<string>();   // v1.4.18: mods in /ultimate/mods/ disabled inside ARCropolis
 
         public bool HasConflicts { get { return ByMod.Count > 0; } }
 
@@ -106,6 +108,9 @@ namespace SwitchAutoUpdater
         string sourceKey = "";
         Dictionary<string, HashSet<string>> index = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         bool populated = false;
+        ArcEnabledState arcState = null;   // v1.4.18
+
+        public ArcEnabledState ArcState { get { lock (sync) { return arcState; } } set { lock (sync) { arcState = value; } } }
 
         public void Clear()
         {
@@ -113,6 +118,7 @@ namespace SwitchAutoUpdater
             {
                 sourceKey = "";
                 index.Clear();
+                arcState = null;
                 populated = false;
             }
         }
@@ -195,6 +201,180 @@ namespace SwitchAutoUpdater
                 }
                 return false;
             }
+        }
+    }
+
+
+    // v1.4.18: ARCropolis-aware enabled/disabled state for /ultimate/mods/ folders.
+    // ARCropolis (3.2+/4.x, crates/config + src/fs/discover.rs) stores, per user, under
+    //   sd:/ultimate/arcropolis/config/<uid0>/<uid1>/
+    //     workspace       -> active workspace name (plain text)
+    //     workspace_list  -> JSON { "WorkspaceName": "presetFileName", ... }  (Default -> "presets")
+    //     <presetFile>    -> JSON array of hash40 values = ALLOWLIST of enabled mod folders
+    //     legacy_discovery-> flag file: when present, enabled = folder name does not start with '.'
+    // A mod folder is active when presets.contains(hash40("<mods root>/<folder>")), and ARCropolis hashes the
+    // path exactly as read_dir returns it (normally "sd:/ultimate/mods/<folder>"). Leading-dot folders and the
+    // updater's ultimate/disabled_mods are always treated as disabled.
+    public class ArcEnabledState
+    {
+        public bool HasPreset = false;          // an ARCropolis active preset was read
+        public bool LegacyDiscovery = false;
+        public string Source = "";              // description for tooltips/report (no personal data)
+        public HashSet<ulong> EnabledHashes = new HashSet<ulong>();
+        public HashSet<string> DisabledFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> SeenFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public bool IsDisabledInArc(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return false;
+            if (DisabledFolders.Contains(folder)) return true;
+            if (folder.StartsWith(".", StringComparison.Ordinal)) return true;
+            // Folder not seen during the last scan (e.g. just re-enabled from ultimate/disabled_mods):
+            // with a preset allowlist, it is enabled only if its hash is listed.
+            if (HasPreset && !SeenFolders.Contains(folder))
+                return !(EnabledHashes.Contains(ArcPresetReader.Hash40("sd:/ultimate/mods/" + folder))
+                    || EnabledHashes.Contains(ArcPresetReader.Hash40("sd:/ultimate/mods/" + folder + "/"))
+                    || EnabledHashes.Contains(ArcPresetReader.Hash40("ultimate/mods/" + folder)));
+            return false;
+        }
+    }
+
+    public static class ArcPresetReader
+    {
+        public const string ConfigRootRel = "ultimate/arcropolis/config";
+
+        static readonly uint[] CrcTable = BuildTable();
+        static uint[] BuildTable()
+        {
+            var t = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                t[i] = c;
+            }
+            return t;
+        }
+
+        // Smash hash40: CRC-32 (IEEE) in the low 32 bits, string length in the high 8 bits.
+        public static ulong Hash40(string s)
+        {
+            byte[] b = Encoding.UTF8.GetBytes(s ?? "");
+            uint crc = 0xFFFFFFFFu;
+            foreach (byte x in b) crc = CrcTable[(crc ^ x) & 0xFF] ^ (crc >> 8);
+            crc ^= 0xFFFFFFFFu;
+            return ((ulong)(b.Length & 0xFF) << 32) | crc;
+        }
+
+        static string ReadText(ISwitchFs fs, string rel)
+        {
+            try
+            {
+                if (!fs.Exists(rel)) return null;
+                var b = fs.ReadBytes(rel, 4 * 1024 * 1024);
+                if (b == null) return null;
+                return Encoding.UTF8.GetString(b).TrimStart('\uFEFF');
+            }
+            catch { return null; }
+        }
+
+        static List<string> SubDirs(ISwitchFs fs, string rel)
+        {
+            try { return fs.List(rel).Where(e => e != null && e.IsDir && e.Name != "." && e.Name != "..").Select(e => e.Name).OrderBy(n => n, StringComparer.Ordinal).ToList(); }
+            catch { return new List<string>(); }
+        }
+
+        static HashSet<ulong> ParseHashList(string json)
+        {
+            var set = new HashSet<ulong>();
+            if (json == null) return set;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(json, @"\d+"))
+            {
+                ulong v;
+                if (ulong.TryParse(m.Value, out v)) set.Add(v & 0xFFFFFFFFFFul);
+            }
+            return set;
+        }
+
+        // Finds per-user config folders that contain ARCropolis preset/workspace files.
+        static List<string> FindUserConfigDirs(ISwitchFs fs)
+        {
+            var res = new List<string>();
+            foreach (var a in SubDirs(fs, ConfigRootRel))
+                foreach (var b in SubDirs(fs, ConfigRootRel + "/" + a))
+                {
+                    string d = ConfigRootRel + "/" + a + "/" + b;
+                    try { if (fs.Exists(d + "/presets") || fs.Exists(d + "/workspace_list") || fs.Exists(d + "/workspace")) res.Add(d); } catch { }
+                }
+            return res;
+        }
+
+        // Reads the active preset of one user config folder. Returns null when no preset can be read.
+        public static HashSet<ulong> ReadActivePreset(ISwitchFs fs, string dir, out bool legacy)
+        {
+            legacy = false;
+            try { legacy = fs.Exists(dir + "/legacy_discovery"); } catch { }
+            string ws = (ReadText(fs, dir + "/workspace") ?? "").Trim().Trim('"');
+            string list = ReadText(fs, dir + "/workspace_list");
+            string presetName = "presets";
+            if (!string.IsNullOrEmpty(list))
+            {
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(list, "\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\""))
+                    map[m.Groups[1].Value] = m.Groups[2].Value;
+                string pn;
+                if (ws.Length > 0 && map.TryGetValue(ws, out pn) && pn.Length > 0) presetName = pn;
+                else if (map.TryGetValue("Default", out pn) && pn.Length > 0) presetName = pn;
+            }
+            string body = ReadText(fs, dir + "/" + presetName);
+            if (body == null && presetName != "presets") body = ReadText(fs, dir + "/presets");
+            if (body == null) return null;
+            return ParseHashList(body);
+        }
+
+        // Computes which /ultimate/mods/ folders are disabled by ARCropolis. Falls back to
+        // "non-dot folders are enabled" when no preset exists (fresh setups).
+        public static ArcEnabledState Read(ISwitchFs fs, IEnumerable<string> modFolders)
+        {
+            var st = new ArcEnabledState();
+            var folders = (modFolders ?? new string[0]).Where(f => !string.IsNullOrEmpty(f)).ToList();
+            var presets = new List<HashSet<ulong>>();
+            bool anyLegacy = false, allLegacy = true;
+            if (fs != null)
+            {
+                foreach (var d in FindUserConfigDirs(fs))
+                {
+                    bool legacy;
+                    var p = ReadActivePreset(fs, d, out legacy);
+                    if (legacy) anyLegacy = true; else allLegacy = false;
+                    if (p != null && !legacy) presets.Add(p);
+                }
+            }
+            st.LegacyDiscovery = anyLegacy && allLegacy && presets.Count == 0;
+            if (presets.Count > 0)
+            {
+                st.HasPreset = true;
+                // Multiple users: a mod counts as enabled if it is enabled in any user's active preset
+                // (never hides a real conflict).
+                foreach (var p in presets) st.EnabledHashes.UnionWith(p);
+                st.Source = presets.Count == 1 ? "ARCropolis active preset" : "ARCropolis active presets (" + presets.Count + " users)";
+            }
+            else st.Source = st.LegacyDiscovery ? "ARCropolis legacy discovery (leading-dot folders disabled)" : "no ARCropolis preset found";
+
+            foreach (var f in folders)
+            {
+                st.SeenFolders.Add(f);
+                bool disabled = f.StartsWith(".", StringComparison.Ordinal);
+                if (!disabled && st.HasPreset)
+                {
+                    bool enabled = st.EnabledHashes.Contains(Hash40("sd:/ultimate/mods/" + f))
+                        || st.EnabledHashes.Contains(Hash40("sd:/ultimate/mods/" + f + "/"))
+                        || st.EnabledHashes.Contains(Hash40("ultimate/mods/" + f));
+                    disabled = !enabled;
+                }
+                if (disabled) st.DisabledFolders.Add(f);
+            }
+            return st;
         }
     }
 
@@ -417,14 +597,42 @@ namespace SwitchAutoUpdater
             }
 
             Cache.ReplaceAll(key, newIndex);
+            Cache.ArcState = ArcPresetReader.Read(fs, newIndex.Keys);   // v1.4.18: ARCropolis enabled/disabled state
             return ComputeFromIndex(newIndex);
         }
 
         // Pure in-memory conflict calculation from a mod->files index.
         public static ConflictScanResult ComputeFromIndex(Dictionary<string, HashSet<string>> modFileIndex)
         {
+            return ComputeFromIndex(modFileIndex, Cache.ArcState);
+        }
+
+        // v1.4.18: active conflicts only compare mods that are enabled in ARCropolis (preset allowlist / leading dot).
+        public static ConflictScanResult ComputeFromIndex(Dictionary<string, HashSet<string>> modFileIndex, ArcEnabledState arc)
+        {
             var res = new ConflictScanResult();
             if (modFileIndex == null) return res;
+            res.ArcState = arc;
+            if (arc != null)
+            {
+                var filtered = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in modFileIndex)
+                {
+                    if (arc.IsDisabledInArc(kv.Key) || (kv.Key ?? "").StartsWith(".", StringComparison.Ordinal)) { res.ArcDisabledMods.Add(kv.Key); continue; }
+                    filtered[kv.Key] = kv.Value;
+                }
+                modFileIndex = filtered;
+            }
+            else
+            {
+                var filtered = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in modFileIndex)
+                {
+                    if ((kv.Key ?? "").StartsWith(".", StringComparison.Ordinal)) { res.ArcDisabledMods.Add(kv.Key); continue; }
+                    filtered[kv.Key] = kv.Value;
+                }
+                modFileIndex = filtered;
+            }
 
             res.TotalEnabledMods = modFileIndex.Count;
             foreach (var kv in modFileIndex)
@@ -554,6 +762,16 @@ namespace SwitchAutoUpdater
                 }
 
                 string folder = ExtractModFolderName(row);
+                bool arcDisabled = (result != null && result.ArcState != null && result.ArcState.IsDisabledInArc(folder))
+                    || (folder ?? "").StartsWith(".", StringComparison.Ordinal);
+                if (arcDisabled)
+                {
+                    row.ConflictCount = 0;
+                    row.ConflictLevel = "none";
+                    row.ConflictLabel = "None";
+                    row.ConflictTip = "Disabled in ARCropolis — not active in-game, so it is not counted as an active conflict. Re-enabling it still runs the pre-Enable conflict check.";
+                    continue;
+                }
                 ModConflictEntry entry = null;
                 if (result != null && result.ByMod != null && !string.IsNullOrEmpty(folder))
                     result.ByMod.TryGetValue(folder, out entry);

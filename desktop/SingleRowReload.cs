@@ -45,6 +45,7 @@ namespace SwitchAutoUpdater
             row.StatusKind = "checking";
             row.Compat = "GameBanana #" + id + (mapping != null && !string.IsNullOrEmpty(mapping.Name) ? " — " + mapping.Name : "");
             row.LatestTip = row.GameBananaUrl;
+            row.RaiseBrowserLinkChanged();   // v1.4.18: show the open-in-browser icon immediately after linking
             UpdateSummary();
             UpdatePushButton();
             string linkedName = mapping != null && !string.IsNullOrEmpty(mapping.Name) ? mapping.Name : row.Component;
@@ -73,6 +74,7 @@ namespace SwitchAutoUpdater
                     LinkedStatusRule.ApplyToRow(row);   // v1.4.12
                     if (row.Status == "Installed" && !string.IsNullOrEmpty(row.GameBananaId)) { row.Status = "Up to date (GameBanana)"; row.StatusKind = "ok"; }
                     row.RaiseToggleChanged();
+                    row.RaiseBrowserLinkChanged();   // v1.4.18
                     UpdateSummary();
                     UpdatePushButton();
                     string nm = prof != null && !string.IsNullOrEmpty(prof.Name) ? prof.Name : linkedName;

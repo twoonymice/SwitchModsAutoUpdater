@@ -291,6 +291,8 @@ namespace SwitchAutoUpdater
         public FtpFs(string ip, int port, NetworkCredential cred) { this.ip = ip; this.port = port; this.cred = cred; }
         public string Ip { get { return ip; } }
         public int Port { get { return port; } }
+        // v1.4.18: in-memory credential for "Open SD Card" (never logged or displayed).
+        public NetworkCredential Credential { get { return cred; } }
         public string Describe() { return "Wi-Fi FTP " + ip + ":" + port; }
 
         FtpWebRequest Req(string rel, string method)

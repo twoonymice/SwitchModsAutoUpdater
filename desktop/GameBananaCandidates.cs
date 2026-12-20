@@ -152,7 +152,7 @@ namespace SwitchAutoUpdater
                 open.Margin = new Thickness(0, 0, 6, 0);
                 open.ToolTip = cand.ProfileUrl;
                 open.Click += (s, e) => GbLinkHelper.OpenPage(cand.ProfileUrl);
-                var link = MakeBtn("Link", true);
+                var link = MakeBtn("This is it", true);   // v1.4.18 (was "Link")
                 link.Click += (s, e) => LinkAsync(cand);
                 btns.Children.Add(open);
                 btns.Children.Add(GbThumbnails.MakeThumbnailBox(cand, this));   // v1.3.9: async preview thumbnail, next to Open Page

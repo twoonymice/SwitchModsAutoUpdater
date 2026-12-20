@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.17.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.17.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.18.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.18.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -75,7 +75,7 @@ namespace SwitchAutoUpdater
         public string Category { get { return category; } set { Set(ref category, value, "Category", "Section"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
         public string SwitchPath { get { return switchPath; } set { Set(ref switchPath, value, "SwitchPath"); } }
         public string CatalogId { get { return catalogId; } set { Set(ref catalogId, value, "CatalogId"); } }
-        public string Repo { get { return repo; } set { Set(ref repo, value, "Repo"); } }
+        public string Repo { get { return repo; } set { Set(ref repo, value, "Repo", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }   // v1.4.18
         public string Asset { get { return asset; } set { Set(ref asset, value, "Asset"); } }
         public string TargetPath { get { return targetPath; } set { Set(ref targetPath, value, "TargetPath"); } }
         public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
@@ -88,8 +88,9 @@ namespace SwitchAutoUpdater
         {
             Raise("IsDisabled"); Raise("ShowDisableToggle"); Raise("IsDisabledState"); Raise("DisableToggleText"); Raise("Status"); Raise("StatusKind");
         }
-        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
-        public string GameBananaUrl { get { return gameBananaUrl; } set { Set(ref gameBananaUrl, value, "GameBananaUrl"); } }
+        // v1.4.18: GameBanana id/url changes also repaint the Component column open-in-browser icon immediately.
+        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }
+        public string GameBananaUrl { get { return gameBananaUrl; } set { Set(ref gameBananaUrl, value, "GameBananaUrl", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }
         public string ModSubType { get { return modSubType; } set { Set(ref modSubType, value, "ModSubType"); } }
         public List<GbSearchCandidate> LikelyCandidates { get { return likelyCandidates; } set { likelyCandidates = value; Raise("LikelyCandidates"); Raise("HasLikelyCandidates"); Raise("MatchButtonText"); } }   // v1.3.5: ranked GameBanana candidates for unlinked cosmetic mods
         public List<string> CandidateQueries { get { return candidateQueries; } set { candidateQueries = value; } }
@@ -212,6 +213,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1418")
+            {
+                return SelfTestV1418.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1417")
             {
@@ -688,7 +694,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.17";
+        public const string AppVersion = "1.4.18";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1057,6 +1063,7 @@ namespace SwitchAutoUpdater
         TextBlock titleText;
         Button howToConnectBtn;   // v1.4.8
         Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn, checkConflictsBtn, installFromLinkSwitchBtn;
+        Button openSdCardBtn;   // v1.4.18
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         TextBlock fwBadgeText, ssbuBadgeText;
@@ -1517,6 +1524,10 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
             bar.Children.Add(scanBtn);
+            // v1.4.18: Open SD Card (shown on both Switch Mods and Smash Mods pages).
+            openSdCardBtn = MakeButton(OpenSdCard.ButtonLabel, false, (s, e) => OpenSwitchSdCard());
+            openSdCardBtn.ToolTip = OpenSdCard.ButtonToolTip;
+            bar.Children.Add(openSdCardBtn);
             bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
             pushLocalPluginBtn = MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin());
             pushLocalPluginBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
@@ -2054,6 +2065,37 @@ namespace SwitchAutoUpdater
             log.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             logToggleText.Text = on ? "▾ Live Log" : "▸ Live Log";
             if (on) log.ScrollToEnd();
+        }
+
+        // v1.4.18: Open SD Card — local SD / USB drive first, then Wi-Fi FTP via explorer.exe, else helpful message.
+        public static Func<bool> OpenSdNotConnectedHookForTest = null;   // returns true if the dialog would be shown
+        public Button OpenSdCardButtonForTest { get { return openSdCardBtn; } }
+
+        void OpenSwitchSdCard()
+        {
+            if (openSdCardBtn != null) openSdCardBtn.IsEnabled = false;
+            var settings = AppSettings.Load();
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                OpenSdTarget t;
+                try { t = OpenSdCard.Detect(settings, null, null, new List<string>()); }
+                catch { t = new OpenSdTarget(); }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (openSdCardBtn != null) openSdCardBtn.IsEnabled = true;
+                    if (!t.Found)
+                    {
+                        AppendLog("Open SD Card: no connected Switch detected.");
+                        if (OpenSdNotConnectedHookForTest != null) { OpenSdNotConnectedHookForTest(); return; }
+                        MessageBox.Show(this, OpenSdCard.NotConnectedMessage, OpenSdCard.NotConnectedTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+                    bool ok = OpenSdCard.Launch(t);
+                    // Never log t.ExplorerArgument (it can contain the FTP login).
+                    AppendLog(ok ? "Opened the Switch SD card root in File Explorer (" + t.DisplayDescription + ")."
+                                 : "Could not open the Switch SD card in File Explorer (" + t.DisplayDescription + ").");
+                }));
+            });
         }
 
         void AppendLog(string text)
@@ -2709,6 +2751,7 @@ namespace SwitchAutoUpdater
                     else { SourceLinks.ApplyToRow(r, null, true); SourceLinks.ApplyBundleLabels(r); }
                     LinkedStatusRule.ApplyToRow(r);   // v1.4.12: linked + no newer update -> Up to date; unlinked -> Installed
                     r.RaiseToggleChanged();
+                    r.RaiseBrowserLinkChanged();   // v1.4.18: open-in-browser icon appears right after Link Source save
                     AppendLog("  " + r.Component + ": source " + (r.ShowLinkSource ? "unlinked" : (r.Repo ?? "")) + " — " + r.Status + " (row refreshed in place).");
                     UpdateSummary();
                     UpdatePushButton();
@@ -3017,7 +3060,19 @@ namespace SwitchAutoUpdater
                         if (isArcDisable && !string.IsNullOrEmpty(modFolder))
                             ModConflictDetector.Cache.RemoveMod(modFolder);
                         else if (isArcEnable && !string.IsNullOrEmpty(modFolder))
+                        {
                             ModConflictDetector.Cache.UpsertMod(modFolder, enabledModFiles ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                            // v1.4.18: re-read ARCropolis presets so mods disabled inside ARCropolis stay out of active conflicts.
+                            try
+                            {
+                                if (fs != null)
+                                {
+                                    var arcMods = fs.List(ModConflictDetector.ModsRootRel).Where(e => e != null && e.IsDir).Select(e => e.Name).ToList();
+                                    ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, arcMods);
+                                }
+                            }
+                            catch { }
+                        }
                     }
                 }
                 catch (Exception ex) { res = new DisableResult { Message = "Could not change " + row.Component + ": " + ex.Message }; }
@@ -3197,7 +3252,13 @@ namespace SwitchAutoUpdater
         void OpenSettings()
         {
             var w = new SettingsWindow { Owner = this };
+            // v1.4.18: portable config export reads the last scanned rows (toggle states); import never touches the Switch.
+            w.PortableRowsProvider = () => new PortableRowsSnapshot
+            {
+                SwitchRows = switchRows.ToList(), SmashRows = smashRows.ToList(), Scanned = switchScanned || smashScanned
+            };
             if (w.ShowDialog() == true) AppendLog("Settings saved.");
+            if (w.PortableConfigChanged) AppendLog("Portable config imported. Run Scan Switch / SD to refresh sources. Imported toggle states are recorded only; the Switch was not changed.");
         }
 
         // ---------------- script runner ----------------

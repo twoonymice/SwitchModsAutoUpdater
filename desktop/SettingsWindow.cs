@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 // Settings window: connection (Wi-Fi FTP or SD drive), remote manifest / self-update, catalog toggles and custom repos.
 using System;
 using System.Collections.Generic;
@@ -56,8 +57,23 @@ namespace SwitchAutoUpdater
             var cancel = new Button { Content = "Cancel", Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             save.Click += (s, e) => { SaveAll(); DialogResult = true; };
             bottom.Children.Add(save); bottom.Children.Add(cancel);
-            DockPanel.SetDock(bottom, Dock.Bottom);
-            root.Children.Add(bottom);
+            // v1.4.18: portable config export/import (never includes FTP logins or Switch IPs).
+            var exportCfg = new Button { Content = "Export Config…", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
+            exportCfg.ToolTip = "Save Link Source overrides, GameBanana mappings, custom sources, disabled/toggle states and preferences to one shareable JSON file (no FTP logins or Switch IPs).";
+            exportCfg.Click += (s, e) => ExportPortableConfig();
+            var importCfg = new Button { Content = "Import Config…", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
+            importCfg.ToolTip = "Load a portable config file. Shows a preview, then Merge (default) or Replace. Existing config files are backed up first. The Switch is never changed.";
+            importCfg.Click += (s, e) => ImportPortableConfig();
+            bottom.HorizontalAlignment = HorizontalAlignment.Stretch;
+            var bottomWrap = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
+            bottom.Margin = new Thickness(0);
+            DockPanel.SetDock(bottom, Dock.Right);
+            bottomWrap.Children.Add(bottom);
+            var leftBtns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+            leftBtns.Children.Add(exportCfg); leftBtns.Children.Add(importCfg);
+            bottomWrap.Children.Add(leftBtns);
+            DockPanel.SetDock(bottomWrap, Dock.Bottom);
+            root.Children.Add(bottomWrap);
 
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var sp = new StackPanel();
@@ -165,6 +181,113 @@ namespace SwitchAutoUpdater
             scroll.Content = sp;
             root.Children.Add(scroll);
             Content = root;
+        }
+
+
+        // v1.4.18: portable config
+        public Func<PortableRowsSnapshot> PortableRowsProvider = null;
+        public bool PortableConfigChanged = false;
+        public static Func<string, string> ExportPathHookForTest = null;    // default name -> chosen path (null = cancel)
+        public static Func<string> ImportPathHookForTest = null;
+        public static Func<PortableConfigData, string> ImportChoiceHookForTest = null;   // returns "merge" | "replace" | "cancel"
+
+        PortableRowsSnapshot Rows()
+        {
+            try { return PortableRowsProvider != null ? PortableRowsProvider() : new PortableRowsSnapshot(); }
+            catch { return new PortableRowsSnapshot(); }
+        }
+
+        public string ExportPortableConfigTo(string path)
+        {
+            var snap = Rows();
+            var d = PortableConfig.Collect(snap.SwitchRows, snap.SmashRows, snap.Scanned);
+            PortableConfig.ExportToFile(path, d);
+            return d.Summary();
+        }
+
+        void ExportPortableConfig()
+        {
+            try
+            {
+                string path;
+                if (ExportPathHookForTest != null) path = ExportPathHookForTest(PortableConfig.DefaultFileName);
+                else
+                {
+                    var dlg = new SaveFileDialog { Title = "Export portable config", Filter = "Portable config (*.json)|*.json", FileName = PortableConfig.DefaultFileName };
+                    path = dlg.ShowDialog(this) == true ? dlg.FileName : null;
+                }
+                if (string.IsNullOrEmpty(path)) return;
+                string sum = ExportPortableConfigTo(path);
+                var snap = Rows();
+                MessageBox.Show(this, "Exported portable config to:\n" + path + "\n\n" + sum + "."
+                    + (snap.Scanned ? "" : "\n\nNote: the Switch has not been scanned in this session, so toggle states were not recorded. Scan first for a complete export.")
+                    + "\n\nNo FTP logins, passwords, or Switch IP addresses are included, so the file is safe to share.", "Export Config");
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Export failed: " + ex.Message, "Export Config", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        public PortableImportResult ApplyPortableImport(PortableConfigData d, bool replace) 
+        {
+            var res = PortableConfig.Import(d, replace);
+            if (res.Ok) PortableConfigChanged = true;
+            return res;
+        }
+
+        void ImportPortableConfig()
+        {
+            try
+            {
+                string path;
+                if (ImportPathHookForTest != null) path = ImportPathHookForTest();
+                else
+                {
+                    var dlg = new OpenFileDialog { Title = "Import portable config", Filter = "Portable config (*.json)|*.json|All files (*.*)|*.*" };
+                    path = dlg.ShowDialog(this) == true ? dlg.FileName : null;
+                }
+                if (string.IsNullOrEmpty(path)) return;
+                string err;
+                var d = PortableConfig.LoadFile(path, out err);
+                if (d == null) { MessageBox.Show(this, "Cannot import this file.\n\n" + err + "\n\nNothing was changed.", "Import Config", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+
+                string choice;
+                if (ImportChoiceHookForTest != null) choice = ImportChoiceHookForTest(d);
+                else
+                {
+                    string preview = "Portable config from " + (d.ExportedAt.Length > 0 ? d.ExportedAt : "unknown date") + (d.AppVersion.Length > 0 ? " (app v" + d.AppVersion + ")" : "") + ":\n\n"
+                        + "  •  " + d.LinkSourceOverrides.Count + " Link Source override(s)\n"
+                        + "  •  " + d.GameBananaMappings.Count + " GameBanana mapping(s)\n"
+                        + "  •  " + d.CustomComponentsJson.Count + " custom source(s)\n"
+                        + "  •  " + d.ToggleStates.Count + " toggle state(s), " + d.DisabledCount + " disabled" + (d.HasToggleStates ? "" : " (not recorded in file)") + "\n"
+                        + "  •  " + d.Preferences.Count + " preference(s)\n\n"
+                        + "Yes = Merge (default): add/update entries from the file, keep your other local entries.\n"
+                        + "No = Replace: replace your Link Source overrides, GameBanana mappings, custom sources and saved toggle states with the file's.\n"
+                        + "Cancel = do nothing.\n\nYour current config files are backed up first. The Switch is never changed by an import.";
+                    var r = MessageBox.Show(this, preview, "Import Config — preview", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+                    choice = r == MessageBoxResult.Yes ? "merge" : r == MessageBoxResult.No ? "replace" : "cancel";
+                }
+                if (choice != "merge" && choice != "replace") return;
+                var res = ApplyPortableImport(d, choice == "replace");
+                if (!res.Ok) { MessageBox.Show(this, res.Message, "Import Config", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+
+                string extra = "";
+                var snap = Rows();
+                if (d.ToggleStates.Count > 0)
+                {
+                    if (snap.Scanned)
+                    {
+                        var all = snap.SwitchRows.Concat(snap.SmashRows).ToList();
+                        var diffs = PortableConfig.DiffToggleStates(d.ToggleStates, all);
+                        extra = "\n\nToggle states: " + diffs.Count + " difference(s) from your current Switch scan."
+                            + (diffs.Count > 0 ? "\n  " + string.Join("\n  ", diffs.Take(15).ToArray()) + (diffs.Count > 15 ? "\n  …" : "") : "")
+                            + "\nThey are saved in imported_toggle_states.json for review. Nothing on the Switch was changed — use the Toggle column to apply any change yourself.";
+                    }
+                    else extra = "\n\nToggle states were saved in imported_toggle_states.json. Scan the Switch to compare them. Nothing on the Switch was changed.";
+                }
+                MessageBox.Show(this, res.Message + "\n\nBackup of previous config: " + res.BackupDir + extra + "\n\nRestart or re-scan to see updated sources. Reopen Settings to see imported preferences.", "Import Config");
+                settings = AppSettings.Load();
+                catalog = Catalog.Load();
+            }
+            catch (Exception ex) { MessageBox.Show(this, "Import failed: " + ex.Message, "Import Config", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
         void AddCustom()

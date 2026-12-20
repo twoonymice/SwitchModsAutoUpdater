@@ -31,19 +31,59 @@ namespace SwitchAutoUpdater
             return "";
         }
 
+        // v1.4.18: GameBanana page for a row from its URL, numeric id, or the saved gamebanana_mods.json mapping.
+        public static string GameBananaUrlFor(ComponentRow r)
+        {
+            if (r == null) return "";
+            string u = (r.GameBananaUrl ?? "").Trim();
+            if (IsWebUrl(u)) return u;
+            string id = (r.GameBananaId ?? "").Trim();
+            var m = Regex.Match(id, @"(?:(mods|wips|sounds)/)?(\d+)$", RegexOptions.IgnoreCase);
+            if (id.Length > 0 && m.Success)
+                return "https://gamebanana.com/" + (m.Groups[1].Success ? m.Groups[1].Value.ToLowerInvariant() : "mods") + "/" + m.Groups[2].Value;
+            if (u.Length > 0)
+            {
+                var mu = Regex.Match(u, @"gamebanana\.com/(mods|wips|sounds)/(\d+)", RegexOptions.IgnoreCase);
+                if (mu.Success) return "https://gamebanana.com/" + mu.Groups[1].Value.ToLowerInvariant() + "/" + mu.Groups[2].Value;
+            }
+            try
+            {
+                if (r.IsCosmeticMod || !string.IsNullOrEmpty(r.ModFolder))
+                {
+                    string folder = ModConflictDetector.ExtractModFolderName(r);
+                    if (!string.IsNullOrEmpty(folder))
+                    {
+                        GbModMapping mp;
+                        if (GameBananaClient.LoadMappings().TryGetValue(folder, out mp) && mp != null)
+                        {
+                            if (IsWebUrl(mp.Url)) return mp.Url.Trim();
+                            if (Regex.IsMatch(mp.ModId ?? "", @"^\d+$")) return "https://gamebanana.com/mods/" + mp.ModId;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
         // Known source URL of a row, or "" when the row has no linked source.
         public static string UrlFor(ComponentRow r)
         {
             if (r == null) return "";
             try
             {
+                // v1.4.18: GameBanana link (URL or id, mods/wips/sounds) for ANY row, including ARCropolis mods.
+                string gb = GameBananaUrlFor(r);
+                if (gb.Length > 0) return gb;
                 if (r.IsCosmeticMod)
                 {
-                    string id = (r.GameBananaId ?? "").Trim();
-                    string u = (r.GameBananaUrl ?? "").Trim();
-                    if (id.Length == 0 && u.Length == 0) return "";
-                    if (IsWebUrl(u)) return u;
-                    if (Regex.IsMatch(id, @"^\d+$")) return "https://gamebanana.com/mods/" + id;
+                    // Fall through to a custom Link Source URL / repo if one exists.
+                    var ec = SourceLinks.ResolveRow(r);
+                    if (ec.FromCustom && !ec.Unlinked)
+                    {
+                        string cs = ec.IsDirect ? ec.DirectUrl : ec.Repo;
+                        return GitHubOrUrl(cs);
+                    }
                     return "";
                 }
                 // v1.4.14: Smash plugin linked to GameBanana -> its GameBanana page.

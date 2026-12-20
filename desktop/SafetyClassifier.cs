@@ -87,6 +87,8 @@ namespace SwitchAutoUpdater
             "nro-hook", "libnro_hook", "nro_hook",
             "one-slot-eff", "libone_slot_eff", "one_slot_eff",
             "param-config", "libparam_config", "param_config",
+            // v1.4.18: Training Modpack stays inactive during online matches and only activates in Training Mode.
+            "training-modpack", "libtraining_modpack", "training modpack",
             "acmd-hook", "libacmd_hook", "acmd_hook",
             "smash-present", "libsmash_present",
             "ultimate-latency", "libultimate_latency", "ultimate latency",
@@ -100,9 +102,16 @@ namespace SwitchAutoUpdater
 
         // Known Wi-Fi-unsafe plugins
         static readonly string[] KnownUnsafePlugins = {
-            "training-modpack", "libtraining_modpack", "training modpack",
             "hdr", "libhdr", "wifi-unsafe-"
         };
+
+        public const string TrainingModpackSafeReason = "Training Modpack — stays inactive during online matches and only activates in Training Mode";
+
+        public static bool IsTrainingModpack(string combined)
+        {
+            string low = (combined ?? "").ToLowerInvariant();
+            return low.Contains("training-modpack") || low.Contains("training_modpack") || low.Contains("training modpack");
+        }
 
         // Known Low online-risk Switch components (CFW, overlays, safe utility homebrew)
         static readonly string[] KnownLowSwitch = {
@@ -290,7 +299,9 @@ namespace SwitchAutoUpdater
             {
                 if (combined.Contains("arcropolis"))
                     return new SafetyAssessment { IsSmash = true, Level = "safe", Label = "Wi-Fi Safe", Reason = "ARCropolis data folder — Wi-Fi safe with cosmetic mods" };
-                if (combined.Contains("hdr") || combined.Contains("training_modpack") || combined.Contains("training-modpack") || combined.Contains("training modpack"))
+                if (IsTrainingModpack(combined) && !combined.Contains("hdr"))
+                    return new SafetyAssessment { IsSmash = true, Level = "safe", Label = "Wi-Fi Safe", Reason = TrainingModpackSafeReason };
+                if (combined.Contains("hdr"))
                     return new SafetyAssessment { IsSmash = true, Level = "unsafe", Label = "Wi-Fi Unsafe", Reason = "Gameplay / training overhaul data — offline use only" };
                 return new SafetyAssessment { IsSmash = true, Level = "caution", Label = "Caution", Reason = "Smash data folder — verify contents before playing online" };
             }
@@ -326,7 +337,7 @@ namespace SwitchAutoUpdater
                     IsSmash = true,
                     Level = "safe",
                     Label = "Wi-Fi Safe",
-                    Reason = "Known Wi-Fi-safe Skyline plugin"
+                    Reason = IsTrainingModpack(combined) ? TrainingModpackSafeReason : "Known Wi-Fi-safe Skyline plugin"
                 };
             }
 

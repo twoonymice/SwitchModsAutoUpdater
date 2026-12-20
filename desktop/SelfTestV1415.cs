@@ -46,7 +46,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version check
             check("1. App version is 1.4.15",
-                RemoteSources.AppVersion == "1.4.17" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.17.0",
+                RemoteSources.AppVersion == "1.4.18" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.18.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2 & 3. Columns & zero clipping at 1040 / 1200 / 1366 on BOTH pages
@@ -179,7 +179,7 @@ namespace SwitchAutoUpdater
                 check("6. Smash Plugins & Smash Data classification (safe plugins, unsafe plugins, WIFI-UNSAFE-, unknown -> Caution, Smash Data)",
                     sArc.Level == "safe" && sOd.Level == "safe" && sPia.Level == "safe" && sImg.Level == "safe"
                     && sMoony.Level == "safe" && sHud.Level == "safe" && sNro.Level == "safe" && sOne.Level == "safe"
-                    && uTrain.Level == "unsafe" && uPref.Level == "unsafe"
+                    && uTrain.Level == "safe" && uPref.Level == "unsafe"
                     && cUnk.Level == "caution" && cUnk.Reason.IndexOf("Unknown Skyline plugin", StringComparison.OrdinalIgnoreCase) >= 0
                     && dArc.Level == "safe" && dHdr.Level == "unsafe",
                     "safeOk=" + (sArc.Level == "safe" && sOd.Level == "safe") + " uTrain=" + uTrain.Label + " uPref=" + uPref.Label + " cUnk=" + cUnk.Label + " dArc=" + dArc.Label + " dHdr=" + dHdr.Label);
@@ -297,7 +297,7 @@ namespace SwitchAutoUpdater
                 };
                 var sm = new List<ComponentRow>
                 {
-                    new ComponentRow { Component = "Training Modpack", CatalogId = "training-modpack", Category = "Smash Plugin", Installed = "5.0", Latest = "5.1", Status = "Update available", StatusKind = "update", UpdateType = "Wi-Fi Push" },
+                    new ComponentRow { Component = "HDR", CatalogId = "hdr", Category = "Smash Plugin", Installed = "1.0", Latest = "1.1", Status = "Update available", StatusKind = "update", UpdateType = "Wi-Fi Push" },
                     new ComponentRow { Component = "Kirby Skin", Category = "Cosmetic Mod", IsCosmeticMod = true, GameBananaId = "12345", Installed = "1.0", Latest = "1.1", Status = "Update available", StatusKind = "update", SafetyLevel = "safe", SafetyLabel = "Wi-Fi Safe", SafetyReason = "Pure cosmetic files" }
                 };
                 string json = ProfileSync.BuildStatusJson(sw, sm, new Dictionary<string, GbModMapping>(), "192.168.1.50:5000", DateTime.UtcNow);
