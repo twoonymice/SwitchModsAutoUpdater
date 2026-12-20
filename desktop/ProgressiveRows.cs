@@ -46,7 +46,7 @@ namespace SwitchAutoUpdater
 
         static ScanResult Single(ScanResult scan, DetectedComponent c)
         {
-            var s = new ScanResult { Ok = scan.Ok, Scope = scan.Scope, SourceDescription = scan.SourceDescription };
+            var s = new ScanResult { Ok = scan.Ok, Scope = scan.Scope, SourceDescription = scan.SourceDescription, Fs = scan.Fs };   // v1.4.7
             s.Components.Add(c);
             return s;
         }

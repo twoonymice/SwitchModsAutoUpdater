@@ -24,6 +24,7 @@ namespace SwitchAutoUpdater
     {
         public string Name, Version = "", State = "", Detail = "";   // State: ok | failed | manual | skipped
         public int Files, Verified;
+        public List<PushedFileRecord> PushedFiles = new List<PushedFileRecord>();   // v1.4.7: SD path + SHA-256 of each pushed file
     }
 
     public class PushResult
@@ -307,7 +308,7 @@ namespace SwitchAutoUpdater
                             BackupManager.BeforeChange(target, rel);   // v1.3.1: automatic backup of the file being overwritten
                             target.Put(rel, local);
                             long rs = target.Size(rel);
-                            if (rs == len) { ok++; log("    OK  " + rel + " (" + len.ToString("N0") + " bytes, size verified)"); }
+                            if (rs == len) { ok++; log("    OK  " + rel + " (" + len.ToString("N0") + " bytes, size verified)"); try { ir.PushedFiles.Add(new PushedFileRecord { Rel = rel.Trim('/'), Sha256 = AssetStatus.Sha256Of(File.ReadAllBytes(local)), Size = len }); } catch { } }   // v1.4.7
                             else { err = "size mismatch for " + rel + " (local " + len + ", on Switch " + rs + ")"; log("    FAIL " + err); }
                         }
                         catch (Exception ex) { err = rel + ": " + ex.Message; log("    FAIL " + err); }
@@ -317,6 +318,7 @@ namespace SwitchAutoUpdater
                     else { ir.State = "failed"; ir.Detail = ok + " of " + kv.Value.Count + " file(s) verified" + (err.Length > 0 ? " — " + err : ""); }
                     log((ir.State == "ok" ? "  PUSHED " : "  FAILED ") + ir.Name + " " + ir.Version + " — " + ir.Detail);
                 }
+                PostPushState.RecordPushResults(items, res);   // v1.4.7: remember pushed tag + SHA-256 in installed_versions.json
                 int failed = res.Items.Count(x => x.State == "failed");
                 res.Message = (res.Cancelled ? "Cancelled. " : "") + res.Ok + " component(s) pushed to " + res.Target + (failed > 0 ? ", " + failed + " failed" : "") + ".";
                 string bkMsg = BackupManager.End();
@@ -368,6 +370,7 @@ namespace SwitchAutoUpdater
         volatile bool cancel;
         bool running, finished;
         public bool PushedAnything { get; private set; }
+        public PushResult LastResult { get; private set; }   // v1.4.7
 
         public PushDialog(Window owner, List<PushItem> items, Func<ISwitchFs> resolveTarget, Action<string> appLog, Action onFinished)
         {
@@ -540,6 +543,7 @@ namespace SwitchAutoUpdater
                     if (error != null) { summaryText.Text = "Push failed: " + error; Log("Push failed: " + error); finished = true; return; }
                     finished = true;
                     PushedAnything = res.Ok > 0;
+                    LastResult = res;   // v1.4.7
                     var sb = new StringBuilder();
                     if (res.Refused) sb.Append(res.Message);
                     else

@@ -50,7 +50,7 @@ namespace SwitchAutoUpdater
             // 1. Version & buttons on both pages
             try
             {
-                bool verOk = RemoteSources.AppVersion == "1.4.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.6.0";
+                bool verOk = RemoteSources.AppVersion == "1.4.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.7.0";
                 var win = new MainWindow(true);
                 win.SwitchPageForTest(false);
                 bool swOnSwitch = win.InstallFromLinkSwitchVisibleForTest;
@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
                 bool swOnSmash = win.InstallFromLinkSwitchVisibleForTest;
                 bool smashOnSmash = win.InstallModFromLinkVisibleForTest;
                 win.Close();
-                check("1. v1.4.6 version & Install from Link buttons on both pages (Switch: Install from Link, Smash: Install Mod from Link)",
+                check("1. v1.4.7 version & Install from Link buttons on both pages (Switch: Install from Link, Smash: Install Mod from Link)",
                     verOk && swOnSwitch && !smashOnSwitch && !swOnSmash && smashOnSmash,
                     "verOk=" + verOk + " swOnSwitch=" + swOnSwitch + " smashOnSwitch=" + smashOnSwitch + " swOnSmash=" + swOnSmash + " smashOnSmash=" + smashOnSmash);
             }

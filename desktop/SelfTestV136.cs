@@ -34,7 +34,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.4.6", RemoteSources.AppVersion == "1.4.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.6.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.7.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -354,7 +354,7 @@ namespace SwitchAutoUpdater
                 string a3 = win.ActiveBackgroundForTest;
                 win.Close();
                 check("12. v1.3.9: embedded bg_switch_mods.jpg / bg_smash_mods.jpg load as valid images and switching pages swaps the background",
-                    hasBoth && valid && missingNull && a1 == "bg_switch_mods.jpg" && a2 == "bg_smash_mods.jpg" && a3 == "bg_switch_mods.jpg" && sameSwitch && sameSmash && op > 0.05 && op <= 0.2,
+                    hasBoth && valid && missingNull && a1 == "bg_switch_mods.jpg" && a2 == "bg_smash_mods.jpg" && a3 == "bg_switch_mods.jpg" && sameSwitch && sameSmash && op > 0.3 && op <= 0.45,
                     "resources=" + string.Join(",", names) + " switch=" + (sw1 != null ? sw1.PixelWidth + "x" + sw1.PixelHeight : "null") + " smash=" + (sm1 != null ? sm1.PixelWidth + "x" + sm1.PixelHeight : "null") + " pages=" + a1 + " -> " + a2 + " -> " + a3 + " opacity=" + op);
             }
             catch (Exception ex) { check("12. page backgrounds", false, ex.ToString()); }

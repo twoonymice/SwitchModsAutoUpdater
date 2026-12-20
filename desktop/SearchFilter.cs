@@ -29,7 +29,7 @@ namespace SwitchAutoUpdater
         public static string Haystack(ComponentRow r)
         {
             var sb = new StringBuilder();
-            foreach (var s in new[] { r.Component, r.Installed, r.Latest, r.Status, r.Compat, r.Section, r.Category, r.UpdateType, r.ModFolder, r.GameBananaId })
+            foreach (var s in new[] { r.Component, r.Installed, r.Latest, r.Status, r.Compat, r.Section, r.Category, r.ModFolder, r.SwitchPath, r.GameBananaId })
                 if (!string.IsNullOrEmpty(s)) sb.Append(s).Append('\n');
             return sb.ToString().ToLowerInvariant();
         }
@@ -161,14 +161,103 @@ namespace SwitchAutoUpdater
             g.Children.Add(searchClear);
             dp.Children.Add(g);
 
-            searchBar = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 6), Child = dp };
+            searchBar = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 6), Child = dp };
             return searchBar;
         }
 
-        static void StyleComboDark(ComboBox cb)
+        // v1.4.7: fully dark ComboBox template (closed box + dropdown popup) and dark ComboBoxItem containers,
+        // so the dropdown never shows light text on the default white popup background.
+        static readonly Brush ComboBg = FrozenBrush2(0xFF, 0x1C, 0x22, 0x30);
+        static readonly Brush ComboFg = FrozenBrush2(0xFF, 0xE8, 0xEE, 0xF8);
+        static readonly Brush ComboHover = FrozenBrush2(0xFF, 0x2B, 0x3A, 0x55);
+        static readonly Brush ComboBorder = FrozenBrush2(0xFF, 0x3A, 0x45, 0x5C);
+        static Brush FrozenBrush2(byte a, byte r, byte g, byte b) { var br = new SolidColorBrush(Color.FromArgb(a, r, g, b)); br.Freeze(); return br; }
+
+        internal static void StyleComboDark(ComboBox cb)
         {
-            cb.Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
-            cb.Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+            cb.Background = ComboBg;
+            cb.Foreground = ComboFg;
+            cb.BorderBrush = ComboBorder;
+            var item = new Style(typeof(ComboBoxItem));
+            item.Setters.Add(new Setter(Control.BackgroundProperty, ComboBg));
+            item.Setters.Add(new Setter(Control.ForegroundProperty, ComboFg));
+            item.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 3, 8, 3)));
+            item.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            var tpl = new ControlTemplate(typeof(ComboBoxItem));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.Name = "Bd";
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            bd.SetValue(Border.SnapsToDevicePixelsProperty, true);
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            var hi = new Trigger { Property = ComboBoxItem.IsHighlightedProperty, Value = true };
+            hi.Setters.Add(new Setter(Control.BackgroundProperty, ComboHover));
+            hi.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
+            item.Triggers.Add(hi);
+            var sel = new Trigger { Property = ComboBoxItem.IsSelectedProperty, Value = true };
+            sel.Setters.Add(new Setter(Control.BackgroundProperty, ComboHover));
+            item.Triggers.Add(sel);
+            item.Setters.Add(new Setter(Control.TemplateProperty, tpl));
+            cb.ItemContainerStyle = item;
+
+            var cs = new Style(typeof(ComboBox));
+            var ct = new ControlTemplate(typeof(ComboBox));
+            var grid = new FrameworkElementFactory(typeof(Grid));
+            var toggle = new FrameworkElementFactory(typeof(System.Windows.Controls.Primitives.ToggleButton));
+            toggle.SetValue(System.Windows.Controls.Primitives.ToggleButton.FocusableProperty, false);
+            toggle.SetValue(System.Windows.Controls.Primitives.ToggleButton.ClickModeProperty, ClickMode.Press);
+            toggle.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding("IsDropDownOpen") { Mode = BindingMode.TwoWay, RelativeSource = RelativeSource.TemplatedParent });
+            var tt = new ControlTemplate(typeof(System.Windows.Controls.Primitives.ToggleButton));
+            var tb = new FrameworkElementFactory(typeof(Border));
+            tb.SetValue(Border.BackgroundProperty, ComboBg);
+            tb.SetValue(Border.BorderBrushProperty, ComboBorder);
+            tb.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            tb.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            var arrow = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+            arrow.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M0,0 L8,0 L4,5 Z"));
+            arrow.SetValue(System.Windows.Shapes.Path.FillProperty, ComboFg);
+            arrow.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
+            arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 8, 0));
+            tb.AppendChild(arrow);
+            tt.VisualTree = tb;
+            toggle.SetValue(Control.TemplateProperty, tt);
+            grid.AppendChild(toggle);
+            var sel2 = new FrameworkElementFactory(typeof(ContentPresenter));
+            sel2.SetValue(ContentPresenter.ContentProperty, new TemplateBindingExtension(ComboBox.SelectionBoxItemProperty));
+            sel2.SetValue(ContentPresenter.ContentTemplateProperty, new TemplateBindingExtension(ComboBox.SelectionBoxItemTemplateProperty));
+            sel2.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 22, 0));
+            sel2.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            sel2.SetValue(UIElement.IsHitTestVisibleProperty, false);
+            sel2.SetValue(TextBlock.ForegroundProperty, ComboFg);
+            grid.AppendChild(sel2);
+            var popup = new FrameworkElementFactory(typeof(System.Windows.Controls.Primitives.Popup));
+            popup.Name = "PART_Popup";
+            popup.SetValue(System.Windows.Controls.Primitives.Popup.PlacementProperty, System.Windows.Controls.Primitives.PlacementMode.Bottom);
+            popup.SetValue(System.Windows.Controls.Primitives.Popup.AllowsTransparencyProperty, true);
+            popup.SetBinding(System.Windows.Controls.Primitives.Popup.IsOpenProperty, new Binding("IsDropDownOpen") { RelativeSource = RelativeSource.TemplatedParent });
+            var pbd = new FrameworkElementFactory(typeof(Border));
+            pbd.SetValue(Border.BackgroundProperty, ComboBg);
+            pbd.SetValue(Border.BorderBrushProperty, ComboBorder);
+            pbd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            pbd.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            pbd.SetBinding(FrameworkElement.MinWidthProperty, new Binding("ActualWidth") { RelativeSource = RelativeSource.TemplatedParent });
+            var sv = new FrameworkElementFactory(typeof(ScrollViewer));
+            sv.SetValue(ScrollViewer.BackgroundProperty, Brushes.Transparent);
+            var ip = new FrameworkElementFactory(typeof(ItemsPresenter));
+            sv.AppendChild(ip);
+            pbd.AppendChild(sv);
+            popup.AppendChild(pbd);
+            grid.AppendChild(popup);
+            ct.VisualTree = grid;
+            cs.Setters.Add(new Setter(Control.TemplateProperty, ct));
+            cs.Setters.Add(new Setter(Control.ForegroundProperty, ComboFg));
+            cb.Style = cs;
+            cb.Foreground = ComboFg;
+            TextBlock.SetForeground(cb, ComboFg);
         }
 
         void ClearSearchText()
@@ -194,16 +283,22 @@ namespace SwitchAutoUpdater
             if (view == null && liveView != null) view = liveView;
             if (view != null)
             {
-                if (FilterActive)
+                // v1.4.7: always keep the predicate installed and refresh it, so every keystroke re-filters immediately
+                // (also covers grouped views and rows streamed in during progressive loading).
+                try
                 {
-                    if (view.Filter == null || !(view is ListCollectionView)) view.Filter = RowPassesFilter;
+                    if (view.Filter != (Predicate<object>)RowPassesFilter) view.Filter = RowPassesFilter;
                     else view.Refresh();
                 }
-                else if (view.Filter != null)
+                catch (InvalidOperationException) { try { view.Refresh(); } catch { } }
+                if (!ReferenceEquals(view, liveView) && liveView != null && ReferenceEquals(grid.ItemsSource, liveView) == false)
                 {
-                    // keep section pill filtering via the existing list building; clear predicate
-                    view.Filter = null;
+                    // nothing: grid view handled above
                 }
+            }
+            if (liveView != null && !ReferenceEquals(view, liveView))
+            {
+                try { if (liveView.Filter != (Predicate<object>)RowPassesFilter) liveView.Filter = RowPassesFilter; else liveView.Refresh(); } catch { }
             }
             UpdateFilterCount();
         }

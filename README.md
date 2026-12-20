@@ -9,6 +9,17 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.7
+
+- **Page-switcher button always labelled:** On the startup Switch Mods page the blue page-switcher button was an empty ~24px box (its icon and label were only filled in after the first page switch), sitting right next to "Loaded 45 items in 9.8s". It now always shows its icon and full label **"Switch to Smash Mods →"** / **"← Switch to Switch Mods"** at every window width (1024–1366px). The header uses a Grid so the title + switcher column is never squeezed, and the "Loaded X items in Y.Ys" / busy status text moved to the second header row beside Offline Push.
+- **Smash logo icon:** The page-switcher icon for the Smash Mods page is now the flat Smash cross-circle logo (a circle cut by an off-center thick vertical bar and a thinner horizontal bar) instead of the generic starburst.
+- **Install from Link placement:** **Install from Link…** (Switch Mods) and **Install Mod from Link…** (Smash Mods) now sit directly next to **Check for Updates**.
+- **Single-row refresh:** Per-row **Update** and the **Install / Update Switch Overlay** banner button now refresh only the affected row in place instead of rescanning the whole page.
+- **Post-push status:** After a successful push, reboot-type items (CFW, sysmodules, overlays, Smash plugins) show **"Updated — reboot Switch"** with a green badge for the rest of the session, and the overlay banner clears. The pushed release tag and SHA-256 of each pushed file are recorded in `installed_versions.json` (`pushed_releases`), so `SwitchUpdater.ovl` / `libswitch_updater_hud.nro` (embedded binary version 1.4.0) are shown as **Up to date** when the file on the Switch matches the pushed latest release, instead of a false **Update available**.
+- **Status filter dropdown:** The "Filter by Status" ComboBox and its dropdown list now use a dark background (`#1C2230`) with crisp light text (`#E8EEF8`) and a `#2B3A55` hover/selected highlight, fixing unreadable light-on-white options.
+- **Live search:** Every keystroke re-filters the table immediately, including rows that stream in during progressive loading. The "Update Type" column (e.g. "Hekate Reboot" on most Switch rows) is no longer searched, so typing `hekate` finds the Hekate row instead of nearly every row; name, installed/latest version, status, compatibility notes, section, category, folder and GameBanana ID are still searched.
+- **Translucent dark-glass UI:** The page background artwork opacity is raised from 0.16 to **0.38**, and the header, search/filter bar, table, rows, group headers, filter pills, progress strip and Live Log use semi-transparent dark-glass fills so the Switch and Smash backgrounds show through while text stays crisp.
+
 ## What's new in v1.4.6
 
 - **Install from Link… (Switch Mods page):** A new **Install from Link…** button on the Switch Mods toolbar installs **sysmodules**, **SD-root packages**, **Tesla / Ultrahand overlays (`.ovl`)** and **homebrew apps (`.nro`)** straight from a link. Paste a GitHub repo or release URL (`github.com/<owner>/<repo>`, `/releases`, `/releases/latest`, or `/releases/tag/<tag>`) or a direct `.zip` / `.7z` / `.rar` / `.nro` / `.ovl` download link.

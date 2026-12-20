@@ -607,6 +607,7 @@ namespace SwitchAutoUpdater
         public bool ScannedSmashPaths = false;
         public bool HasSysPatch = false, HasSigpatches = false;
         public string PatchStyle = "";
+        public ISwitchFs Fs = null;   // v1.4.7: source filesystem, used to verify pushed-file SHA-256 records
     }
 
     public static class SwitchScanner
@@ -669,6 +670,7 @@ namespace SwitchAutoUpdater
         {
             var res = new ScanResult();
             res.Scope = scope;
+            res.Fs = fs;   // v1.4.7
             res.SourceDescription = fs.Describe();
             var catalog = Catalog.Load();
             if (catalog.Count == 0) res.Log.Add("sources_catalog.json is missing or empty next to the app; only raw files can be listed.");
@@ -1489,6 +1491,7 @@ namespace SwitchAutoUpdater
                 rows.Add(row);
             }
             CompanionBundling.ApplyToRows(rows, scan, queryGitHub);
+            PostPushState.Apply(rows, scan, queryGitHub);   // v1.4.7: pushed tag/SHA-256 records + pending reboot
             return rows;
         }
 
