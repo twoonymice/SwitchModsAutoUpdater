@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.3
+
+- **Custom original artwork backgrounds**: the faint page backgrounds are now custom original artwork created for Switch Mods Auto-Updater. The **Switch Mods** page shows a flat cartoon Nintendo Switch facing completely forward on a cybernetic circuit background, and the **Smash Mods** page shows a flat Smash icon with a Final Destination-style stage background. Both are 1280×720, embedded in the exe, and shown at the same faint opacity (0.16). See **Artwork & Attribution** below.
+
 ## What's new in v1.4.2
 
 - **Human-made artwork backgrounds**: the faint page backgrounds are now real, human-made, freely licensed artworks instead of photographs. The **Switch Mods** page shows "Lofi Cyberpunk", a neon cyberpunk digital painting by David Revoy, and the **Smash Mods** page shows "The Destruction of Pompeii and Herculaneum", an epic dramatic painting by John Martin. Both are cropped to 1280×720, subtly darkened, embedded in the exe, and shown at the same faint opacity. See **Artwork & Attribution** below for artist and license credits.
@@ -219,9 +223,9 @@ The overlay still makes no network calls: it only reads and writes small files o
 
 ## Artwork & Attribution
 
-- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): "Lofi Cyberpunk" — a human-made digital painting of a girl with headphones drawing on a tablet in a neon-lit cyberpunk room, by **David Revoy** (2021). Source: <https://commons.wikimedia.org/wiki/File:2021-09-29_Lofi_Cyberpunk_by_David-Revoy.jpg>. License: **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>). Changes: cropped to 16:9, resized to 1280×720, and darkened.
-- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): "The Destruction of Pompeii and Herculaneum" — an epic oil painting of the eruption of Vesuvius with a dramatic fiery sky and lightning, by **John Martin** (c. 1822; restored version). Source: <https://commons.wikimedia.org/wiki/File:Destruction_of_Pompeii_and_Herculaneum.jpg>. License: **Public domain** (artist died in 1854). Changes: cropped to 16:9, resized to 1280×720, and slightly darkened.
-- The v1.4.1 photographic backgrounds were replaced by these artworks in v1.4.2.
+- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): custom original artwork created for Switch Mods Auto-Updater — a flat cartoon Nintendo Switch facing completely forward on a cybernetic circuit background (1280×720, embedded in the exe).
+- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): custom original artwork created for Switch Mods Auto-Updater — a flat Smash icon with a Final Destination-style stage background (1280×720, embedded in the exe).
+
 - Candidate preview thumbnails shown in the GameBanana matcher are loaded live from GameBanana's public API and belong to their respective mod creators on GameBanana.
 
 ## Privacy
