@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.4
+
+- **New custom backgrounds**: the faint page backgrounds are updated to Eric's newer custom original artwork. The **Switch Mods** page shows a flat cartoon Nintendo Switch facing forward on a blue circuit-board background, and the **Smash Mods** page shows a white Smash emblem above a floating Final Destination-style stage in a purple and orange nebula. Both are resized to 1280×720, embedded in the exe, and shown at the same faint opacity (0.16).
+
 ## What's new in v1.4.3
 
 - **Custom original artwork backgrounds**: the faint page backgrounds are now custom original artwork created for Switch Mods Auto-Updater. The **Switch Mods** page shows a flat cartoon Nintendo Switch facing completely forward on a cybernetic circuit background, and the **Smash Mods** page shows a flat Smash icon with a Final Destination-style stage background. Both are 1280×720, embedded in the exe, and shown at the same faint opacity (0.16). See **Artwork & Attribution** below.
@@ -223,8 +227,8 @@ The overlay still makes no network calls: it only reads and writes small files o
 
 ## Artwork & Attribution
 
-- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): custom original artwork created for Switch Mods Auto-Updater — a flat cartoon Nintendo Switch facing completely forward on a cybernetic circuit background (1280×720, embedded in the exe).
-- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): custom original artwork created for Switch Mods Auto-Updater — a flat Smash icon with a Final Destination-style stage background (1280×720, embedded in the exe).
+- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): custom original artwork created for Switch Mods Auto-Updater — a flat cartoon Nintendo Switch facing forward on a blue circuit-board background (1280×720, embedded in the exe; updated in v1.4.4).
+- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): custom original artwork created for Switch Mods Auto-Updater — a white Smash emblem above a floating Final Destination-style stage in a purple and orange nebula (1280×720, embedded in the exe; updated in v1.4.4).
 
 - Candidate preview thumbnails shown in the GameBanana matcher are loaded live from GameBanana's public API and belong to their respective mod creators on GameBanana.
 
