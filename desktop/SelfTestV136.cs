@@ -2,6 +2,8 @@
 // progress counters, adaptive Starter Essentials CTA / Offline Push on both pages, and the Smash Starter Essentials kit.
 // Strictly local: dummy SD folders and stubbed lookups only. NEVER touches a real Switch.
 using System;
+using System.Windows;
+using System.Windows.Controls;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -30,7 +32,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.6", RemoteSources.AppVersion == "1.3.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.6.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.7", RemoteSources.AppVersion == "1.3.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.7.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -229,6 +231,48 @@ namespace SwitchAutoUpdater
                 win.Close();
             }
             catch (Exception ex) { check("8. Offline Push rename", false, ex.Message); }
+
+            // 9. v1.3.7 table width: progress strip docked Top; table stretches; star columns fill the grid width.
+            try
+            {
+                var win = new MainWindow();
+                bool dockTop = win.ProgressStripDockForTest == Dock.Top;
+                var g = win.GridForTest;
+                bool stretched = g.HorizontalAlignment == HorizontalAlignment.Stretch && win.TableBorderForTest.HorizontalAlignment == HorizontalAlignment.Stretch;
+                int stars = 0; string widths = "";
+                foreach (var c in g.Columns) { if (c.Width.IsStar) stars++; widths += (c.Header ?? "") + "=" + c.Width + " "; }
+                bool groupStretch = g.GroupStyle.Count > 0 && g.GroupStyle[0].ContainerStyle != null;
+                win.WindowStartupLocation = WindowStartupLocation.Manual; win.Left = -20000; win.Top = -20000; win.ShowInTaskbar = false;
+                win.Show();
+                var testRows = new System.Collections.ObjectModel.ObservableCollection<ComponentRow>();
+                for (int i = 0; i < 6; i++) testRows.Add(new ComponentRow { Component = "Test mod " + i, Installed = "1.0", Latest = "1.1", Status = "Update available", Category = i < 3 ? "Sysmodule" : "Overlay" });
+                g.ItemsSource = testRows;
+                var fills = new List<string>(); bool allFill = true;
+                foreach (var size in new[] { new double[] { 1340, 780 }, new double[] { 1366, 768 }, new double[] { 1040, 600 } })
+                {
+                    win.Width = size[0]; win.Height = size[1];
+                    foreach (bool strip in new[] { false, true })
+                    {
+                        win.ProgressStripForTest.Visibility = strip ? Visibility.Visible : Visibility.Collapsed;
+                        win.UpdateLayout();
+                        win.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
+                        win.UpdateLayout();
+                        win.UpdateLayout();
+                        fills.Add("win=" + win.ActualWidth.ToString("0"));
+                        double cols = 0; foreach (var c in g.Columns) cols += c.ActualWidth;
+                        double gw = g.ActualWidth;
+                        double tb = win.TableBorderForTest.ActualWidth;
+                        bool ok = gw > 0 && Math.Abs(gw - tb) <= 14 && (Math.Abs(cols - gw) <= 24 || (cols > gw && cols <= 1115 + 2)) && gw > win.ActualWidth - 60;
+                        if (!ok) allFill = false;
+                        fills.Add(size[0] + (strip ? "+strip" : "") + ": grid=" + gw.ToString("0") + " border=" + tb.ToString("0") + " cols=" + cols.ToString("0") + (ok ? "" : " BAD"));
+                    }
+                }
+                win.Close();
+                check("9. v1.3.7: progress strip docked Top, table stretched, star columns fill the full grid width (default / wide / min, strip shown or hidden)",
+                    dockTop && stretched && stars >= 2 && groupStretch && allFill,
+                    "dock=" + win.ProgressStripDockForTest + " stretched=" + stretched + " stars=" + stars + " groupStretch=" + groupStretch + " | " + string.Join("; ", fills.ToArray()) + " | " + widths);
+            }
+            catch (Exception ex) { check("9. table width layout", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));

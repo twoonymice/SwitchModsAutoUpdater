@@ -18,6 +18,11 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Offline Push** (formerly **Can't update via Auto-Updater?**): same offline SD bundle options as before (PC folder or direct USB / SD card). While Starter Essentials are missing it reads **Offline Push (Essentials)** and opens the Starter Essentials wizard, which can write to Wi-Fi FTP, a USB / SD card drive or a local PC folder.
 - **Smash Starter Essentials**: on the **Smash Mods** page the same adaptive buttons use the Smash kit. **Core Smash Essentials** (Ozone / Skyline plugin loader, ARCropolis, NRO Hook, Param Hook, Smashline) are pre-checked when missing, and any missing core item switches the Smash page to **Install Smash Starter Essentials (N missing)** and **Offline Push (Smash Essentials)**. **Optional Smash Add-ons** (Ultimate Latency / SSBU Online Deluxe + PIA Manager, Training Modpack, MoonyDetect with its GeoIP DB, Switch Updater HUD) are unchecked by default and are not counted as missing.
 
+## What's new in v1.3.7
+
+- **Table width fix**: the scan progress strip is now docked above the table. In v1.3.6 it was docked to the left by default, which squeezed the table sideways while a scan was loading.
+- **Columns fill the full table width**: Component, Latest, Status and Compatibility share any extra width, so the headers and rows stretch across the whole window at the default size and when maximized, with no empty gap on the right. Each keeps a minimum width; at very narrow window sizes the horizontal scrollbar appears as before. Group headers stretch across the full table width too.
+
 ## Download
 
 Grab the latest release from <https://github.com/twoonymice/SwitchModsAutoUpdater/releases/latest>:

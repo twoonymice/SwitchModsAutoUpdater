@@ -24,8 +24,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.6.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.7.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.7.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -557,7 +557,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.6";
+        public const string AppVersion = "1.3.7";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -921,6 +921,13 @@ namespace SwitchAutoUpdater
         bool smashScanned = false;
         string sectionFilter = "All";
         public string CurrentHeaderTitle { get { return titleText != null ? titleText.Text : ""; } }
+        // v1.3.7 test hooks: layout invariants for the progress strip and table width.
+        public void FitColumnsForTest() { FitColumnsToWidth(); }
+        public Dock ProgressStripDockForTest { get { return DockPanel.GetDock(progressStrip); } }
+        public DataGrid GridForTest { get { return grid; } }
+        public FrameworkElement TableBorderForTest { get { return (FrameworkElement)grid.Parent; } }
+        public FrameworkElement ProgressStripForTest { get { return progressStrip; } }
+
         // v1.3.6 test hooks
         public void ApplyStarterCtaForTest(List<string> missing) { ApplyStarterCta(missing); }
         public string PrimaryCtaTextForTest { get { return pushBtn != null ? (pushBtn.Content ?? "").ToString() : ""; } }
@@ -1262,7 +1269,8 @@ namespace SwitchAutoUpdater
                 BorderThickness = new Thickness(0), RowBackground = Panel, AlternatingRowBackground = Panel2,
                 HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.None,
                 CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, RowHeight = 30,
-                HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false
+                HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false,
+                HorizontalAlignment = HorizontalAlignment.Stretch   // v1.3.7: table always fills the window width
             };
             // v1.2.1: dark-theme selection colors. The default WPF theme paints a selected row bright
             // system blue, and an unfocused selection (e.g. the auto-selected first row on launch) with
@@ -1298,17 +1306,28 @@ namespace SwitchAutoUpdater
             rowStyle.Triggers.Add(rowSelTrigger);
             grid.RowStyle = rowStyle;
 
-            grid.Columns.Add(TextCol("Component", "Component", 230, true));
+            var compCol = TextCol("Component", "Component", 230, true);
+            compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
+            compCol.MinWidth = 170;
+            grid.Columns.Add(compCol);
             grid.Columns.Add(TextCol("Installed", "Installed", 185, false));
-            grid.Columns.Add(LatestCol());   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
-            grid.Columns.Add(StatusCol());
+            var latestCol = LatestCol();
+            latestCol.Width = new DataGridLength(0.8, DataGridLengthUnitType.Star);
+            latestCol.MinWidth = 110;
+            grid.Columns.Add(latestCol);   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
+            var statusCol = StatusCol();
+            statusCol.Width = new DataGridLength(1.3, DataGridLengthUnitType.Star);
+            statusCol.MinWidth = 170;
+            grid.Columns.Add(statusCol);
             grid.Columns.Add(TextCol("Update Type", "UpdateType", 110, false));
             grid.Columns.Add(TextCol("On Switch", "OnSwitch", 80, false));
             var compat = TextCol("Compatibility", "Compat", 1, false);
-            compat.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+            compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
+            compat.MinWidth = 120;
             grid.Columns.Add(compat);
             grid.Columns.Add(ActionButtonCol("Update", false));
             grid.Columns.Add(ActionButtonCol("Uninstall", true));
+            foreach (var c in grid.Columns) if (c.Width.IsStar) starWeights[c] = c.Width.Value;
             // v1.3.5: compact "Match" buttons inside the Latest column (routed click).
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>
             {
@@ -1327,13 +1346,85 @@ namespace SwitchAutoUpdater
                 "</StackPanel></Border></DataTemplate>");
             var gs = new GroupStyle();
             gs.HeaderTemplate = groupHeader;
+            // v1.3.7: group headers stretch across the full table width.
+            var giStyle = new Style(typeof(GroupItem));
+            giStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            gs.ContainerStyle = giStyle;
             grid.GroupStyle.Add(gs);
+            // v1.3.7: keep the columns filling the whole table width at every window size.
+            grid.Loaded += (s2, e2) => FitColumnsToWidth();
+            grid.SizeChanged += (s2, e2) => { if (e2.WidthChanged) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth)); };
+            grid.LayoutUpdated += (s2, e2) => FitColumnsToWidth();   // cheap no-op once the widths already fit
             BuildProgressStrip();
+            // v1.3.7: dock the progress strip on top; without this WPF defaulted to Dock.Left and squeezed the table sideways while loading.
+            DockPanel.SetDock(progressStrip, Dock.Top);
             root.Children.Add(progressStrip);
-            var tableBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid };
+            var tableBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid, HorizontalAlignment = HorizontalAlignment.Stretch };
             root.Children.Add(tableBorder);
 
             Content = root;
+        }
+
+        bool fittingColumns;
+        // v1.3.7: WPF only stretches star-sized DataGrid columns while the grid has no rows (an empty grid measures
+        // with infinite width once rows exist), which left dead space on the right. Distribute the spare width across
+        // the star columns (Component, Latest, Status, Compatibility) in proportion to their star weights, never below
+        // their MinWidth; if even the minimums don't fit, the horizontal scrollbar appears as before.
+        void FitColumnsToWidth()
+        {
+            if (grid == null || fittingColumns) return;
+            var stars = grid.Columns.Where(c => c.Visibility == Visibility.Visible && starWeights.ContainsKey(c)).ToList();
+            if (stars.Count == 0) return;
+            // Use the scroll viewer's viewport (excludes the vertical scrollbar and border) when it is known.
+            double avail = grid.ActualWidth - 4;
+            var sv = FindScrollViewer(grid);
+            if (sv != null && sv.ViewportWidth > 0 && sv.ViewportWidth <= grid.ActualWidth) avail = sv.ViewportWidth;
+            if (avail <= 0) return;
+            double fixedW = 0;
+            foreach (var c in grid.Columns)
+                if (c.Visibility == Visibility.Visible && !starWeights.ContainsKey(c)) fixedW += c.ActualWidth > 0 ? c.ActualWidth : c.Width.DisplayValue;
+            double weightSum = stars.Sum(c => starWeights[c]);
+            double spare = avail - fixedW;
+            // Honor minimums: pin any star column that would fall below its MinWidth, then share the rest.
+            var pinned = new HashSet<DataGridColumn>();
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                double w = stars.Where(c => !pinned.Contains(c)).Sum(c => starWeights[c]);
+                double rest = spare - pinned.Sum(c => c.MinWidth);
+                foreach (var c in stars)
+                    if (!pinned.Contains(c) && w > 0 && rest * starWeights[c] / w < c.MinWidth) { pinned.Add(c); changed = true; }
+            }
+            double freeW = stars.Where(c => !pinned.Contains(c)).Sum(c => starWeights[c]);
+            double freeSpare = spare - pinned.Sum(c => c.MinWidth);
+            fittingColumns = true;
+            try
+            {
+                foreach (var c in stars)
+                {
+                    double target = pinned.Contains(c) ? c.MinWidth : (freeW > 0 ? Math.Max(c.MinWidth, freeSpare * starWeights[c] / freeW) : c.MinWidth);
+                    target = Math.Floor(target);
+                    if (Math.Abs(c.Width.DisplayValue - target) > 0.5 || !c.Width.IsAbsolute) c.Width = new DataGridLength(target);
+                }
+            }
+            finally { fittingColumns = false; }
+        }
+
+        readonly Dictionary<DataGridColumn, double> starWeights = new Dictionary<DataGridColumn, double>();
+
+        static ScrollViewer FindScrollViewer(DependencyObject d)
+        {
+            if (d == null) return null;
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var ch = System.Windows.Media.VisualTreeHelper.GetChild(d, i);
+                var sv = ch as ScrollViewer;
+                if (sv != null) return sv;
+                sv = FindScrollViewer(ch);
+                if (sv != null) return sv;
+            }
+            return null;
         }
 
         static ControlTemplate CellTemplate()
