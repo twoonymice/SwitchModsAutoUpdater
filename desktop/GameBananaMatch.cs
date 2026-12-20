@@ -21,6 +21,7 @@ namespace SwitchAutoUpdater
         public bool ExactTitle = false;
         public bool AuthorMatch = false;
         public string MatchedBy = "";     // which local title produced this candidate
+        public string ThumbnailUrl = "";  // v1.3.9: front-page preview image (compact size), "" if the endpoint had none
 
         public string Label
         {
@@ -277,7 +278,7 @@ namespace SwitchAutoUpdater
                 string url = GameBananaClient.JsonStr(obj, "_sProfileUrl");
                 if (url.Length == 0 || !url.Contains("/mods/")) url = "https://gamebanana.com/mods/" + id;
                 if (list.Any(c => c.ModId == id.ToString())) continue;
-                list.Add(new GbSearchCandidate { ModId = id.ToString(), Name = name, Author = author, ProfileUrl = url });
+                list.Add(new GbSearchCandidate { ModId = id.ToString(), Name = name, Author = author, ProfileUrl = url, ThumbnailUrl = GameBananaClient.ExtractPreviewThumbnail(obj) });
             }
             return list;
         }
@@ -331,7 +332,7 @@ namespace SwitchAutoUpdater
 
         static GbSearchCandidate Clone(GbSearchCandidate c)
         {
-            return new GbSearchCandidate { ModId = c.ModId, Name = c.Name, Author = c.Author, ProfileUrl = c.ProfileUrl, Score = c.Score, Confidence = c.Confidence, ExactTitle = c.ExactTitle, AuthorMatch = c.AuthorMatch, MatchedBy = c.MatchedBy };
+            return new GbSearchCandidate { ModId = c.ModId, Name = c.Name, Author = c.Author, ProfileUrl = c.ProfileUrl, ThumbnailUrl = c.ThumbnailUrl, Score = c.Score, Confidence = c.Confidence, ExactTitle = c.ExactTitle, AuthorMatch = c.AuthorMatch, MatchedBy = c.MatchedBy };
         }
 
         static GbMatchResult CloneResult(GbMatchResult r)

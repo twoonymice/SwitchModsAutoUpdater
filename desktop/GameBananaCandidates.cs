@@ -152,6 +152,7 @@ namespace SwitchAutoUpdater
                 var link = MakeBtn("Link", true);
                 link.Click += (s, e) => LinkAsync(cand);
                 btns.Children.Add(open);
+                btns.Children.Add(GbThumbnails.MakeThumbnailBox(cand, this));   // v1.3.9: async preview thumbnail, next to Open Page
                 btns.Children.Add(link);
                 DockPanel.SetDock(btns, Dock.Right);
                 dp.Children.Add(btns);

@@ -18,6 +18,11 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Offline Push** (formerly **Can't update via Auto-Updater?**): same offline SD bundle options as before (PC folder or direct USB / SD card). While Starter Essentials are missing it reads **Offline Push (Essentials)** and opens the Starter Essentials wizard, which can write to Wi-Fi FTP, a USB / SD card drive or a local PC folder.
 - **Smash Starter Essentials**: on the **Smash Mods** page the same adaptive buttons use the Smash kit. **Core Smash Essentials** (Ozone / Skyline plugin loader, ARCropolis, NRO Hook, Param Hook, Smashline) are pre-checked when missing, and any missing core item switches the Smash page to **Install Smash Starter Essentials (N missing)** and **Offline Push (Smash Essentials)**. **Optional Smash Add-ons** (Ultimate Latency / SSBU Online Deluxe + PIA Manager, Training Modpack, MoonyDetect with its GeoIP DB, Switch Updater HUD) are unchecked by default and are not counted as missing.
 
+## What's new in v1.3.9
+
+- **GameBanana preview thumbnails**: each candidate row in the **GameBanana Candidates** picker and in the candidate list inside **Update Cosmetic Mod** now shows a small preview thumbnail (64×40, rounded dark frame) next to **Open Page**. The dialog opens immediately with a dark placeholder; thumbnails download and decode in the background and are cached, so reopening is instant. Offline or missing images simply leave the placeholder. Clicking a thumbnail opens the mod's GameBanana page. The preview image comes from the GameBanana API v11 `_aPreviewMedia` data; if a result has none, its profile is looked up in the background.
+- **Page background artwork**: the **Switch Mods** page and the **Smash Mods** page each have their own very faint background image (opacity 0.16) behind the dark theme, embedded inside `SwitchModsAutoUpdater.exe` so it stays a single self-contained file. Switching pages swaps the artwork. The table background and rows are slightly translucent so the artwork shows faintly while text stays crisp. If a resource is missing, the plain dark background is used.
+
 ## What's new in v1.3.8
 
 - **Hekate USB Tools tip**: the **Offline Push** dialog now explains at the top that you don't need a separate SD card reader to push over USB. Plug the Switch into the PC with USB-C, open **Hekate → Tools → USB Tools → SD Card** to mount the SD card as a regular Windows drive letter, then pick that drive (or use a PC folder or an SD card reader). The **Starter Essentials** dialog (also opened by Offline Push when essentials are missing, including Smash Starter Essentials) shows the same tip under the USB / SD card drive option.
@@ -174,8 +179,13 @@ The overlay still makes no network calls: it only reads and writes small files o
 ## Building from source
 
 - **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
-  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe desktop\*.cs`
+  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg desktop\*.cs` (the `/resource` options embed the page background artwork)
 - **Overlay** (`overlay/src`): devkitPro devkitA64 + libnx and `ppkantorski/libultrahand`; run `make` in `overlay/src` (see `overlay/src/BUILD_NOTES.md`).
+
+## Artwork & Attribution
+
+- Both embedded background wallpapers (`desktop/assets/bg_switch_mods.jpg` and `desktop/assets/bg_smash_mods.jpg`) are original artwork created specifically for Switch Mods Auto-Updater, with no third-party copyrighted assets, characters, or logos.
+- Candidate preview thumbnails shown in the GameBanana matcher are loaded live from GameBanana's public API and belong to their respective mod creators on GameBanana.
 
 ## Privacy
 

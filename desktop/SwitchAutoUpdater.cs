@@ -1,6 +1,7 @@
 // Switch Mods Auto-Updater desktop app (native WPF, .NET Framework 4.x, no extra runtimes).
 // Wraps C:\SwitchModding\AutoUpdater\switch_updater.ps1. Never reads or displays the FTP password.
 using System;
+using System.Windows.Media.Imaging;
 using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.9.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -557,7 +558,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.8";
+        public const string AppVersion = "1.3.9";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1071,9 +1072,120 @@ namespace SwitchAutoUpdater
             return b;
         }
 
+        // v1.3.9: original trademark-safe 16x16 vector icons for the page-switcher button.
+        static System.Windows.Shapes.Path IconPath(string data, string fill, string stroke = null, double thickness = 1)
+        {
+            var p = new System.Windows.Shapes.Path { Data = Geometry.Parse(data), Fill = fill == null ? null : (Brush)new BrushConverter().ConvertFromString(fill) };
+            if (stroke != null) { p.Stroke = (Brush)new BrushConverter().ConvertFromString(stroke); p.StrokeThickness = thickness; p.StrokeLineJoin = PenLineJoin.Round; p.StrokeStartLineCap = PenLineCap.Round; p.StrokeEndLineCap = PenLineCap.Round; }
+            return p;
+        }
+
+        // Minimal handheld gamepad: cyan-blue left grip, dark centre screen, coral-red right grip.
+        static FrameworkElement MakeHandheldIcon()
+        {
+            var c = new Canvas { Width = 16, Height = 16 };
+            c.Children.Add(IconPath("M2.5,2 L5,2 L5,14 L2.5,14 Q1,14 1,12.5 L1,3.5 Q1,2 2.5,2 Z", "#2FB6F0"));
+            c.Children.Add(IconPath("M11,2 L13.5,2 Q15,2 15,3.5 L15,12.5 Q15,14 13.5,14 L11,14 Z", "#FF6B6B"));
+            c.Children.Add(IconPath("M5,2.5 L11,2.5 L11,13.5 L5,13.5 Z", "#0E1117", "#8A93A8", 0.8));
+            c.Children.Add(IconPath("M6,3.8 L10,3.8 L10,12.2 L6,12.2 Z", "#1E2A3F"));
+            c.Children.Add(new System.Windows.Shapes.Ellipse { Width = 1.8, Height = 1.8, Fill = (Brush)new BrushConverter().ConvertFromString("#D6F3FF"), Margin = new Thickness(1.9, 5, 0, 0) });
+            c.Children.Add(new System.Windows.Shapes.Ellipse { Width = 1.8, Height = 1.8, Fill = (Brush)new BrushConverter().ConvertFromString("#FFE1E1"), Margin = new Thickness(12.3, 8.6, 0, 0) });
+            var vb = new Viewbox { Width = 16, Height = 16, Child = c, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+            return vb;
+        }
+
+        // Impact spark / starburst: electric-blue glow with an amber core (not the Smash Ball emblem).
+        static FrameworkElement MakeImpactSparkIcon()
+        {
+            var c = new Canvas { Width = 16, Height = 16 };
+            c.Children.Add(IconPath("M8,0.5 L9.4,5.2 L13.3,2.7 L10.8,6.6 L15.5,8 L10.8,9.4 L13.3,13.3 L9.4,10.8 L8,15.5 L6.6,10.8 L2.7,13.3 L5.2,9.4 L0.5,8 L5.2,6.6 L2.7,2.7 L6.6,5.2 Z", "#3FA9FF", "#9BDBFF", 0.6));
+            c.Children.Add(IconPath("M8,4.6 L8.9,7.1 L11.4,8 L8.9,8.9 L8,11.4 L7.1,8.9 L4.6,8 L7.1,7.1 Z", "#FFB84D"));
+            var vb = new Viewbox { Width = 16, Height = 16, Child = c, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+            return vb;
+        }
+
+        // Button label shows the page it switches TO: on the Switch page -> Smash icon + "Smash Mods →".
+        object MakePageSwitchContent(bool currentlySmash)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            FrameworkElement icon;
+            string text;
+            if (currentlySmash) { icon = MakeHandheldIcon(); text = "Switch Mods"; sp.Children.Add(new TextBlock { Text = "←", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) }); }
+            else { icon = MakeImpactSparkIcon(); text = "Smash Mods"; }
+            icon.Margin = new Thickness(0, 0, 6, 0);
+            sp.Children.Add(icon);
+            sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            if (!currentlySmash) sp.Children.Add(new TextBlock { Text = "→", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0) });
+            return sp;
+        }
+
+        public string PageSwitchLabelForTest
+        {
+            get
+            {
+                var sp = pageSwitchBtn != null ? pageSwitchBtn.Content as StackPanel : null;
+                if (sp == null) return pageSwitchBtn == null ? "" : Convert.ToString(pageSwitchBtn.Content);
+                var parts = new List<string>();
+                int icons = 0;
+                foreach (var ch in sp.Children) { var tb = ch as TextBlock; if (tb != null) parts.Add(tb.Text); else if (ch is Viewbox) icons++; }
+                return string.Join(" ", parts.ToArray()) + " [icons=" + icons + "]";
+            }
+        }
+
+        // ---------------- v1.3.9: page-specific background artwork (embedded resources) ----------------
+        Image pageBgImage;
+        BitmapSource bgSwitchMods, bgSmashMods;
+        string activeBgName = "";
+        static readonly Brush TableBg = FrozenBrush(0xCC, 0x1B, 0x1F, 0x2A);
+        static readonly Brush TableAltBg = FrozenBrush(0xB8, 0x22, 0x27, 0x36);
+
+        static Brush FrozenBrush(byte a, byte r, byte g, byte b) { var br = new SolidColorBrush(Color.FromArgb(a, r, g, b)); br.Freeze(); return br; }
+
+        // Loads an embedded JPEG resource into a frozen BitmapImage; returns null (solid dark fallback) if missing or invalid.
+        public static BitmapSource LoadEmbeddedImage(string name)
+        {
+            try
+            {
+                using (var src = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+                {
+                    if (src == null) return null;
+                    var ms = new MemoryStream();
+                    src.CopyTo(ms);
+                    ms.Position = 0;
+                    var bi = new BitmapImage();
+                    bi.BeginInit();
+                    bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.StreamSource = ms;
+                    bi.EndInit();
+                    bi.Freeze();
+                    return bi.PixelWidth > 0 ? bi : null;
+                }
+            }
+            catch { return null; }
+        }
+
+        void ApplyPageBackground()
+        {
+            if (pageBgImage == null) return;
+            bool smash = activePage == AppPage.Smash;
+            pageBgImage.Source = smash ? bgSmashMods : bgSwitchMods;
+            activeBgName = pageBgImage.Source == null ? "" : (smash ? "bg_smash_mods.jpg" : "bg_switch_mods.jpg");
+        }
+
+        public string ActiveBackgroundForTest { get { return activeBgName; } }
+        public BitmapSource SwitchBackgroundForTest { get { return bgSwitchMods; } }
+        public BitmapSource SmashBackgroundForTest { get { return bgSmashMods; } }
+        public Image PageBackgroundImageForTest { get { return pageBgImage; } }
+
         void BuildUi()
         {
             var root = new DockPanel { Margin = new Thickness(10, 8, 10, 8) };
+            // v1.3.9: page background layers (base dark colour, faint embedded artwork, then the existing content).
+            var bgBase = new Border { Background = FrozenBrush(0xFF, 0x14, 0x17, 0x1F) };
+            pageBgImage = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Opacity = 0.16 };
+            RenderOptions.SetBitmapScalingMode(pageBgImage, BitmapScalingMode.HighQuality);
+            bgSwitchMods = LoadEmbeddedImage("bg_switch_mods.jpg");
+            bgSmashMods = LoadEmbeddedImage("bg_smash_mods.jpg");
 
             // Header (v1.2.1 compact): title on the left, connection + status info spread across the right side.
             var header = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 6) };
@@ -1081,7 +1193,7 @@ namespace SwitchAutoUpdater
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             titleText = MakeText("Switch Mods Auto-Updater", 18, Fg, FontWeights.Bold);
             titleRow.Children.Add(titleText);
-            pageSwitchBtn = MakeButton("Smash Mods →", false, (s, e) => SwitchPage(activePage == AppPage.Switch ? AppPage.Smash : AppPage.Switch, true));
+            pageSwitchBtn = MakeButton("", false, (s, e) => SwitchPage(activePage == AppPage.Switch ? AppPage.Smash : AppPage.Switch, true));
             pageSwitchBtn.Background = new SolidColorBrush(Color.FromRgb(0x5B, 0x4C, 0xE8));
             pageSwitchBtn.Margin = new Thickness(12, 0, 0, 0);
             pageSwitchBtn.Padding = new Thickness(12, 4, 12, 4);
@@ -1265,8 +1377,8 @@ namespace SwitchAutoUpdater
             // Table
             grid = new DataGrid
             {
-                AutoGenerateColumns = false, IsReadOnly = true, Background = Panel, Foreground = Fg,
-                BorderThickness = new Thickness(0), RowBackground = Panel, AlternatingRowBackground = Panel2,
+                AutoGenerateColumns = false, IsReadOnly = true, Background = TableBg, Foreground = Fg,
+                BorderThickness = new Thickness(0), RowBackground = TableBg, AlternatingRowBackground = TableAltBg,   // v1.3.9: subtly translucent so the page artwork shows faintly
                 HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.None,
                 CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, RowHeight = 30,
                 HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false,
@@ -1359,10 +1471,15 @@ namespace SwitchAutoUpdater
             // v1.3.7: dock the progress strip on top; without this WPF defaulted to Dock.Left and squeezed the table sideways while loading.
             DockPanel.SetDock(progressStrip, Dock.Top);
             root.Children.Add(progressStrip);
-            var tableBorder = new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var tableBorder = new Border { Background = TableBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid, HorizontalAlignment = HorizontalAlignment.Stretch };
             root.Children.Add(tableBorder);
 
-            Content = root;
+            var bgRoot = new Grid();
+            bgRoot.Children.Add(bgBase);
+            bgRoot.Children.Add(pageBgImage);
+            bgRoot.Children.Add(root);
+            Content = bgRoot;
+            ApplyPageBackground();
         }
 
         bool fittingColumns;
@@ -1922,13 +2039,14 @@ namespace SwitchAutoUpdater
         void SwitchPage(AppPage target, bool autoScanIfNeeded)
         {
             activePage = target;
+            ApplyPageBackground();   // v1.3.9: swap the faint page artwork
             bool isSmash = target == AppPage.Smash;
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
             if (titleText != null) titleText.Text = pageTitle;
             if (pageSwitchBtn != null)
             {
-                pageSwitchBtn.Content = isSmash ? "← Switch Mods" : "Smash Mods →";
+                pageSwitchBtn.Content = MakePageSwitchContent(isSmash);   // v1.3.9: vector icon + label
                 pageSwitchBtn.Background = isSmash ? Panel2 : new SolidColorBrush(Color.FromRgb(0x5B, 0x4C, 0xE8));
             }
             if (checkBtn != null) checkBtn.Content = isSmash ? "Check Smash Updates" : "Check for Updates";

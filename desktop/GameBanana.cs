@@ -25,6 +25,7 @@ namespace SwitchAutoUpdater
         public string Version = "";
         public long DateUpdated = 0;
         public string ProfileUrl = "";
+        public string ThumbnailUrl = "";   // v1.3.9: front-page preview image (compact size)
         public List<GbFileInfo> Files = new List<GbFileInfo>();
 
         public GbFileInfo PrimaryFile
@@ -211,6 +212,7 @@ namespace SwitchAutoUpdater
             long mod = JsonLong(json, "_tsDateModified");
             p.DateUpdated = upd > 0 ? upd : mod;
             p.ProfileUrl = JsonStr(json, "_sProfileUrl");
+            p.ThumbnailUrl = ExtractPreviewThumbnail(json);
             if (string.IsNullOrEmpty(p.ProfileUrl) && !string.IsNullOrEmpty(p.ModId))
                 p.ProfileUrl = "https://gamebanana.com/mods/" + p.ModId;
 
@@ -227,6 +229,41 @@ namespace SwitchAutoUpdater
                 if (!string.IsNullOrEmpty(fi.DownloadUrl)) p.Files.Add(fi);
             }
             return string.IsNullOrEmpty(p.Name) && p.Files.Count == 0 ? null : p;
+        }
+
+        // v1.3.9: first preview image of a GameBanana API v11 record/profile (_aPreviewMedia._aImages[0]).
+        // Prefers the compact _sFile220, then _sFile100, _sFile530, then the full _sFile. Returns "" if there is none.
+        internal static string ExtractPreviewThumbnail(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            string media = ExtractJsonObjectShared(json, "_aPreviewMedia");
+            if (media.Length == 0) return "";
+            string imgs = ExtractJsonArray(media, "_aImages");
+            var objs = SplitTopLevelObjects(imgs);
+            if (objs.Count == 0) return "";
+            string img = objs[0];
+            string baseUrl = JsonStr(img, "_sBaseUrl").TrimEnd('/');
+            if (baseUrl.Length == 0) return "";
+            foreach (var key in new[] { "_sFile220", "_sFile100", "_sFile530", "_sFile" })
+            {
+                string f = JsonStr(img, key).Trim().TrimStart('/');
+                if (f.Length > 0) return baseUrl + "/" + f;
+            }
+            return "";
+        }
+
+        static string ExtractJsonObjectShared(string json, string key)
+        {
+            var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\\{");
+            if (!m.Success) return "";
+            int start = m.Index + m.Length - 1, depth = 0; bool inStr = false, esc = false;
+            for (int i = start; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (inStr) { if (esc) { esc = false; continue; } if (c == '\\') { esc = true; continue; } if (c == '"') inStr = false; }
+                else { if (c == '"') inStr = true; else if (c == '{') depth++; else if (c == '}') { depth--; if (depth == 0) return json.Substring(start, i - start + 1); } }
+                }
+            return "";
         }
 
         internal static string HttpGet(string url)

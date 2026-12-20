@@ -32,7 +32,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.8", RemoteSources.AppVersion == "1.3.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.8.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.9", RemoteSources.AppVersion == "1.3.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.9.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -292,6 +292,85 @@ namespace SwitchAutoUpdater
                     "offline='" + bt + "' starter='" + st1 + "' smashStarter='" + st2 + "'");
             }
             catch (Exception ex) { check("10. USB Tools tip", false, ex.ToString()); }
+
+            // 11. v1.3.9: GameBanana preview thumbnail URL extraction + non-blocking candidate rows.
+            try
+            {
+                string rec = "{\"_aRecords\":[{\"_idRow\":421687,\"_sModelName\":\"Mod\",\"_sName\":\"Right Back at Ya! Kirby\",\"_sProfileUrl\":\"https:\\/\\/gamebanana.com\\/mods\\/421687\",\"_aPreviewMedia\":{\"_aImages\":[{\"_sType\":\"screenshot\",\"_sBaseUrl\":\"https:\\/\\/images.gamebanana.com\\/img\\/ss\\/mods\",\"_sFile\":\"63bdbf132cf3d.jpg\",\"_sFile220\":\"220-90_63bdbf132cf3d.jpg\",\"_sFile530\":\"530-90_63bdbf132cf3d.jpg\",\"_sFile100\":\"100-90_63bdbf132cf3d.jpg\"}]}}]}";
+                var parsed = GameBananaDiscovery.ParseSearchRecords(rec);
+                string u1 = parsed.Count == 1 ? parsed[0].ThumbnailUrl : "";
+                bool esc = u1 == "https://images.gamebanana.com/img/ss/mods/220-90_63bdbf132cf3d.jpg";
+                string u100 = GameBananaClient.ExtractPreviewThumbnail("{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https:\\/\\/images.gamebanana.com\\/img\\/ss\\/mods\",\"_sFile\":\"a.jpg\",\"_sFile530\":\"530-90_a.jpg\",\"_sFile100\":\"100-90_a.jpg\"}]}}");
+                string u530 = GameBananaClient.ExtractPreviewThumbnail("{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods/\",\"_sFile\":\"a.jpg\",\"_sFile530\":\"530-90_a.jpg\"}]}}");
+                string uFile = GameBananaClient.ExtractPreviewThumbnail("{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"a.jpg\"}]}}");
+                string uNone = GameBananaClient.ExtractPreviewThumbnail("{\"_idRow\":1,\"_sName\":\"x\"}");
+                var prof = GameBananaClient.ParseProfilePageJson("{\"_idRow\":5,\"_sName\":\"P\",\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https:\\/\\/images.gamebanana.com\\/img\\/ss\\/mods\",\"_sFile220\":\"220-90_p.jpg\"}]}}", "5");
+                bool fb = u100.EndsWith("/100-90_a.jpg") && u530.EndsWith("/mods/530-90_a.jpg") && uFile.EndsWith("/mods/a.jpg") && uNone == "" && prof != null && prof.ThumbnailUrl.EndsWith("/220-90_p.jpg");
+
+                // Rows with thumbnails construct instantly even if image downloads are slow.
+                GbThumbnails.ClearCache();
+                int dl = 0;
+                GbThumbnails.DownloadHook = url => { Interlocked.Increment(ref dl); Thread.Sleep(3000); return null; };
+                GbThumbnails.ProfileJsonHook = id => { Thread.Sleep(3000); return ""; };
+                var rowC = new ComponentRow { Component = "Thumb Test", IsCosmeticMod = true, LikelyCandidates = new List<GbSearchCandidate> {
+                    new GbSearchCandidate { ModId = "421687", Name = "Right Back at Ya! Kirby", ProfileUrl = "https://gamebanana.com/mods/421687", ThumbnailUrl = u1 },
+                    new GbSearchCandidate { ModId = "324821", Name = "Art & Style Kirby", ProfileUrl = "https://gamebanana.com/mods/324821" } } };
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var panel = new GbCandidatesPanel(rowC, l => { }, (c, p) => { });
+                var box1 = GbThumbnails.MakeThumbnailBox(rowC.LikelyCandidates[0], panel);
+                sw.Stop();
+                bool fast = sw.ElapsedMilliseconds < 1000;
+                Thread.Sleep(300);
+                bool started = dl >= 1;
+                GbThumbnails.DownloadHook = null; GbThumbnails.ProfileJsonHook = null;
+                bool boxOk = box1 is Border && Math.Abs(((Border)box1).Width - GbThumbnails.BoxWidth) < 0.1;
+                check("11. v1.3.9: thumbnail URL from _aPreviewMedia (escaped slashes, _sFile220 > _sFile100 > _sFile530 > _sFile) + candidate rows build without blocking on image I/O",
+                    esc && fb && fast && started && boxOk,
+                    "url='" + u1 + "' 100='" + u100 + "' 530='" + u530 + "' file='" + uFile + "' none='" + uNone + "' profile='" + (prof != null ? prof.ThumbnailUrl : "null") + "' buildMs=" + sw.ElapsedMilliseconds + " downloadsStarted=" + started + " box=" + boxOk);
+            }
+            catch (Exception ex) { check("11. thumbnails", false, ex.ToString()); }
+
+            // 12. v1.3.9: embedded page backgrounds load from the exe and swap with the page.
+            try
+            {
+                var asm = typeof(Program).Assembly;
+                var names = asm.GetManifestResourceNames();
+                bool hasBoth = names.Contains("bg_switch_mods.jpg") && names.Contains("bg_smash_mods.jpg");
+                var sw1 = MainWindow.LoadEmbeddedImage("bg_switch_mods.jpg");
+                var sm1 = MainWindow.LoadEmbeddedImage("bg_smash_mods.jpg");
+                bool valid = sw1 != null && sm1 != null && sw1.PixelWidth >= 640 && sm1.PixelWidth >= 640 && sw1.IsFrozen && sm1.IsFrozen;
+                bool missingNull = MainWindow.LoadEmbeddedImage("does_not_exist.jpg") == null;
+                var win = new MainWindow();
+                win.SwitchPageForTest(false);
+                string a1 = win.ActiveBackgroundForTest;
+                bool sameSwitch = ReferenceEquals(win.PageBackgroundImageForTest.Source, win.SwitchBackgroundForTest);
+                win.SwitchPageForTest(true);
+                string a2 = win.ActiveBackgroundForTest;
+                bool sameSmash = ReferenceEquals(win.PageBackgroundImageForTest.Source, win.SmashBackgroundForTest);
+                double op = win.PageBackgroundImageForTest.Opacity;
+                win.SwitchPageForTest(false);
+                string a3 = win.ActiveBackgroundForTest;
+                win.Close();
+                check("12. v1.3.9: embedded bg_switch_mods.jpg / bg_smash_mods.jpg load as valid images and switching pages swaps the background",
+                    hasBoth && valid && missingNull && a1 == "bg_switch_mods.jpg" && a2 == "bg_smash_mods.jpg" && a3 == "bg_switch_mods.jpg" && sameSwitch && sameSmash && op > 0.05 && op <= 0.2,
+                    "resources=" + string.Join(",", names) + " switch=" + (sw1 != null ? sw1.PixelWidth + "x" + sw1.PixelHeight : "null") + " smash=" + (sm1 != null ? sm1.PixelWidth + "x" + sm1.PixelHeight : "null") + " pages=" + a1 + " -> " + a2 + " -> " + a3 + " opacity=" + op);
+            }
+            catch (Exception ex) { check("12. page backgrounds", false, ex.ToString()); }
+
+            // 13. v1.3.9: page-switcher button shows a vector icon next to its label on both pages.
+            try
+            {
+                var win = new MainWindow();
+                win.SwitchPageForTest(false);
+                string l1 = win.PageSwitchLabelForTest;
+                win.SwitchPageForTest(true);
+                string l2 = win.PageSwitchLabelForTest;
+                win.Close();
+                check("13. v1.3.9: page-switcher button has one vector icon beside 'Smash Mods' / 'Switch Mods'",
+                    l1.Contains("Smash Mods") && l1.Contains("[icons=1]") && l2.Contains("Switch Mods") && l2.Contains("[icons=1]"),
+                    "onSwitchPage='" + l1 + "' onSmashPage='" + l2 + "'");
+            }
+            catch (Exception ex) { check("13. page switch icons", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));
