@@ -32,6 +32,101 @@ namespace SwitchAutoUpdater
         public TextBlock BundleHelp;
         public List<SourceSuggestion> Suggestions { get; private set; }
         public bool Changed { get; private set; }
+        // v1.4.11: live GitHub candidate search
+        public TextBox GhSearchBox;
+        public Button GhSearchBtn;
+        public TextBlock GhStatusText;
+        public StackPanel GhResultsPanel;
+        public ScrollViewer GhResultsScroll;
+        public List<GhRepoCandidate> GhCandidates = new List<GhRepoCandidate>();
+        public readonly List<Button> GhLinkButtons = new List<Button>();
+        public int GhSearchRuns = 0;
+        public bool AutoSearchEnabled = true;
+        bool AutoSearchDone = false;
+        int ghSearchSeq = 0;
+
+        public void RunGitHubSearch()
+        {
+            string q = (GhSearchBox.Text ?? "").Trim();
+            int seq = ++ghSearchSeq;
+            GhSearchRuns++;
+            GhStatusText.Foreground = Muted;
+            GhStatusText.Text = "Searching GitHub for \"" + q + "\"…";
+            GhSearchBtn.IsEnabled = false;
+            var t = new Thread(() =>
+            {
+                var res = GitHubRepoSearch.Search(q);
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (seq != ghSearchSeq) return;
+                        GhSearchBtn.IsEnabled = true;
+                        ShowGitHubResults(q, res);
+                    }));
+                }
+                catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        public void ShowGitHubResults(string q, GhSearchResult res)
+        {
+            GhResultsPanel.Children.Clear();
+            GhLinkButtons.Clear();
+            GhCandidates = res != null ? res.Items : new List<GhRepoCandidate>();
+            if (res == null || !res.Ok)
+            {
+                GhStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+                GhStatusText.Text = res != null ? res.Error : "GitHub search failed.";
+                return;
+            }
+            GhStatusText.Foreground = Muted;
+            if (GhCandidates.Count == 0)
+            {
+                GhStatusText.Text = "No GitHub repos found for \"" + q + "\". Try different words, or paste a repo link below.";
+                return;
+            }
+            GhStatusText.Text = GhCandidates.Count + " candidate repo(s) for \"" + q + "\" — click Link to use one.";
+            foreach (var c in GhCandidates)
+            {
+                var cand = c;
+                var line = new DockPanel();
+                var link = B("Link", true);
+                link.Padding = new Thickness(12, 2, 12, 2);
+                link.Tag = cand.FullName;
+                link.ToolTip = "Use " + cand.FullName + " as this mod's source";
+                link.Click += (a, b) => SelectGitHubCandidate(cand);
+                DockPanel.SetDock(link, Dock.Right);
+                line.Children.Add(link);
+                GhLinkButtons.Add(link);
+                var txt = new StackPanel();
+                var head = new TextBlock { TextWrapping = TextWrapping.Wrap };
+                head.Inlines.Add(new System.Windows.Documents.Run(cand.FullName) { FontWeight = FontWeights.SemiBold, Foreground = ComboFg });
+                head.Inlines.Add(new System.Windows.Documents.Run("   " + cand.StarsText + (cand.UpdatedText.Length > 0 ? "   " + cand.UpdatedText : "") + (cand.Fork ? "   fork" : "") + (cand.Archived ? "   archived" : "")) { Foreground = Muted, FontSize = 11.5 });
+                txt.Children.Add(head);
+                if (cand.Description.Length > 0)
+                {
+                    string d = cand.Description.Length > 120 ? cand.Description.Substring(0, 117) + "…" : cand.Description;
+                    var desc = T(d, 11.5, Muted);
+                    desc.TextWrapping = TextWrapping.NoWrap; desc.TextTrimming = TextTrimming.CharacterEllipsis;
+                    txt.Children.Add(desc);
+                }
+                line.Children.Add(txt);
+                GhResultsPanel.Children.Add(new Border { Background = Panel, BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 5, 8, 4), Margin = new Thickness(0, 0, 0, 4), Child = line });
+            }
+        }
+
+        // One-click: put the candidate in the link box (single vs bundle choice stays as selected) and save + check it.
+        public void SelectGitHubCandidate(GhRepoCandidate c)
+        {
+            if (c == null) return;
+            LinkBox.Text = c.FullName;
+            StatusText.Text = "Selected " + c.FullName + "…";
+            SaveAndCheck();
+        }
+
         public bool SkipValidationForTest = false;
         public NormalizedLink LastNormalized { get; private set; }
 
@@ -90,6 +185,25 @@ namespace SwitchAutoUpdater
             }
             root.Children.Add(SuggestionsPanel);
 
+            // v1.4.11: live GitHub matches (searched automatically when the dialog opens)
+            root.Children.Add(new Border { Height = 8 });
+            root.Children.Add(T("Live GitHub matches", 13, Fg, true));
+            var searchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            GhSearchBtn = B("Search GitHub", false);
+            GhSearchBtn.Margin = new Thickness(8, 0, 0, 0);
+            DockPanel.SetDock(GhSearchBtn, Dock.Right);
+            searchRow.Children.Add(GhSearchBtn);
+            GhSearchBox = new TextBox { Background = ComboBg, Foreground = ComboFg, CaretBrush = ComboFg, BorderBrush = BorderCol, BorderThickness = new Thickness(1), Padding = new Thickness(8, 5, 8, 5), Text = GitHubRepoSearch.QueryForRow(r) };
+            GhSearchBox.KeyDown += (a, b) => { if (b.Key == System.Windows.Input.Key.Enter) { b.Handled = true; RunGitHubSearch(); } };
+            searchRow.Children.Add(GhSearchBox);
+            root.Children.Add(searchRow);
+            GhSearchBtn.Click += (a, b) => RunGitHubSearch();
+            GhStatusText = T("Searching GitHub…", 11.5, Muted);
+            root.Children.Add(GhStatusText);
+            GhResultsPanel = new StackPanel();
+            GhResultsScroll = new ScrollViewer { Content = GhResultsPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 230, Background = new SolidColorBrush(Color.FromArgb(0x66, 0x0A, 0x0D, 0x14)), Padding = new Thickness(4) };
+            root.Children.Add(new Border { BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Child = GhResultsScroll });
+
             // 3. Link text box
             root.Children.Add(new Border { Height = 8 });
             root.Children.Add(T("GitHub repo or release link", 13, Fg, true));
@@ -137,6 +251,7 @@ namespace SwitchAutoUpdater
             btns.Children.Add(rightBtns);
             root.Children.Add(btns);
             Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            Loaded += (a, b) => { if (!AutoSearchDone) { AutoSearchDone = true; if (AutoSearchEnabled) RunGitHubSearch(); else GhStatusText.Text = "Click Search GitHub to look for matching repos."; } };
         }
 
         static string CatalogDefaultRepo(ComponentRow r)

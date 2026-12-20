@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.11
+
+- **One universal orange "Link Source" button:** every unlinked row on both the Switch Mods and Smash Mods pages (unlinked Switch mods / Smash plugins such as Tinfoil, sigpatches, Ultimate Latency or smash-present, and unlinked Smash cosmetic mods) now shows the same orange **Link Source** button in the **Update** column. It uses an orange background (`#EA580C`, white text, `#F97316` on hover) so it is clearly different from the blue **Update** button. The old blue **Match** button in the **Latest** column on Smash cosmetic mods is gone, and the Latest column is plain text again.
+- **Click routing:** **Link Source** on a Smash cosmetic mod opens the GameBanana matching / linking dialog (with the v1.4.10 click-to-expand thumbnail viewer). On a Switch mod or Smash plugin it opens the **Link Source** dialog with live GitHub search. Once a source is linked, the button turns back into **Update**.
+- **Live GitHub matches in Link Source:** the Link Source dialog now has a **Live GitHub matches** section with a search box pre-filled from the mod's file name (for example `libultimate_latency.nro` becomes `ultimate latency switch`, `Tinfoil` becomes `tinfoil switch`) and a **Search GitHub** button. The search runs automatically when the dialog opens, in the background, and shows up to 8 candidate repositories sorted by stars: **owner/repo**, star count, last update date and a one-line description, each with a one-click **Link** button. The SN0W fork of SSBU Online Deluxe is never offered. If GitHub can't be reached or the search rate limit is hit, a short message is shown and you can still paste a link. Suggested sources, the paste box, Single mod / Bundle, **Save & Check** and **Reset to Default / Unlink** are unchanged, and saving still refreshes only that row.
+- Right-click **Link / Change Source…** and **Reset Source to Default** keep working on any row.
+
+SwitchUpdater.ovl and libswitch_updater_hud.nro are unchanged from v1.4.9 (overlay/HUD v1.4.0).
+
 ## What's new in v1.4.10
 
 - **Click-to-expand mod thumbnails:** Clicking a mod thumbnail opens a browser-style full-image viewer covering about 90% of the app window, centered, with a dimmed dark backdrop (`#CC090D16`) and a rounded dark-glass frame. The mod name is shown in a subtle caption bar under the image, and the image is scaled without distortion.

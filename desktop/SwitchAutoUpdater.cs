@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.10.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.10.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.11.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.11.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -63,9 +63,9 @@ namespace SwitchAutoUpdater
         public string Repo { get { return repo; } set { Set(ref repo, value, "Repo"); } }
         public string Asset { get { return asset; } set { Set(ref asset, value, "Asset"); } }
         public string TargetPath { get { return targetPath; } set { Set(ref targetPath, value, "TargetPath"); } }
-        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText"); } }
+        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
         public bool IsDisabled { get { return isDisabled; } set { Set(ref isDisabled, value, "IsDisabled"); } }
-        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText"); } }
+        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
         public string GameBananaUrl { get { return gameBananaUrl; } set { Set(ref gameBananaUrl, value, "GameBananaUrl"); } }
         public string ModSubType { get { return modSubType; } set { Set(ref modSubType, value, "ModSubType"); } }
         public List<GbSearchCandidate> LikelyCandidates { get { return likelyCandidates; } set { likelyCandidates = value; Raise("LikelyCandidates"); Raise("HasLikelyCandidates"); Raise("MatchButtonText"); } }   // v1.3.5: ranked GameBanana candidates for unlinked cosmetic mods
@@ -80,7 +80,17 @@ namespace SwitchAutoUpdater
         public string CompanionPaths { get { return companionPaths; } set { companionPaths = value; } }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
         public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
         string actionLabel = "Update";
-        public string ActionLabel { get { return actionLabel; } set { Set(ref actionLabel, value, "ActionLabel"); } }   // v1.4.8: "Update" or "Link Source…"
+        public string ActionLabel { get { return actionLabel; } set { Set(ref actionLabel, value, "ActionLabel", "ShowLinkSource", "ActionButtonText"); } }   // v1.4.8: "Update" or "Link Source…"
+        // v1.4.11: universal orange "Link Source" button in the Action (Update) column for every unlinked row.
+        public bool ShowLinkSource
+        {
+            get
+            {
+                if (IsCosmeticMod) return string.IsNullOrEmpty(GameBananaId);
+                return actionLabel == "Link Source…" || actionLabel == "Link Source";
+            }
+        }
+        public string ActionButtonText { get { return ShowLinkSource ? "Link Source" : "Update"; } }
         public bool SourceLinked = true, SourceOverridden = false;   // v1.4.8
 
         // v1.3.6: copies every displayed field from a freshly computed row into this row (in place, raises change notifications).
@@ -158,6 +168,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1411")
+            {
+                return SelfTestV1411.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1410")
             {
@@ -593,7 +608,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.10";
+        public const string AppVersion = "1.4.11";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -951,6 +966,10 @@ namespace SwitchAutoUpdater
         static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
         static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        // v1.4.11: orange "Link Source" button colours
+        internal static readonly Brush LinkSourceOrange = new SolidColorBrush(Color.FromRgb(0xEA, 0x58, 0x0C));
+        internal static readonly Brush LinkSourceOrangeBorder = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
+        internal static readonly Brush LinkSourceOrangeHover = new SolidColorBrush(Color.FromRgb(0xF9, 0x73, 0x16));
 
         public enum AppPage { Switch, Smash }
         AppPage activePage = AppPage.Switch;
@@ -1552,15 +1571,6 @@ namespace SwitchAutoUpdater
             grid.Columns.Add(ActionButtonCol("Update", false));
             grid.Columns.Add(ActionButtonCol("Uninstall", true));
             foreach (var c in grid.Columns) if (c.Width.IsStar) starWeights[c] = c.Width.Value;
-            // v1.3.5: compact "Match" buttons inside the Latest column (routed click).
-            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>
-            {
-                var b = e2.OriginalSource as Button;
-                if (b == null || !(b.Tag is string) || (string)b.Tag != "GbMatch") return;
-                e2.Handled = true;
-                OnRowMatchClick(b.DataContext as ComponentRow);
-            }));
-
             var groupHeader = (DataTemplate)XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
                 "<Border Background='#73101622' CornerRadius='6' Padding='10,5,10,5' Margin='0,6,0,4'>" +
@@ -1711,23 +1721,14 @@ namespace SwitchAutoUpdater
             return col;
         }
 
-        // v1.3.5: "Latest" column. Unlinked cosmetic mods show "Unknown" / "Unknown (N)" with a tooltip of likely
-        // GameBanana matches, plus a compact "Match" button (only when likely candidates exist) that opens the picker.
+        // v1.4.11: "Latest" column is plain text. The old compact "Match" button moved to the Action (Update) column as the
+        // universal orange "Link Source" button, so the Latest column stays clean on every row.
         DataGridTemplateColumn LatestCol()
         {
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<DockPanel LastChildFill='True' ToolTip='{Binding LatestTip}'>" +
-                "<Button DockPanel.Dock='Right' Content='Match' FontSize='10.5' FontWeight='SemiBold' Padding='5,0,5,0' Margin='4,3,2,3' Height='21' Cursor='Hand' " +
-                "Background='#2B3A55' BorderBrush='#4C8DFF' BorderThickness='1' Foreground='#9CC2FF' ToolTip='{Binding LatestTip}' Tag='GbMatch'>" +
-                "<Button.Style><Style TargetType='Button'>" +
-                "<Setter Property='Visibility' Value='Collapsed'/>" +
-                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border CornerRadius='4' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
-                "<Style.Triggers><DataTrigger Binding='{Binding HasLikelyCandidates}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +
-                "<Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#4C8DFF'/><Setter Property='Foreground' Value='White'/></Trigger></Style.Triggers>" +
-                "</Style></Button.Style></Button>" +
-                "<TextBlock Text='{Binding Latest}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>" +
-                "</DockPanel></DataTemplate>";
+                "<TextBlock Text='{Binding Latest}' ToolTip='{Binding LatestTip}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>" +
+                "</DataTemplate>";
             var col = new DataGridTemplateColumn { Header = "Latest", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 124 };
             return col;
         }
@@ -1754,7 +1755,20 @@ namespace SwitchAutoUpdater
             var tpl = new DataTemplate();
             var fef = new FrameworkElementFactory(typeof(Button));
             if (isDanger) fef.SetValue(Button.ContentProperty, label);
-            else fef.SetBinding(Button.ContentProperty, new Binding("ActionLabel"));   // v1.4.8: "Link Source…" on rows without a source
+            else fef.SetBinding(Button.ContentProperty, new Binding("ActionButtonText"));   // v1.4.11: "Update" or "Link Source"
+            if (!isDanger)
+            {
+                fef.AddHandler(UIElement.MouseEnterEvent, new System.Windows.Input.MouseEventHandler((s, e) =>
+                {
+                    var bb = s as Button; var rr = bb != null ? bb.DataContext as ComponentRow : null;
+                    if (bb != null && rr != null && rr.ShowLinkSource) { bb.Background = LinkSourceOrangeHover; bb.BorderBrush = LinkSourceOrangeHover; }
+                }));
+                fef.AddHandler(UIElement.MouseLeaveEvent, new System.Windows.Input.MouseEventHandler((s, e) =>
+                {
+                    var bb = s as Button; if (bb == null) return;
+                    bb.ClearValue(Control.BackgroundProperty); bb.ClearValue(Control.BorderBrushProperty);
+                }));
+            }
             fef.SetValue(Button.FontSizeProperty, 11.5);
             fef.SetValue(Button.FontWeightProperty, FontWeights.SemiBold);
             fef.SetValue(Button.PaddingProperty, new Thickness(8, 2, 8, 2));
@@ -1802,6 +1816,14 @@ namespace SwitchAutoUpdater
                 hover.Setters.Add(new Setter(Button.BackgroundProperty, Accent));
                 hover.Setters.Add(new Setter(Button.ForegroundProperty, Brushes.White));
                 btnStyle.Triggers.Add(hover);
+                // v1.4.11: unlinked rows show an orange "Link Source" button (distinct from the blue Update).
+                var linkTrig = new DataTrigger { Binding = new Binding("ShowLinkSource"), Value = true };
+                linkTrig.Setters.Add(new Setter(Button.BackgroundProperty, LinkSourceOrange));
+                linkTrig.Setters.Add(new Setter(Button.BorderBrushProperty, LinkSourceOrangeBorder));
+                linkTrig.Setters.Add(new Setter(Button.ForegroundProperty, Brushes.White));
+                btnStyle.Triggers.Add(linkTrig);
+                // (hover for the orange button is handled by MouseEnter/MouseLeave below: MultiDataTrigger cannot mix a
+                // property condition with a binding condition)
             }
             btnStyle.Setters.Add(new Setter(Button.TemplateProperty, bdrTpl));
             fef.SetValue(Button.StyleProperty, btnStyle);
@@ -1812,7 +1834,7 @@ namespace SwitchAutoUpdater
                 fef.AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) =>
                 {
                     var rr = ((FrameworkElement)s).DataContext as ComponentRow;
-                    if (rr != null && rr.ActionLabel == "Link Source…") OpenLinkSourceDialog(rr);   // v1.4.8
+                    if (rr != null && rr.ShowLinkSource) OpenLinkSourceDialog(rr);   // v1.4.8
                     else OnRowUpdateClick(rr);
                 }));
 
@@ -2421,6 +2443,15 @@ namespace SwitchAutoUpdater
         public Button HowToConnectButtonForTest { get { return howToConnectBtn; } }
         public Button PageSwitchButtonForTest { get { return pageSwitchBtn; } }
 
+        // v1.4.11: universal Link Source routing — Smash cosmetic mods open the GameBanana matching dialog (with the
+        // click-to-expand thumbnail lightbox), Switch mods / Smash plugins open the GitHub Link Source dialog.
+        public void OpenLinkSourceFor(ComponentRow r)
+        {
+            if (r == null) return;
+            if (r.IsCosmeticMod) OnRowMatchClick(r);
+            else OpenLinkSourceDialog(r);
+        }
+
         public void OpenLinkSourceDialog(ComponentRow r)
         {
             if (r == null) return;
@@ -2442,7 +2473,7 @@ namespace SwitchAutoUpdater
                 {
                     if (fresh != null) r.CopyFrom(fresh);
                     else { SourceLinks.ApplyToRow(r, null, true); }
-                    AppendLog("  " + r.Component + ": source " + (r.ActionLabel == "Link Source…" ? "unlinked" : (r.Repo ?? "")) + " — " + r.Status + " (row refreshed in place).");
+                    AppendLog("  " + r.Component + ": source " + (r.ShowLinkSource ? "unlinked" : (r.Repo ?? "")) + " — " + r.Status + " (row refreshed in place).");
                     UpdateSummary();
                     UpdatePushButton();
                 }));
