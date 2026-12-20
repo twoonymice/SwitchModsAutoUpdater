@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.3.10
+
+- **Instant GameBanana linking**: linking a GameBanana match to a Smash cosmetic mod no longer re-scans the whole Smash Mods page. The link is saved as before, and only that one row is updated in place: it shows the linked GameBanana ID right away, briefly shows `Checking…` on that row only, then fills in the latest version and status from that one mod's GameBanana profile. Summary counters and the **Push Updates to Switch** button are recalculated from the rows already loaded. This applies to the **Match** / **GameBanana Candidates** picker and to linking from **Update Cosmetic Mod** (candidate **Link** or a pasted GameBanana URL via **Link / Check**). Other rows are not touched or re-fetched. Actually installing or updating a cosmetic mod's files still refreshes as before.
+
 ## What's new in v1.3.6
 
 - **Instant startup**: the main window appears right away; the launch update check starts after the window has been drawn.

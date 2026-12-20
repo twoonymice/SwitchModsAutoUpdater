@@ -1348,6 +1348,7 @@ namespace SwitchAutoUpdater
                 row.Asset = c.Entry != null ? c.Entry.Asset : "";
                 row.TargetPath = c.Entry != null ? c.Entry.TargetPath : "";
                 row.IsCosmeticMod = c.IsCosmeticMod;
+                row.GbInfoToml = c.InfoToml;   // v1.3.10
                 row.IsDisabled = c.IsDisabledPlugin;
                 row.GameBananaId = c.GameBananaId ?? "";
                 row.GameBananaUrl = c.GameBananaUrl ?? "";

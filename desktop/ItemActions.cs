@@ -552,9 +552,14 @@ namespace SwitchAutoUpdater
         GbModProfile currentProfile;
         GbCandidatesPanel candPanel;   // v1.3.5
         bool linkedHere = false;       // v1.3.5
+        bool installedHere = false;    // v1.3.10
 
-        public CosmeticModUpdateDialog(Window owner, ComponentRow row, Func<ISwitchFs> openTarget, Action<string> log, Action onDone)
+        readonly Action onLinked;
+        public CosmeticModUpdateDialog(Window owner, ComponentRow row, Func<ISwitchFs> openTarget, Action<string> log, Action onDone) : this(owner, row, openTarget, log, onDone, null) { }
+        // v1.3.10: onLinkedOnly runs on close when a GameBanana link was saved but no files were installed (single-row reload).
+        public CosmeticModUpdateDialog(Window owner, ComponentRow row, Func<ISwitchFs> openTarget, Action<string> log, Action onDone, Action onLinkedOnly)
         {
+            onLinked = onLinkedOnly;
             this.row = row;
             this.modFolder = ExtractModFolder(row);
             this.openTarget = openTarget;
@@ -644,7 +649,12 @@ namespace SwitchAutoUpdater
 
             Content = root;
             Loaded += (s, e) => { if (!string.IsNullOrEmpty(row.GameBananaId)) ResolveGbUrlAsync(); };
-            Closed += (s, e) => { if (linkedHere && onDone != null) onDone(); };   // v1.3.5: refresh the row after linking
+            Closed += (s, e) =>
+            {
+                if (!linkedHere) return;
+                if (installedHere || onLinked == null) { if (onDone != null) onDone(); }   // files changed on the Switch: keep the normal refresh
+                else onLinked();                                                        // v1.3.10: link only -> reload just this row
+            };
         }
 
         static string ExtractModFolder(ComponentRow r)
@@ -706,6 +716,7 @@ namespace SwitchAutoUpdater
                     entry.Url = prof.ProfileUrl;
                     entry.Name = prof.Name;
                     GameBananaClient.SaveSingleMapping(entry);
+                    linkedHere = true;   // v1.3.10: manual URL link -> single-row reload on close
                 }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -778,6 +789,7 @@ namespace SwitchAutoUpdater
                     SetWorking(false);
                     statusText.Text = res.Message;
                     statusText.Foreground = res.Refused ? Amber : (res.Ok ? Green : Red);
+                    if (res.Ok) installedHere = true;
                     if (res.Ok && onDone != null) onDone();
                 }));
             });
@@ -820,6 +832,7 @@ namespace SwitchAutoUpdater
                     SetWorking(false);
                     statusText.Text = res.Message;
                     statusText.Foreground = res.Refused ? Amber : (res.Ok ? Green : Red);
+                    if (res.Ok) installedHere = true;
                     if (res.Ok && onDone != null) onDone();
                 }));
             });

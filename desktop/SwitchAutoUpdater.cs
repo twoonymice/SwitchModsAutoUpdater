@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.9.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.10.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.10.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -76,6 +76,7 @@ namespace SwitchAutoUpdater
         public bool HasLikelyCandidates { get { return IsCosmeticMod && string.IsNullOrEmpty(GameBananaId) && LikelyCandidates != null && LikelyCandidates.Count > 0; } }
         public bool IsUnlinkedCosmetic { get { return IsCosmeticMod && string.IsNullOrEmpty(GameBananaId); } }
         public string MatchButtonText { get { return HasLikelyCandidates ? "Match" : "Find"; } }
+        public ModInfoToml GbInfoToml = null;   // v1.3.10: info.toml snapshot so a single row can be re-evaluated after linking
         public string CompanionPaths { get { return companionPaths; } set { companionPaths = value; } }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
         public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
 
@@ -87,7 +88,7 @@ namespace SwitchAutoUpdater
             OnSwitch = o.OnSwitch; Compat = o.Compat; SwitchPath = o.SwitchPath; CatalogId = o.CatalogId; Repo = o.Repo;
             Asset = o.Asset; TargetPath = o.TargetPath; IsCosmeticMod = o.IsCosmeticMod; IsDisabled = o.IsDisabled;
             GameBananaUrl = o.GameBananaUrl; ModSubType = o.ModSubType; CandidateQueries = o.CandidateQueries;
-            ModAuthors = o.ModAuthors; ModFolder = o.ModFolder; CompanionPaths = o.CompanionPaths;
+            ModAuthors = o.ModAuthors; ModFolder = o.ModFolder; CompanionPaths = o.CompanionPaths; GbInfoToml = o.GbInfoToml;
             LikelyCandidates = o.LikelyCandidates; GameBananaId = o.GameBananaId; LatestTip = o.LatestTip;
             Latest = o.Latest; Status = o.Status; StatusKind = o.StatusKind;
         }
@@ -558,7 +559,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.9";
+        public const string AppVersion = "1.3.10";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -892,7 +893,7 @@ namespace SwitchAutoUpdater
         }
     }
 
-    public class MainWindow : Window
+    public partial class MainWindow : Window
     {
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
@@ -2179,7 +2180,7 @@ namespace SwitchAutoUpdater
         void OnRowMatchClick(ComponentRow r)
         {
             if (r == null || (busy && !scanLoading)) return;
-            Action afterDone = () => { AppendLog("Refreshing after linking " + r.Component + " to GameBanana…"); RunUniversalScan("Refresh after GameBanana link", null, false); };
+            Action afterDone = () => ReloadLinkedGameBananaRow(r);   // v1.3.10: reload only this row, no full page scan
             var dlg = new GameBananaCandidatesDialog(this, r, l => AppendLog(l), afterDone);
             dlg.ShowDialog();
         }
@@ -2193,7 +2194,7 @@ namespace SwitchAutoUpdater
 
             if (r.IsCosmeticMod)
             {
-                var cdlg = new CosmeticModUpdateDialog(this, r, openFs, l => AppendLog(l), afterDone);
+                var cdlg = new CosmeticModUpdateDialog(this, r, openFs, l => AppendLog(l), afterDone, () => ReloadLinkedGameBananaRow(r));   // v1.3.10
                 cdlg.ShowDialog();
                 return;
             }

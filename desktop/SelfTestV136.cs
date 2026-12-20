@@ -32,7 +32,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.9", RemoteSources.AppVersion == "1.3.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.9.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.10", RemoteSources.AppVersion == "1.3.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.10.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -371,6 +371,40 @@ namespace SwitchAutoUpdater
                     "onSwitchPage='" + l1 + "' onSmashPage='" + l2 + "'");
             }
             catch (Exception ex) { check("13. page switch icons", false, ex.ToString()); }
+
+            // 14. v1.3.10: linking a GameBanana mod reloads only that row in place (no full page scan).
+            try
+            {
+                var win = new MainWindow();
+                var target = new ComponentRow { Component = "V1310 Link Target", IsCosmeticMod = true, ModFolder = "v1310_link_target_zz", SwitchPath = "ultimate/mods/v1310_link_target_zz", Installed = "Installed", Latest = "Unknown (1)", Status = "Installed", StatusKind = "ok", GameBananaId = "324821" };
+                var other1 = new ComponentRow { Component = "Other A", Latest = "1.0", Status = "Up to date", StatusKind = "ok" };
+                var other2 = new ComponentRow { Component = "Other B", IsCosmeticMod = true, Latest = "Unknown (2)", Status = "Installed", StatusKind = "ok" };
+                int otherChanges = 0;
+                other1.PropertyChanged += (s2, e2) => otherChanges++;
+                other2.PropertyChanged += (s2, e2) => otherChanges++;
+                int fetches = 0; string fetchedId = "";
+                MainWindow.SingleRowProfileHookForTest = id => { Interlocked.Increment(ref fetches); fetchedId = id; Thread.Sleep(200); return GameBananaClient.ParseProfilePageJson("{\"_idRow\":" + id + ",\"_sName\":\"Art & Style Kirby\",\"_sVersion\":\"1.2\",\"_sProfileUrl\":\"https://gamebanana.com/mods/" + id + "\",\"_aFiles\":[]}", id); };
+                int scansBefore = MainWindow.FullScanInvocationsForTest;
+                var targetChanges = new List<string>();
+                target.PropertyChanged += (s2, e2) => targetChanges.Add(e2.PropertyName);
+                win.ReloadLinkedGameBananaRowForTest(target);
+                bool immediate = target.GameBananaId == "324821" && !target.HasLikelyCandidates && target.Status == "Checking…";
+                for (int i = 0; i < 60 && target.Status == "Checking…"; i++) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { })); Thread.Sleep(50); }
+                for (int i = 0; i < 5; i++) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { })); Thread.Sleep(20); }
+                int scansAfter = MainWindow.FullScanInvocationsForTest;
+                string msg = win.ProgressDoneTextForTest;
+                MainWindow.SingleRowProfileHookForTest = null;
+                bool rowOk = target.Latest.Contains("1.2") && target.Status.Contains("GameBanana") || target.Status == "Installed";
+                bool compatOk = (target.Compat ?? "").Contains("#324821");
+                bool othersOk = otherChanges == 0 && other1.Latest == "1.0" && other2.Latest == "Unknown (2)";
+                bool noScan = scansAfter == scansBefore;
+                bool msgOk = msg.StartsWith("Linked V1310 Link Target to GameBanana #324821");
+                win.Close();
+                check("14. v1.3.10: linking GameBanana updates only that row in place (Latest/Status/Compat/Match hidden), other rows untouched, no full-page scan",
+                    immediate && rowOk && compatOk && othersOk && noScan && fetches == 1 && fetchedId == "324821" && msgOk,
+                    "immediate=" + immediate + " latest='" + target.Latest + "' status='" + target.Status + "' compat='" + target.Compat + "' matchHidden=" + !target.HasLikelyCandidates + " otherChanges=" + otherChanges + " scans=" + scansBefore + "->" + scansAfter + " fetches=" + fetches + " id=" + fetchedId + " msg='" + msg + "' changed=" + string.Join(",", targetChanges.Distinct().ToArray()));
+            }
+            catch (Exception ex) { check("14. single-row reload", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));
