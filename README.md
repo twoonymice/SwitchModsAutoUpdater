@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.3.11
+
+- **Manual column resizing**: every text column (Component, Installed, Latest, Status, Update Type, On Switch, Compatibility) can be dragged wider or narrower from its header. Each header has a visible divider on its right edge with an 8px grab area that highlights on hover, and double-clicking the divider auto-fits the column to its content. Columns can shrink down to about 55–60px. Once you resize a column yourself, the automatic full-width fit stops changing your widths, and a horizontal scrollbar appears if the columns become wider than the window. Hovering over a cut-off cell shows its full text in a tooltip.
+- **Faster UI**: the grouped table now uses row virtualization with recycling, so only visible rows are rendered. The faint page background is cached as a bitmap and scaled more cheaply, the shared colour brushes are frozen, and the automatic column fit no longer runs on every layout pass.
+
 ## What's new in v1.3.10
 
 - **Instant GameBanana linking**: linking a GameBanana match to a Smash cosmetic mod no longer re-scans the whole Smash Mods page. The link is saved as before, and only that one row is updated in place: it shows the linked GameBanana ID right away, briefly shows `Checking…` on that row only, then fills in the latest version and status from that one mod's GameBanana profile. Summary counters and the **Push Updates to Switch** button are recalculated from the rows already loaded. This applies to the **Match** / **GameBanana Candidates** picker and to linking from **Update Cosmetic Mod** (candidate **Link** or a pasted GameBanana URL via **Link / Check**). Other rows are not touched or re-fetched. Actually installing or updating a cosmetic mod's files still refreshes as before.

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.10.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.10.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.11.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.11.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -559,7 +559,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.10";
+        public const string AppVersion = "1.3.11";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -895,6 +895,19 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow : Window
     {
+        static MainWindow()
+        {
+            Bg.Freeze();
+            Panel.Freeze();
+            Panel2.Freeze();
+            Fg.Freeze();
+            Muted.Freeze();
+            Green.Freeze();
+            Red.Freeze();
+            Amber.Freeze();
+            Accent.Freeze();
+        }
+
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
         static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
@@ -1184,7 +1197,9 @@ namespace SwitchAutoUpdater
             // v1.3.9: page background layers (base dark colour, faint embedded artwork, then the existing content).
             var bgBase = new Border { Background = FrozenBrush(0xFF, 0x14, 0x17, 0x1F) };
             pageBgImage = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Opacity = 0.16 };
-            RenderOptions.SetBitmapScalingMode(pageBgImage, BitmapScalingMode.HighQuality);
+            RenderOptions.SetBitmapScalingMode(pageBgImage, BitmapScalingMode.LowQuality);   // v1.3.11: cheaper scaling
+            var bgCache = new BitmapCache { RenderAtScale = 1.0 }; bgCache.Freeze();
+            pageBgImage.CacheMode = bgCache;   // v1.3.11: cache the faint artwork so scrolling/resizing doesn't re-render it
             bgSwitchMods = LoadEmbeddedImage("bg_switch_mods.jpg");
             bgSmashMods = LoadEmbeddedImage("bg_smash_mods.jpg");
 
@@ -1382,7 +1397,11 @@ namespace SwitchAutoUpdater
                 BorderThickness = new Thickness(0), RowBackground = TableBg, AlternatingRowBackground = TableAltBg,   // v1.3.9: subtly translucent so the page artwork shows faintly
                 HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.None,
                 CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, RowHeight = 30,
-                HorizontalGridLinesBrush = Brushes.Transparent, EnableRowVirtualization = false,
+                HorizontalGridLinesBrush = Brushes.Transparent,
+                // v1.3.11: grouped DataGrids disable row virtualization unless it is turned on explicitly.
+                EnableRowVirtualization = true, EnableColumnVirtualization = false,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                CanUserResizeColumns = true,
                 HorizontalAlignment = HorizontalAlignment.Stretch   // v1.3.7: table always fills the window width
             };
             // v1.2.1: dark-theme selection colors. The default WPF theme paints a selected row bright
@@ -1400,7 +1419,19 @@ namespace SwitchAutoUpdater
             headerStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
             headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
             headerStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            // v1.3.11: visible resize divider + 8px grab area on the right edge of every header.
+            headerStyle.Setters.Add(new Setter(Control.TemplateProperty, ColumnHeaderTemplate()));
             grid.ColumnHeaderStyle = headerStyle;
+            grid.AddHandler(System.Windows.Controls.Primitives.Thumb.DragStartedEvent, new System.Windows.Controls.Primitives.DragStartedEventHandler((s2, e2) =>
+            {
+                var th = e2.OriginalSource as System.Windows.Controls.Primitives.Thumb;
+                if (th != null && (th.Name == "PART_RightHeaderGripper" || th.Name == "PART_LeftHeaderGripper")) userResizedColumns = true;
+            }));
+            grid.AddHandler(Control.MouseDoubleClickEvent, new System.Windows.Input.MouseButtonEventHandler((s2, e2) =>
+            {
+                var th = e2.OriginalSource as System.Windows.Controls.Primitives.Thumb;
+                if (th != null && (th.Name == "PART_RightHeaderGripper" || th.Name == "PART_LeftHeaderGripper")) userResizedColumns = true;   // auto-fit counts as a manual width
+            }));
             var cellStyle = new Style(typeof(DataGridCell));
             cellStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
             cellStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)));
@@ -1421,22 +1452,22 @@ namespace SwitchAutoUpdater
 
             var compCol = TextCol("Component", "Component", 230, true);
             compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
-            compCol.MinWidth = 170;
+            compCol.MinWidth = 60;
             grid.Columns.Add(compCol);
-            grid.Columns.Add(TextCol("Installed", "Installed", 185, false));
+            var instCol = TextCol("Installed", "Installed", 185, false); instCol.MinWidth = 55; grid.Columns.Add(instCol);
             var latestCol = LatestCol();
             latestCol.Width = new DataGridLength(0.8, DataGridLengthUnitType.Star);
-            latestCol.MinWidth = 110;
+            latestCol.MinWidth = 60;
             grid.Columns.Add(latestCol);   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
             var statusCol = StatusCol();
             statusCol.Width = new DataGridLength(1.3, DataGridLengthUnitType.Star);
-            statusCol.MinWidth = 170;
+            statusCol.MinWidth = 60;
             grid.Columns.Add(statusCol);
-            grid.Columns.Add(TextCol("Update Type", "UpdateType", 110, false));
-            grid.Columns.Add(TextCol("On Switch", "OnSwitch", 80, false));
+            var utCol = TextCol("Update Type", "UpdateType", 110, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
+            var osCol = TextCol("On Switch", "OnSwitch", 80, false); osCol.MinWidth = 55; grid.Columns.Add(osCol);
             var compat = TextCol("Compatibility", "Compat", 1, false);
             compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
-            compat.MinWidth = 120;
+            compat.MinWidth = 60;
             grid.Columns.Add(compat);
             grid.Columns.Add(ActionButtonCol("Update", false));
             grid.Columns.Add(ActionButtonCol("Uninstall", true));
@@ -1467,7 +1498,12 @@ namespace SwitchAutoUpdater
             // v1.3.7: keep the columns filling the whole table width at every window size.
             grid.Loaded += (s2, e2) => FitColumnsToWidth();
             grid.SizeChanged += (s2, e2) => { if (e2.WidthChanged) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth)); };
-            grid.LayoutUpdated += (s2, e2) => FitColumnsToWidth();   // cheap no-op once the widths already fit
+            // v1.3.11: no LayoutUpdated hook — it ran on every layout pass. SizeChanged + Loaded are enough.
+            VirtualizingPanel.SetIsVirtualizing(grid, true);
+            VirtualizingPanel.SetIsVirtualizingWhenGrouping(grid, true);
+            VirtualizingPanel.SetVirtualizationMode(grid, VirtualizationMode.Recycling);
+            VirtualizingPanel.SetScrollUnit(grid, ScrollUnit.Pixel);
+            ScrollViewer.SetCanContentScroll(grid, true);
             BuildProgressStrip();
             // v1.3.7: dock the progress strip on top; without this WPF defaulted to Dock.Left and squeezed the table sideways while loading.
             DockPanel.SetDock(progressStrip, Dock.Top);
@@ -1490,7 +1526,7 @@ namespace SwitchAutoUpdater
         // their MinWidth; if even the minimums don't fit, the horizontal scrollbar appears as before.
         void FitColumnsToWidth()
         {
-            if (grid == null || fittingColumns) return;
+            if (grid == null || fittingColumns || userResizedColumns) return;   // v1.3.11: never overwrite widths the user dragged
             var stars = grid.Columns.Where(c => c.Visibility == Visibility.Visible && starWeights.ContainsKey(c)).ToList();
             if (stars.Count == 0) return;
             // Use the scroll viewer's viewport (excludes the vertical scrollbar and border) when it is known.
@@ -1545,6 +1581,31 @@ namespace SwitchAutoUpdater
             return null;
         }
 
+        // v1.3.11: header template with a clearly visible resize divider and a generous 8px grab area.
+        static ControlTemplate ColumnHeaderTemplate()
+        {
+            string xaml =
+                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:primitives='clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework' TargetType='DataGridColumnHeader'>" +
+                "<Grid>" +
+                "<primitives:DataGridColumnHeader x:Name='PART_FillerColumnHeaderPlaceholder' IsHitTestVisible='False' Visibility='Collapsed'/>" +
+                "<Border x:Name='bg' Background='{TemplateBinding Background}' Padding='{TemplateBinding Padding}'>" +
+                "<ContentPresenter HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='Center' SnapsToDevicePixels='{TemplateBinding SnapsToDevicePixels}'/>" +
+                "</Border>" +
+                "<Border x:Name='divider' Width='1' HorizontalAlignment='Right' Margin='0,6,0,6' Background='#4A5266' IsHitTestVisible='False'/>" +
+                "<Thumb x:Name='PART_RightHeaderGripper' Width='8' HorizontalAlignment='Right' Cursor='SizeWE' Background='Transparent' ToolTip='Drag to resize this column · double-click to auto-fit'>" +
+                "<Thumb.Template><ControlTemplate TargetType='Thumb'><Border Background='{TemplateBinding Background}'/></ControlTemplate></Thumb.Template>" +
+                "<Thumb.Style><Style TargetType='Thumb'>" +
+                "<Style.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#334C8DFF'/></Trigger></Style.Triggers>" +
+                "</Style></Thumb.Style>" +
+                "</Thumb>" +
+                "</Grid></ControlTemplate>";
+            return (ControlTemplate)XamlReader.Parse(xaml);
+        }
+
+        bool userResizedColumns;   // v1.3.11: set once the user drags or auto-fits a column header
+        public bool UserResizedColumnsForTest { get { return userResizedColumns; } }
+        public void MarkUserResizedColumnsForTest() { userResizedColumns = true; }
+
         static ControlTemplate CellTemplate()
         {
             string xaml = "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='DataGridCell'>" +
@@ -1560,6 +1621,7 @@ namespace SwitchAutoUpdater
             st.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
             st.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
             if (bold) st.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+            st.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(path)));   // v1.3.11: full text on hover
             col.ElementStyle = st;
             return col;
         }

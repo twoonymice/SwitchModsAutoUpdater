@@ -4,6 +4,8 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -32,7 +34,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.10", RemoteSources.AppVersion == "1.3.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.10.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.11", RemoteSources.AppVersion == "1.3.11" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.11.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -405,6 +407,51 @@ namespace SwitchAutoUpdater
                     "immediate=" + immediate + " latest='" + target.Latest + "' status='" + target.Status + "' compat='" + target.Compat + "' matchHidden=" + !target.HasLikelyCandidates + " otherChanges=" + otherChanges + " scans=" + scansBefore + "->" + scansAfter + " fetches=" + fetches + " id=" + fetchedId + " msg='" + msg + "' changed=" + string.Join(",", targetChanges.Distinct().ToArray()));
             }
             catch (Exception ex) { check("14. single-row reload", false, ex.ToString()); }
+
+            // 15. v1.3.11: column resizing, virtualization, cached background.
+            try
+            {
+                var win = new MainWindow();
+                var g = win.GridForTest;
+                bool resizeAll = g.CanUserResizeColumns;
+                string colInfo = ""; bool colsOk = true;
+                foreach (var c in g.Columns)
+                {
+                    string h = Convert.ToString(c.Header);
+                    colInfo += h + "(resize=" + c.CanUserResize + ",min=" + c.MinWidth + ") ";
+                    if (h == "Update" || h == "Uninstall") continue;
+                    if (!c.CanUserResize || c.MinWidth > 70 || c.MinWidth < 40) colsOk = false;
+                }
+                bool grip = g.ColumnHeaderStyle != null && g.ColumnHeaderStyle.Setters.OfType<Setter>().Any(st => st.Property == Control.TemplateProperty);
+                bool virt = g.EnableRowVirtualization && VirtualizingPanel.GetIsVirtualizing(g) && VirtualizingPanel.GetIsVirtualizingWhenGrouping(g)
+                            && VirtualizingPanel.GetVirtualizationMode(g) == VirtualizationMode.Recycling && ScrollViewer.GetCanContentScroll(g)
+                            && g.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto;
+                var bg = win.PageBackgroundImageForTest;
+                bool bgOk = bg.CacheMode is BitmapCache && bg.Source != null && bg.Source.IsFrozen && RenderOptions.GetBitmapScalingMode(bg) == BitmapScalingMode.LowQuality;
+
+                win.WindowStartupLocation = WindowStartupLocation.Manual; win.Left = -20000; win.Top = -20000; win.ShowInTaskbar = false;
+                win.Show();
+                var rows = new System.Collections.ObjectModel.ObservableCollection<ComponentRow>();
+                for (int i = 0; i < 8; i++) rows.Add(new ComponentRow { Component = "Perf row " + i, Installed = "1.0", Latest = "1.1", Status = "Up to date", Compat = "A long compatibility note that gets cut off when the column is narrow", Category = i < 4 ? "Sysmodule" : "Overlay" });
+                g.ItemsSource = rows;
+                win.UpdateLayout();
+                // Simulate the user dragging the Compatibility column wider.
+                var compat = g.Columns.First(c => Convert.ToString(c.Header) == "Compatibility");
+                win.MarkUserResizedColumnsForTest();
+                compat.Width = new DataGridLength(640);
+                win.Width = 1100; win.UpdateLayout();
+                win.Width = 1340; win.UpdateLayout();
+                win.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
+                win.UpdateLayout();
+                win.FitColumnsForTest();
+                double cw = compat.Width.DisplayValue;
+                bool kept = Math.Abs(cw - 640) < 1;
+                win.Close();
+                check("15. v1.3.11: columns resizable with small MinWidth + gripper header template; manual widths survive resize/layout; grouped row virtualization (Recycling, CanContentScroll); background BitmapCache + frozen",
+                    resizeAll && colsOk && grip && virt && bgOk && kept,
+                    "resizeAll=" + resizeAll + " colsOk=" + colsOk + " grip=" + grip + " virt=" + virt + " bgOk=" + bgOk + " compatAfterResize=" + cw.ToString("0") + " kept=" + kept + " | " + colInfo);
+            }
+            catch (Exception ex) { check("15. column resize / virtualization", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));
