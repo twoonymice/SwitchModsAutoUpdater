@@ -43,6 +43,18 @@ struct UpdaterStatus {
     std::vector<std::string> items;
 };
 
+struct SwitchUpdateEntry {
+    std::string name;
+    std::string installed;
+    std::string latest;
+    std::string status;
+    std::string updateType;
+    std::string wifiSafe;     // "safe" | "caution" | "unsafe" | "unknown"
+    std::string wifiLabel;    // "Low" | "Caution" | "High / Offline" | "Unknown"
+    std::string wifiWarning;
+    std::string displayLine;
+};
+
 struct SmashUpdateEntry {
     std::string name;
     std::string kind;       // "plugin" | "gamebanana"
@@ -51,7 +63,14 @@ struct SmashUpdateEntry {
     std::string status;
     std::string gbId;
     bool updateAvailable = false;
+    std::string wifiSafe;     // "safe" | "caution" | "unsafe" | "unknown"
+    std::string wifiLabel;    // "Wi-Fi Safe" | "Caution" | "Wi-Fi Unsafe" | "Unknown"
+    std::string wifiWarning;
 };
+
+inline bool isUnsafeOrHigh(const std::string& level) {
+    return level == "unsafe" || level == "high";
+}
 
 struct RichStatus {
     bool present = false;
@@ -60,6 +79,7 @@ struct RichStatus {
     std::string ftpEndpoint;
     int linkedGbCount = 0;
     std::vector<std::string> switchUpdates;
+    std::vector<SwitchUpdateEntry> switchUpdateEntries;
     std::vector<SmashUpdateEntry> smashUpdates;
     std::vector<SmashUpdateEntry> linkedGameBanana;
 };
@@ -374,17 +394,25 @@ inline RichStatus parseRichStatusJson(const std::string& json) {
     rs.linkedGbCount = jsonInt(json, "linked_gb_count", 0);
 
     for (const auto& obj : splitJsonObjects(extractJsonArray(json, "switch_updates"))) {
-        std::string name = jsonStr(obj, "name");
-        if (name.empty()) continue;
-        std::string inst = jsonStr(obj, "installed");
-        std::string lat  = jsonStr(obj, "latest");
-        std::string typ  = jsonStr(obj, "update_type");
-        std::string line = name;
-        if (!inst.empty() || !lat.empty()) {
-            line += ": " + (inst.empty() ? "?" : inst) + " -> " + (lat.empty() ? "?" : lat);
+        SwitchUpdateEntry e;
+        e.name = jsonStr(obj, "name");
+        if (e.name.empty()) continue;
+        e.installed = jsonStr(obj, "installed");
+        e.latest = jsonStr(obj, "latest");
+        e.status = jsonStr(obj, "status");
+        e.updateType = jsonStr(obj, "update_type");
+        e.wifiSafe = toLower(jsonStr(obj, "wifi_safe"));
+        e.wifiLabel = jsonStr(obj, "wifi_label");
+        e.wifiWarning = jsonStr(obj, "wifi_warning");
+        std::string line = e.name;
+        if (!e.installed.empty() || !e.latest.empty()) {
+            line += ": " + (e.installed.empty() ? "?" : e.installed) + " -> " + (e.latest.empty() ? "?" : e.latest);
         }
-        if (!typ.empty()) line += " [" + typ + "]";
+        if (!e.updateType.empty()) line += " [" + e.updateType + "]";
+        if (!e.wifiLabel.empty()) line += " {" + e.wifiLabel + "}";
+        e.displayLine = line;
         rs.switchUpdates.push_back(line);
+        rs.switchUpdateEntries.push_back(e);
     }
 
     for (const auto& obj : splitJsonObjects(extractJsonArray(json, "smash_updates"))) {
@@ -397,6 +425,9 @@ inline RichStatus parseRichStatusJson(const std::string& json) {
         e.status = jsonStr(obj, "status");
         e.gbId = jsonStr(obj, "gb_id");
         e.updateAvailable = jsonBool(obj, "update_available", true);
+        e.wifiSafe = toLower(jsonStr(obj, "wifi_safe"));
+        e.wifiLabel = jsonStr(obj, "wifi_label");
+        e.wifiWarning = jsonStr(obj, "wifi_warning");
         rs.smashUpdates.push_back(e);
     }
 
@@ -410,6 +441,9 @@ inline RichStatus parseRichStatusJson(const std::string& json) {
         e.status = jsonStr(obj, "status");
         e.gbId = jsonStr(obj, "gb_id");
         e.updateAvailable = jsonBool(obj, "update_available", false);
+        e.wifiSafe = toLower(jsonStr(obj, "wifi_safe"));
+        e.wifiLabel = jsonStr(obj, "wifi_label");
+        e.wifiWarning = jsonStr(obj, "wifi_warning");
         rs.linkedGameBanana.push_back(e);
     }
 

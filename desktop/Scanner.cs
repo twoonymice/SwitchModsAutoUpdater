@@ -592,6 +592,7 @@ namespace SwitchAutoUpdater
         public bool NotInstalled = false; // v1.2.3: asset component (e.g. MoonyDetect GeoIP DB) whose target_path is missing
         public long Size = -1;            // v1.2.3: file size of an asset component on the SD card
         public string Sha256 = "";        // v1.2.3: SHA-256 of an asset component on the SD card
+        public List<string> ModFiles = null; // v1.4.15: shallow file listing for ARCropolis Wi-Fi safety inspection
     }
 
     public class ScanResult
@@ -912,9 +913,10 @@ namespace SwitchAutoUpdater
                 mappings.TryGetValue(folder, out mapping);
                 string gbId = (toml != null && !string.IsNullOrEmpty(toml.GameBananaId)) ? toml.GameBananaId : (mapping != null ? mapping.ModId : "");
                 string displayName = (toml != null && !string.IsNullOrEmpty(toml.DisplayName)) ? toml.DisplayName : folder;
+                var shallowFiles = ArcModSections.ListShallow(fs, relPath);
                 res.Components.Add(new DetectedComponent
                 {
-                    Name = displayName, Category = ArcModSections.ClassifyOnSwitch(fs, relPath, toml), Path = relPath, Installed = "Disabled",
+                    Name = displayName, Category = ArcModSections.Classify(shallowFiles, toml, ""), Path = relPath, Installed = "Disabled", ModFiles = shallowFiles,
                     Repo = "", UpdateType = subType, Custom = true, IsCosmeticMod = true, IsDisabledPlugin = true,
                     DisabledByUser = true, ModSubType = subType, GameBananaId = gbId,
                     GameBananaUrl = !string.IsNullOrEmpty(gbId) ? ("https://gamebanana.com/mods/" + gbId) : "",
@@ -1051,10 +1053,12 @@ namespace SwitchAutoUpdater
                 string displayName = (toml != null && !string.IsNullOrEmpty(toml.DisplayName)) ? toml.DisplayName : folder;
                 string installedVer = (toml != null && !string.IsNullOrEmpty(toml.Version)) ? toml.Version : (mapping != null && !string.IsNullOrEmpty(mapping.InstalledVersion) ? mapping.InstalledVersion : (isDisabled ? "Disabled" : "Installed (" + childCount + " item" + (childCount == 1 ? "" : "s") + ")"));
 
+                var shallowFiles = children != null ? ArcModSections.ListShallow(fs, relPath) : new List<string>();
                 res.Components.Add(new DetectedComponent
                 {
                     Name = displayName,
-                    Category = ArcModSections.Classify(children != null ? ArcModSections.ListShallow(fs, relPath) : new List<string>(), toml, ""),
+                    Category = ArcModSections.Classify(shallowFiles, toml, ""),
+                    ModFiles = shallowFiles,
                     Path = relPath,
                     Installed = installedVer,
                     Repo = "",
@@ -1525,6 +1529,7 @@ namespace SwitchAutoUpdater
                         row.StatusKind = stKind;
                         row.GameBananaUrl = prof != null ? prof.ProfileUrl : ("https://gamebanana.com/mods/" + gbId);
                         row.Compat = prof != null ? ("GameBanana: " + prof.Name + " (#" + prof.ModId + ")") : ("GameBanana #" + gbId);
+                        SafetyClassifier.ApplyToRow(row, c.ModFiles, prof != null ? prof.IsWifiSafe : (bool?)null);
                     }
                     else
                     {
@@ -1628,6 +1633,21 @@ namespace SwitchAutoUpdater
             SourceLinks.ApplyToRows(rows, scan, queryGitHub);   // v1.4.8: linked / bundled sources + Link Source… action
             LinkedStatusRule.Apply(rows);   // v1.4.12: unlinked -> Installed, linked with no newer update -> Up to date
             DisableToggle.ApplyDisabledStatuses(rows, scan);   // v1.4.12: user-disabled items show Disabled
+            // v1.4.15: populate Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods) on every row
+            var modFilesByPath = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            if (scan != null && scan.Components != null)
+            {
+                foreach (var dc in scan.Components)
+                    if (dc != null && dc.ModFiles != null && !string.IsNullOrEmpty(dc.Path))
+                        modFilesByPath[dc.Path] = dc.ModFiles;
+            }
+            foreach (var r in rows)
+            {
+                if (r == null || !string.IsNullOrEmpty(r.SafetyLabel)) continue;
+                List<string> mf = null;
+                if (!string.IsNullOrEmpty(r.SwitchPath)) modFilesByPath.TryGetValue(r.SwitchPath, out mf);
+                SafetyClassifier.ApplyToRow(r, mf, null);
+            }
             return rows;
         }
 

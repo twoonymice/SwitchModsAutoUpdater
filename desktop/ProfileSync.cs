@@ -154,17 +154,28 @@ namespace SwitchAutoUpdater
             sb.AppendLine("  \"switch_updates_count\": " + swUpdates.Count + ",");
             sb.AppendLine("  \"smash_updates_count\": " + smUpdates.Count + ",");
 
+            Func<ComponentRow, SafetyAssessment> safetyOf = r =>
+            {
+                if (r != null && !string.IsNullOrEmpty(r.SafetyLabel))
+                    return new SafetyAssessment { Level = string.IsNullOrEmpty(r.SafetyLevel) ? "unknown" : r.SafetyLevel, Label = r.SafetyLabel, Reason = r.SafetyReason ?? "" };
+                return SafetyClassifier.AssessRow(r);
+            };
+
             // switch_updates
             sb.AppendLine("  \"switch_updates\": [");
             for (int i = 0; i < swUpdates.Count; i++)
             {
                 var r = swUpdates[i];
+                var sf = safetyOf(r);
                 sb.Append("    { ");
                 sb.Append("\"name\": \"" + GameBananaClient.JsonEscape(r.Component) + "\", ");
                 sb.Append("\"installed\": \"" + GameBananaClient.JsonEscape(r.Installed) + "\", ");
                 sb.Append("\"latest\": \"" + GameBananaClient.JsonEscape(r.Latest) + "\", ");
                 sb.Append("\"status\": \"" + GameBananaClient.JsonEscape(r.Status) + "\", ");
-                sb.Append("\"update_type\": \"" + GameBananaClient.JsonEscape(r.UpdateType) + "\"");
+                sb.Append("\"update_type\": \"" + GameBananaClient.JsonEscape(r.UpdateType) + "\", ");
+                sb.Append("\"wifi_safe\": \"" + GameBananaClient.JsonEscape(sf.Level) + "\", ");
+                sb.Append("\"wifi_label\": \"" + GameBananaClient.JsonEscape(sf.Label) + "\", ");
+                sb.Append("\"wifi_warning\": \"" + GameBananaClient.JsonEscape(sf.Reason) + "\"");
                 sb.AppendLine(i < swUpdates.Count - 1 ? " }," : " }");
             }
             sb.AppendLine("  ],");
@@ -174,6 +185,7 @@ namespace SwitchAutoUpdater
             for (int i = 0; i < smUpdates.Count; i++)
             {
                 var r = smUpdates[i];
+                var sf = safetyOf(r);
                 bool isGb = !string.IsNullOrEmpty(r.GameBananaId);
                 sb.Append("    { ");
                 sb.Append("\"name\": \"" + GameBananaClient.JsonEscape(r.Component) + "\", ");
@@ -182,7 +194,10 @@ namespace SwitchAutoUpdater
                 sb.Append("\"latest\": \"" + GameBananaClient.JsonEscape(r.Latest) + "\", ");
                 sb.Append("\"status\": \"" + GameBananaClient.JsonEscape(r.Status) + "\", ");
                 sb.Append("\"update_available\": true, ");
-                sb.Append("\"gb_id\": \"" + GameBananaClient.JsonEscape(r.GameBananaId ?? "") + "\"");
+                sb.Append("\"gb_id\": \"" + GameBananaClient.JsonEscape(r.GameBananaId ?? "") + "\", ");
+                sb.Append("\"wifi_safe\": \"" + GameBananaClient.JsonEscape(sf.Level) + "\", ");
+                sb.Append("\"wifi_label\": \"" + GameBananaClient.JsonEscape(sf.Label) + "\", ");
+                sb.Append("\"wifi_warning\": \"" + GameBananaClient.JsonEscape(sf.Reason) + "\"");
                 sb.AppendLine(i < smUpdates.Count - 1 ? " }," : " }");
             }
             sb.AppendLine("  ],");
@@ -192,6 +207,7 @@ namespace SwitchAutoUpdater
             foreach (var r in linkedGb)
             {
                 bool upd = r.StatusKind == "update";
+                var sf = safetyOf(r);
                 gbEntries.Add(
                     "    { "
                     + "\"name\": \"" + GameBananaClient.JsonEscape(r.Component) + "\", "
@@ -199,7 +215,10 @@ namespace SwitchAutoUpdater
                     + "\"installed\": \"" + GameBananaClient.JsonEscape(r.Installed) + "\", "
                     + "\"latest\": \"" + GameBananaClient.JsonEscape(r.Latest) + "\", "
                     + "\"status\": \"" + GameBananaClient.JsonEscape(r.Status) + "\", "
-                    + "\"update_available\": " + (upd ? "true" : "false")
+                    + "\"update_available\": " + (upd ? "true" : "false") + ", "
+                    + "\"wifi_safe\": \"" + GameBananaClient.JsonEscape(sf.Level) + "\", "
+                    + "\"wifi_label\": \"" + GameBananaClient.JsonEscape(sf.Label) + "\", "
+                    + "\"wifi_warning\": \"" + GameBananaClient.JsonEscape(sf.Reason) + "\""
                     + " }");
             }
             foreach (var m in map.Values.OrderBy(x => x.Folder, StringComparer.OrdinalIgnoreCase))
@@ -213,7 +232,10 @@ namespace SwitchAutoUpdater
                     + "\"installed\": \"" + GameBananaClient.JsonEscape(m.InstalledVersion ?? "") + "\", "
                     + "\"latest\": \"\", "
                     + "\"status\": \"Linked (GameBanana)\", "
-                    + "\"update_available\": false"
+                    + "\"update_available\": false, "
+                    + "\"wifi_safe\": \"unknown\", "
+                    + "\"wifi_label\": \"Unknown\", "
+                    + "\"wifi_warning\": \"Not scanned yet\""
                     + " }");
             }
 

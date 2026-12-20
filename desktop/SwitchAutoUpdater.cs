@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.14.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.14.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.15.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.15.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -44,6 +44,7 @@ namespace SwitchAutoUpdater
         }
 
         string component, installed, latest, status, statusKind, updateType, onSwitch, compat, category, switchPath, catalogId, repo, asset, targetPath;
+        string safetyLevel, safetyLabel, safetyReason;
         bool isCosmeticMod, isDisabled;
         string gameBananaId, gameBananaUrl, modSubType, modAuthors, modFolder, latestTip, companionPaths;
         List<GbSearchCandidate> likelyCandidates;
@@ -56,6 +57,11 @@ namespace SwitchAutoUpdater
         public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind"); } }   // ok | update | error | unknown | none | checking
         public string UpdateType { get { return updateType; } set { Set(ref updateType, value, "UpdateType", "Section"); } }
         public string OnSwitch { get { return onSwitch; } set { Set(ref onSwitch, value, "OnSwitch"); } }
+        // v1.4.15: Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods)
+        public string SafetyLevel { get { return safetyLevel; } set { Set(ref safetyLevel, value, "SafetyLevel", "SafetyBrush"); } }
+        public string SafetyLabel { get { return safetyLabel; } set { Set(ref safetyLabel, value, "SafetyLabel"); } }
+        public string SafetyReason { get { return safetyReason; } set { Set(ref safetyReason, value, "SafetyReason"); } }
+        public System.Windows.Media.Brush SafetyBrush { get { return SafetyClassifier.BrushForLevel(safetyLevel); } }
         public string Compat { get { return compat; } set { Set(ref compat, value, "Compat"); } }
         public string Category { get { return category; } set { Set(ref category, value, "Category", "Section"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
         public string SwitchPath { get { return switchPath; } set { Set(ref switchPath, value, "SwitchPath"); } }
@@ -121,6 +127,7 @@ namespace SwitchAutoUpdater
             ActionLabel = o.ActionLabel; SourceLinked = o.SourceLinked; SourceOverridden = o.SourceOverridden;   // v1.4.8
             RaiseToggleChanged();   // v1.4.12
             RaiseBrowserLinkChanged();   // v1.4.14
+            SafetyLevel = o.SafetyLevel; SafetyLabel = o.SafetyLabel; SafetyReason = o.SafetyReason;   // v1.4.15
         }
     }
 
@@ -195,6 +202,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1415")
+            {
+                return SelfTestV1415.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1414")
             {
@@ -650,7 +662,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.14";
+        public const string AppVersion = "1.4.15";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1050,6 +1062,7 @@ namespace SwitchAutoUpdater
 
         public List<string> FilterPillNamesForTest() { BuildFilterPills(); return filterPills.Select(p => Convert.ToString(p.Tag)).ToList(); }   // v1.4.14
         public void SwitchPageForTest(bool smash) { SwitchPage(smash ? AppPage.Smash : AppPage.Switch, false); }
+        public void ShowRowsForTest(List<ComponentRow> rows) { ShowRows(rows); }
         public bool InstallModFromLinkVisibleForTest { get { return installModFromLinkBtn != null && installModFromLinkBtn.Visibility == Visibility.Visible; } }
         public bool InstallFromLinkSwitchVisibleForTest { get { return installFromLinkSwitchBtn != null && installFromLinkSwitchBtn.Visibility == Visibility.Visible; } }
         WrapPanel filterBar;
@@ -1614,7 +1627,7 @@ namespace SwitchAutoUpdater
             compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
             compCol.MinWidth = 60;
             grid.Columns.Add(compCol);
-            var instCol = TextCol("Installed", "Installed", 185, false); instCol.MinWidth = 55; grid.Columns.Add(instCol);
+            var instCol = TextCol("Installed", "Installed", 176, false); instCol.MinWidth = 55; grid.Columns.Add(instCol);
             var latestCol = LatestCol();
             latestCol.Width = new DataGridLength(0.8, DataGridLengthUnitType.Star);
             latestCol.MinWidth = 60;
@@ -1624,8 +1637,8 @@ namespace SwitchAutoUpdater
             statusCol.MinWidth = 60;
             grid.Columns.Add(statusCol);
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
-            var utCol = TextCol("Update Type", "UpdateType", 110, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
-            var osCol = TextCol("On Switch", "OnSwitch", 80, false); osCol.MinWidth = 55; grid.Columns.Add(osCol);
+            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
+            safetyCol = SafetyCol(); grid.Columns.Add(safetyCol);   // v1.4.15: Wi-Fi Safe (Smash) / Online Risk (Switch)
             var compat = TextCol("Compatibility", "Compat", 1, false);
             compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
             compat.MinWidth = 60;
@@ -1834,6 +1847,20 @@ namespace SwitchAutoUpdater
                 "</Style></Button.Style></Button>" +
                 "</sua:NameWithIconPanel></DataTemplate>";
             var col = new DataGridTemplateColumn { Header = "Component", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+            return col;
+        }
+
+        DataGridTemplateColumn safetyCol;   // v1.4.15: header switches between "Online Risk" (Switch) and "Wi-Fi Safe" (Smash)
+        public DataGridColumn SafetyColumnForTest { get { return safetyCol; } }
+
+        // v1.4.15: color-coded Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods) column with informative tooltip.
+        DataGridTemplateColumn SafetyCol()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<TextBlock Text='{Binding SafetyLabel}' Foreground='{Binding SafetyBrush}' ToolTip='{Binding SafetyReason}' FontSize='11.5' FontWeight='SemiBold' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>" +
+                "</DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Online Risk", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 94, MinWidth = 65 };
             return col;
         }
 
@@ -2304,6 +2331,7 @@ namespace SwitchAutoUpdater
                 var sel = grid.SelectedItem;
                 ResetLiveView();
             }
+            foreach (var r in allRows) if (r != null && string.IsNullOrEmpty(r.SafetyLabel)) SafetyClassifier.ApplyToRow(r);
             var want = allRows.Where(r => sectionFilter == "All" || r.Section == sectionFilter).OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
             // remove rows no longer shown
             for (int i = viewRows.Count - 1; i >= 0; i--) if (!want.Contains(viewRows[i])) viewRows.RemoveAt(i);
@@ -2345,6 +2373,7 @@ namespace SwitchAutoUpdater
             activePage = target;
             ApplyPageBackground();   // v1.3.9: swap the faint page artwork
             bool isSmash = target == AppPage.Smash;
+            if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
             if (titleText != null) titleText.Text = pageTitle;
@@ -2541,7 +2570,10 @@ namespace SwitchAutoUpdater
                 Repo = repo,
                 UpdateType = r.UpdateType ?? "",
                 Asset = !string.IsNullOrEmpty(r.Asset) ? r.Asset : (e != null ? e.Asset : ""),
-                TargetPath = !string.IsNullOrEmpty(r.TargetPath) ? r.TargetPath : (e != null ? e.TargetPath : "")
+                TargetPath = !string.IsNullOrEmpty(r.TargetPath) ? r.TargetPath : (e != null ? e.TargetPath : ""),
+                CatalogId = r.CatalogId ?? "",
+                SwitchPath = r.SwitchPath ?? "",
+                BeforeSafety = SafetyClassifier.AssessRow(r)
             };
             PushDialog dlg = null;   // v1.4.7: refresh only this row in place
             dlg = new PushDialog(this, new List<PushItem> { item }, openFs, l => AppendLog(l), () => { AppendLog("Refreshing " + r.Component + " in place after update (single row, no full rescan)…"); RefreshRowsAfterPush(dlg.LastResult, new List<PushItem> { item }); });
@@ -3458,7 +3490,9 @@ namespace SwitchAutoUpdater
                 {
                     Name = r.Component ?? "", Category = CategoryOf(r, cat), Installed = r.Installed ?? "", Latest = r.Latest ?? "",
                     Repo = !string.IsNullOrEmpty(r.Repo) ? r.Repo : ((e != null && !custom) ? e.Repo : ""), UpdateType = r.UpdateType ?? "",
-                    Asset = e != null ? e.Asset : "", TargetPath = e != null ? e.TargetPath : ""
+                    Asset = e != null ? e.Asset : "", TargetPath = e != null ? e.TargetPath : "",
+                    CatalogId = r.CatalogId ?? "", SwitchPath = r.SwitchPath ?? "",
+                    BeforeSafety = SafetyClassifier.AssessRow(r)
                 });
             }
             string mode = scanModeOverride;

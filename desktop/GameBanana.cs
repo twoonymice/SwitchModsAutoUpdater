@@ -29,6 +29,7 @@ namespace SwitchAutoUpdater
         public string ThumbnailUrl = "";   // v1.3.9: front-page preview image (compact size)
         public string Author = "";         // v1.4.5: _aSubmitter._sName
         public string Category = "";       // v1.4.5: _aCategory._sName
+        public bool? IsWifiSafe = null;    // v1.4.15: _bIsWifiSafe / Wi-Fi Safe attribute
         public List<GbFileInfo> Files = new List<GbFileInfo>();
 
         public GbFileInfo PrimaryFile
@@ -220,6 +221,11 @@ namespace SwitchAutoUpdater
             if (subObj.Length > 0) p.Author = JsonStr(subObj, "_sName");
             string catObj = ExtractJsonObjectShared(json, "_aCategory");
             if (catObj.Length > 0) p.Category = JsonStr(catObj, "_sName");
+            // v1.4.15: parse GameBanana Wi-Fi Safe metadata (_bIsWifiSafe or _aAttributes)
+            var mWifi = Regex.Match(json, @"""_bIsWifiSafe""\s*:\s*(true|false)", RegexOptions.IgnoreCase);
+            if (mWifi.Success) p.IsWifiSafe = string.Equals(mWifi.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase);
+            else if (Regex.IsMatch(json, @"""_aAttributes""[^}]*""Wi-?Fi\s+Unsafe""", RegexOptions.IgnoreCase)) p.IsWifiSafe = false;
+            else if (Regex.IsMatch(json, @"""_aAttributes""[^}]*""Wi-?Fi\s+Safe""", RegexOptions.IgnoreCase)) p.IsWifiSafe = true;
             if (string.IsNullOrEmpty(p.ProfileUrl) && !string.IsNullOrEmpty(p.ModId))
                 p.ProfileUrl = "https://gamebanana.com/mods/" + p.ModId;
 

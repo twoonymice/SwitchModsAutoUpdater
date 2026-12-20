@@ -9,6 +9,21 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.15
+
+- **Wi-Fi Safe & Online Risk columns (replacing `On Switch`):**
+  - **Smash Mods page:** the redundant `On Switch` column is replaced with **`Wi-Fi Safe`** (color-coded `Wi-Fi Safe`, `Caution`, `Wi-Fi Unsafe`, `Unknown` with hover tooltips explaining why). For `/ultimate/mods/` mods, the app inspects both GameBanana's `_bIsWifiSafe` / attribute metadata and the mod's file layout (flagging pure fighter skins/UI/audio as `Wi-Fi Safe`, and `param/`, `vl.prc`, `fighter_param`, `motion/`, `script/`, stage `.lvd`/`.prc`, or bundled `.nro` plugins as `Wi-Fi Unsafe`). Known Wi-Fi-safe Skyline plugins (ARCropolis, Online Deluxe, PIA Manager, imgui-smash, MoonyDetect, SwitchUpdater HUD, nro-hook, one-slot-eff) show `Wi-Fi Safe`, known unsafe plugins (Training Modpack, HDR, `WIFI-UNSAFE-*`) show `Wi-Fi Unsafe`, and unrecognized `.nro` plugins show `Caution`.
+  - **Main Switch Mods page:** replaced with **`Online Risk`** (`Low` for core CFW, safe overlays, `nx-ovlloader`, and standard utility homebrew; `Caution` for active background sysmodules like Horizon-OC, ftpsrv, sys-clk, sys-patch, ldn_mitm; `High / Offline` for offline-only title installers / sigpatches like Tinfoil and sigpatches; `Unknown` for unrecognized items).
+- **Pre-update Wi-Fi / Online Safety Warning dialog:** before writing an update (single-row Update, Cosmetic Mod update, or bulk Push Updates), the app inspects the incoming files/risk level. Whenever an update introduces Wi-Fi-unsafe files, worsens the safety level, or updates an item marked `Wi-Fi Unsafe` / `High / Offline`, it shows the exact flagged files and offers three choices:
+  1. **Install Disabled (Offline)** — stages into `ultimate/disabled_mods/`, `skyline/plugins/temporarily disabled/`, `switch/.overlays/disabled/`, `switch/disabled/`, or `boot2.flag.disabled` so it won't load online until manually enabled.
+  2. **Install Normally** — proceeds with normal active install.
+  3. **Cancel** — aborts the update and writes nothing.
+- **Console companion updates (`SwitchUpdater.ovl` v1.4.15 & `libswitch_updater_hud.nro` v1.4.15):**
+  - `status.json` synced by the desktop app now includes `wifi_safe`, `wifi_label`, and `wifi_warning` on every item.
+  - Both `SwitchUpdater.ovl` and `libswitch_updater_hud.nro` parse and display the color-coded safety tags and show an explicit on-console **Wi-Fi / Online Safety Warning confirmation** (100% D-Pad-only controls preserved) before requesting an update when any pending item is marked `unsafe` or `high` risk.
+
+Self-tests: 210/210 passing (199 previous + 11 new v1.4.15) + 31/31 Rust HUD core unit tests passing.
+
 ## What's new in v1.4.14
 
 - **Open-in-browser icon next to linked mod names:** on both the Switch Mods and Smash Mods pages, the **Component** column shows a small external-link icon (a box with an arrow pointing out of the top-right corner) directly to the right of the mod name whenever the row has a known source. Linked GameBanana mods (including `wips/` and `sounds/` pages) open their GameBanana page; linked Switch mods and Smash plugins open `https://github.com/<owner>/<repo>`, or the exact custom `http(s)` URL. Unlinked rows show no icon. The icon is muted slate (`#94A3B8`) and turns bright cyan (`#38BDF8`) on hover, with the tooltip `Open in browser: <url>`. Clicking it opens the page in your default browser (only `http://` / `https://` links are allowed). The icon appears or disappears right away after linking or unlinking, on the single-row refresh.

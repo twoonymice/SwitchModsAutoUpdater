@@ -270,7 +270,7 @@ namespace SwitchAutoUpdater
     {
         // Extracts a .zip (stripping a single redundant top-level wrapper folder if present) or uses a local folder,
         // runs the Smash heartbeat guard, clears the existing /ultimate/mods/<modFolder>/ and pushes the new files with size verification.
-        public static CosmeticUpdateResult ReplaceMod(string modFolder, string localZipOrDir, IPushTarget target, Action<string> progress)
+        public static CosmeticUpdateResult ReplaceMod(string modFolder, string localZipOrDir, IPushTarget target, Action<string> progress, Func<SafetyWarningContext, SafetyUpdateDecision> safetyPrompt = null, SafetyAssessment beforeSafety = null)
         {
             var res = new CosmeticUpdateResult();
             Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
@@ -314,6 +314,44 @@ namespace SwitchAutoUpdater
                     return res;
                 }
 
+                // v1.4.15: inspect incoming mod files for Wi-Fi safety BEFORE touching the Switch
+                bool installDisabled = false;
+                var incoming = SafetyClassifier.AssessArcMod(files, null, "", modFolder);
+                string warnSum;
+                List<string> riskyFiles;
+                if (SafetyClassifier.ShouldWarn(beforeSafety, incoming, out warnSum, out riskyFiles))
+                {
+                    var prompt = safetyPrompt ?? SafetyWarningDialog.DecisionHookForTest;
+                    if (prompt != null)
+                    {
+                        var ctx = new SafetyWarningContext
+                        {
+                            ItemName = modFolder,
+                            Category = ArcModSections.CosmeticCategory,
+                            IsSmash = true,
+                            Before = beforeSafety,
+                            Incoming = incoming,
+                            Summary = warnSum,
+                            RiskyFiles = riskyFiles,
+                            CanInstallDisabled = true,
+                            DisabledTargetHint = DisableToggle.CosmeticDisabledDir + "/" + modFolder + "/"
+                        };
+                        var dec = prompt(ctx);
+                        if (dec == SafetyUpdateDecision.Cancel)
+                        {
+                            res.Ok = false;
+                            res.Message = "Cancelled after Wi-Fi safety warning. Nothing was written.";
+                            log("CANCELLED (Wi-Fi safety warning): " + warnSum);
+                            return res;
+                        }
+                        if (dec == SafetyUpdateDecision.InstallDisabled)
+                        {
+                            installDisabled = true;
+                            log("INSTALL DISABLED (offline): staging into /" + DisableToggle.CosmeticDisabledDir + "/" + modFolder + "/");
+                        }
+                    }
+                }
+
                 log("Checking the Smash heartbeat guard (two reads, 3 s apart)…");
                 int hb = PushEngine.HeartbeatState(target);
                 if (hb == 1)
@@ -325,7 +363,7 @@ namespace SwitchAutoUpdater
                 }
                 log("Smash heartbeat guard: OK.");
 
-                string remoteBase = "ultimate/mods/" + modFolder;
+                string remoteBase = (installDisabled ? DisableToggle.CosmeticDisabledDir : "ultimate/mods") + "/" + modFolder;
                 if (target.Exists(remoteBase))
                 {
                     log("Clearing existing files in " + remoteBase + "/…");
@@ -763,7 +801,7 @@ namespace SwitchAutoUpdater
                     GameBananaClient.DownloadFile(pf.DownloadUrl, dlPath);
                     ISwitchFs fs = openTarget();
                     var target = fs != null ? PushEngine.Wrap(fs, null) : null;
-                    res = CosmeticModUpdater.ReplaceMod(modFolder, dlPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); });
+                    res = CosmeticModUpdater.ReplaceMod(modFolder, dlPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); }, ctx => SafetyWarningDialog.Prompt(this, ctx), SafetyClassifier.AssessRow(row));
                     if (res.Ok)
                     {
                         GameBananaClient.SaveSingleMapping(new GbModMapping
@@ -826,7 +864,7 @@ namespace SwitchAutoUpdater
                 ISwitchFs fs = null;
                 try { fs = openTarget(); } catch { }
                 var target = fs != null ? PushEngine.Wrap(fs, null) : null;
-                var res = CosmeticModUpdater.ReplaceMod(modFolder, srcPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); });
+                var res = CosmeticModUpdater.ReplaceMod(modFolder, srcPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); }, ctx => SafetyWarningDialog.Prompt(this, ctx), SafetyClassifier.AssessRow(row));
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     SetWorking(false);

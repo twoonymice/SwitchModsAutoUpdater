@@ -15,14 +15,22 @@
 namespace {
 
 // Guaranteed embedded version marker for desktop binary version detection (sources_catalog.json).
-static const char* const kOverlayVersion = "v1.4.0";
-static const char* const kOverlayVersionMarker = "SwitchUpdater v1.4.0";
+static const char* const kOverlayVersion = "v1.4.15";
+static const char* const kOverlayVersionMarker = "SwitchUpdater v1.4.15";
 
 static std::atomic<bool> g_requestRefresh{false};
 static bool g_nifmOk = false;
 
 // 0 = Switch Mods tab, 1 = Smash Mods tab (toggled with D-Pad Left / Right tap).
 static int g_activeTab = 0;
+
+// v1.4.15: safety badge color helper
+static tsl::Color safetyColor(const std::string& level) {
+    if (level == "safe") return tsl::Color(0x4, 0xF, 0x6, 0xF);
+    if (level == "caution") return tsl::Color(0xF, 0xC, 0x3, 0xF);
+    if (level == "unsafe" || level == "high") return tsl::Color(0xF, 0x4, 0x4, 0xF);
+    return tsl::Color(0x9, 0xA, 0xB, 0xF);
+}
 
 static int64_t currentSwitchUnixTime() {
     u64 ts = 0;
@@ -282,6 +290,60 @@ public:
     }
 };
 
+struct UnsafeWarningItem {
+    std::string name;
+    std::string label;
+    std::string reason;
+};
+
+static std::vector<UnsafeWarningItem> g_pendingUnsafeWarnings;
+
+class SwitchUpdaterGui;
+
+// v1.4.15: Explicit on-console Wi-Fi / Online Safety Warning confirmation (100% D-Pad only).
+class SafetyConfirmGui : public tsl::Gui {
+public:
+    virtual tsl::elm::Element* createUI() override {
+        auto* frame = new DpadOverlayFrame("Wi-Fi / Online Safety Warning", kOverlayVersion);
+        auto* list = new tsl::elm::List();
+
+        list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+            const s32 bx = x + 4, by = y + 4, bw = w - 8, bh = h - 8;
+            renderer->drawRect(bx, by, bw, bh, renderer->a(tsl::Color(0x5, 0x1, 0x1, 0xE)));
+            renderer->drawRect(bx, by, bw, 2, renderer->a(tsl::Color(0xF, 0x3, 0x3, 0xF)));
+            renderer->drawRect(bx, by + bh - 2, bw, 2, renderer->a(tsl::Color(0xF, 0x3, 0x3, 0xF)));
+            renderer->drawString("UNSAFE / HIGH-RISK UPDATES", false, bx + 12, by + 28, 19, renderer->a(tsl::Color(0xF, 0x4, 0x4, 0xF)));
+            renderer->drawString("Review before requesting PC update", false, bx + 12, by + 52, 15, renderer->a(tsl::Color(0xE, 0xE, 0xE, 0xF)));
+        }), 74);
+
+        list->addItem(new tsl::elm::CategoryHeader("Flagged Pending Items"));
+        for (const auto& u : g_pendingUnsafeWarnings) {
+            std::string line = u.name + " [" + (u.label.empty() ? "Wi-Fi Unsafe" : u.label) + "]";
+            if (!u.reason.empty()) line += " - " + u.reason;
+            auto wrapped = updater::wrapText(line, 36);
+            const s32 rowH = static_cast<s32>(14 + wrapped.size() * 19);
+            list->addItem(new tsl::elm::CustomDrawer([wrapped](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                s32 cy = y + 20;
+                for (const auto& l : wrapped) {
+                    renderer->drawString(l, false, x + 8, cy, 15, renderer->a(tsl::Color(0xF, 0x9, 0x9, 0xF)));
+                    cy += 19;
+                }
+            }), rowH);
+        }
+
+        list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+            renderer->drawString("Hold D-Pad RIGHT (0.6s): Confirm & Request", false, x + 8, y + 22, 15, renderer->a(tsl::Color(0xF, 0xC, 0x3, 0xF)));
+            renderer->drawString("Hold D-Pad LEFT  (0.6s): Cancel & Go Back", false, x + 8, y + 44, 15, renderer->a(tsl::Color(0x4, 0xF, 0x6, 0xF)));
+        }), 60);
+
+        frame->setContent(list);
+        return frame;
+    }
+
+    virtual bool handleInput(u64 keysDown, u64 keysHeld, const HidTouchState &touchPos,
+                             HidAnalogStickState joyStickPosLeft, HidAnalogStickState joyStickPosRight) override;
+};
+
 class SwitchUpdaterGui : public tsl::Gui {
 private:
     updater::UpdaterStatus m_status;
@@ -409,17 +471,38 @@ public:
 
             if (swUpdate) {
                 list->addItem(new tsl::elm::CategoryHeader("Pending Switch Updates"));
-                for (const auto& item : swItems) {
-                    auto wrapped = updater::wrapText(item, 36);
-                    const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20);
-                    list->addItem(new tsl::elm::CustomDrawer([wrapped](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
-                        s32 cy = y + 20;
-                        for (size_t i = 0; i < wrapped.size(); ++i) {
-                            std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
-                            renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(tsl::Color(0xF, 0xB, 0xB, 0xF)));
-                            cy += 20;
-                        }
-                    }), rowH);
+                if (m_rich.present && !m_rich.switchUpdateEntries.empty()) {
+                    for (const auto& e : m_rich.switchUpdateEntries) {
+                        auto wrapped = updater::wrapText(e.displayLine, 36);
+                        const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20 + (updater::isUnsafeOrHigh(e.wifiSafe) && !e.wifiWarning.empty() ? 18 : 0));
+                        const tsl::Color col = e.wifiSafe.empty() ? tsl::Color(0xF, 0xB, 0xB, 0xF) : safetyColor(e.wifiSafe);
+                        const std::string warn = updater::isUnsafeOrHigh(e.wifiSafe) ? e.wifiWarning : "";
+                        list->addItem(new tsl::elm::CustomDrawer([wrapped, col, warn](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                            s32 cy = y + 20;
+                            for (size_t i = 0; i < wrapped.size(); ++i) {
+                                std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
+                                renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(col));
+                                cy += 20;
+                            }
+                            if (!warn.empty()) {
+                                std::string wline = warn.size() > 38 ? warn.substr(0, 37) + "~" : warn;
+                                renderer->drawString("  ! " + wline, false, x + 8, cy, 13, renderer->a(tsl::Color(0xF, 0x7, 0x7, 0xF)));
+                            }
+                        }), rowH);
+                    }
+                } else {
+                    for (const auto& item : swItems) {
+                        auto wrapped = updater::wrapText(item, 36);
+                        const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20);
+                        list->addItem(new tsl::elm::CustomDrawer([wrapped](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                            s32 cy = y + 20;
+                            for (size_t i = 0; i < wrapped.size(); ++i) {
+                                std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
+                                renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(tsl::Color(0xF, 0xB, 0xB, 0xF)));
+                                cy += 20;
+                            }
+                        }), rowH);
+                    }
                 }
             }
         } else {
@@ -472,16 +555,23 @@ public:
                     if (!e.installed.empty() || !e.latest.empty()) {
                         line += ": " + (e.installed.empty() ? "?" : e.installed) + " -> " + (e.latest.empty() ? "?" : e.latest);
                     }
+                    if (!e.wifiLabel.empty()) line += " {" + e.wifiLabel + "}";
                     auto wrapped = updater::wrapText(line, 36);
-                    const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20);
+                    const bool unsafe = updater::isUnsafeOrHigh(e.wifiSafe);
+                    const s32 rowH = static_cast<s32>(16 + wrapped.size() * 20 + (unsafe && !e.wifiWarning.empty() ? 18 : 0));
                     const bool isGb = (e.kind == "gamebanana");
-                    list->addItem(new tsl::elm::CustomDrawer([wrapped, isGb](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                    const tsl::Color col = !e.wifiSafe.empty() ? safetyColor(e.wifiSafe) : (isGb ? tsl::Color(0xF, 0xD, 0x7, 0xF) : tsl::Color(0xF, 0xB, 0xB, 0xF));
+                    const std::string warn = unsafe ? e.wifiWarning : "";
+                    list->addItem(new tsl::elm::CustomDrawer([wrapped, col, warn](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
                         s32 cy = y + 20;
-                        tsl::Color col = isGb ? tsl::Color(0xF, 0xD, 0x7, 0xF) : tsl::Color(0xF, 0xB, 0xB, 0xF);
                         for (size_t i = 0; i < wrapped.size(); ++i) {
                             std::string prefix = (i == 0) ? "\xE2\x80\xA2 " : "  ";
                             renderer->drawString(prefix + wrapped[i], false, x + 8, cy, 16, renderer->a(col));
                             cy += 20;
+                        }
+                        if (!warn.empty()) {
+                            std::string wline = warn.size() > 38 ? warn.substr(0, 37) + "~" : warn;
+                            renderer->drawString("  ! " + wline, false, x + 8, cy, 13, renderer->a(tsl::Color(0xF, 0x7, 0x7, 0xF)));
                         }
                     }), rowH);
                 }
@@ -494,6 +584,7 @@ public:
                 for (const auto& g : m_rich.linkedGameBanana) {
                     if (shown >= 8) break;
                     std::string val = g.updateAvailable ? ("Update: " + g.latest) : (g.status.empty() ? "Installed" : g.status);
+                    if (!g.wifiLabel.empty()) val = "[" + g.wifiLabel + "] " + val;
                     std::string label = g.name + (g.gbId.empty() ? "" : " (#" + g.gbId + ")");
                     if (label.size() > 26) label = label.substr(0, 25) + "~";
                     list->addItem(new tsl::elm::ListItem(label, val));
@@ -588,10 +679,33 @@ public:
         return frame;
     }
 
+    std::vector<UnsafeWarningItem> collectUnsafePending() const {
+        std::vector<UnsafeWarningItem> out;
+        if (g_activeTab == 0) {
+            for (const auto& e : m_rich.switchUpdateEntries) {
+                if (updater::isUnsafeOrHigh(e.wifiSafe))
+                    out.push_back({ e.name, e.wifiLabel, e.wifiWarning });
+            }
+        } else {
+            for (const auto& e : m_rich.smashUpdates) {
+                if (updater::isUnsafeOrHigh(e.wifiSafe))
+                    out.push_back({ e.name, e.wifiLabel, e.wifiWarning });
+            }
+        }
+        return out;
+    }
+
     void activateFocused() {
         tsl::elm::Element* f = this->getFocusedElement();
         const u64 now = armTicksToNs(armGetSystemTick());
         if (f != nullptr && f == m_requestItem) {
+            auto unsafeItems = collectUnsafePending();
+            if (!unsafeItems.empty()) {
+                g_pendingUnsafeWarnings = std::move(unsafeItems);
+                resetHold();
+                tsl::swapTo<SafetyConfirmGui>();
+                return;
+            }
             const bool ok = writeCheckRequest();
             g_hold.confirm = ok ? "Check requested" : "Could not write request";
             g_hold.confirmUntilNs = now + kDpadConfirmNs;
@@ -689,6 +803,44 @@ public:
         }
     }
 };
+
+bool SafetyConfirmGui::handleInput(u64 keysDown, u64 keysHeld, const HidTouchState &touchPos,
+                                   HidAnalogStickState joyStickPosLeft, HidAnalogStickState joyStickPosRight) {
+    (void)touchPos; (void)joyStickPosLeft; (void)joyStickPosRight; (void)keysDown;
+    constexpr u64 kFace = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y;
+    if ((keysDown | keysHeld) & kFace) { resetHold(); return true; }
+    const bool right = (keysHeld & HidNpadButton_Right) != 0;
+    const bool left  = (keysHeld & HidNpadButton_Left) != 0;
+    const bool updown = ((keysHeld & (HidNpadButton_Up | HidNpadButton_Down)) != 0);
+    const u64 others = keysHeld & ~(HidNpadButton_Right | HidNpadButton_Left) & 0xFFFF;
+    const u64 now = armTicksToNs(armGetSystemTick());
+
+    DpadHoldDir dir = DpadHoldDir::None;
+    if (right && !left && !updown && others == 0) dir = DpadHoldDir::Right;
+    else if (left && !right && !updown && others == 0) dir = DpadHoldDir::Left;
+    if (dir == DpadHoldDir::None) { resetHold(); return false; }
+
+    if (g_hold.dir != dir) { g_hold.dir = dir; g_hold.startNs = now; g_hold.fired = false; g_hold.progress = 0.0f; }
+    if (!g_hold.fired) {
+        const u64 elapsed = (now >= g_hold.startNs) ? (now - g_hold.startNs) : 0ULL;
+        g_hold.progress = std::min(1.0f, static_cast<float>(elapsed) / static_cast<float>(kDpadHoldNs));
+        if (elapsed >= kDpadHoldNs) {
+            g_hold.fired = true;
+            g_hold.progress = 1.0f;
+            if (dir == DpadHoldDir::Right) {
+                const bool ok = writeCheckRequest();
+                g_hold.confirm = ok ? "Confirmed — check requested" : "Could not write request";
+                g_hold.confirmUntilNs = now + kDpadConfirmNs;
+            } else {
+                g_hold.confirm = "Cancelled — nothing requested";
+                g_hold.confirmUntilNs = now + kDpadConfirmNs;
+            }
+            g_pendingUnsafeWarnings.clear();
+            tsl::swapTo<SwitchUpdaterGui>();
+        }
+    }
+    return true;
+}
 
 class SwitchUpdaterOverlay : public tsl::Overlay {
 public:

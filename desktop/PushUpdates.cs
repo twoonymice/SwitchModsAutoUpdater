@@ -22,6 +22,9 @@ namespace SwitchAutoUpdater
         public bool SourceManaged = false;
         public string MemberFile = "", SwitchPath = "";
         public EffectiveSource Source = null;
+        // v1.4.15: safety metadata for pre-update Wi-Fi / Online Risk checks
+        public string CatalogId = "";
+        public SafetyAssessment BeforeSafety = null;
     }
 
     public class PushItemResult
@@ -228,7 +231,7 @@ namespace SwitchAutoUpdater
 
         // Stages each item into its own folder under stageRoot (SD-root layout), then pushes the staged files.
         // dryRun: stage + heartbeat guard only, never writes to the target.
-        public static PushResult Run(List<PushItem> items, IPushTarget target, string stageRoot, Action<string> progress, Func<bool> cancelled, bool dryRun)
+        public static PushResult Run(List<PushItem> items, IPushTarget target, string stageRoot, Action<string> progress, Func<bool> cancelled, bool dryRun, Func<SafetyWarningContext, SafetyUpdateDecision> safetyPrompt = null)
         {
             var res = new PushResult();
             Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
@@ -277,9 +280,47 @@ namespace SwitchAutoUpdater
                     }).ToList();
                     if (o.Ok && files.Count > 0)
                     {
-                        ir.State = "staged"; ir.Files = files.Count; ir.Detail = files.Count + " file(s) staged";
-                        staged.Add(new KeyValuePair<PushItemResult, List<string>>(ir, files.Select(f => itemDir + "|" + f).ToList()));
-                        log("  STAGED " + it.Name + " " + o.Version + " — " + files.Count + " file(s)");
+                        // v1.4.15: pre-update Wi-Fi / Online Safety inspection BEFORE writing anything to the Switch
+                        var incoming = SafetyClassifier.AssessIncomingPush(it, files);
+                        string warnSum;
+                        List<string> riskyFiles;
+                        bool installDisabled = false;
+                        if (SafetyClassifier.ShouldWarn(it.BeforeSafety, incoming, out warnSum, out riskyFiles))
+                        {
+                            var prompt = safetyPrompt ?? SafetyWarningDialog.DecisionHookForTest;
+                            if (prompt != null)
+                            {
+                                var ctx = new SafetyWarningContext
+                                {
+                                    ItemName = it.Name,
+                                    Category = it.Category ?? "",
+                                    IsSmash = incoming.IsSmash,
+                                    Before = it.BeforeSafety,
+                                    Incoming = incoming,
+                                    Summary = warnSum,
+                                    RiskyFiles = riskyFiles,
+                                    CanInstallDisabled = true,
+                                    DisabledTargetHint = SafetyClassifier.DisabledHintFor(it.Category ?? "", false)
+                                };
+                                var dec = prompt(ctx);
+                                if (dec == SafetyUpdateDecision.Cancel)
+                                {
+                                    ir.State = "skipped";
+                                    ir.Detail = "Cancelled after safety warning — nothing written.";
+                                    log("  CANCELLED (safety warning) " + it.Name + " — " + warnSum);
+                                    continue;
+                                }
+                                if (dec == SafetyUpdateDecision.InstallDisabled)
+                                {
+                                    installDisabled = true;
+                                    log("  INSTALL DISABLED (offline) " + it.Name + " — staging into disabled folder");
+                                }
+                            }
+                        }
+                        ir.State = "staged"; ir.Files = files.Count; ir.Detail = files.Count + " file(s) staged" + (installDisabled ? " (disabled/offline)" : "");
+                        var pairs = files.Select(f => itemDir + "|" + f + "|" + (installDisabled ? SafetyClassifier.RewriteRelForDisabled(f) : f)).ToList();
+                        staged.Add(new KeyValuePair<PushItemResult, List<string>>(ir, pairs));
+                        log("  STAGED " + it.Name + " " + o.Version + " — " + files.Count + " file(s)" + (installDisabled ? " [disabled/offline]" : ""));
                     }
                     else { ir.State = "manual"; ir.Detail = o.Detail.Length > 0 ? o.Detail : "Nothing to install — update it manually."; log("  MANUAL " + it.Name + " — " + ir.Detail); }
                 }
@@ -314,21 +355,21 @@ namespace SwitchAutoUpdater
                     int ok = 0; string err = "";
                     foreach (var sf in kv.Value)
                     {
-                        int bar = sf.IndexOf('|');
-                        string itemDir = sf.Substring(0, bar), rel = sf.Substring(bar + 1);
-                        string local = Path.Combine(itemDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                        string[] parts = sf.Split('|');
+                        string itemDir = parts[0], srcRel = parts[1], dstRel = parts.Length > 2 ? parts[2] : parts[1];
+                        string local = Path.Combine(itemDir, srcRel.Replace('/', Path.DirectorySeparatorChar));
                         try
                         {
-                            int slash = rel.LastIndexOf('/');
-                            if (slash > 0) target.MakeDir(rel.Substring(0, slash));
+                            int slash = dstRel.LastIndexOf('/');
+                            if (slash > 0) target.MakeDir(dstRel.Substring(0, slash));
                             long len = new FileInfo(local).Length;
-                            BackupManager.BeforeChange(target, rel);   // v1.3.1: automatic backup of the file being overwritten
-                            target.Put(rel, local);
-                            long rs = target.Size(rel);
-                            if (rs == len) { ok++; log("    OK  " + rel + " (" + len.ToString("N0") + " bytes, size verified)"); try { ir.PushedFiles.Add(new PushedFileRecord { Rel = rel.Trim('/'), Sha256 = AssetStatus.Sha256Of(File.ReadAllBytes(local)), Size = len }); } catch { } }   // v1.4.7
-                            else { err = "size mismatch for " + rel + " (local " + len + ", on Switch " + rs + ")"; log("    FAIL " + err); }
+                            BackupManager.BeforeChange(target, dstRel);   // v1.3.1: automatic backup of the file being overwritten
+                            target.Put(dstRel, local);
+                            long rs = target.Size(dstRel);
+                            if (rs == len) { ok++; log("    OK  " + dstRel + " (" + len.ToString("N0") + " bytes, size verified)"); try { ir.PushedFiles.Add(new PushedFileRecord { Rel = dstRel.Trim('/'), Sha256 = AssetStatus.Sha256Of(File.ReadAllBytes(local)), Size = len }); } catch { } }   // v1.4.7
+                            else { err = "size mismatch for " + dstRel + " (local " + len + ", on Switch " + rs + ")"; log("    FAIL " + err); }
                         }
-                        catch (Exception ex) { err = rel + ": " + ex.Message; log("    FAIL " + err); }
+                        catch (Exception ex) { err = dstRel + ": " + ex.Message; log("    FAIL " + err); }
                     }
                     ir.Verified = ok;
                     if (ok == kv.Value.Count) { ir.State = "ok"; ir.Detail = ok + " file(s) pushed and size-verified"; }
@@ -549,7 +590,7 @@ namespace SwitchAutoUpdater
             var t = new Thread(() =>
             {
                 PushResult res = null; string error = null;
-                try { res = PushEngine.Run(sel, target, stage, m => Dispatcher.BeginInvoke(new Action(() => Log(m))), () => cancel, false); }
+                try { res = PushEngine.Run(sel, target, stage, m => Dispatcher.BeginInvoke(new Action(() => Log(m))), () => cancel, false, ctx => SafetyWarningDialog.Prompt(this, ctx)); }
                 catch (Exception ex) { error = ex.Message; }
                 try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
