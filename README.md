@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.10
+
+- **Click-to-expand mod thumbnails:** Clicking a mod thumbnail opens a browser-style full-image viewer covering about 90% of the app window, centered, with a dimmed dark backdrop (`#CC090D16`) and a rounded dark-glass frame. The mod name is shown in a subtle caption bar under the image, and the image is scaled without distortion.
+- **Full-resolution image:** The already-loaded thumbnail is shown immediately, then the full-size GameBanana image (the `100-90_` / `220-90_` / `530-90_` thumbnail prefix removed) loads in the background and replaces it. If the full-size image can't load, the thumbnail stays, so there is never a broken image.
+- **Three ways to close:** the white **✕** button in the top-right corner, clicking outside the image on the dimmed backdrop, or pressing **Esc**. Clicking the image itself keeps it open.
+- **Where:** thumbnails in the GameBanana Candidates picker, the "Likely GameBanana matches" list in Update Cosmetic Mod, and the preview thumbnail in Install Mod from Link. Thumbnails show a hand cursor and a "Click to expand" tooltip; clicking one no longer opens the GameBanana page (use the **Open Page** button for that) and never triggers a row action.
+
 ## What's new in v1.4.9
 
 - **SwitchUpdater overlay / HUD compared by release asset SHA-256:** `SwitchUpdater.ovl` and `libswitch_updater_hud.nro` are now compared against the `sha256:` digest of the matching asset in the latest GitHub release (`releases/latest`). A desktop-only release bump (v1.4.7 → v1.4.8 → v1.4.9) that ships the same overlay binary no longer shows a false **Update available** or brings back the **Update Switch Overlay** banner. If GitHub omits the digest, the previous pushed-tag + SHA-256 comparison is used.

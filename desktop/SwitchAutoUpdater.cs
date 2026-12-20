@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.9.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.10.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.10.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -158,6 +158,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1410")
+            {
+                return SelfTestV1410.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v149")
             {
@@ -588,7 +593,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.9";
+        public const string AppVersion = "1.4.10";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 

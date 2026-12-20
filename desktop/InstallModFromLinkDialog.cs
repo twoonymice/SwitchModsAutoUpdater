@@ -52,6 +52,7 @@ namespace SwitchAutoUpdater
         Button fetchBtn, downloadAnalyzeBtn, installBtn, closeBtn, refreshDrivesBtn;
         Border profileCard, analysisCard, guardrailBanner;
         Image thumbImg;
+        string currentThumbUrl = "";   // v1.4.10
         TextBlock modNameText, modMetaText, modUrlText, fileCountText, modTypeBadge, guardrailText, validationText, destPreviewText, statusText;
         ComboBox filePicker, targetModeBox, sdDriveBox;
         // v1.4.6
@@ -171,6 +172,8 @@ namespace SwitchAutoUpdater
             };
             thumbImg = new Image { Stretch = Stretch.UniformToFill };
             thumbWrap.Child = thumbImg;
+            // v1.4.10: click-to-expand full-image lightbox for the GameBanana preview thumbnail.
+            ImageLightbox.AttachExpand(thumbWrap, () => modNameText != null ? modNameText.Text : "", () => currentThumbUrl, () => thumbImg.Source);
             DockPanel.SetDock(thumbWrap, Dock.Left);
             profTop.Children.Add(thumbWrap);
 
@@ -441,7 +444,7 @@ namespace SwitchAutoUpdater
             if (parsed.Kind == ModLinkKind.DirectArchive || parsed.Kind == ModLinkKind.DirectFile)
             {
                 profileCard.Visibility = Visibility.Visible;
-                thumbImg.Source = null;
+                thumbImg.Source = null; currentThumbUrl = "";
                 modNameText.Text = Path.GetFileNameWithoutExtension(parsed.SuggestedFileName);
                 modMetaText.Text = (parsed.Kind == ModLinkKind.DirectFile ? "Direct file link (" : "Direct archive link (") + Path.GetExtension(parsed.SuggestedFileName) + ")";
                 modUrlText.Text = parsed.NormalizedUrl;
@@ -509,7 +512,7 @@ namespace SwitchAutoUpdater
         {
             currentRelease = rel;
             profileCard.Visibility = Visibility.Visible;
-            thumbImg.Source = null;
+            thumbImg.Source = null; currentThumbUrl = "";
             modNameText.Text = !string.IsNullOrEmpty(rel.Name) ? rel.Name : (rel.Repo + " " + rel.Tag);
             var meta = new List<string>();
             meta.Add("GitHub: " + rel.Repo);
@@ -555,6 +558,7 @@ namespace SwitchAutoUpdater
             modUrlText.Text = prof.ProfileUrl;
 
             thumbImg.Source = null;
+            currentThumbUrl = prof.ThumbnailUrl ?? "";   // v1.4.10
             if (!string.IsNullOrEmpty(prof.ThumbnailUrl))
                 LoadThumbnailAsync(prof.ThumbnailUrl);
 

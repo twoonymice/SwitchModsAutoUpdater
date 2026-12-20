@@ -47,11 +47,11 @@ namespace SwitchAutoUpdater
                 Width = BoxWidth, Height = BoxHeight, CornerRadius = new CornerRadius(4), Background = PlaceholderBg,
                 BorderBrush = PlaceholderBorder, BorderThickness = new Thickness(1), ClipToBounds = true,
                 Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, Child = img,
-                Cursor = Cursors.Hand, ToolTip = "Preview from GameBanana — click to open the mod page"
+                Cursor = Cursors.Hand, ToolTip = ImageLightbox.ExpandTooltip   // v1.4.10: click expands the image (Open Page button still opens the mod page)
             };
             border.Clip = new RectangleGeometry(new Rect(0, 0, BoxWidth - 2, BoxHeight - 2), 3, 3);
-            string page = cand != null ? cand.ProfileUrl : "";
-            border.MouseLeftButtonUp += (s, e) => { if (!string.IsNullOrEmpty(page)) GbLinkHelper.OpenPage(page); };
+            var candRef = cand;
+            ImageLightbox.AttachExpand(border, () => candRef != null ? candRef.Name : "", () => candRef != null ? candRef.ThumbnailUrl : "", () => img.Source);   // v1.4.10
             if (cand == null || DisableLoading) return border;
 
             BitmapSource cached = null;

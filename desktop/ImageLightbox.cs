@@ -1,0 +1,340 @@
+// v1.4.10: reusable browser-style click-to-expand image lightbox for mod thumbnails.
+// Covers ~90% of the owner window with a dimmed dark backdrop (#CC090D16) and a rounded dark-glass frame.
+// Closes via the top-right ✕ button, a click on the backdrop (outside the image), or Escape.
+// Shows the already-loaded thumbnail instantly, then swaps in the full-resolution image asynchronously;
+// if the full-resolution image fails to load, the thumbnail stays (never a broken image).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace SwitchAutoUpdater
+{
+    public static class ImageLightbox
+    {
+        public const string ExpandTooltip = "Click to expand";
+        public const double Coverage = 0.90;   // ~90% of the owner window
+
+        static readonly Dictionary<string, BitmapSource> FullCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        static readonly object Gate = new object();
+
+        // Test hooks: replace network access for full-resolution downloads.
+        public static Func<string, byte[]> DownloadHook = null;
+        public static int FullDownloadsStarted = 0;
+        public static ImageLightboxDialog LastOpened = null;
+        public static bool NonModalForTest = false;   // tests open non-modally so the test thread keeps running
+
+        public static void ClearCache() { lock (Gate) FullCache.Clear(); }
+
+        // Derives the full-size GameBanana image URL from a thumbnail URL by stripping the
+        // "100-90_" / "220-90_" / "530-90_" (any "<w>-<h>_") size prefix from the file name.
+        // Already-full GameBanana URLs and non-GameBanana URLs are returned unchanged.
+        public static string FullResolutionUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return url ?? "";
+            string u = url.Trim();
+            Uri uri;
+            if (!Uri.TryCreate(u, UriKind.Absolute, out uri)) return u;
+            string host = (uri.Host ?? "").ToLowerInvariant();
+            if (!(host == "gamebanana.com" || host.EndsWith(".gamebanana.com", StringComparison.Ordinal))) return u;
+            string path = uri.AbsolutePath;
+            int slash = path.LastIndexOf('/');
+            string dir = slash >= 0 ? path.Substring(0, slash + 1) : "/";
+            string file = slash >= 0 ? path.Substring(slash + 1) : path;
+            var m = Regex.Match(file, @"^\d{2,4}-\d{1,3}_(.+)$");
+            if (!m.Success || m.Groups[1].Value.Length == 0) return u;
+            string rebuilt = uri.GetLeftPart(UriPartial.Authority) + dir + m.Groups[1].Value;
+            if (!string.IsNullOrEmpty(uri.Query)) rebuilt += uri.Query;
+            return rebuilt;
+        }
+
+        // Opens the lightbox for a thumbnail. thumbUrl is the (thumbnail) URL the preview came from.
+        public static ImageLightboxDialog Show(Window owner, string caption, string thumbUrl, ImageSource preview)
+        {
+            var dlg = new ImageLightboxDialog(owner, caption, thumbUrl, preview);
+            LastOpened = dlg;
+            if (owner != null && owner.IsVisible && !NonModalForTest) dlg.ShowDialog();
+            else dlg.Show();
+            return dlg;
+        }
+
+        internal static BitmapSource GetCachedFull(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return null;
+            lock (Gate) { BitmapSource b; return FullCache.TryGetValue(url, out b) ? b : null; }
+        }
+
+        internal static BitmapSource LoadFull(string url)
+        {
+            var c = GetCachedFull(url);
+            if (c != null) return c;
+            System.Threading.Interlocked.Increment(ref FullDownloadsStarted);
+            byte[] bytes = DownloadHook != null ? DownloadHook(url) : Download(url);
+            if (bytes == null || bytes.Length == 0) return null;
+            var bmp = DecodeFull(bytes);
+            if (bmp != null) lock (Gate) FullCache[url] = bmp;
+            return bmp;
+        }
+
+        static byte[] Download(string url)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+            req.Timeout = 15000;
+            req.ReadWriteTimeout = 20000;
+            using (var resp = req.GetResponse())
+            using (var s = resp.GetResponseStream())
+            using (var ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        // Full resolution decode (no DecodePixelWidth), frozen for cross-thread use.
+        public static BitmapSource DecodeFull(byte[] bytes)
+        {
+            try
+            {
+                var bi = new BitmapImage();
+                using (var ms = new MemoryStream(bytes))
+                {
+                    bi.BeginInit();
+                    bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.StreamSource = ms;
+                    bi.EndInit();
+                }
+                bi.Freeze();
+                return bi;
+            }
+            catch { return null; }
+        }
+
+        // Makes any thumbnail container click-to-expand. Marks the click handled so row / link actions never fire.
+        public static void AttachExpand(FrameworkElement thumbBox, Func<string> caption, Func<string> thumbUrl, Func<ImageSource> preview)
+        {
+            if (thumbBox == null) return;
+            thumbBox.Cursor = Cursors.Hand;
+            thumbBox.ToolTip = ExpandTooltip;
+            thumbBox.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                try
+                {
+                    string url = thumbUrl != null ? (thumbUrl() ?? "") : "";
+                    ImageSource prev = preview != null ? preview() : null;
+                    if (url.Length == 0 && prev == null) return;   // nothing to show yet
+                    Show(Window.GetWindow(thumbBox), caption != null ? (caption() ?? "") : "", url, prev);
+                }
+                catch { }
+            };
+            thumbBox.MouseLeftButtonDown += (s, e) => { e.Handled = true; };
+        }
+    }
+
+    public class ImageLightboxDialog : Window
+    {
+        readonly Image image;
+        readonly Border frame, backdrop, closeBtn;
+        readonly TextBlock captionText, loadingText;
+        readonly Grid root;
+        public string FullUrl { get; private set; }
+        public string ThumbUrl { get; private set; }
+        public bool FullResLoaded { get; private set; }
+        public bool FullResFailed { get; private set; }
+        public string CloseReason { get; private set; }
+        public Task LoadTask { get; private set; }
+
+        public Image ImageForTest { get { return image; } }
+        public Border CloseButtonForTest { get { return closeBtn; } }
+        public Border FrameForTest { get { return frame; } }
+        public Border BackdropForTest { get { return backdrop; } }
+        public string CaptionForTest { get { return captionText.Text; } }
+
+        static Brush B(byte a, byte r, byte g, byte bl) { var b = new SolidColorBrush(Color.FromArgb(a, r, g, bl)); b.Freeze(); return b; }
+
+        public ImageLightboxDialog(Window owner, string caption, string thumbUrl, ImageSource preview)
+        {
+            ThumbUrl = thumbUrl ?? "";
+            FullUrl = ImageLightbox.FullResolutionUrl(ThumbUrl);
+
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            ShowInTaskbar = false;
+            ResizeMode = ResizeMode.NoResize;
+            Title = "Image preview";
+            FontFamily = new FontFamily("Segoe UI");
+            Owner = owner != null && owner.IsVisible ? owner : null;
+            SizeToOwner(owner);
+
+            backdrop = new Border { Background = B(0xCC, 0x09, 0x0D, 0x16) };
+            root = new Grid();
+            root.Children.Add(backdrop);
+
+            image = new Image { Stretch = Stretch.Uniform, SnapsToDevicePixels = true, Source = preview };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+
+            captionText = new TextBlock
+            {
+                Text = caption ?? "", Foreground = B(0xFF, 0xE6, 0xEC, 0xF6), FontSize = 14, FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(14, 8, 14, 10), TextAlignment = TextAlignment.Center
+            };
+            loadingText = new TextBlock
+            {
+                Text = "", Foreground = B(0xFF, 0x9A, 0xA6, 0xBC), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed
+            };
+
+            var stack = new DockPanel { LastChildFill = true };
+            var capBar = new StackPanel { Background = B(0xB0, 0x10, 0x15, 0x22) };
+            capBar.Children.Add(captionText);
+            capBar.Children.Add(loadingText);
+            DockPanel.SetDock(capBar, Dock.Bottom);
+            stack.Children.Add(capBar);
+            var imgHost = new Border { Padding = new Thickness(10, 10, 10, 4), Child = image };
+            stack.Children.Add(imgHost);
+
+            frame = new Border
+            {
+                Background = B(0xE6, 0x12, 0x17, 0x24), BorderBrush = B(0x66, 0x6C, 0x7C, 0x9C), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12), Margin = new Thickness(18), Child = stack, ClipToBounds = true
+            };
+            root.Children.Add(frame);
+
+            // Top-right ✕ close button: high-contrast white ✕ on a dark circle with hover highlight.
+            var xText = new TextBlock
+            {
+                Text = "✕", Foreground = Brushes.White, FontSize = 18, FontWeight = FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -2, 0, 0)
+            };
+            closeBtn = new Border
+            {
+                Width = 38, Height = 38, CornerRadius = new CornerRadius(19), Background = B(0xE0, 0x1A, 0x20, 0x30),
+                BorderBrush = B(0xAA, 0xFF, 0xFF, 0xFF), BorderThickness = new Thickness(1), Child = xText,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 14, 14, 0), Cursor = Cursors.Hand, ToolTip = "Close (Esc)"
+            };
+            var normalBg = closeBtn.Background;
+            var hoverBg = B(0xFF, 0xC0, 0x39, 0x3F);
+            closeBtn.MouseEnter += (s, e) => closeBtn.Background = hoverBg;
+            closeBtn.MouseLeave += (s, e) => closeBtn.Background = normalBg;
+            closeBtn.MouseLeftButtonUp += (s, e) => { e.Handled = true; CloseWith("x"); };
+            root.Children.Add(closeBtn);
+
+            Content = root;
+
+            // Click outside the image (on the dimmed backdrop / empty area around the frame) closes.
+            MouseButtonEventHandler backdropUp = (s, e) =>
+            {
+                var src = e.OriginalSource as DependencyObject;
+                if (IsInside(src, closeBtn)) return;
+                if (IsInside(src, image) || IsInside(src, capBar)) return;
+                e.Handled = true;
+                CloseWith("backdrop");
+            };
+            // Attach on the Window and directly on the backdrop / frame (a Border does not bubble mouse events to its parent).
+            MouseLeftButtonUp += backdropUp;
+            backdrop.MouseLeftButtonUp += backdropUp;
+            frame.MouseLeftButtonUp += backdropUp;
+
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape) { e.Handled = true; CloseWith("escape"); }
+            };
+            KeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; CloseWith("escape"); } };
+            Loaded += (s, e) => { Activate(); Focus(); Keyboard.Focus(this); };
+
+            StartFullResLoad(preview);
+        }
+
+        void SizeToOwner(Window owner)
+        {
+            double w, h, left, top;
+            if (owner != null && owner.IsVisible && owner.ActualWidth > 0)
+            {
+                w = owner.ActualWidth; h = owner.ActualHeight;
+                left = owner.Left; top = owner.Top;
+                if (owner.WindowState == WindowState.Maximized)
+                {
+                    var wa = SystemParameters.WorkArea; left = wa.Left; top = wa.Top; w = wa.Width; h = wa.Height;
+                }
+            }
+            else
+            {
+                var wa = SystemParameters.WorkArea; left = wa.Left; top = wa.Top; w = wa.Width; h = wa.Height;
+            }
+            Width = Math.Max(320, w * ImageLightbox.Coverage);
+            Height = Math.Max(240, h * ImageLightbox.Coverage);
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = left + (w - Width) / 2;
+            Top = top + (h - Height) / 2;
+        }
+
+        static bool IsInside(DependencyObject d, DependencyObject container)
+        {
+            while (d != null)
+            {
+                if (d == container) return true;
+                DependencyObject p = null;
+                if (d is Visual || d is System.Windows.Media.Media3D.Visual3D) p = VisualTreeHelper.GetParent(d);
+                if (p == null) p = LogicalTreeHelper.GetParent(d);
+                d = p;
+            }
+            return false;
+        }
+
+        void StartFullResLoad(ImageSource preview)
+        {
+            if (string.IsNullOrEmpty(FullUrl)) return;
+            var cached = ImageLightbox.GetCachedFull(FullUrl);
+            if (cached != null) { image.Source = cached; FullResLoaded = true; return; }
+            // If the preview already is the full image (same URL), still fine to re-fetch; cheap and cached.
+            if (preview == null) { loadingText.Text = "Loading full-size image…"; loadingText.Visibility = Visibility.Visible; }
+            string url = FullUrl;
+            var disp = Dispatcher;
+            LoadTask = Task.Run(() =>
+            {
+                BitmapSource bmp = null;
+                try { bmp = ImageLightbox.LoadFull(url); } catch { bmp = null; }
+                var b = bmp;
+                try
+                {
+                    disp.BeginInvoke(new Action(() =>
+                    {
+                        loadingText.Visibility = Visibility.Collapsed;
+                        if (b != null) { image.Source = b; FullResLoaded = true; }
+                        else FullResFailed = true;   // keep the thumbnail / placeholder
+                    }));
+                }
+                catch { }
+            });
+        }
+
+        public void CloseWith(string reason)
+        {
+            if (CloseReason == null) CloseReason = reason;
+            try { Close(); } catch { }
+        }
+
+        // Test helpers: simulate the three dismissal paths.
+        public void ClickCloseButtonForTest() { closeBtn.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = closeBtn }); }
+        public void ClickBackdropForTest() { backdrop.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = backdrop }); }
+        public void ClickImageForTest() { image.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = image }); }
+        public void PressEscapeForTest()
+        {
+            var src = PresentationSource.FromVisual(this);
+            if (src == null) { CloseWith("escape"); return; }
+            RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, src, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        }
+    }
+}
