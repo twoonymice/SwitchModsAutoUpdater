@@ -233,6 +233,20 @@ namespace SwitchAutoUpdater
 
         static BundleOutcome BuildOneCore(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress)
         {
+            // v1.4.8: components shipped as one member of a bundle release (e.g. Ozone exefs/subsdk9, Ultrahand-Reload.nro in sdout.zip)
+            try
+            {
+                var ce = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase) || c.Id.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase));
+                if (ce == null && (it.Name ?? "").StartsWith("Ozone", StringComparison.OrdinalIgnoreCase)) ce = Catalog.Load().FirstOrDefault(c => c.Id == "ozone");
+                if (ce == null && (it.Name ?? "").IndexOf("Online Deluxe", StringComparison.OrdinalIgnoreCase) >= 0) ce = Catalog.Load().FirstOrDefault(c => c.Id == "online-deluxe");
+                if (ce != null)
+                {
+                    var se = SourceLinks.Resolve(ce.Id, ce.Repo);
+                    if (se.Managed && !se.Unlinked && (it.Asset ?? "").Length == 0)
+                        return SourceLinks.StageMember(se, se.Member, it.Name, it.Category ?? ce.Category, "", bundle, work);
+                }
+            }
+            catch { }
             var o = new BundleOutcome { Name = it.Name };
             if (it.Repo.Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
             if (it.Asset.Length > 0 && it.TargetPath.Length > 0) return BuildAsset(it, bundle, work, skipped, progress, o);

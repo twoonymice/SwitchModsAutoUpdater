@@ -17,8 +17,8 @@ namespace SwitchAutoUpdater
             return new List<StarterEssential>
             {
                 // Core Smash Essentials
-                new StarterEssential { Id = "ozone", Name = "Ozone / Skyline (plugin loader)", CatalogId = "ozone", Category = "Smash Plugin", Repo = "", Smash = true, Core = true,
-                    DetectPaths = new[] { "atmosphere/contents/" + SmashTitle + "/exefs/subsdk9" }, ManualNote = "Ozone / Skyline is a custom loader build — install it manually (no public release source)." },
+                new StarterEssential { Id = "ozone", Name = "Ozone / Skyline (plugin loader)", CatalogId = "ozone", Category = "Smash Plugin", Repo = "WuBoytH/ozone", Smash = true, Core = true,
+                    DetectPaths = new[] { "atmosphere/contents/" + SmashTitle + "/exefs/subsdk9" }, ManualNote = "Ozone is installed from the official WuBoytH/ozone release (ozone.zip: exefs/subsdk9 + exefs/main.npdm)." },
                 new StarterEssential { Id = "arcropolis", Name = "ARCropolis", CatalogId = "arcropolis", Category = "Smash Plugin", Repo = "Raytwo/ARCropolis", Smash = true, Core = true,
                     DetectPaths = new[] { pd + "/libarcropolis.nro" } },
                 new StarterEssential { Id = "nro-hook", Name = "NRO Hook", CatalogId = "nro-hook", Category = "Smash Plugin", Repo = "ultimate-research/nro-hook-plugin", Smash = true, Core = true,
@@ -30,9 +30,9 @@ namespace SwitchAutoUpdater
 
                 // Optional Smash Add-ons
                 new StarterEssential { Id = "ultimate-latency", Name = "Ultimate Latency (delay mod)", CatalogId = "ultimate-latency", Category = "Smash Plugin", Repo = "", Smash = true, Core = false,
-                    DetectPaths = new[] { pd + "/libultimate_latency.nro" }, ManualNote = "Ultimate Latency has no public release source — install it manually." },
-                new StarterEssential { Id = "online-deluxe", Name = "SSBU Online Deluxe", CatalogId = "online-deluxe", Category = "Smash Plugin", Repo = "", Smash = true, Core = false,
-                    DetectPaths = new string[0], DetectPatterns = new[] { "*online_deluxe*", "*onlinedeluxe*" }, ManualNote = "Online Deluxe has no public release source — install it manually." },
+                    DetectPaths = new[] { pd + "/libultimate_latency.nro" }, ManualNote = "Ultimate Latency has no public release source — install it manually, or link a source with Link Source… in the Smash Mods table." },
+                new StarterEssential { Id = "online-deluxe", Name = "SSBU Online Deluxe", CatalogId = "online-deluxe", Category = "Smash Plugin", Repo = "saad-script/ssbu-online-deluxe", Smash = true, Core = false,
+                    DetectPaths = new string[0], DetectPatterns = new[] { "*online_deluxe*", "*onlinedeluxe*" }, ManualNote = "SSBU Online Deluxe is installed from the official saad-script/ssbu-online-deluxe release." },
                 new StarterEssential { Id = "pia-manager", Name = "SSBU PIA Manager", CatalogId = "pia-manager", Category = "Smash Plugin", Repo = "project-ultelier/ssbu-pia-interface", Smash = true, Core = false,
                     DetectPaths = new[] { pd + "/libssbu_pia_manager.nro" } },
                 new StarterEssential { Id = "imgui-smash", Name = "imgui-smash (UI library for Smash plugins)", CatalogId = "imgui-smash", Category = "Smash Plugin", Repo = "Coolsonickirby/imgui-smash", Smash = true, Core = false,

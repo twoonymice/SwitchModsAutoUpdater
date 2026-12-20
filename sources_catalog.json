@@ -63,7 +63,8 @@
       },
       "version": "unknown",
       "note": "signature patches: atmosphere/exefs_patches + atmosphere/kip_patches + bootloader/patches.ini",
-      "enabled": true
+      "enabled": true,
+      "source_note": "Traditional sigpatches have no single official GitHub release."
     },
     {
       "id": "ftpsrv",
@@ -216,7 +217,10 @@
       },
       "version": "binary",
       "version_regex": "Ultrahand[^0-9]{0,40}?v?(\\d+\\.\\d+\\.\\d+)",
-      "enabled": true
+      "enabled": true,
+      "bundle_id": "ultrahand-overlay",
+      "bundle_name": "Ultrahand Overlay",
+      "bundle_member": "ovlmenu.ovl"
     },
     {
       "id": "tesla-menu",
@@ -861,16 +865,23 @@
       "id": "hb-ultrahand-reload",
       "name": "Ultrahand Reload",
       "category": "Homebrew App",
-      "repo": "",
+      "repo": "ppkantorski/Ultrahand-Overlay",
       "update_type": "Homebrew - Wi-Fi Push",
       "detect": {
         "files": [
           "Ultrahand-Reload.nro"
         ]
       },
-      "version": "nacp",
-      "note": "by ppkantorski; no public GitHub release source found",
-      "enabled": true
+      "version": "unknown",
+      "note": "shipped inside the official Ultrahand Overlay release (ppkantorski/Ultrahand-Overlay, sdout.zip: switch/Ultrahand-Reload/Ultrahand-Reload.nro)",
+      "enabled": true,
+      "bundle_id": "ultrahand-overlay",
+      "bundle_name": "Ultrahand Overlay",
+      "bundle_member": "Ultrahand-Reload.nro",
+      "bundle_asset": "sdout.zip",
+      "suggested_sources": [
+        "ppkantorski/Ultrahand-Overlay|Ultrahand Overlay (official, ppkantorski/Ultrahand-Overlay)|sdout.zip ships switch/Ultrahand-Reload/Ultrahand-Reload.nro|bundle|ultrahand-overlay|Ultrahand-Reload.nro"
+      ]
     },
     {
       "id": "hb-tinfoil",
@@ -885,13 +896,14 @@
       },
       "version": "nacp",
       "note": "no public GitHub release source",
-      "enabled": true
+      "enabled": true,
+      "source_note": "Tinfoil has no official GitHub release."
     },
     {
       "id": "ozone",
       "name": "Ozone (plugin loader)",
       "category": "Smash Plugin",
-      "repo": "",
+      "repo": "WuBoytH/ozone",
       "update_type": "Wi-Fi Push",
       "detect": {
         "paths": [
@@ -899,8 +911,16 @@
         ]
       },
       "version": "unknown",
-      "note": "custom/bundled builds exist; no automatic release comparison",
-      "enabled": true
+      "note": "official ozone releases (WuBoytH/ozone, ozone.zip: exefs/subsdk9 + exefs/main.npdm)",
+      "enabled": true,
+      "bundle_member": "subsdk9",
+      "bundle_asset": "ozone.zip",
+      "bundle_companions": [
+        "main.npdm"
+      ],
+      "suggested_sources": [
+        "WuBoytH/ozone|Ozone (official, WuBoytH/ozone)|ozone.zip contains exefs/subsdk9 and exefs/main.npdm|single||subsdk9"
+      ]
     },
     {
       "id": "arcropolis",
@@ -1021,7 +1041,8 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "source_note": "smash-present is a custom build with no public GitHub release; it is not part of official SSBU Online Deluxe releases."
     },
     {
       "id": "ultimate-latency",
@@ -1035,7 +1056,11 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "suggested_sources": [
+        "saad-script/ssbu-online-deluxe|SSBU Online Deluxe (official upstream, saad-script)|Ultimate Latency is a fork/rename of SSBU Online Deluxe (it still exports ssbu_online_deluxe_set_render_config). Official releases ship libssbu_online_deluxe.nro, not libultimate_latency.nro — linking installs that file under the installed name|single||"
+      ],
+      "source_note": "Ultimate Latency has no public GitHub release of its own, and official SSBU Online Deluxe releases do not ship libultimate_latency.nro."
     },
     {
       "id": "nx-over",
@@ -1049,7 +1074,11 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "suggested_sources": [
+        "saad-script/ssbu-online-deluxe|SSBU Online Deluxe (official upstream, saad-script)|libnx_over.nro was bundled in SSBU Online Deluxe releases up to v1.4.3; v2.0.0 no longer ships it|bundle|ssbu-online-deluxe|libnx_over.nro"
+      ],
+      "source_note": "nx-over has no standalone repo. SSBU Online Deluxe (saad-script) bundled libnx_over.nro up to v1.4.3, but the latest v2.0.0 no longer ships it, so it is not linked automatically."
     },
     {
       "id": "hdr",
@@ -1119,7 +1148,7 @@
       "id": "online-deluxe",
       "name": "Online Deluxe",
       "category": "Smash Plugin",
-      "repo": "",
+      "repo": "saad-script/ssbu-online-deluxe",
       "update_type": "Wi-Fi Push",
       "detect": {
         "patterns": [
@@ -1128,7 +1157,14 @@
         ]
       },
       "version": "unknown",
-      "enabled": true
+      "enabled": true,
+      "bundle_id": "ssbu-online-deluxe",
+      "bundle_name": "SSBU Online Deluxe",
+      "bundle_member": "libssbu_online_deluxe.nro",
+      "note": "official upstream saad-script/ssbu-online-deluxe (latest release ships libssbu_online_deluxe.nro)",
+      "suggested_sources": [
+        "saad-script/ssbu-online-deluxe|SSBU Online Deluxe (official upstream, saad-script)|Latest release ships libssbu_online_deluxe.nro|single|ssbu-online-deluxe|libssbu_online_deluxe.nro"
+      ]
     }
   ]
 }

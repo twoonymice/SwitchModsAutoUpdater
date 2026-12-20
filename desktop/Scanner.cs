@@ -1338,6 +1338,7 @@ namespace SwitchAutoUpdater
         public static List<ComponentRow> BuildRows(ScanResult scan, Dictionary<string, string> knownVersions, bool queryGitHub, List<string> log)
         {
             var rows = new List<ComponentRow>();
+            SourceLinks.ApplyOverridesToScan(scan);   // v1.4.8: custom_sources.json links override catalog repos
             foreach (var c in scan.Components)
             {
                 if (c.Disabled) continue;
@@ -1492,6 +1493,7 @@ namespace SwitchAutoUpdater
             }
             CompanionBundling.ApplyToRows(rows, scan, queryGitHub);
             PostPushState.Apply(rows, scan, queryGitHub);   // v1.4.7: pushed tag/SHA-256 records + pending reboot
+            SourceLinks.ApplyToRows(rows, scan, queryGitHub);   // v1.4.8: linked / bundled sources + Link Source… action
             return rows;
         }
 

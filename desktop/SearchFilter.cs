@@ -36,7 +36,8 @@ namespace SwitchAutoUpdater
 
         public static bool IsUpdate(ComponentRow r)
         {
-            return r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase);
+            return r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)
+                || (r.Status ?? "").StartsWith("Bundle update available", StringComparison.OrdinalIgnoreCase);   // v1.4.8
         }
 
         public static bool IsUnmatched(ComponentRow r)

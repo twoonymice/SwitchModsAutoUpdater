@@ -18,6 +18,10 @@ namespace SwitchAutoUpdater
         public string Name = "", Category = "", Installed = "", Latest = "", Repo = "", UpdateType = "", Asset = "", TargetPath = "";
         public bool NeedsReboot { get { return PushEngine.NeedsReboot(Category, UpdateType, Name); } }
         public bool Manual { get { return Repo.Length == 0; } }
+        // v1.4.8: bundled / linked source — stage only this member file from the release.
+        public bool SourceManaged = false;
+        public string MemberFile = "", SwitchPath = "";
+        public EffectiveSource Source = null;
     }
 
     public class PushItemResult
@@ -229,6 +233,7 @@ namespace SwitchAutoUpdater
             res.Target = target.Describe();
             res.StageDir = stageRoot;
             Directory.CreateDirectory(stageRoot);
+            SourceLinks.ReleaseCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // v1.4.8: one download per bundle release
             string work = Path.Combine(stageRoot, "_downloads");
             Directory.CreateDirectory(work);
             var staged = new List<KeyValuePair<PushItemResult, List<string>>>();
@@ -249,7 +254,16 @@ namespace SwitchAutoUpdater
                     log("(" + i + "/" + items.Count + ") Staging " + it.Name + "…");
                     var bi = new BundleItem { Name = it.Name, Category = it.Category ?? "", Repo = it.Repo, Asset = it.Asset ?? "", TargetPath = it.TargetPath ?? "", Latest = it.Latest ?? "" };
                     BundleOutcome o;
-                    try { o = OfflineBundle.BuildOne(bi, itemDir, work, skippedProtected, m => log("    " + m)); }
+                    try
+                    {
+                        if (it.SourceManaged && it.Source != null && !it.Source.Unlinked)
+                        {
+                            // v1.4.8: extract only this mod's file (member) from the bundle / linked release.
+                            o = SourceLinks.StageMember(it.Source, it.MemberFile, it.Name, it.Category ?? "", it.SwitchPath ?? "", itemDir, work);
+                            log("    " + (o.Ok ? "Member " + it.MemberFile + " from " + it.Source.Repo + " " + o.Version + ": " : "") + o.Detail);
+                        }
+                        else o = OfflineBundle.BuildOne(bi, itemDir, work, skippedProtected, m => log("    " + m));
+                    }
                     catch (Exception ex) { o = new BundleOutcome { Name = it.Name, Detail = "Failed: " + ex.Message }; }
                     ir.Version = o.Version;
                     var files = FilesUnder(itemDir).Where(f =>
@@ -325,7 +339,7 @@ namespace SwitchAutoUpdater
                 if (bkMsg.Length > 0) { log(bkMsg); res.Message += " " + bkMsg; }
                 return res;
             }
-            finally { try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { } }
+            finally { SourceLinks.ReleaseCache = null; try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { } }
         }
     }
 

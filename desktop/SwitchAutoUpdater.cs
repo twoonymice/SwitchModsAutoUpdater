@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.8.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.8.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -79,6 +79,9 @@ namespace SwitchAutoUpdater
         public ModInfoToml GbInfoToml = null;   // v1.3.10: info.toml snapshot so a single row can be re-evaluated after linking
         public string CompanionPaths { get { return companionPaths; } set { companionPaths = value; } }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
         public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
+        string actionLabel = "Update";
+        public string ActionLabel { get { return actionLabel; } set { Set(ref actionLabel, value, "ActionLabel"); } }   // v1.4.8: "Update" or "Link Source…"
+        public bool SourceLinked = true, SourceOverridden = false;   // v1.4.8
 
         // v1.3.6: copies every displayed field from a freshly computed row into this row (in place, raises change notifications).
         public void CopyFrom(ComponentRow o)
@@ -91,6 +94,7 @@ namespace SwitchAutoUpdater
             ModAuthors = o.ModAuthors; ModFolder = o.ModFolder; CompanionPaths = o.CompanionPaths; GbInfoToml = o.GbInfoToml;
             LikelyCandidates = o.LikelyCandidates; GameBananaId = o.GameBananaId; LatestTip = o.LatestTip;
             Latest = o.Latest; Status = o.Status; StatusKind = o.StatusKind;
+            ActionLabel = o.ActionLabel; SourceLinked = o.SourceLinked; SourceOverridden = o.SourceOverridden;   // v1.4.8
         }
     }
 
@@ -154,6 +158,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v148")
+            {
+                return SelfTestV148.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v147")
             {
@@ -574,7 +583,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.7";
+        public const string AppVersion = "1.4.8";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -937,6 +946,7 @@ namespace SwitchAutoUpdater
         AppPage activePage = AppPage.Switch;
         readonly bool isTestMode = false;
         TextBlock titleText;
+        Button howToConnectBtn;   // v1.4.8
         Button pageSwitchBtn, appUpdateBtn, checkBtn, scanBtn, stageFwBtn, payloadsBtn, pushLocalPluginBtn, installModFromLinkBtn, installFromLinkSwitchBtn;
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
@@ -1251,6 +1261,14 @@ namespace SwitchAutoUpdater
             pageSwitchBtn.HorizontalAlignment = HorizontalAlignment.Left;
             pageSwitchBtn.VerticalAlignment = VerticalAlignment.Center;
             titleRow.Children.Add(pageSwitchBtn);
+            // v1.4.8: "How to Connect?" sits directly to the right of the page switcher (moved from the toolbar).
+            howToConnectBtn = MakeButton("How to Connect?", false, (s, e) => OpenConnectGuide());
+            howToConnectBtn.Margin = new Thickness(8, 0, 0, 0);
+            howToConnectBtn.FontSize = 12;
+            howToConnectBtn.Padding = new Thickness(12, 4, 12, 4);
+            howToConnectBtn.VerticalAlignment = VerticalAlignment.Center;
+            howToConnectBtn.ToolTip = "How to connect your Switch over Wi-Fi FTP (ftpsrv) or via SD card.";
+            titleRow.Children.Add(howToConnectBtn);
             // v1.2.3: big "Push Updates to Switch" button directly under the title, with the smaller
             // "Offline Push" button beside it (moved up from the Live Log bar).
             var leftCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
@@ -1379,7 +1397,6 @@ namespace SwitchAutoUpdater
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
             bar.Children.Add(scanBtn);
             bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
-            bar.Children.Add(MakeButton("How to Connect?", false, (s, e) => OpenConnectGuide()));
             pushLocalPluginBtn = MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin());
             pushLocalPluginBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(pushLocalPluginBtn);
@@ -1496,6 +1513,7 @@ namespace SwitchAutoUpdater
             var rowSelTrigger = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
             rowSelTrigger.Setters.Add(new Setter(Control.BackgroundProperty, selBrush));
             rowStyle.Triggers.Add(rowSelTrigger);
+            rowStyle.Setters.Add(new Setter(FrameworkElement.ContextMenuProperty, BuildRowContextMenu()));   // v1.4.8
             grid.RowStyle = rowStyle;
 
             var compCol = TextCol("Component", "Component", 230, true);
@@ -1718,10 +1736,11 @@ namespace SwitchAutoUpdater
         // v1.3.0: Styled dark-mode per-row Update and Uninstall button columns (zero bright white default buttons).
         DataGridTemplateColumn ActionButtonCol(string label, bool isDanger)
         {
-            var col = new DataGridTemplateColumn { Header = label, Width = isDanger ? 88 : 82, CanUserResize = false };
+            var col = new DataGridTemplateColumn { Header = label, Width = isDanger ? 88 : 104, CanUserResize = false };   // v1.4.8: fits "Link Source…"
             var tpl = new DataTemplate();
             var fef = new FrameworkElementFactory(typeof(Button));
-            fef.SetValue(Button.ContentProperty, label);
+            if (isDanger) fef.SetValue(Button.ContentProperty, label);
+            else fef.SetBinding(Button.ContentProperty, new Binding("ActionLabel"));   // v1.4.8: "Link Source…" on rows without a source
             fef.SetValue(Button.FontSizeProperty, 11.5);
             fef.SetValue(Button.FontWeightProperty, FontWeights.SemiBold);
             fef.SetValue(Button.PaddingProperty, new Thickness(8, 2, 8, 2));
@@ -1776,7 +1795,12 @@ namespace SwitchAutoUpdater
             if (isDanger)
                 fef.AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => OnRowUninstallClick(((FrameworkElement)s).DataContext as ComponentRow)));
             else
-                fef.AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) => OnRowUpdateClick(((FrameworkElement)s).DataContext as ComponentRow)));
+                fef.AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) =>
+                {
+                    var rr = ((FrameworkElement)s).DataContext as ComponentRow;
+                    if (rr != null && rr.ActionLabel == "Link Source…") OpenLinkSourceDialog(rr);   // v1.4.8
+                    else OnRowUpdateClick(rr);
+                }));
 
             tpl.VisualTree = fef;
             col.CellTemplate = tpl;
@@ -2339,11 +2363,17 @@ namespace SwitchAutoUpdater
             var e = cat.FirstOrDefault(c => c.Id.Equals(r.CatalogId ?? "", StringComparison.OrdinalIgnoreCase) || c.Name.Equals(r.Component ?? "", StringComparison.OrdinalIgnoreCase) || ReleaseChecker.Norm(c.Name) == ReleaseChecker.Norm(r.Component ?? ""));
             bool custom = (r.Component ?? "").Contains("(Custom / Local)");
             string repo = !string.IsNullOrEmpty(r.Repo) ? r.Repo : ((e != null && !custom) ? e.Repo : "");
+            // v1.4.8: bundled / linked sources (catalog bundle metadata or custom_sources.json)
+            var eff = SourceLinks.ResolveRow(r);
+            if (eff.Managed)
+            {
+                if (eff.Unlinked) { OpenLinkSourceDialog(r); return; }
+                UpdateManagedRow(r, eff, cat, openFs);
+                return;
+            }
             if (string.IsNullOrEmpty(repo))
             {
-                MessageBox.Show(this,
-                    r.Component + " has no tracked GitHub release source.\n\nIf this is a local Smash plugin (.nro), use \"Push Local Plugin (.nro)…\" on the Smash Mods page, or add its repository in Settings.",
-                    "Update " + r.Component, MessageBoxButton.OK, MessageBoxImage.Information);
+                OpenLinkSourceDialog(r);   // v1.4.8: offer source linking instead of a dead end
                 return;
             }
 
@@ -2361,6 +2391,118 @@ namespace SwitchAutoUpdater
             PushDialog dlg = null;   // v1.4.7: refresh only this row in place
             dlg = new PushDialog(this, new List<PushItem> { item }, openFs, l => AppendLog(l), () => { AppendLog("Refreshing " + r.Component + " in place after update (single row, no full rescan)…"); RefreshRowsAfterPush(dlg.LastResult, new List<PushItem> { item }); });
             dlg.Title = "Update " + r.Component;
+            dlg.ShowDialog();
+        }
+
+
+        // ---------------- v1.4.8: source linking + bundle updates ----------------
+        public Button HowToConnectButtonForTest { get { return howToConnectBtn; } }
+        public Button PageSwitchButtonForTest { get { return pageSwitchBtn; } }
+
+        public void OpenLinkSourceDialog(ComponentRow r)
+        {
+            if (r == null) return;
+            var dlg = new LinkSourceDialog(this, r, l => AppendLog(l), () => RefreshRowSourceInPlace(r));
+            dlg.ShowDialog();
+        }
+
+        // Re-evaluates ONLY this row after its source link changed (no full rescan).
+        public void RefreshRowSourceInPlace(ComponentRow r)
+        {
+            if (r == null) return;
+            SingleRowSourceRefreshesForTest++;
+            r.Latest = "Checking…"; r.Status = "Checking…"; r.StatusKind = "checking";
+            var t = new Thread(() =>
+            {
+                ComponentRow fresh = null;
+                try { fresh = ComputeRowForSourceRefresh(r); } catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (fresh != null) r.CopyFrom(fresh);
+                    else { SourceLinks.ApplyToRow(r, null, true); }
+                    AppendLog("  " + r.Component + ": source " + (r.ActionLabel == "Link Source…" ? "unlinked" : (r.Repo ?? "")) + " — " + r.Status + " (row refreshed in place).");
+                    UpdateSummary();
+                    UpdatePushButton();
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+        public int SingleRowSourceRefreshesForTest = 0;
+
+        ComponentRow ComputeRowForSourceRefresh(ComponentRow r)
+        {
+            // Rebuild this row from a fresh scan of the current source when possible; fall back to re-evaluating in place.
+            try
+            {
+                string mode = scanModeOverride;
+                var l = new List<string>(); string kind;
+                var fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind);
+                if (fs != null)
+                {
+                    var scan = SwitchScanner.Scan(fs, AppPage.Smash == activePage ? ScanScope.SmashOnly : ScanScope.SwitchOnly);
+                    var rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), true, new List<string>());
+                    var hit = rows.FirstOrDefault(x => PostPushState.Key(x.Component) == PostPushState.Key(r.Component));
+                    if (hit != null) return hit;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        ContextMenu BuildRowContextMenu()
+        {
+            var cm = new ContextMenu { Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)), Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x45, 0x5C)) };
+            var link = new MenuItem { Header = "Link / Change Source…", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };
+            var reset = new MenuItem { Header = "Reset Source to Default", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };
+            link.Click += (s, e) => { var r = RowFromMenu(s); if (r != null && !r.IsCosmeticMod) OpenLinkSourceDialog(r); };
+            reset.Click += (s, e) =>
+            {
+                var r = RowFromMenu(s); if (r == null) return;
+                SourceLinks.ResetCustom(SourceLinks.RowKey(r));
+                AppendLog("Reset source of " + r.Component + " to the catalog default.");
+                RefreshRowSourceInPlace(r);
+            };
+            cm.Items.Add(link); cm.Items.Add(reset);
+            cm.Opened += (s, e) =>
+            {
+                var r = cm.PlacementTarget is FrameworkElement ? ((FrameworkElement)cm.PlacementTarget).DataContext as ComponentRow : null;
+                bool cosmetic = r == null || r.IsCosmeticMod;
+                link.IsEnabled = !cosmetic;
+                link.Header = r != null && r.SourceLinked && r.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…";
+                reset.Visibility = r != null && SourceLinks.HasCustom(SourceLinks.RowKey(r)) ? Visibility.Visible : Visibility.Collapsed;
+            };
+            return cm;
+        }
+
+        static ComponentRow RowFromMenu(object s)
+        {
+            var mi = s as MenuItem; if (mi == null) return null;
+            var cm = mi.Parent as ContextMenu; if (cm == null) return null;
+            var fe = cm.PlacementTarget as FrameworkElement;
+            return fe != null ? fe.DataContext as ComponentRow : null;
+        }
+
+        void UpdateManagedRow(ComponentRow r, EffectiveSource eff, List<CatalogEntry> cat, Func<ISwitchFs> openFs)
+        {
+            var all = switchRows.Concat(smashRows).Concat(allRows).GroupBy(x => PostPushState.Key(x.Component)).Select(g => g.First()).ToList();
+            var members = eff.IsBundle ? SourceLinks.BundleMembersInstalled(r, all) : new List<ComponentRow> { r };
+            var chosen = new List<ComponentRow> { r };
+            if (eff.IsBundle && members.Count > 1)
+            {
+                string bn = eff.BundleName.Length > 0 ? eff.BundleName : eff.BundleId;
+                var cd = new BundleScopeDialog(this, r.Component, bn, members.Select(m => m.Component).ToList());
+                cd.ShowDialog();
+                if (cd.Choice == 0) return;
+                if (cd.Choice == 2) chosen = members;
+            }
+            var items = chosen.Select(m => SourceLinks.MakePushItem(m, cat)).ToList();
+            PushDialog dlg = null;
+            dlg = new PushDialog(this, items, openFs, l => AppendLog(l), () =>
+            {
+                AppendLog("Refreshing " + string.Join(", ", chosen.Select(m => m.Component).ToArray()) + " in place after update (affected rows only, no full rescan)…");
+                RefreshRowsAfterPush(dlg.LastResult, items);
+            });
+            dlg.Title = chosen.Count > 1 ? "Update bundle (" + chosen.Count + " mods)" : "Update " + r.Component;
             dlg.ShowDialog();
         }
 
@@ -3002,15 +3144,29 @@ namespace SwitchAutoUpdater
                 MessageBox.Show(this, msg, "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var items = new List<PushItem>();
+            // v1.4.8: bundle grouping — if any out-of-date mod belongs to a bundle, every installed member of that bundle is
+            // updated together (the bundle archive is downloaded once), so bundled mods stay in sync.
+            var chosenRows = new List<ComponentRow>(updates);
+            var bundleNotes = new List<string>();
             foreach (var r in updates)
+            {
+                var eff = SourceLinks.ResolveRow(r);
+                if (!eff.Managed || eff.Unlinked || !eff.IsBundle) continue;
+                foreach (var m in SourceLinks.BundleMembersInstalled(r, allRows))
+                    if (!chosenRows.Contains(m)) { chosenRows.Add(m); bundleNotes.Add(m.Component + " (bundled with " + r.Component + " in " + (eff.BundleName.Length > 0 ? eff.BundleName : eff.BundleId) + ")"); }
+            }
+            if (bundleNotes.Count > 0) AppendLog("Push Updates to Switch: bundle grouping added " + string.Join(", ", bundleNotes.ToArray()) + " so each bundle is updated together.");
+            var items = new List<PushItem>();
+            foreach (var r in chosenRows)
             {
                 var e = cat.FirstOrDefault(c => c.Name.Equals(r.Component ?? "", StringComparison.OrdinalIgnoreCase) || ReleaseChecker.Norm(c.Name) == ReleaseChecker.Norm(r.Component ?? ""));
                 bool custom = (r.Component ?? "").Contains("(Custom / Local)");
+                var eff = SourceLinks.ResolveRow(r);
+                if (eff.Managed && !eff.Unlinked) { items.Add(SourceLinks.MakePushItem(r, cat)); continue; }
                 items.Add(new PushItem
                 {
                     Name = r.Component ?? "", Category = CategoryOf(r, cat), Installed = r.Installed ?? "", Latest = r.Latest ?? "",
-                    Repo = (e != null && !custom) ? e.Repo : "", UpdateType = r.UpdateType ?? "",
+                    Repo = !string.IsNullOrEmpty(r.Repo) ? r.Repo : ((e != null && !custom) ? e.Repo : ""), UpdateType = r.UpdateType ?? "",
                     Asset = e != null ? e.Asset : "", TargetPath = e != null ? e.TargetPath : ""
                 });
             }

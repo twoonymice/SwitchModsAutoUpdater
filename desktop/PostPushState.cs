@@ -293,6 +293,7 @@ namespace SwitchAutoUpdater
                     row.Status = "Up to date"; row.StatusKind = "ok";
                     row.Compat = "Just updated by this app.";
                 }
+                SourceLinks.ApplyBundleLabels(row);   // v1.4.8: "Bundle updated — reboot Switch" / "Bundle up to date"
                 AppendLog("  " + row.Component + ": " + row.Status + " (row refreshed in place).");
             }
             UpdateSummary();
@@ -312,6 +313,7 @@ namespace SwitchAutoUpdater
                 if (!string.IsNullOrEmpty(row.Latest) && row.Latest.StartsWith("v")) row.Installed = row.Latest;
             }
             else PostPushState.ApplyToRow(row, null, false);
+            SourceLinks.ApplyBundleLabels(row);   // v1.4.8
             UpdateSummary();
             UpdatePushButton();
         }
