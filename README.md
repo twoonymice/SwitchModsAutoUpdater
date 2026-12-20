@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.3.12
+
+- **Search & filter bar**: a compact bar above the table on both the **Switch Mods** and **Smash Mods** pages. The search box filters as you type, matching case-insensitively across component, installed/latest version, status, compatibility, group and update type; with several words, every word must match somewhere in the row. The `×` button or **Esc** clears it. Next to it, a status filter offers **All**, **Updates available**, **Unmatched / Unknown** and **Installed / Up to date**. A counter shows `Showing 12 of 64` while a filter is active. Filtering happens in memory only: no network calls, no re-scan, and rows are never removed from the list. Switching pages resets the search and status filter.
+- **Compact Mode**: a **Compact** toggle on the right of the search bar switches the table to tighter rows (25px instead of 30px) and slightly smaller text, so more mods fit on screen. It stays on when switching pages and is remembered between launches (`ui_prefs.json` next to the app).
+
 ## What's new in v1.3.11
 
 - **Manual column resizing**: every text column (Component, Installed, Latest, Status, Update Type, On Switch, Compatibility) can be dragged wider or narrower from its header. Each header has a visible divider on its right edge with an 8px grab area that highlights on hover, and double-clicking the divider auto-fits the column to its content. Columns can shrink down to about 55–60px. Once you resize a column yourself, the automatic full-width fit stops changing your widths, and a horizontal scrollbar appears if the columns become wider than the window. Hovering over a cut-off cell shows its full text in a tooltip.

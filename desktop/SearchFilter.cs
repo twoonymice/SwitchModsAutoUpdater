@@ -1,0 +1,298 @@
+// v1.3.12: in-memory search / status filter bar above the table + Compact Mode toggle.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public static class RowSearch
+    {
+        public const string All = "All";
+        public const string Updates = "Updates available";
+        public const string Unmatched = "Unmatched / Unknown";
+        public const string UpToDate = "Installed / Up to date";
+        public static readonly string[] StatusFilters = { All, Updates, Unmatched, UpToDate };
+
+        public static string[] Terms(string query)
+        {
+            return (query ?? "").Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(t => t.ToLowerInvariant()).ToArray();
+        }
+
+        public static string Haystack(ComponentRow r)
+        {
+            var sb = new StringBuilder();
+            foreach (var s in new[] { r.Component, r.Installed, r.Latest, r.Status, r.Compat, r.Section, r.Category, r.UpdateType, r.ModFolder, r.GameBananaId })
+                if (!string.IsNullOrEmpty(s)) sb.Append(s).Append('\n');
+            return sb.ToString().ToLowerInvariant();
+        }
+
+        public static bool IsUpdate(ComponentRow r)
+        {
+            return r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsUnmatched(ComponentRow r)
+        {
+            return r.HasLikelyCandidates || r.IsUnlinkedCosmetic || (r.Latest ?? "").TrimStart().StartsWith("Unknown", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsUpToDate(ComponentRow r)
+        {
+            if (IsUpdate(r) || r.StatusKind == "checking" || r.StatusKind == "error") return false;
+            string st = r.Status ?? "";
+            return r.StatusKind == "ok" || r.StatusKind == "bundled" || st.StartsWith("Installed", StringComparison.OrdinalIgnoreCase) || st.IndexOf("Up to date", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool MatchesStatus(ComponentRow r, string status)
+        {
+            if (string.IsNullOrEmpty(status) || status == All) return true;
+            if (status == Updates) return IsUpdate(r);
+            if (status == Unmatched) return IsUnmatched(r);
+            if (status == UpToDate) return IsUpToDate(r);
+            return true;
+        }
+
+        public static bool Matches(ComponentRow r, string query, string status)
+        {
+            if (r == null) return false;
+            if (!MatchesStatus(r, status)) return false;
+            var terms = Terms(query);
+            if (terms.Length == 0) return true;
+            string hay = Haystack(r);
+            foreach (var t in terms) if (hay.IndexOf(t, StringComparison.Ordinal) < 0) return false;
+            return true;
+        }
+    }
+
+    public partial class MainWindow
+    {
+        Border searchBar;
+        TextBox searchBox;
+        TextBlock searchPlaceholder, searchClear, filterCountText;
+        ComboBox statusFilterBox;
+        Border compactToggle;
+        TextBlock compactToggleText;
+        string searchQuery = "";
+        string statusFilter = RowSearch.All;
+        bool compactMode = false;
+        bool resettingSearchUi = false;
+
+        static string CompactPrefPath { get { return Path.Combine(Program.BaseDir, "ui_prefs.json"); } }
+
+        static bool LoadCompactPref()
+        {
+            try
+            {
+                if (!File.Exists(CompactPrefPath)) return false;
+                return System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(CompactPrefPath), "\"compact_mode\"\\s*:\\s*true", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        static void SaveCompactPref(bool on)
+        {
+            try { File.WriteAllText(CompactPrefPath, "{\r\n  \"compact_mode\": " + (on ? "true" : "false") + "\r\n}\r\n", new UTF8Encoding(false)); }
+            catch { }
+        }
+
+        Border BuildSearchBar()
+        {
+            var dp = new DockPanel { LastChildFill = true };
+
+            // Right side: counter + compact toggle
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            filterCountText = new TextBlock { Text = "", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 10, 0) };
+            right.Children.Add(filterCountText);
+            compactToggleText = new TextBlock { Text = "Compact", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
+            compactToggle = new Border
+            {
+                Child = compactToggleText, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 3, 11, 3),
+                Background = Panel2, Cursor = Cursors.Hand, ToolTip = "Compact Mode: tighter rows, smaller text and buttons so more mods fit on screen."
+            };
+            compactToggle.MouseLeftButtonUp += (s, e) => SetCompactMode(!compactMode, true);
+            right.Children.Add(compactToggle);
+            DockPanel.SetDock(right, Dock.Right);
+            dp.Children.Add(right);
+
+            // Status filter
+            statusFilterBox = new ComboBox { Width = 170, Height = 26, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter by status" };
+            foreach (var f in RowSearch.StatusFilters) statusFilterBox.Items.Add(f);
+            statusFilterBox.SelectedIndex = 0;
+            StyleComboDark(statusFilterBox);
+            statusFilterBox.SelectionChanged += (s, e) =>
+            {
+                if (resettingSearchUi) return;
+                statusFilter = statusFilterBox.SelectedItem as string ?? RowSearch.All;
+                ApplyRowFilter();
+            };
+            DockPanel.SetDock(statusFilterBox, Dock.Right);
+            dp.Children.Add(statusFilterBox);
+
+            // Search box with placeholder + clear button
+            var g = new Grid();
+            searchBox = new TextBox
+            {
+                Height = 26, Background = Panel2, Foreground = Fg, CaretBrush = Fg, BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x40, 0x50)),
+                BorderThickness = new Thickness(1), Padding = new Thickness(8, 2, 24, 2), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 12.5,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            searchPlaceholder = new TextBlock { Text = "Search mods, status, compatibility…", Foreground = Muted, FontSize = 12.5, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+            searchClear = new TextBlock { Text = "×", Foreground = Muted, FontSize = 16, Margin = new Thickness(0, 0, 8, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, ToolTip = "Clear search (Esc)" };
+            searchClear.MouseLeftButtonUp += (s, e) => { ClearSearchText(); searchBox.Focus(); };
+            searchBox.TextChanged += (s, e) =>
+            {
+                searchPlaceholder.Visibility = searchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                searchClear.Visibility = searchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                if (resettingSearchUi) return;
+                searchQuery = searchBox.Text;
+                ApplyRowFilter();
+            };
+            searchBox.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && searchBox.Text.Length > 0) { ClearSearchText(); e.Handled = true; } };
+            g.Children.Add(searchBox);
+            g.Children.Add(searchPlaceholder);
+            g.Children.Add(searchClear);
+            dp.Children.Add(g);
+
+            searchBar = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 6), Child = dp };
+            return searchBar;
+        }
+
+        static void StyleComboDark(ComboBox cb)
+        {
+            cb.Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+            cb.Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        }
+
+        void ClearSearchText()
+        {
+            if (searchBox != null && searchBox.Text.Length > 0) searchBox.Text = "";
+            else { searchQuery = ""; ApplyRowFilter(); }
+        }
+
+        bool FilterActive { get { return RowSearch.Terms(searchQuery).Length > 0 || (statusFilter != RowSearch.All && !string.IsNullOrEmpty(statusFilter)); } }
+
+        bool RowPassesFilter(object o)
+        {
+            var r = o as ComponentRow;
+            if (r == null) return true;
+            if (sectionFilter != "All" && r.Section != sectionFilter) return false;
+            return RowSearch.Matches(r, searchQuery, statusFilter);
+        }
+
+        // Applies the filter to whichever view is bound; never touches the underlying row lists or the network.
+        void ApplyRowFilter()
+        {
+            var view = grid != null ? grid.ItemsSource as ICollectionView : null;
+            if (view == null && liveView != null) view = liveView;
+            if (view != null)
+            {
+                if (FilterActive)
+                {
+                    if (view.Filter == null || !(view is ListCollectionView)) view.Filter = RowPassesFilter;
+                    else view.Refresh();
+                }
+                else if (view.Filter != null)
+                {
+                    // keep section pill filtering via the existing list building; clear predicate
+                    view.Filter = null;
+                }
+            }
+            UpdateFilterCount();
+        }
+
+        void UpdateFilterCount()
+        {
+            if (filterCountText == null) return;
+            var shownBase = allRows.Where(r => sectionFilter == "All" || r.Section == sectionFilter).ToList();
+            if (!FilterActive) { filterCountText.Text = shownBase.Count + " item" + (shownBase.Count == 1 ? "" : "s"); filterCountText.Foreground = Muted; return; }
+            int n = shownBase.Count(r => RowSearch.Matches(r, searchQuery, statusFilter));
+            filterCountText.Text = "Showing " + n + " of " + shownBase.Count;
+            filterCountText.Foreground = n == 0 ? Amber : Accent;
+        }
+
+        // Called when the page changes: reset search + status filter (Compact Mode stays).
+        void ResetSearchForPageSwitch()
+        {
+            resettingSearchUi = true;
+            try
+            {
+                searchQuery = "";
+                statusFilter = RowSearch.All;
+                if (searchBox != null) searchBox.Text = "";
+                if (statusFilterBox != null) statusFilterBox.SelectedIndex = 0;
+            }
+            finally { resettingSearchUi = false; }
+            ApplyRowFilter();
+        }
+
+        // ---------------- Compact Mode ----------------
+        void SetCompactMode(bool on, bool save)
+        {
+            compactMode = on;
+            if (grid != null)
+            {
+                grid.RowHeight = on ? 25 : 30;
+                grid.FontSize = on ? 11.5 : 12.5;
+                if (grid.RowStyle != null)
+                {
+                    var rs = new Style(typeof(DataGridRow), grid.RowStyle.BasedOn ?? (grid.RowStyle.IsSealed ? null : grid.RowStyle));
+                    foreach (var st in grid.RowStyle.Setters) rs.Setters.Add(st);
+                    foreach (var tr in grid.RowStyle.Triggers) rs.Triggers.Add(tr);
+                    rs.Setters.Add(new Setter(Control.FontSizeProperty, on ? 11.5 : 12.5));
+                    grid.RowStyle = rs;
+                }
+            }
+            if (compactToggle != null)
+            {
+                compactToggle.Background = on ? Accent : Panel2;
+                compactToggleText.Foreground = on ? Brushes.White : Fg;
+                compactToggleText.Text = on ? "Compact ✓" : "Compact";
+            }
+            if (save) SaveCompactPref(on);
+        }
+
+        // ---------------- test hooks ----------------
+        public void SetSearchForTest(string q, string status)
+        {
+            resettingSearchUi = true;
+            try
+            {
+                searchQuery = q ?? "";
+                statusFilter = string.IsNullOrEmpty(status) ? RowSearch.All : status;
+                if (searchBox != null) searchBox.Text = searchQuery;
+                if (statusFilterBox != null) statusFilterBox.SelectedItem = statusFilter;
+            }
+            finally { resettingSearchUi = false; }
+            ApplyRowFilter();
+        }
+        public void ClearSearchForTest() { resettingSearchUi = true; try { searchQuery = ""; statusFilter = RowSearch.All; if (searchBox != null) searchBox.Text = ""; if (statusFilterBox != null) statusFilterBox.SelectedIndex = 0; } finally { resettingSearchUi = false; } ApplyRowFilter(); }
+        public int VisibleRowCountForTest
+        {
+            get
+            {
+                var v = grid.ItemsSource as ICollectionView;
+                if (v == null) return -1;
+                int n = 0; foreach (var o in v) if (o is ComponentRow) n++;
+                return n;
+            }
+        }
+        public string FilterCountTextForTest { get { return filterCountText != null ? filterCountText.Text : ""; } }
+        public string SearchTextForTest { get { return searchBox != null ? searchBox.Text : ""; } }
+        public string StatusFilterForTest { get { return statusFilter; } }
+        public bool SearchBarPresentForTest { get { return searchBar != null && searchBar.Parent != null && DockPanel.GetDock(searchBar) == Dock.Top; } }
+        public void SetCompactModeForTest(bool on) { SetCompactMode(on, false); }
+        public bool CompactModeForTest { get { return compactMode; } }
+        public double RowHeightForTest { get { return grid.RowHeight; } }
+        public int AllRowCountForTest { get { return allRows.Count; } }
+        public void SetRowsForTest(List<ComponentRow> rows) { SetRows(rows); }
+        public List<double> ColumnWidthsForTest { get { return grid.Columns.Select(c => c.Width.DisplayValue).ToList(); } }
+    }
+}

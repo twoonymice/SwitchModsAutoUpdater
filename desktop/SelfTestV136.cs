@@ -34,7 +34,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.11", RemoteSources.AppVersion == "1.3.11" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.11.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.12", RemoteSources.AppVersion == "1.3.12" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.12.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -452,6 +452,68 @@ namespace SwitchAutoUpdater
                     "resizeAll=" + resizeAll + " colsOk=" + colsOk + " grip=" + grip + " virt=" + virt + " bgOk=" + bgOk + " compatAfterResize=" + cw.ToString("0") + " kept=" + kept + " | " + colInfo);
             }
             catch (Exception ex) { check("15. column resize / virtualization", false, ex.ToString()); }
+
+            // 16. v1.3.12: search / status filter bar + Compact Mode.
+            try
+            {
+                var win = new MainWindow();
+                win.SwitchPageForTest(true);
+                var rows = new List<ComponentRow> {
+                    new ComponentRow { Component = "Kirby Skin", Category = "Cosmetic Mod", Latest = "Unknown (2)", Status = "Installed", StatusKind = "ok", Compat = "2 likely GameBanana matches" },
+                    new ComponentRow { Component = "MoonyDetect", Category = "Smash Plugin", Installed = "1.2.2", Latest = "1.2.3", Status = "Update available", StatusKind = "update", Compat = "Compatible" },
+                    new ComponentRow { Component = "ARCropolis", Category = "Smash Plugin", Installed = "3.8.0", Latest = "3.8.0", Status = "Up to date", StatusKind = "ok", Compat = "Compatible with firmware" },
+                    new ComponentRow { Component = "Training Modpack", Category = "Smash Plugin", Installed = "3.1", Latest = "3.2", Status = "Update available", StatusKind = "update", Compat = "Needs reboot" },
+                    new ComponentRow { Component = "Mystery Stage", Category = "Cosmetic Mod", Latest = "Unknown", Status = "Installed", StatusKind = "ok", Compat = "Cosmetic mod" }
+                };
+                win.SetRowsForTest(rows);
+                bool bar = win.SearchBarPresentForTest;
+                int all0 = win.VisibleRowCountForTest;
+                win.SetSearchForTest("KIRBY", null);
+                int kirby = win.VisibleRowCountForTest;
+                win.SetSearchForTest("firmware compatible", null);
+                int multi = win.VisibleRowCountForTest;   // ARCropolis only (both terms in compatibility/status text)
+                win.SetSearchForTest("unknown", null);
+                int unknownText = win.VisibleRowCountForTest;
+                bool intact = win.AllRowCountForTest == 5 && rows.Count == 5;
+                win.SetSearchForTest("", RowSearch.Updates);
+                int updates = win.VisibleRowCountForTest;
+                win.SetSearchForTest("", RowSearch.Unmatched);
+                int unmatched = win.VisibleRowCountForTest;
+                win.SetSearchForTest("", RowSearch.UpToDate);
+                int uptodate = win.VisibleRowCountForTest;
+                win.SetSearchForTest("training", RowSearch.Updates);
+                int combo = win.VisibleRowCountForTest;
+                string countText = win.FilterCountTextForTest;
+                win.SetSearchForTest("training", RowSearch.Unmatched);
+                int comboNone = win.VisibleRowCountForTest;
+                win.ClearSearchForTest();
+                int cleared = win.VisibleRowCountForTest;
+                win.SetSearchForTest("kirby", RowSearch.Updates);
+                win.SwitchPageForTest(false);
+                win.SwitchPageForTest(true);
+                bool resetOnSwitch = win.SearchTextForTest == "" && win.StatusFilterForTest == RowSearch.All;
+                int afterSwitch = win.VisibleRowCountForTest;
+
+                // Compact mode
+                var widthsBefore = win.ColumnWidthsForTest;
+                double h0 = win.RowHeightForTest;
+                win.SetCompactModeForTest(true);
+                double h1 = win.RowHeightForTest;
+                win.SwitchPageForTest(false);
+                bool compactKept = win.CompactModeForTest && Math.Abs(win.RowHeightForTest - h1) < 0.1;
+                win.SetCompactModeForTest(false);
+                double h2 = win.RowHeightForTest;
+                var widthsAfter = win.ColumnWidthsForTest;
+                bool widthsSame = widthsBefore.SequenceEqual(widthsAfter);
+                var g = win.GridForTest;
+                bool virt = g.EnableRowVirtualization && VirtualizingPanel.GetIsVirtualizingWhenGrouping(g);
+                win.Close();
+                check("16. v1.3.12: search (case-insensitive, multi-word) + status filters hide non-matching rows without changing the row list; clear / page switch reset; Compact Mode toggles row density and survives page switch",
+                    bar && all0 == 5 && kirby == 1 && multi == 1 && unknownText == 2 && intact && updates == 2 && unmatched == 2 && uptodate == 3 && combo == 1 && comboNone == 0 && countText == "Showing 1 of 5" && cleared == 5 && resetOnSwitch
+                        && Math.Abs(h0 - 30) < 0.1 && h1 >= 24 && h1 <= 26 && Math.Abs(h2 - 30) < 0.1 && compactKept && widthsSame && virt,
+                    "bar=" + bar + " all=" + all0 + " kirby=" + kirby + " multi=" + multi + " unknownText=" + unknownText + " intact=" + intact + " updates=" + updates + " unmatched=" + unmatched + " uptodate=" + uptodate + " combo=" + combo + " comboNone=" + comboNone + " count='" + countText + "' cleared=" + cleared + " resetOnSwitch=" + resetOnSwitch + " afterSwitch=" + afterSwitch + " rowH=" + h0 + "/" + h1 + "/" + h2 + " compactKept=" + compactKept + " widthsSame=" + widthsSame + " virt=" + virt);
+            }
+            catch (Exception ex) { check("16. search / compact", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));

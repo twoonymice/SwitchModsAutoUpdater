@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.3.11.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.11.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.12.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.12.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -559,7 +559,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.3.11";
+        public const string AppVersion = "1.3.12";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1508,6 +1508,11 @@ namespace SwitchAutoUpdater
             // v1.3.7: dock the progress strip on top; without this WPF defaulted to Dock.Left and squeezed the table sideways while loading.
             DockPanel.SetDock(progressStrip, Dock.Top);
             root.Children.Add(progressStrip);
+            // v1.3.12: search / status filter bar + Compact toggle, docked above the table.
+            var sb12 = BuildSearchBar();
+            DockPanel.SetDock(sb12, Dock.Top);
+            root.Children.Add(sb12);
+            SetCompactMode(LoadCompactPref(), false);
             var tableBorder = new Border { Background = TableBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid, HorizontalAlignment = HorizontalAlignment.Stretch };
             root.Children.Add(tableBorder);
 
@@ -2044,6 +2049,7 @@ namespace SwitchAutoUpdater
             liveViewFilter = sectionFilter; liveViewPage = activePage; liveViewInit = true;
             ApplyLiveGrouping();
             grid.ItemsSource = liveView;
+            ApplyRowFilter();   // v1.3.12
             grid.UnselectAll();
         }
 
@@ -2094,6 +2100,19 @@ namespace SwitchAutoUpdater
             foreach (var r in allRows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; if (r.StatusKind == "checking") checking++; }
             summaryText.Text = allRows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "") + (checking > 0 ? " · " + checking + " checking…" : "");
             summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
+            RefreshRowFilterIfActive();   // v1.3.12
+        }
+
+        // v1.3.12: rows updated in place (progressive resolve, single-row GameBanana link) may change filter membership.
+        void RefreshRowFilterIfActive()
+        {
+            try
+            {
+                var v = grid != null ? grid.ItemsSource as ListCollectionView : null;
+                if (v != null && FilterActive && v.Filter != null) v.Refresh();
+                UpdateFilterCount();
+            }
+            catch { }
         }
 
         static readonly string[] SwitchFilterNames = { "All", SectionMap.Cfw, SectionMap.Sys, SectionMap.Hb };
@@ -2121,6 +2140,7 @@ namespace SwitchAutoUpdater
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
 
             sectionFilter = "All";
+            ResetSearchForPageSwitch();   // v1.3.12
             var cached = isSmash ? smashRows : switchRows;
             bool hasScanned = isSmash ? smashScanned : switchScanned;
             ShowRows(cached);
@@ -2341,6 +2361,7 @@ namespace SwitchAutoUpdater
             if (sectionFilter == "All" && shown.Select(r => r.Section).Distinct().Count() > 1)
                 view.GroupDescriptions.Add(new PropertyGroupDescription("Section"));
             grid.ItemsSource = view;
+            ApplyRowFilter();   // v1.3.12: keep search / status filter across view rebuilds
             // v1.2.1: don't leave the first row auto-selected after (re)loading the table.
             grid.UnselectAll();
             grid.SelectedItem = null;
