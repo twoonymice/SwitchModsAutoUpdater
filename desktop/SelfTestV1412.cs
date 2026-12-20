@@ -50,7 +50,7 @@ namespace SwitchAutoUpdater
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
-            check("1. App version is 1.4.12", RemoteSources.AppVersion == "1.4.13" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.13.0",
+            check("1. App version is 1.4.12", RemoteSources.AppVersion == "1.4.14" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.14.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------------- mock SD ----------------
@@ -275,7 +275,7 @@ namespace SwitchAutoUpdater
                             {
                                 if (w == 1040) toggles++;
                                 var b = tb[0];
-                                if (ColOf(b) != "Status") problems.Add(r.Component + ": toggle in column " + ColOf(b));
+                                if (ColOf(b) != "Toggle") problems.Add(r.Component + ": toggle in column " + ColOf(b));
                                 if (Convert.ToString(b.Content) != DisableToggle.ButtonText(r)) problems.Add(r.Component + ": text " + b.Content);
                                 if (b.ActualWidth < 40 || b.ActualWidth + 1 < b.DesiredSize.Width - 8) problems.Add(w + " " + r.Component + ": toggle clipped w=" + b.ActualWidth);
                                 var cell = b; DependencyObject pp = b; while (pp != null && !(pp is DataGridCell)) pp = VisualTreeHelper.GetParent(pp);
@@ -295,7 +295,7 @@ namespace SwitchAutoUpdater
                             }
                         }
                     }
-                    check((smash ? "11" : "10") + ". " + page + ": exactly one Disable/Enable toggle to the right of the status pill in the Status column, no clipping at 1040/1200/1366 (" + toggles + " toggles)",
+                    check((smash ? "11" : "10") + ". " + page + ": exactly one Disable/Enable toggle in the dedicated Toggle column right of Status, no clipping at 1040/1200/1366 (" + toggles + " toggles)",
                         problems.Count == 0 && toggles > 0, problems.Count == 0 ? "rows=" + rows.Count : string.Join(" | ", problems.Take(8).ToArray()));
 
                     if (!smash)

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.13.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.13.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.14.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.14.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -101,6 +101,12 @@ namespace SwitchAutoUpdater
         public string ActionButtonText { get { return ShowLinkSource ? "Link Source" : "Update"; } }
         public bool SourceLinked = true, SourceOverridden = false;   // v1.4.8
 
+        // v1.4.14: open-in-browser icon right of the mod name (only when the row has a known source URL).
+        public string BrowserUrl { get { return BrowserLinks.UrlFor(this); } }
+        public bool ShowBrowserLink { get { return BrowserUrl.Length > 0; } }
+        public string BrowserLinkTip { get { string u = BrowserUrl; return u.Length > 0 ? "Open in browser: " + u : null; } }
+        public void RaiseBrowserLinkChanged() { Raise("BrowserUrl"); Raise("ShowBrowserLink"); Raise("BrowserLinkTip"); }
+
         // v1.3.6: copies every displayed field from a freshly computed row into this row (in place, raises change notifications).
         public void CopyFrom(ComponentRow o)
         {
@@ -114,14 +120,24 @@ namespace SwitchAutoUpdater
             Latest = o.Latest; Status = o.Status; StatusKind = o.StatusKind;
             ActionLabel = o.ActionLabel; SourceLinked = o.SourceLinked; SourceOverridden = o.SourceOverridden;   // v1.4.8
             RaiseToggleChanged();   // v1.4.12
+            RaiseBrowserLinkChanged();   // v1.4.14
         }
     }
 
     // Maps rows to the section filter tabs.
     public static class SectionMap
     {
-        public const string Cfw = "CFW & Patches", Sys = "Sysmodules & Overlays", Hb = "Homebrew Apps", Smash = "Smash Plugins", SmashData = "Smash Data", Cosmetic = "Cosmetic Mods", Other = "Other";
-        public static readonly string[] Order = { Cfw, Sys, Hb, Smash, SmashData, Cosmetic, Other };
+        public const string Cfw = "CFW & Patches", Sys = "Sysmodules & Overlays", Hb = "Homebrew Apps", Smash = "Smash Plugins", SmashData = "Smash Data", Cosmetic = "Cosmetic Mods", Other = "Other",
+            Moveset = "Moveset & Gameplay", StagesAudio = "Stages & Audio";   // v1.4.14
+        public static readonly string[] Order = { Cfw, Sys, Hb, Smash, SmashData, Cosmetic, Moveset, StagesAudio, Other };
+        // v1.4.14: older saved names still map onto the current tabs.
+        public static string NormalizeSectionName(string name)
+        {
+            string n = (name ?? "").Trim();
+            if (n.Equals("ARCropolis Mods", StringComparison.OrdinalIgnoreCase)) return Cosmetic;
+            foreach (var o in Order) if (o.Equals(n, StringComparison.OrdinalIgnoreCase)) return o;
+            return n;
+        }
         static Dictionary<string, string> byName;
 
         static Dictionary<string, string> CatalogCategories()
@@ -144,6 +160,8 @@ namespace SwitchAutoUpdater
                 case "Smash Plugin": return Smash;
                 case "Smash Data": return SmashData;
                 case "Cosmetic Mod": return Cosmetic;
+                case "Moveset Mod": return Moveset;            // v1.4.14
+                case "Stage / Audio Mod": return StagesAudio;  // v1.4.14
                 default: return null;
             }
         }
@@ -177,6 +195,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1414")
+            {
+                return SelfTestV1414.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1413")
             {
@@ -627,7 +650,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.13";
+        public const string AppVersion = "1.4.14";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1025,6 +1048,7 @@ namespace SwitchAutoUpdater
         public bool StarterMissingForTest { get { return StarterMissing; } }
         public string ProgressDoneTextForTest { get { return busyText != null ? busyText.Text : ""; } }
 
+        public List<string> FilterPillNamesForTest() { BuildFilterPills(); return filterPills.Select(p => Convert.ToString(p.Tag)).ToList(); }   // v1.4.14
         public void SwitchPageForTest(bool smash) { SwitchPage(smash ? AppPage.Smash : AppPage.Switch, false); }
         public bool InstallModFromLinkVisibleForTest { get { return installModFromLinkBtn != null && installModFromLinkBtn.Visibility == Visibility.Visible; } }
         public bool InstallFromLinkSwitchVisibleForTest { get { return installFromLinkSwitchBtn != null && installFromLinkSwitchBtn.Visibility == Visibility.Visible; } }
@@ -1560,12 +1584,23 @@ namespace SwitchAutoUpdater
             selTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, selBrush));
             cellStyle.Triggers.Add(selTrigger);
             grid.CellStyle = cellStyle;
-            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.12: Disable / Enable toggle in the Status column
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.12: Disable / Enable toggle (v1.4.14: in the dedicated Toggle column)
             {
                 var b = e2.OriginalSource as Button;
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "DisableToggle") return;
                 e2.Handled = true;
                 OnRowDisableToggleClick(b.DataContext as ComponentRow);
+            }));
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.14: open-in-browser icon next to the mod name
+            {
+                var b = e2.OriginalSource as Button;
+                if (b == null || !(b.Tag is string) || (string)b.Tag != "BrowserLink") return;
+                e2.Handled = true;
+                var rr = b.DataContext as ComponentRow;
+                string url = rr != null ? BrowserLinks.UrlFor(rr) : "";
+                if (url.Length == 0) return;
+                if (BrowserLinks.Open(url)) AppendLog("Opened " + url + " in the browser.");
+                else AppendLog("Could not open " + url + " in the browser.");
             }));
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
@@ -1575,7 +1610,7 @@ namespace SwitchAutoUpdater
             rowStyle.Setters.Add(new Setter(FrameworkElement.ContextMenuProperty, BuildRowContextMenu()));   // v1.4.8
             grid.RowStyle = rowStyle;
 
-            var compCol = TextCol("Component", "Component", 230, true);
+            var compCol = ComponentCol();   // v1.4.14: name + open-in-browser icon
             compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
             compCol.MinWidth = 60;
             grid.Columns.Add(compCol);
@@ -1588,6 +1623,7 @@ namespace SwitchAutoUpdater
             statusCol.Width = new DataGridLength(1.3, DataGridLengthUnitType.Star);
             statusCol.MinWidth = 60;
             grid.Columns.Add(statusCol);
+            grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
             var utCol = TextCol("Update Type", "UpdateType", 110, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
             var osCol = TextCol("On Switch", "OnSwitch", 80, false); osCol.MinWidth = 55; grid.Columns.Add(osCol);
             var compat = TextCol("Compatibility", "Compat", 1, false);
@@ -1761,13 +1797,54 @@ namespace SwitchAutoUpdater
 
         DataGridTemplateColumn StatusCol()
         {
-            // v1.4.12: status text + ONE compact Disable/Enable toggle directly to its right ("Disable" when enabled -> flips to "Enable" when disabled).
+            // v1.4.14: status text only. The Disable/Enable toggle moved to its own dedicated "Toggle" column right of Status.
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<DockPanel LastChildFill='True'>" +
-                "<Button x:Name='toggleBtn' Tag='DisableToggle' DockPanel.Dock='Right' Content='{Binding DisableToggleText}' VerticalAlignment='Center' Margin='6,1,2,1' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False'>" +
+                "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
+                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
+                "<Style.Triggers>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='ok'><Setter Property='Foreground' Value='#3DD68C'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='update'><Setter Property='Foreground' Value='#FFB84D'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='error'><Setter Property='Foreground' Value='#FF6B6B'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='bundled'><Setter Property='Foreground' Value='#7EB6FF'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding StatusKind}' Value='disabled'><Setter Property='Foreground' Value='#8C93A6'/></DataTrigger>" +
+                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+            return col;
+        }
+
+        // v1.4.14: Component column = mod name + compact external-link icon (box with arrow out the top-right) right next to the name,
+        // shown only when the row has a known source URL. Clicking opens the URL in the default browser.
+        DataGridTemplateColumn ComponentCol()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:sua='clr-namespace:SwitchAutoUpdater;assembly=SwitchModsAutoUpdater'>" +
+                "<sua:NameWithIconPanel>" +
+                "<TextBlock Text='{Binding Component}' ToolTip='{Binding Component}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' FontWeight='SemiBold'/>" +
+                "<Button x:Name='browserLinkBtn' Tag='BrowserLink' ToolTip='{Binding BrowserLinkTip}' Cursor='Hand' Focusable='False' Background='Transparent' BorderThickness='0' Padding='0' Margin='6,0,0,0' Width='16' Height='18' VerticalAlignment='Center'>" +
                 "<Button.Style><Style TargetType='Button'>" +
-"<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                "<Border Background='Transparent'><Viewbox Width='13' Height='13'><Canvas Width='24' Height='24'>" +
+                "<Path x:Name='extIcon' Stroke='#94A3B8' StrokeThickness='2.2' StrokeStartLineCap='Round' StrokeEndLineCap='Round' StrokeLineJoin='Round' Data='M18,13 V19 A2,2 0 0 1 16,21 H5 A2,2 0 0 1 3,19 V8 A2,2 0 0 1 5,6 H11 M15,3 H21 V9 M10,14 L21,3'/>" +
+                "</Canvas></Viewbox></Border>" +
+                "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='extIcon' Property='Stroke' Value='#38BDF8'/></Trigger></ControlTemplate.Triggers>" +
+                "</ControlTemplate></Setter.Value></Setter>" +
+                "<Style.Triggers><DataTrigger Binding='{Binding ShowBrowserLink}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger></Style.Triggers>" +
+                "</Style></Button.Style></Button>" +
+                "</sua:NameWithIconPanel></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Component", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+            return col;
+        }
+
+        // v1.4.14: dedicated Toggle column holding the ONE Disable/Enable button, so every toggle lines up vertically.
+        DataGridTemplateColumn ToggleCol()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<Button x:Name='toggleBtn' Tag='DisableToggle' Content='{Binding DisableToggleText}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='1' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False'>" +
+                "<Button.Style><Style TargetType='Button'>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
                 "<Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'>" +
                 "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
                 "<Setter Property='Visibility' Value='Collapsed'/>" +
@@ -1777,17 +1854,8 @@ namespace SwitchAutoUpdater
                 "<DataTrigger Binding='{Binding IsDisabledState}' Value='True'><Setter Property='Background' Value='#17332B'/><Setter Property='BorderBrush' Value='#2F6B57'/><Setter Property='Foreground' Value='#7FE0B8'/></DataTrigger>" +
                 "<Trigger Property='IsMouseOver' Value='True'><Setter Property='BorderBrush' Value='#9AA6BF'/></Trigger>" +
                 "</Style.Triggers>" +
-                                "</Style></Button.Style></Button>" +
-                "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
-                "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
-                "<Style.Triggers>" +
-                "<DataTrigger Binding='{Binding StatusKind}' Value='ok'><Setter Property='Foreground' Value='#3DD68C'/></DataTrigger>" +
-                "<DataTrigger Binding='{Binding StatusKind}' Value='update'><Setter Property='Foreground' Value='#FFB84D'/></DataTrigger>" +
-                "<DataTrigger Binding='{Binding StatusKind}' Value='error'><Setter Property='Foreground' Value='#FF6B6B'/></DataTrigger>" +
-                "<DataTrigger Binding='{Binding StatusKind}' Value='bundled'><Setter Property='Foreground' Value='#7EB6FF'/></DataTrigger>" +
-                "<DataTrigger Binding='{Binding StatusKind}' Value='disabled'><Setter Property='Foreground' Value='#8C93A6'/></DataTrigger>" +
-                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DockPanel></DataTemplate>";
-            var col = new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
+                "</Style></Button.Style></Button></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Toggle", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 72, MinWidth = 64 };
             return col;
         }
 
@@ -1877,7 +1945,7 @@ namespace SwitchAutoUpdater
                 fef.AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) =>
                 {
                     var rr = ((FrameworkElement)s).DataContext as ComponentRow;
-                    if (rr != null && rr.ShowLinkSource) OpenLinkSourceDialog(rr);   // v1.4.8
+                    if (rr != null && rr.ShowLinkSource) OpenLinkSourceFor(rr);   // v1.4.8; v1.4.14: route cosmetic mods to GameBanana matching
                     else OnRowUpdateClick(rr);
                 }));
 
@@ -2270,7 +2338,7 @@ namespace SwitchAutoUpdater
         }
 
         static readonly string[] SwitchFilterNames = { "All", SectionMap.Cfw, SectionMap.Sys, SectionMap.Hb };
-        static readonly string[] SmashFilterNames = { "All", SectionMap.Smash, SectionMap.SmashData, SectionMap.Cosmetic };
+        static readonly string[] SmashFilterNames = { "All", SectionMap.Smash, SectionMap.SmashData, SectionMap.Cosmetic, SectionMap.Moveset, SectionMap.StagesAudio };   // v1.4.14
 
         void SwitchPage(AppPage target, bool autoScanIfNeeded)
         {
@@ -2488,11 +2556,22 @@ namespace SwitchAutoUpdater
 
         // v1.4.11: universal Link Source routing — Smash cosmetic mods open the GameBanana matching dialog (with the
         // click-to-expand thumbnail lightbox), Switch mods / Smash plugins open the GitHub Link Source dialog.
+        // v1.4.14: tests record the chosen dialog instead of opening a modal window.
+        public static Func<string, ComponentRow, bool> LinkSourceRouteHookForTest = null;
+
         public void OpenLinkSourceFor(ComponentRow r)
         {
             if (r == null) return;
-            if (r.IsCosmeticMod) OnRowMatchClick(r);
-            else OpenLinkSourceDialog(r);
+            if (r.IsCosmeticMod)
+            {
+                if (LinkSourceRouteHookForTest != null && LinkSourceRouteHookForTest("GameBananaCandidatesDialog", r)) return;
+                OnRowMatchClick(r);
+            }
+            else
+            {
+                if (LinkSourceRouteHookForTest != null && LinkSourceRouteHookForTest("LinkSourceDialog", r)) return;
+                OpenLinkSourceDialog(r);
+            }
         }
 
         public void OpenLinkSourceDialog(ComponentRow r)
@@ -2586,7 +2665,7 @@ namespace SwitchAutoUpdater
             var cm = new ContextMenu { Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)), Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x45, 0x5C)) };
             var link = new MenuItem { Header = "Link / Change Source…", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };
             var reset = new MenuItem { Header = "Reset Source to Default", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };
-            link.Click += (s, e) => { var r = RowFromMenu(s); if (r != null && !r.IsCosmeticMod) OpenLinkSourceDialog(r); };
+            link.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) OpenLinkSourceFor(r); };   // v1.4.14: cosmetic mods -> GameBanana matching
             reset.Click += (s, e) =>
             {
                 var r = RowFromMenu(s); if (r == null) return;
@@ -2600,8 +2679,7 @@ namespace SwitchAutoUpdater
             cm.Opened += (s, e) =>
             {
                 var r = cm.PlacementTarget is FrameworkElement ? ((FrameworkElement)cm.PlacementTarget).DataContext as ComponentRow : null;
-                bool cosmetic = r == null || r.IsCosmeticMod;
-                link.IsEnabled = !cosmetic;
+                link.IsEnabled = r != null;   // v1.4.14: cosmetic mods can link/change their GameBanana source from the menu too
                 link.Header = r != null && r.SourceLinked && r.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…";
                 reset.Visibility = r != null && SourceLinks.HasCustom(SourceLinks.RowKey(r)) ? Visibility.Visible : Visibility.Collapsed;
                 rebooted.Visibility = r != null && PostPushState.IsPendingReboot(r.Component) ? Visibility.Visible : Visibility.Collapsed;   // v1.4.9
@@ -2746,6 +2824,9 @@ namespace SwitchAutoUpdater
                     Child = tb, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 3, 11, 3), Margin = new Thickness(0, 1, 6, 1),
                     Background = active ? Accent : GlassPill, Cursor = System.Windows.Input.Cursors.Hand, Tag = f
                 };
+                if (f == SectionMap.Cosmetic) pill.ToolTip = "ARCropolis mods in /ultimate/mods/: fighter skins, models, textures, UI / portraits and effects.";   // v1.4.14
+                else if (f == SectionMap.Moveset) pill.ToolTip = "ARCropolis mods in /ultimate/mods/: movesets, gameplay mods, overhauls, balance / physics changes.";
+                else if (f == SectionMap.StagesAudio) pill.ToolTip = "ARCropolis mods in /ultimate/mods/: stages, music, sound, voice and audio packs.";
                 pill.MouseLeftButtonUp += (s, e) => { sectionFilter = f; BuildFilterPills(); RefreshGridView(); };
                 filterBar.Children.Add(pill);
                 filterPills.Add(pill);
@@ -3472,7 +3553,7 @@ namespace SwitchAutoUpdater
                 existing = new ComponentRow
                 {
                     Component = displayName,
-                    Category = "Cosmetic Mod",
+                    Category = "Cosmetic Mod",   // v1.4.14: reclassified below
                     ModSubType = analysis != null ? analysis.ModTypeLabel : "Cosmetic Mod",
                     ModFolder = folder,
                     SwitchPath = "ultimate/mods/" + folder,
@@ -3483,6 +3564,19 @@ namespace SwitchAutoUpdater
                 smashRows.Add(existing);
             }
             existing.Component = displayName;
+            try   // v1.4.14: Cosmetic Mods / Moveset & Gameplay / Stages & Audio
+            {
+                string gbCat = prof != null ? (prof.Category ?? "") : "";
+                if (analysis != null && !string.IsNullOrEmpty(analysis.ModRoot) && Directory.Exists(analysis.ModRoot))
+                {
+                    var rels = Directory.GetFiles(analysis.ModRoot, "*", SearchOption.AllDirectories).Select(f => f.Substring(analysis.ModRoot.Length).TrimStart('\\', '/')).ToList();
+                    existing.Category = ArcModSections.Classify(rels, analysis.InfoToml, gbCat);
+                }
+                else if (analysis != null && analysis.ModType == ModContentType.MovesetGameplay) existing.Category = ArcModSections.MovesetCategory;
+                else if (analysis != null && analysis.ModType == ModContentType.Stage) existing.Category = ArcModSections.StagesAudioCategory;
+                else existing.Category = ArcModSections.Classify(new List<string>(), analysis != null ? analysis.InfoToml : null, gbCat);
+            }
+            catch { existing.Category = "Cosmetic Mod"; }
             existing.Installed = instVer;
             existing.Latest = prof != null ? prof.LatestDisplay : "n/a";
             existing.Status = prof != null ? "Up to date (GameBanana)" : "Installed (local)";

@@ -252,6 +252,34 @@ namespace SwitchAutoUpdater
             else if (ghResultsShown && lastGhResult != null) ShowGitHubResults(lastGhQuery, lastGhResult);
         }
 
+        public Button GbSearchBtn;   // v1.4.14: Smash Plugin rows only
+        public bool GameBananaLinked = false;
+        public static Func<LinkSourceDialog, ComponentRow, bool> GameBananaMatcherHookForTest = null;
+
+        public static bool IsSmashPluginRow(ComponentRow r)
+        {
+            if (r == null || r.IsCosmeticMod) return false;
+            if ((r.Category ?? "") == "Smash Plugin") return true;
+            string p = (r.SwitchPath ?? "").Replace('\\', '/').ToLowerInvariant();
+            return p.Contains("/skyline/plugins/") && p.EndsWith(".nro");
+        }
+
+        public void OpenGameBananaMatcher()
+        {
+            if (row == null) return;
+            if (GameBananaMatcherHookForTest != null) { GameBananaMatcherHookForTest(this, row); return; }
+            Action afterDone = () => { var mw = Owner as MainWindow; if (mw != null) mw.ReloadLinkedGameBananaRowForTest(row); };
+            var dlg = new GameBananaCandidatesDialog(Owner, row, log, afterDone);
+            string gbBefore = row.GameBananaId ?? "";
+            dlg.ShowDialog();
+            if (!string.IsNullOrEmpty(row.GameBananaId) && row.GameBananaId != gbBefore)
+            {
+                GameBananaLinked = true; Changed = true;
+                StatusText.Text = "Linked to GameBanana #" + row.GameBananaId + ".";
+                Close();
+            }
+        }
+
         public bool SkipValidationForTest = false;
         public NormalizedLink LastNormalized { get; private set; }
 
@@ -354,6 +382,18 @@ namespace SwitchAutoUpdater
 
             StatusText = T("", 12, Muted); StatusText.Margin = new Thickness(0, 8, 0, 4);
             root.Children.Add(StatusText);
+
+            // v1.4.14: Smash plugins (many moveset mods ship as Skyline .nro plugins on GameBanana) can be matched on GameBanana too.
+            if (IsSmashPluginRow(r))
+            {
+                GbSearchBtn = B("Search GameBanana (Thumbnails)…", false);
+                GbSearchBtn.Margin = new Thickness(0, 8, 0, 0);
+                GbSearchBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                GbSearchBtn.Background = new SolidColorBrush(Color.FromRgb(0xEA, 0x58, 0x0C));
+                GbSearchBtn.ToolTip = "Search GameBanana (SSBU) for this Smash plugin, with thumbnails and the click-to-expand image viewer, and link it to its GameBanana page.";
+                GbSearchBtn.Click += (a, b) => OpenGameBananaMatcher();
+                root.Children.Add(GbSearchBtn);
+            }
 
             // 5. Buttons
             var btns = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };

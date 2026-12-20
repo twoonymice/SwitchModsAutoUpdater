@@ -77,7 +77,7 @@ namespace SwitchAutoUpdater
         public static string ParseTomlUrl(string text) { return TomlString(text, "url"); }
 
         // ---------------- readme / credits files ----------------
-        static readonly Regex GbUrlRx = new Regex(@"(?:https?://)?(?:www\.)?gamebanana\.com/mods/(?:download/)?(\d{3,10})", RegexOptions.IgnoreCase);
+        static readonly Regex GbUrlRx = new Regex(@"(?:https?://)?(?:www\.)?gamebanana\.com/(?:mods|skins|sounds|maps|guis|effects|gamefiles|wips|sprays)/(?:download/)?(\d{3,10})", RegexOptions.IgnoreCase);   // v1.4.14
 
         public static string ExtractGameBananaIdFromText(string text)
         {
@@ -268,7 +268,9 @@ namespace SwitchAutoUpdater
             foreach (var obj in GameBananaClient.SplitTopLevelObjects(arr))
             {
                 string model = GameBananaClient.JsonStr(obj, "_sModelName");
-                if (model.Length > 0 && !model.Equals("Mod", StringComparison.OrdinalIgnoreCase)) continue;
+                // v1.4.14: accept Mod, Wip and Sound submissions (no cosmetic-only filtering).
+                if (model.Length > 0 && !model.Equals("Mod", StringComparison.OrdinalIgnoreCase) && !model.Equals("Wip", StringComparison.OrdinalIgnoreCase) && !model.Equals("Sound", StringComparison.OrdinalIgnoreCase)) continue;
+                string section = model.Equals("Wip", StringComparison.OrdinalIgnoreCase) ? "wips" : model.Equals("Sound", StringComparison.OrdinalIgnoreCase) ? "sounds" : "mods";
                 long id = GameBananaClient.JsonLong(obj, "_idRow");
                 string name = GameBananaClient.JsonStr(obj, "_sName");
                 if (id <= 0 || name.Length == 0) continue;
@@ -276,7 +278,8 @@ namespace SwitchAutoUpdater
                 string sub = ExtractJsonObject(obj, "_aSubmitter");
                 if (sub.Length > 0) author = GameBananaClient.JsonStr(sub, "_sName");
                 string url = GameBananaClient.JsonStr(obj, "_sProfileUrl");
-                if (url.Length == 0 || !url.Contains("/mods/")) url = "https://gamebanana.com/mods/" + id;
+                if (url.Length == 0 || !url.Contains("/" + section + "/")) url = "https://gamebanana.com/" + section + "/" + id;
+                GameBananaClient.RememberModel(id.ToString(), url);
                 if (list.Any(c => c.ModId == id.ToString())) continue;
                 list.Add(new GbSearchCandidate { ModId = id.ToString(), Name = name, Author = author, ProfileUrl = url, ThumbnailUrl = GameBananaClient.ExtractPreviewThumbnail(obj) });
             }
@@ -306,6 +309,21 @@ namespace SwitchAutoUpdater
             string url = "https://gamebanana.com/apiv11/Util/Search/Results?_sModelName=Mod&_idGameRow=" + GameBananaClient.SsbuGameId +
                          "&_sSearchString=" + Uri.EscapeDataString(query) + "&_nPerpage=8";
             var recs = ParseSearchRecords(Get(url));
+            // v1.4.14: few Mod results -> also search WIPs and Sounds for this SSBU query.
+            if (recs.Count < 3)
+            {
+                foreach (var model in new[] { "Wip", "Sound" })
+                {
+                    try
+                    {
+                        string um = "https://gamebanana.com/apiv11/Util/Search/Results?_sModelName=" + model + "&_idGameRow=" + GameBananaClient.SsbuGameId +
+                                    "&_sSearchString=" + Uri.EscapeDataString(query) + "&_nPerpage=8";
+                        foreach (var r in ParseSearchRecords(Get(um)))
+                            if (!recs.Any(x => x.ModId == r.ModId && x.ProfileUrl == r.ProfileUrl)) recs.Add(r);
+                    }
+                    catch { }
+                }
+            }
             // GameBanana's relevance search is fuzzy; the SSBU Subfeed _sName filter is a literal title match and
             // often surfaces exact titles the relevance search buries. Best effort (ignored if it fails).
             try

@@ -342,6 +342,7 @@ namespace SwitchAutoUpdater
         {
             if (r == null) return false;
             if (r.IsCosmeticMod) return !string.IsNullOrEmpty(r.GameBananaId);
+            if (!string.IsNullOrEmpty(r.GameBananaId)) return true;   // v1.4.14: Smash plugin linked to GameBanana
             if (!string.IsNullOrEmpty(r.Repo)) return true;
             try { var e = SourceLinks.ResolveRow(r); if (e != null && !e.Unlinked && (e.Repo.Length > 0 || e.DirectUrl.Length > 0)) return true; } catch { }
             return false;

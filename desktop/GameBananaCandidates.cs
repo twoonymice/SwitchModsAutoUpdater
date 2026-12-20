@@ -19,6 +19,9 @@ namespace SwitchAutoUpdater
             if (!string.IsNullOrEmpty(r.ModFolder)) return r.ModFolder;
             string p = (r.SwitchPath ?? "").Replace('\\', '/').Trim('/');
             if (p.StartsWith("ultimate/mods/", StringComparison.OrdinalIgnoreCase)) return p.Substring("ultimate/mods/".Length).Trim('/');
+            if (p.StartsWith("ultimate/disabled_mods/", StringComparison.OrdinalIgnoreCase)) return p.Substring("ultimate/disabled_mods/".Length).Trim('/');
+            // v1.4.14: Smash plugins linked to GameBanana use a "plugin:<file>" mapping key.
+            if (p.Contains("/skyline/plugins/") && p.EndsWith(".nro", StringComparison.OrdinalIgnoreCase)) return "plugin:" + p.Substring(p.LastIndexOf('/') + 1).ToLowerInvariant();
             return (r.Component ?? "").Trim();
         }
 

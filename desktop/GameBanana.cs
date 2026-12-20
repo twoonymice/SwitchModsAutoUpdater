@@ -115,11 +115,11 @@ namespace SwitchAutoUpdater
             info.Authors = GameBananaDiscovery.ParseTomlAuthors(text);
             info.Description = GameBananaDiscovery.ParseTomlDescription(text);
             info.Url = GameBananaDiscovery.ParseTomlUrl(text);
-            var mGb = Regex.Match(text, @"(?:https?://)?(?:www\.)?gamebanana\.com/mods/(?:download/)?(\d+)", RegexOptions.IgnoreCase);
+            var mGb = Regex.Match(text, @"(?:https?://)?(?:www\.)?gamebanana\.com/(mods|skins|sounds|maps|guis|effects|gamefiles|wips|sprays)/(?:download/)?(\d+)", RegexOptions.IgnoreCase);   // v1.4.14: wips/sounds too
             if (mGb.Success)
             {
-                info.GameBananaId = mGb.Groups[1].Value;
-                info.GameBananaUrl = "https://gamebanana.com/mods/" + info.GameBananaId;
+                info.GameBananaId = mGb.Groups[2].Value;
+                info.GameBananaUrl = "https://gamebanana.com/" + mGb.Groups[1].Value.ToLowerInvariant() + "/" + info.GameBananaId;
             }
             return info;
         }
@@ -287,6 +287,22 @@ namespace SwitchAutoUpdater
                 return sr.ReadToEnd();
         }
 
+        // v1.4.14: id -> "Mod" | "Wip" | "Sound" learned from URLs the user / info.toml supplied.
+        public static readonly Dictionary<string, string> ModelById = new Dictionary<string, string>();
+        public static void RememberModel(string id, string url)
+        {
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(url)) return;
+            var m = Regex.Match(url, @"gamebanana\.com/(mods|wips|sounds)/", RegexOptions.IgnoreCase);
+            if (!m.Success) return;
+            string k = m.Groups[1].Value.ToLowerInvariant();
+            lock (ModelById) ModelById[id] = k == "wips" ? "Wip" : k == "sounds" ? "Sound" : "Mod";
+        }
+        static string PreferredModel(string id)
+        {
+            lock (ModelById) { string m; if (id != null && ModelById.TryGetValue(id, out m)) return m; }
+            return "Mod";
+        }
+
         public static GbModProfile FetchProfile(string modId, bool useCache)
         {
             modId = ExtractModId(modId);
@@ -302,7 +318,16 @@ namespace SwitchAutoUpdater
             }
             try
             {
-                string json = HttpGet("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
+                string json = null;
+                // v1.4.14: submissions may be Mods, WIPs or Sounds (movesets / audio packs are often WIPs or Sounds).
+                string[] models = PreferredModel(modId) == "Mod" ? new[] { "Mod", "Wip", "Sound" } : new[] { PreferredModel(modId), "Mod", "Wip", "Sound" };
+                foreach (var model in models.Distinct())
+                {
+                    try { json = HttpGet("https://gamebanana.com/apiv11/" + model + "/" + modId + "/ProfilePage"); } catch { json = null; }
+                    if (!string.IsNullOrEmpty(json) && json.Contains("_idRow")) break;
+                    json = null;
+                }
+                if (json == null) return null;
                 var p = ParseProfilePageJson(json, modId);
                 if (p != null) { lock (ProfileCache) ProfileCache[modId] = p; }
                 return p;

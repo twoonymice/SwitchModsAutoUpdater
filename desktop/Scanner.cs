@@ -914,7 +914,7 @@ namespace SwitchAutoUpdater
                 string displayName = (toml != null && !string.IsNullOrEmpty(toml.DisplayName)) ? toml.DisplayName : folder;
                 res.Components.Add(new DetectedComponent
                 {
-                    Name = displayName, Category = "Cosmetic Mod", Path = relPath, Installed = "Disabled",
+                    Name = displayName, Category = ArcModSections.ClassifyOnSwitch(fs, relPath, toml), Path = relPath, Installed = "Disabled",
                     Repo = "", UpdateType = subType, Custom = true, IsCosmeticMod = true, IsDisabledPlugin = true,
                     DisabledByUser = true, ModSubType = subType, GameBananaId = gbId,
                     GameBananaUrl = !string.IsNullOrEmpty(gbId) ? ("https://gamebanana.com/mods/" + gbId) : "",
@@ -1054,7 +1054,7 @@ namespace SwitchAutoUpdater
                 res.Components.Add(new DetectedComponent
                 {
                     Name = displayName,
-                    Category = "Cosmetic Mod",
+                    Category = ArcModSections.Classify(children != null ? ArcModSections.ListShallow(fs, relPath) : new List<string>(), toml, ""),
                     Path = relPath,
                     Installed = installedVer,
                     Repo = "",
@@ -1470,6 +1470,19 @@ namespace SwitchAutoUpdater
                 row.Asset = c.Entry != null ? c.Entry.Asset : "";
                 row.TargetPath = c.Entry != null ? c.Entry.TargetPath : "";
                 row.IsCosmeticMod = c.IsCosmeticMod;
+                if (!c.IsCosmeticMod && c.Category == "Smash Plugin")   // v1.4.14: Smash plugin linked to GameBanana
+                {
+                    try
+                    {
+                        GbModMapping pm;
+                        if (GameBananaClient.LoadMappings().TryGetValue(GbLinkHelper.FolderOf(row), out pm) && pm != null && !string.IsNullOrEmpty(pm.ModId))
+                        {
+                            row.GameBananaId = pm.ModId;
+                            row.GameBananaUrl = !string.IsNullOrEmpty(pm.Url) ? pm.Url : "https://gamebanana.com/mods/" + pm.ModId;
+                        }
+                    }
+                    catch { }
+                }
                 row.GbInfoToml = c.InfoToml;   // v1.3.10
                 row.IsDisabled = c.IsDisabledPlugin || c.DisabledByUser;   // v1.4.12
                 row.GameBananaId = c.GameBananaId ?? "";

@@ -9,6 +9,21 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.14
+
+- **Open-in-browser icon next to linked mod names:** on both the Switch Mods and Smash Mods pages, the **Component** column shows a small external-link icon (a box with an arrow pointing out of the top-right corner) directly to the right of the mod name whenever the row has a known source. Linked GameBanana mods (including `wips/` and `sounds/` pages) open their GameBanana page; linked Switch mods and Smash plugins open `https://github.com/<owner>/<repo>`, or the exact custom `http(s)` URL. Unlinked rows show no icon. The icon is muted slate (`#94A3B8`) and turns bright cyan (`#38BDF8`) on hover, with the tooltip `Open in browser: <url>`. Clicking it opens the page in your default browser (only `http://` / `https://` links are allowed). The icon appears or disappears right away after linking or unlinking, on the single-row refresh.
+- **Dedicated `Toggle` column:** the single **Disable / Enable** button moved out of the Status column into its own **Toggle** column immediately to the right of **Status**, on both pages, so every Disable / Enable button lines up vertically no matter how wide the status text is. All v1.4.12 toggle behavior is unchanged (one button per eligible row, protected core components stay blank, ftpsrv warning, Smash-running guard, single-row refresh).
+- **Link Source routing fix:** the orange **Link Source** button in the Update column on a Smash `/ultimate/mods/` mod now opens the GameBanana thumbnail matcher (with the click-to-expand lightbox) instead of the GitHub Link Source dialog. The right-click **Link / Change Source…** menu item uses the same routing and is now available for those mods too.
+- **Smash Mods section tabs:** the Smash Mods page filter tabs are now `All | Smash Plugins | Smash Data | Cosmetic Mods | Moveset & Gameplay | Stages & Audio`. `/ultimate/mods/` folders are sorted automatically, both when scanning (SD card or FTP) and when installing from a link:
+  - **Moveset & Gameplay**: `param/`, `vl.prc`, `motion/`, `script/`, `.nro` files, or moveset / gameplay / overhaul / balance / physics wording.
+  - **Stages & Audio**: `stage/`, `sound/`, `stream;/`, `.nus3audio`, `.nus3bank`, `bgm`, or stage / music / audio / voice wording, when there are no moveset signs.
+  - **Cosmetic Mods**: skins, models, textures, UI / portraits, effects, and the default.
+  All three kinds still behave the same for Link Source (GameBanana matcher), Disable / Enable (`ultimate/disabled_mods/`), the Wi-Fi Push update type, and single-row GameBanana refresh.
+- **GameBanana scope:** GameBanana search and URL parsing cover all SSBU (game 6498) submissions, including movesets, gameplay mods, stages, UI, skins and packs. `gamebanana.com/wips/<id>` and `gamebanana.com/sounds/<id>` links are recognized in pasted URLs, info.toml and readme files, search results include Wip and Sound entries, and when a Mod search returns few results the app also searches WIPs and Sounds. Profile lookups fall back across Mod, Wip and Sound.
+- **Smash plugins on GameBanana:** for Smash Plugin rows, the **Link Source** dialog has a **Search GameBanana (Thumbnails)…** button that opens the GameBanana thumbnail matcher. A plugin linked this way is saved in `gamebanana_mods.json` under `plugin:<file>.nro`, shows its GameBanana page via the browser icon, and counts as linked for its status.
+
+Self-tests: 199/199 passing (182 previous + 17 new v1.4.14).
+
 ## What's new in v1.4.13
 
 - **Binary fingerprinting in Link Source:** when you open **Link Source** for an unlinked Switch mod or Smash plugin, the app reads that file (read-only, from the offline SD card or over Wi-Fi FTP, scanning up to about 6 MB in the background) and looks inside it for clues about where it came from:
