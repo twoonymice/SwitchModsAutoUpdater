@@ -32,7 +32,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.3.7", RemoteSources.AppVersion == "1.3.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.7.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.3.8", RemoteSources.AppVersion == "1.3.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.3.8.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -273,6 +273,25 @@ namespace SwitchAutoUpdater
                     "dock=" + win.ProgressStripDockForTest + " stretched=" + stretched + " stars=" + stars + " groupStretch=" + groupStretch + " | " + string.Join("; ", fills.ToArray()) + " | " + widths);
             }
             catch (Exception ex) { check("9. table width layout", false, ex.ToString()); }
+
+            // 10. v1.3.8: Hekate USB Tools tip in the Offline Push dialog and under the Starter Essentials USB / SD option.
+            try
+            {
+                var bd = new BundleDialog(null, new List<BundleItem>(), new List<BundleItem>(), new List<BundleItem>());
+                string bt = bd.UsbTipTextForTest ?? "";
+                bool bOk = bt.Contains("No SD card reader needed") && bt.Contains("USB-C") && bt.Contains("Hekate → Tools → USB Tools → SD Card") && bt.Contains("drive letter");
+                bd.Close();
+                var sd1 = new StarterDialog(null, null, l => { });
+                string st1 = sd1.UsbTipTextForTest ?? "";
+                sd1.Close();
+                var sd2 = new StarterDialog(null, null, l => { }, true);
+                string st2 = sd2.UsbTipTextForTest ?? "";
+                sd2.Close();
+                bool sOk = st1 == "No SD card reader? Plug in via USB-C and open Hekate → Tools → USB Tools → SD Card to mount it as a drive." && st2 == st1;
+                check("10. v1.3.8: Hekate USB Tools tip shown in Offline Push intro and beside the Starter Essentials USB / SD option (Switch + Smash)", bOk && sOk,
+                    "offline='" + bt + "' starter='" + st1 + "' smashStarter='" + st2 + "'");
+            }
+            catch (Exception ex) { check("10. USB Tools tip", false, ex.ToString()); }
 
             log.Add("SUMMARY: " + passed + " passed, " + failed + " failed.");
             File.WriteAllLines(Path.Combine(workDir, "v136_selftest_results.txt"), log.ToArray(), new UTF8Encoding(false));

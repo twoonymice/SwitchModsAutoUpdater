@@ -35,6 +35,10 @@ namespace SwitchAutoUpdater
 
         readonly bool smash;
 
+        public const string UsbToolsTip = "No SD card reader? Plug in via USB-C and open Hekate → Tools → USB Tools → SD Card to mount it as a drive.";
+        TextBlock usbTipText;
+        public string UsbTipTextForTest { get { return usbTipText == null ? null : usbTipText.Text; } }
+
         public StarterDialog(Window owner, Func<ISwitchFs> openSwitch, Action<string> log) : this(owner, openSwitch, log, false) { }
 
         // v1.3.6: smash=true opens the page-scoped Smash Starter Essentials kit.
@@ -62,6 +66,9 @@ namespace SwitchAutoUpdater
             if (driveBox.Items.Count > 0) driveBox.SelectedIndex = 0;
             driveRow.Children.Add(driveBox);
             tp.Children.Add(rbSd); tp.Children.Add(driveRow);
+            // v1.3.8: Eric's Hekate USB Tools tip.
+            usbTipText = new TextBlock { Text = UsbToolsTip, Foreground = Muted, FontSize = 12, Margin = new Thickness(20, 0, 0, 3), TextWrapping = TextWrapping.Wrap };
+            tp.Children.Add(usbTipText);
             tp.Children.Add(new TextBlock { Text = "⚠ Pick the Switch SD card drive carefully — never your PC's system drive. Only removable / FAT32 / exFAT drives are listed.", Foreground = Amber, FontSize = 12, Margin = new Thickness(20, 0, 0, 6), TextWrapping = TextWrapping.Wrap });
             rbFtp = new RadioButton { Content = "Connected Switch over Wi-Fi FTP (if currently reachable)", Foreground = Fg, Margin = new Thickness(0, 2, 0, 4) };
             tp.Children.Add(rbFtp);

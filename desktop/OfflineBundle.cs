@@ -481,6 +481,10 @@ namespace SwitchAutoUpdater
         bool running;
         string builtFolder;
 
+        public const string UsbToolsTip = "No SD card reader needed to push over USB: plug your Switch into this PC with a USB-C cable and open Hekate → Tools → USB Tools → SD Card. The SD card mounts as a regular Windows drive letter — pick that drive below. You can also save to a PC folder or use an SD card reader.";
+        TextBlock usbTipText;
+        public string UsbTipTextForTest { get { return usbTipText == null ? null : usbTipText.Text; } }
+
         public BundleDialog(Window owner, List<BundleItem> updates, List<BundleItem> selected, List<BundleItem> everything)
         {
             this.updates = updates; this.selected = selected; this.everything = everything;
@@ -498,8 +502,15 @@ namespace SwitchAutoUpdater
             head.Children.Add(new TextBlock
             {
                 Text = "If Wi-Fi FTP isn't connecting, or you'd rather update by hand with an SD card reader, Switch Mods Auto-Updater can download the latest files and organise them into one ready-to-copy folder, laid out exactly like the root of your Switch SD card (atmosphere, bootloader, switch, switch/.overlays, Smash plugins…). Your personal configs are never included. Nothing is sent to the Switch.",
-                TextWrapping = TextWrapping.Wrap, Foreground = Muted, Margin = new Thickness(0, 6, 0, 10)
+                TextWrapping = TextWrapping.Wrap, Foreground = Muted, Margin = new Thickness(0, 6, 0, 6)
             });
+            // v1.3.8: Eric's Hekate USB Tools tip — no separate SD card reader needed.
+            usbTipText = new TextBlock
+            {
+                Text = UsbToolsTip,
+                TextWrapping = TextWrapping.Wrap, Foreground = Fg, Margin = new Thickness(0, 0, 0, 10)
+            };
+            head.Children.Add(usbTipText);
             DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
 
             var bottom = new StackPanel();
