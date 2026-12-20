@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.2
+
+- **Human-made artwork backgrounds**: the faint page backgrounds are now real, human-made, freely licensed artworks instead of photographs. The **Switch Mods** page shows "Lofi Cyberpunk", a neon cyberpunk digital painting by David Revoy, and the **Smash Mods** page shows "The Destruction of Pompeii and Herculaneum", an epic dramatic painting by John Martin. Both are cropped to 1280×720, subtly darkened, embedded in the exe, and shown at the same faint opacity. See **Artwork & Attribution** below for artist and license credits.
+
 ## What's new in v1.4.1
 
 - **Real photo backgrounds**: the faint page backgrounds behind the dark UI are now real photographs instead of generated artwork. The **Switch Mods** page shows a real Nintendo Switch handheld photo on a dark background, and the **Smash Mods** page shows a real photo of a GameCube console with a GameCube controller in the foreground. Both are free-licensed (Public domain / CC BY 4.0), center-cropped to 1280×720, embedded in the exe, and shown at the same faint opacity. See **Artwork & Attribution** below for photographer and license credits.
@@ -215,9 +219,9 @@ The overlay still makes no network calls: it only reads and writes small files o
 
 ## Artwork & Attribution
 
-- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): "Nintendo Switch Portable" — a real photo of a Nintendo Switch in handheld mode with grey Joy-Cons attached, by **Owen1962**. Source: <https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Portable.png>. License: **Public domain** (released by the author). Changes: the transparent background was filled with a near-black colour, then the image was center-cropped to 16:9 and resized to 1280×720.
-- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): "Nintendo GameCube w zasobach muzeum Gry i Komputery Minionej Ery we Wrocławiu" — a real photo of a Nintendo GameCube console with a GameCube controller in the foreground, by **Wojciech Pędzich**. Source: <https://commons.wikimedia.org/wiki/File:Nintendo_GameCube_w_zasobach_muzeum_Gry_i_Komputery_Minionej_Ery_we_Wroc%C5%82awiu.jpg>. License: **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>). Changes: cropped to 16:9, resized to 1280×720, and slightly darkened.
-- Nintendo, Nintendo Switch, GameCube and Super Smash Bros. are trademarks of Nintendo. These photographs are used only as faint decorative backgrounds and do not imply endorsement.
+- **Switch Mods background** (`desktop/assets/bg_switch_mods.jpg`): "Lofi Cyberpunk" — a human-made digital painting of a girl with headphones drawing on a tablet in a neon-lit cyberpunk room, by **David Revoy** (2021). Source: <https://commons.wikimedia.org/wiki/File:2021-09-29_Lofi_Cyberpunk_by_David-Revoy.jpg>. License: **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>). Changes: cropped to 16:9, resized to 1280×720, and darkened.
+- **Smash Mods background** (`desktop/assets/bg_smash_mods.jpg`): "The Destruction of Pompeii and Herculaneum" — an epic oil painting of the eruption of Vesuvius with a dramatic fiery sky and lightning, by **John Martin** (c. 1822; restored version). Source: <https://commons.wikimedia.org/wiki/File:Destruction_of_Pompeii_and_Herculaneum.jpg>. License: **Public domain** (artist died in 1854). Changes: cropped to 16:9, resized to 1280×720, and slightly darkened.
+- The v1.4.1 photographic backgrounds were replaced by these artworks in v1.4.2.
 - Candidate preview thumbnails shown in the GameBanana matcher are loaded live from GameBanana's public API and belong to their respective mod creators on GameBanana.
 
 ## Privacy
