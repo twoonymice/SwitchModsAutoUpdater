@@ -142,7 +142,7 @@ namespace SwitchAutoUpdater
             var dialogs = new List<Window>();
             try
             {
-                check("1. App version is 1.4.27 (1.4.27.0)", RemoteSources.AppVersion == "1.4.30" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.30.0",
+                check("1. App version is 1.4.27 (1.4.27.0)", RemoteSources.AppVersion == "1.4.31" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.31.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd");

@@ -91,8 +91,8 @@ namespace SwitchAutoUpdater
             try
             {
                 // 1. Version check
-                check("1. App version is 1.4.30 (1.4.30.0)",
-                    RemoteSources.AppVersion == "1.4.30" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.30.0",
+                check("1. App version is 1.4.31 (1.4.31.0)",
+                    RemoteSources.AppVersion == "1.4.31" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.31.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // 2. TOML generation, escaping, HTML stripping, category mapping, round-trip & unknown-key preservation

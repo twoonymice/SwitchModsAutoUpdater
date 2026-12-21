@@ -151,6 +151,9 @@ namespace SwitchAutoUpdater
 
             listPanel = new StackPanel();
             var scroll = new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            listScrollV1431 = scroll;   // v1.4.31
+            scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0) lastScrollV1431 = DateTime.UtcNow; };
+            Closed += (s, e) => { closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); };   // v1.4.31: stop background enrichment & thumbnail fetches
             root.Children.Add(scroll);
             Content = root;
         }
@@ -347,27 +350,76 @@ namespace SwitchAutoUpdater
         }
 
         // Background enrichment: GameBanana ProfilePage (downloads + Wi-Fi Safe flag) / GitHub latest release tag.
+        // v1.4.31: enrichment no longer rebuilds the whole card list after EVERY item (up to 20 full UI rebuilds that reset
+        // scrolling and stalled the UI thread). Results are applied in place, and the list is rebuilt at most about once
+        // every 400 ms, only when the user is not scrolling. Work stops when the dialog closes or a newer load starts.
+        public int RenderPassesForTestV1431 = 0;
+        public int EnrichUiUpdatesForTestV1431 = 0;
+        volatile bool closedV1431 = false;
+        DateTime lastScrollV1431 = DateTime.MinValue;
+        ScrollViewer listScrollV1431;
+
         void EnrichAsync(PopularResult res, int seq)
         {
             var items = res.Items.ToList();
             bool smash = Smash;
             Task.Run(() =>
             {
-                foreach (var e in items)
+                bool pending = false;
+                DateTime lastUi = DateTime.MinValue;
+                for (int i = 0; i < items.Count; i++)
                 {
+                    var e = items[i];
+                    if (closedV1431 || seq != loadSeq) return;
+                    bool changed = false;
                     try
                     {
                         if (smash)
                         {
+                            string before = (e.SafetyLabel ?? "") + "|" + e.Downloads;
                             string json = PopularModsV1421.HttpGet(PopularModsV1421.GbProfileUrl(e), false);
                             PopularModsV1421.ApplyGbProfile(e, json);
+                            changed = before != (e.SafetyLabel ?? "") + "|" + e.Downloads;
                         }
-                        else if (e.LatestTag.Length == 0) e.LatestTag = PopularModsV1421.LatestReleaseTag(e.Repo);
+                        else if (e.LatestTag.Length == 0)
+                        {
+                            e.LatestTag = PopularModsV1421.LatestReleaseTag(e.Repo);
+                            changed = e.LatestTag.Length > 0;
+                        }
                     }
                     catch { }
-                    Dispatcher.BeginInvoke(new Action(() => { if (seq == loadSeq && (CurrentResult == res || (SearchActiveV1427 && SearchResultV1427 == res))) Render(res); }));
+                    if (changed) pending = true;
+                    bool last = i == items.Count - 1;
+                    if (pending && (last || (DateTime.UtcNow - lastUi).TotalMilliseconds >= 400))
+                    {
+                        pending = false;
+                        lastUi = DateTime.UtcNow;
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (closedV1431 || seq != loadSeq || !(CurrentResult == res || (SearchActiveV1427 && SearchResultV1427 == res))) return;
+                            EnrichUiUpdatesForTestV1431++;
+                            if ((DateTime.UtcNow - lastScrollV1431).TotalMilliseconds < 600 && !last) { pendingLaterV1431(res, seq); return; }
+                            double off = listScrollV1431 != null ? listScrollV1431.VerticalOffset : 0;
+                            Render(res);
+                            if (listScrollV1431 != null && off > 0) listScrollV1431.ScrollToVerticalOffset(off);
+                        }));
+                    }
                 }
             });
+        }
+
+        void pendingLaterV1431(PopularResult res, int seq)
+        {
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+            t.Tick += (s, e) =>
+            {
+                t.Stop();
+                if (closedV1431 || seq != loadSeq || !(CurrentResult == res || (SearchActiveV1427 && SearchResultV1427 == res))) return;
+                double off = listScrollV1431 != null ? listScrollV1431.VerticalOffset : 0;
+                Render(res);
+                if (listScrollV1431 != null && off > 0) listScrollV1431.ScrollToVerticalOffset(off);
+            };
+            t.Start();
         }
 
         void Apply(PopularResult res, bool fromCache)
@@ -396,6 +448,7 @@ namespace SwitchAutoUpdater
 
         void Render(PopularResult res)
         {
+            RenderPassesForTestV1431++;   // v1.4.31
             listPanel.Children.Clear();
             InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
             var rows = installedRows != null ? (installedRows() ?? new List<ComponentRow>()) : new List<ComponentRow>();
@@ -471,7 +524,19 @@ namespace SwitchAutoUpdater
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var nameRow = new WrapPanel();
             nameRow.Children.Add(new TextBlock { Text = e.Name, Foreground = Fg, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 8, 0) });
-            nameRow.Children.Add(Badge(e.SafetyLabel, SafetyClassifier.BrushForLevel(e.SafetyLevel), e.SafetyReason));
+            if (Smash) nameRow.Children.Add(Badge(e.SafetyLabel, SafetyClassifier.BrushForLevel(e.SafetyLevel), e.SafetyReason));
+            else
+            {
+                // v1.4.31: self-explanatory Popular Switch Mods risk badge: "Online Risk:" label + [Low] / [Caution] / [High / Offline]
+                var riskWrap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Tag = "PopularRiskV1431" };
+                string riskTip = OnlineRiskTooltipV1431(e);
+                riskWrap.Children.Add(new TextBlock { Text = "Online Risk:", Tag = "PopularRiskLabelV1431", Foreground = Muted, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), ToolTip = riskTip });
+                var rb = Badge("[" + e.SafetyLabel + "]", SafetyClassifier.BrushForLevel(e.SafetyLevel), riskTip);
+                rb.Tag = "PopularRiskBadgeV1431";
+                riskWrap.Children.Add(rb);
+                riskWrap.ToolTip = riskTip;
+                nameRow.Children.Add(riskWrap);
+            }
             if (e.Installed) nameRow.Children.Add(Badge("Installed", Green, "Already present on the Switch / SD card"));
             if (Smash && e.Period.Length > 0) nameRow.Children.Add(Badge("Top: " + e.Period, Muted, "GameBanana Top Subs period"));
             info.Children.Add(nameRow);
@@ -501,6 +566,22 @@ namespace SwitchAutoUpdater
             return card;
         }
 
+        // v1.4.31
+        public static string OnlineRiskTooltipV1431(PopularModEntry e)
+        {
+            string lvl = e != null ? (e.SafetyLabel ?? "") : "";
+            string meaning;
+            switch (lvl)
+            {
+                case "Low": meaning = "Low online risk: generally safe to use online."; break;
+                case "Caution": meaning = "Caution: may affect online play or connect to Nintendo servers; review before using online."; break;
+                case "High / Offline": meaning = "High online risk: use offline only (risk of detection / ban if used online)."; break;
+                default: meaning = "Online risk unknown: review this item before using it online."; break;
+            }
+            string reason = e != null ? (e.SafetyReason ?? "") : "";
+            return "Online Risk: " + lvl + " — " + meaning + (reason.Length > 0 ? "\n" + reason : "");
+        }
+
         static Border Badge(string text, Brush color, string tip)
         {
             var b = new Border { BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = string.IsNullOrEmpty(tip) ? null : tip };
@@ -510,25 +591,50 @@ namespace SwitchAutoUpdater
 
         static readonly Dictionary<string, BitmapSource> ThumbCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
 
-        void LoadThumbAsync(string url, Image img)
+        // v1.4.31: bounded thumbnail pipeline — at most 3 concurrent downloads/decodes, cancelled when the dialog closes.
+        readonly System.Threading.CancellationTokenSource thumbCancelV1431 = new System.Threading.CancellationTokenSource();
+        static readonly System.Threading.SemaphoreSlim ThumbGateV1431 = new System.Threading.SemaphoreSlim(3, 3);
+        public static int ThumbConcurrencyPeakForTestV1431 = 0;
+        static int thumbActiveV1431 = 0;
+
+        async void LoadThumbAsync(string url, Image img)
         {
             if (string.IsNullOrEmpty(url) || GbThumbnails.DisableLoading) return;
             BitmapSource cached;
             lock (ThumbCache) ThumbCache.TryGetValue(url, out cached);
             if (cached != null) { img.Source = cached; return; }
-            Task.Run(() =>
+            var token = thumbCancelV1431.Token;
+            try
             {
-                try
+                await Task.Run(async () =>
                 {
-                    byte[] bytes = GbThumbnails.DownloadHook != null ? GbThumbnails.DownloadHook(url) : Download(url);
-                    if (bytes == null || bytes.Length == 0) return;
-                    var bmp = GbThumbnails.Decode(bytes);
-                    if (bmp == null) return;
-                    lock (ThumbCache) ThumbCache[url] = bmp;
-                    Dispatcher.BeginInvoke(new Action(() => img.Source = bmp));
-                }
-                catch { }
-            });
+                    await ThumbGateV1431.WaitAsync(token).ConfigureAwait(false);
+                    try
+                    {
+                        if (token.IsCancellationRequested) return;
+                        lock (ThumbCache) ThumbCache.TryGetValue(url, out cached);
+                        if (cached == null)
+                        {
+                            int now = System.Threading.Interlocked.Increment(ref thumbActiveV1431);
+                            if (now > ThumbConcurrencyPeakForTestV1431) ThumbConcurrencyPeakForTestV1431 = now;
+                            try
+                            {
+                                byte[] bytes = GbThumbnails.DownloadHook != null ? GbThumbnails.DownloadHook(url) : Download(url);
+                                if (bytes == null || bytes.Length == 0) return;
+                                cached = GbThumbnails.Decode(bytes);   // DecodePixelWidth bounded + frozen, off the UI thread
+                                if (cached == null) return;
+                                lock (ThumbCache) ThumbCache[url] = cached;
+                            }
+                            finally { System.Threading.Interlocked.Decrement(ref thumbActiveV1431); }
+                        }
+                    }
+                    finally { ThumbGateV1431.Release(); }
+                    var bmp = cached;
+                    if (bmp != null && !token.IsCancellationRequested)
+                        await Dispatcher.InvokeAsync(new Action(() => { if (!closedV1431) img.Source = bmp; }));
+                }, token).ConfigureAwait(true);
+            }
+            catch { }
         }
 
         static byte[] Download(string url)

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.30.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.30.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.31.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.31.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1431")
+            {
+                return SelfTestV1431.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1430")
             {
@@ -761,7 +766,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.30";
+        public const string AppVersion = "1.4.31";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1824,6 +1829,14 @@ namespace SwitchAutoUpdater
             rowStyle.Triggers.Add(rowHoverTrigger);
             rowStyle.Triggers.Add(rowSelTrigger);
             rowStyle.Setters.Add(new Setter(FrameworkElement.ContextMenuProperty, BuildRowContextMenu()));   // v1.4.8
+            // v1.4.31: the v1.4.27 IsMouseOver trigger never changed the row background: DataGridRow.Background is coerced by
+            // WPF so that DataGrid.RowBackground / AlternatingRowBackground (local values on the grid) win over Style triggers.
+            // A LOCAL Background set from MouseEnter / MouseLeave has equal precedence, so the hover wash is actually painted.
+            // A 1px transparent border is reserved so the light-blue hover border never shifts the row layout.
+            rowStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+            rowStyle.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
+            rowStyle.Setters.Add(new EventSetter(UIElement.MouseEnterEvent, new System.Windows.Input.MouseEventHandler(OnRowMouseEnterV1431)));
+            rowStyle.Setters.Add(new EventSetter(UIElement.MouseLeaveEvent, new System.Windows.Input.MouseEventHandler(OnRowMouseLeaveV1431)));
             grid.RowStyle = rowStyle;
 
             var compCol = ComponentCol();   // v1.4.14: name + open-in-browser icon
@@ -2059,6 +2072,35 @@ namespace SwitchAutoUpdater
                 "</sua:NameWithIconPanel></DataTemplate>";
             var col = new DataGridTemplateColumn { Header = "Component", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
             return col;
+        }
+
+        // v1.4.31: live row hover highlight (see RowStyle comment). Local values beat the DataGrid row-background coercion.
+        internal static readonly Brush RowHoverBgV1431 = FrozenBrush(95, 110, 185, 255);
+        internal static readonly Brush RowHoverBorderV1431 = FrozenBrush(190, 130, 200, 255);
+
+        static void OnRowMouseEnterV1431(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            var row = sender as DataGridRow;
+            if (row == null) return;
+            if (row.IsSelected) return;   // selected rows keep their selection color (cells paint it)
+            row.SetValue(Control.BackgroundProperty, RowHoverBgV1431);
+            row.SetValue(Control.BorderBrushProperty, RowHoverBorderV1431);
+        }
+
+        static void OnRowMouseLeaveV1431(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            var row = sender as DataGridRow;
+            if (row == null) return;
+            if (Equals(row.ReadLocalValue(Control.BackgroundProperty), RowHoverBgV1431))
+                row.ClearValue(Control.BackgroundProperty);
+            row.ClearValue(Control.BorderBrushProperty);
+        }
+
+        /// <summary>v1.4.31 test hook: simulates the pointer entering / leaving a realized row.</summary>
+        public static void SimulateRowHoverForTestV1431(DataGridRow row, bool enter)
+        {
+            if (row == null) return;
+            if (enter) OnRowMouseEnterV1431(row, null); else OnRowMouseLeaveV1431(row, null);
         }
 
         DataGridTemplateColumn safetyCol;   // v1.4.15: header switches between "Online Risk" (Switch) and "Wi-Fi Safe" (Smash)
