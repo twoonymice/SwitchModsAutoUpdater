@@ -55,7 +55,11 @@ namespace SwitchAutoUpdater
             var col = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Tag = "HeaderRightColumnV1432" };
             var supportBtn = BuildSupportMeButtonV1428();   // v1.4.28: Ko-fi Support Me button in top-right corner of header
             supportBtn.HorizontalAlignment = HorizontalAlignment.Right;
-            col.Children.Add(supportBtn);
+            // v1.4.36: top row = Credits | Support Me (right-aligned), then GitHub: MoonyTwice, then Discord: MoonySB.
+            var topRowV1436 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Tag = "HeaderTopRowV1436" };
+            topRowV1436.Children.Add(BuildCreditsButtonV1436());
+            topRowV1436.Children.Add(supportBtn);
+            col.Children.Add(topRowV1436);
             col.Children.Add(BuildGitHubBadgeV1433());    // v1.4.33: GitHub: MoonyTwice badge between Support Me and Discord
             col.Children.Add(BuildDiscordBadgeV1432());
             return col;

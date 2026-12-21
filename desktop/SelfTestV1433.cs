@@ -103,8 +103,9 @@ namespace SwitchAutoUpdater
             bool tipOk = tip != null && tip.IndexOf("github.com/twoonymice", StringComparison.OrdinalIgnoreCase) >= 0;
 
             bool inWindow = gb.Right <= win.ActualWidth + 0.5 && gb.Left >= 0 && gb.Bottom <= win.ActualHeight + 0.5 && gb.Left > win.ActualWidth / 2;
+            // v1.4.36: Support Me now sits in the top row (Credits | Support Me) inside the same header column as the GitHub / Discord badges.
             bool sameParent = support != null && gh != null && dc != null
-                && VisualTreeHelper.GetParent(support) == VisualTreeHelper.GetParent(gh) && VisualTreeHelper.GetParent(gh) == VisualTreeHelper.GetParent(dc);
+                && VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(support)) == VisualTreeHelper.GetParent(gh) && VisualTreeHelper.GetParent(gh) == VisualTreeHelper.GetParent(dc);
 
             // Discord badge below still carries the circular MoonySB avatar image
             var dImg = win.DiscordAvatarImageForTestV1432;
@@ -198,7 +199,7 @@ namespace SwitchAutoUpdater
                 BrowserLinks.OpenHookForTest = u => { opened.Add(u); return true; };   // never launch a real browser
 
                 check("1. App version is 1.4.33 (1.4.33.0)",
-                    RemoteSources.AppVersion == "1.4.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.35.0",
+                    RemoteSources.AppVersion == "1.4.36" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.36.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 win = new MainWindow(true);

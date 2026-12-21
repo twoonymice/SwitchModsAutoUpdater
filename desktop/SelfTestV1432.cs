@@ -73,7 +73,8 @@ namespace SwitchAutoUpdater
             bool beside = ib.Right <= lb.Left + 0.5 && Math.Abs((ib.Top + ib.Bottom) / 2 - (lb.Top + lb.Bottom) / 2) <= 3;
             bool circular = img != null && img.Clip is EllipseGeometry && Math.Abs(img.ActualWidth - img.ActualHeight) < 0.5 && img.ActualWidth >= 20;
             bool inWindow = bb.Right <= win.ActualWidth + 0.5 && bb.Left >= 0 && bb.Bottom <= win.ActualHeight + 0.5;
-            bool sameParent = support != null && badge != null && VisualTreeHelper.GetParent(support) == VisualTreeHelper.GetParent(badge);
+            // v1.4.36: Support Me now sits in the top row (Credits | Support Me) inside the same header column as the Discord badge.
+            bool sameParent = support != null && badge != null && VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(support)) == VisualTreeHelper.GetParent(badge);
             pc.ok = visible && under && rightAligned && overlapX && textOk && beside && circular && inWindow && sameParent;
             pc.detail = string.Format("{0}: visible={1} under={2}(gap={3:0.#}) rightAligned={4} text='{5}' avatarLeftOfLabel={6} circular={7} inWindow={8} sameParent={9} support=[{10:0.#},{11:0.#}-{12:0.#},{13:0.#}] badge=[{14:0.#},{15:0.#}-{16:0.#},{17:0.#}] winW={18:0.#}",
                 smash ? "smash" : "switch", visible, under, bb.Top - sb.Bottom, rightAligned, text, beside, circular, inWindow, sameParent,
@@ -107,7 +108,7 @@ namespace SwitchAutoUpdater
                 GbThumbnails.DisableLoading = true;
 
                 check("1. App version is 1.4.32 (1.4.32.0)",
-                    RemoteSources.AppVersion == "1.4.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.35.0",
+                    RemoteSources.AppVersion == "1.4.36" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.36.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // 2. embedded resource

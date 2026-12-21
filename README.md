@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.36
+
+- **Credits button:** a dark-glass **Credits** button now sits directly to the left of **Support Me** on the top row of the top-right header on both the Switch Mods and Smash Mods pages (`Credits` | `Support Me`, with `GitHub: MoonyTwice` and `Discord: MoonySB` right-aligned below). It fits at 1366px and 1040px without colliding with the title, and it stays enabled while a page is loading/scanning and during SD/FTP writes.
+- **Credits dialog:** clicking **Credits** opens a scrollable dark-glass **Credits — Switch Mods Auto-Updater** dialog with **Created by: MoonyTwice** (links to GitHub `twoonymice`, Ko-fi `moonytwice`, and `Discord: MoonySB`, which copies the handle), **Switch CFW, Sysmodules & Overlays** (Atmosphère, Hekate, Ultrahand Overlay, nx-ovlloader, ftpsrv, sys-patch, Horizon-OC, SwitchUpdater.ovl & Switch Updater HUD) and **Super Smash Bros. Ultimate Modding & Ecosystem** (ARCropolis, Skyline, Smashline, GameBanana, Training Modpack, SSBU Online Deluxe, Ultimate Latency, MoonyDetect — inspired by SableDetect by nerf_0). Every project links to its GitHub / site page. **Close** or **Esc** dismisses it.
+- New `--test-v1436` self-test suite; all 36 suites pass.
+
 ## What's new in v1.4.35
 
 - **Fewer grayed-out buttons while a page loads:** on both the Switch Mods and Smash Mods pages, a page load / scan / update check now only grays out **Check for Updates**, **Scan Switch / SD**, **Push Updates to Switch** / **Offline Push**, **Ping Switch Wi-Fi**, **Sync Metadata…** and the category **Link Unlinked** buttons. **Popular Mods**, **Install from File/Folder…**, **Install from Link…** / **Install Mod from Link…**, **Open SD Card**, **How to Connect?**, **Payloads / TegraRcmGUI**, the page switcher, Settings, Backups and **Cancel** stay usable.
