@@ -66,6 +66,7 @@ namespace SwitchAutoUpdater
         public string InstalledVersion = "";
         public long InstalledDateUpdated = 0;
         public string InstalledMd5 = "";
+        public string BundleId = "";   // v1.4.23: shared GameBanana pack / bundle id
     }
 
     public class ModInfoToml
@@ -445,7 +446,8 @@ namespace SwitchAutoUpdater
                         Name = JsonStr(obj, "name"),
                         InstalledVersion = JsonStr(obj, "installed_version"),
                         InstalledDateUpdated = JsonLong(obj, "installed_date_updated"),
-                        InstalledMd5 = JsonStr(obj, "installed_md5")
+                        InstalledMd5 = JsonStr(obj, "installed_md5"),
+                        BundleId = JsonStr(obj, "bundle_id")
                     };
                     if (!string.IsNullOrEmpty(m.Folder) && !string.IsNullOrEmpty(m.ModId))
                         map[m.Folder] = m;
@@ -473,6 +475,7 @@ namespace SwitchAutoUpdater
                 sb.Append("\"installed_version\": \"" + JsonEscape(m.InstalledVersion) + "\", ");
                 sb.Append("\"installed_date_updated\": " + m.InstalledDateUpdated + ", ");
                 sb.Append("\"installed_md5\": \"" + JsonEscape(m.InstalledMd5) + "\"");
+                if (!string.IsNullOrEmpty(m.BundleId)) sb.Append(", \"bundle_id\": \"" + JsonEscape(m.BundleId) + "\"");
                 sb.Append(i < items.Count - 1 ? " }," : " }");
                 sb.AppendLine();
             }

@@ -78,9 +78,11 @@ namespace SwitchAutoUpdater
                 if (row == null) continue;
                 if (o.QueryRemote && NeedsRemote(c))
                 {
-                    row.Latest = "Checking…";
-                    row.Status = "Checking…";
+                    row.Latest = ModListCacheV1423.LoadingText;
+                    row.Status = ModListCacheV1423.LoadingText;
                     row.StatusKind = "checking";
+                    if (string.IsNullOrEmpty(row.Compat) || row.Compat == "—")
+                        row.Compat = ModListCacheV1423.LoadingText;
                 }
                 pairs.Add(new KeyValuePair<DetectedComponent, ComponentRow>(c, row));
                 res.Rows.Add(row);

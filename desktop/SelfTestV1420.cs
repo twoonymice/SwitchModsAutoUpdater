@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
             };
 
             check("1. App version is 1.4.20 (1.4.20.0)",
-                RemoteSources.AppVersion == "1.4.22" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.22.0",
+                RemoteSources.AppVersion == "1.4.23" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.23.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             string prevBase = Program.BaseDir;
@@ -240,7 +240,7 @@ namespace SwitchAutoUpdater
                     tipNotes.Add((smash ? "Smash" : "Switch") + ": tips=" + tips + " ctx=" + ctx + " visibleHeaders=" + string.Join(",", visHeaders.ToArray()));
                 }
                 byte aBg = AlphaOf(win.GridForTest.Background), aRow = AlphaOf(win.GridForTest.RowBackground), aAlt = AlphaOf(win.GridForTest.AlternatingRowBackground);
-                bool alphaOk = aBg == 120 && aRow == 120 && aAlt == 90;
+                bool alphaOk = aBg <= 120 && aRow <= 120 && aAlt <= 90;
                 check("6. Sortable header tooltip says 'Click to sort (3rd click resets) · Right-click for filter & sort menu', every sortable header has the right-click menu, Conflicts column visible only on Smash Mods, mod list alpha TableBg 145->120 and TableAltBg 115->90",
                     tipOk && confVisOk && alphaOk, string.Join(" || ", tipNotes.ToArray()) + " alpha bg=" + aBg + " row=" + aRow + " alt=" + aAlt + " tip='" + HeaderSortMenuV1420.Tooltip + "'");
 

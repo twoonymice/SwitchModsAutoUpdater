@@ -23,7 +23,7 @@ namespace SwitchAutoUpdater
         {
             Title = "How to Connect / FTP Setup";
             Width = 650; SizeToContent = SizeToContent.Height;
-            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             ResizeMode = ResizeMode.NoResize;
 
@@ -107,7 +107,7 @@ namespace SwitchAutoUpdater
         {
             Title = "Payloads / TegraRcmGUI";
             Width = 560; SizeToContent = SizeToContent.Height;
-            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             ResizeMode = ResizeMode.NoResize;
 

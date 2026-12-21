@@ -505,7 +505,7 @@ namespace SwitchAutoUpdater
             Owner = owner;
             Title = "Offline Push — SD Update Bundle (PC folder or USB / SD card)";
             Width = 760; Height = 720; MinWidth = 640; MinHeight = 560;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             var wa = SystemParameters.WorkArea;
             if (Height > wa.Height) Height = wa.Height;

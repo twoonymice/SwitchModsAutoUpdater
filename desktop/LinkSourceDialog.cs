@@ -293,8 +293,33 @@ namespace SwitchAutoUpdater
             return new Button { Content = text, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(8, 0, 0, 0), Foreground = Brushes.White, Background = primary ? Accent : new SolidColorBrush(Color.FromRgb(0x27, 0x2D, 0x3A)), BorderBrush = BorderCol, BorderThickness = new Thickness(1), Cursor = System.Windows.Input.Cursors.Hand };
         }
 
-        public LinkSourceDialog(Window owner, ComponentRow r, Action<string> log, Action onSaved)
+        // v1.4.23: opt-in Deep Scan + 2-page switcher (Page 1: Quick Match | Page 2: Deep Scan Results)
+        public static Action<ComponentRow> DeepScanHookForTest = null;
+        public Action<ComponentRow> OnDeepScanRequested;
+        public Button DeepScanBtnForTest { get; private set; }
+        public Button Page1BtnForTest { get; private set; }
+        public Button Page2BtnForTest { get; private set; }
+        public int ActivePageIndexForTest { get; private set; }
+        public DeepScanGhResult DeepResultForTest { get; private set; }
+        UIElement quickMatchContainer;
+        UIElement deepScanContainer;
+
+        public void SwitchPageForTest(int pageIndex)
         {
+            ActivePageIndexForTest = pageIndex == 1 ? 1 : 0;
+            if (quickMatchContainer != null) quickMatchContainer.Visibility = ActivePageIndexForTest == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (deepScanContainer != null) deepScanContainer.Visibility = ActivePageIndexForTest == 1 ? Visibility.Visible : Visibility.Collapsed;
+            var idle = new SolidColorBrush(Color.FromRgb(0x22, 0x27, 0x33));
+            if (Page1BtnForTest != null) Page1BtnForTest.Background = ActivePageIndexForTest == 0 ? Accent : idle;
+            if (Page2BtnForTest != null) Page2BtnForTest.Background = ActivePageIndexForTest == 1 ? Accent : idle;
+        }
+
+        public LinkSourceDialog(Window owner, ComponentRow r, Action<string> log, Action onSaved)
+            : this(owner, r, log, onSaved, null, false) { }
+
+        public LinkSourceDialog(Window owner, ComponentRow r, Action<string> log, Action onSaved, DeepScanGhResult deepResult, bool openOnDeepPage)
+        {
+            DeepResultForTest = deepResult;
             row = r; this.log = log; this.onSaved = onSaved;
             if (owner != null && owner.IsVisible) Owner = owner;
             Title = "Link Source — " + (r != null ? r.Component : "");
@@ -316,8 +341,29 @@ namespace SwitchAutoUpdater
             string note = SourceLinks.SourceNote(r != null ? r.CatalogId : "");
             if (note.Length > 0) root.Children.Add(T(note, 12, new SolidColorBrush(Color.FromRgb(0x7E, 0xB6, 0xFF))));
 
+            // v1.4.23: 2-page switcher (Page 1: Quick Match | Page 2: Deep Scan Results) + opt-in Deep Scan button
+            var tabBar = new DockPanel { Margin = new Thickness(0, 8, 0, 2) };
+            DeepScanBtnForTest = B("Deep Scan", false);
+            DeepScanBtnForTest.Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED));
+            DeepScanBtnForTest.ToolTip = "Extract deeper NRO/OVL strings, URLs & symbols and match GitHub release-asset filenames in the background";
+            DockPanel.SetDock(DeepScanBtnForTest, Dock.Right);
+            tabBar.Children.Add(DeepScanBtnForTest);
+            var tabBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            Page1BtnForTest = B("Page 1: Quick Match", true);
+            Page1BtnForTest.Margin = new Thickness(0, 0, 6, 0);
+            Page2BtnForTest = B(deepResult != null ? ("Page 2: Deep Scan Results (" + deepResult.Candidates.Count + ")") : "Page 2: Deep Scan Results", false);
+            Page2BtnForTest.Margin = new Thickness(0);
+            tabBtns.Children.Add(Page1BtnForTest);
+            tabBtns.Children.Add(Page2BtnForTest);
+            tabBar.Children.Add(tabBtns);
+            root.Children.Add(tabBar);
+
+            var quickStack = new StackPanel();
+            quickMatchContainer = quickStack;
+            root.Children.Add(quickStack);
+
             // 2. Suggested sources (v1.4.13: whole panel highlighted green when there is at least one suggestion; confidence badges)
-            root.Children.Add(new Border { Height = 8 });
+            quickStack.Children.Add(new Border { Height = 8 });
             SuggestionsPanel = new StackPanel();
             Suggestions = SourceLinks.Suggestions(r != null ? r.CatalogId : "", r != null ? r.Component : "");
             var sugInner = new StackPanel();
@@ -327,12 +373,12 @@ namespace SwitchAutoUpdater
             sugInner.Children.Add(FingerprintText);
             sugInner.Children.Add(SuggestionsPanel);
             SuggestionsBox = new Border { Background = Panel, BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 8, 10, 6), Child = sugInner };
-            root.Children.Add(SuggestionsBox);
+            quickStack.Children.Add(SuggestionsBox);
             RenderSuggestions();
 
             // v1.4.11: live GitHub matches (searched automatically when the dialog opens)
-            root.Children.Add(new Border { Height = 8 });
-            root.Children.Add(T("Live GitHub matches", 13, Fg, true));
+            quickStack.Children.Add(new Border { Height = 8 });
+            quickStack.Children.Add(T("Live GitHub matches", 13, Fg, true));
             var searchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             GhSearchBtn = B("Search GitHub", false);
             GhSearchBtn.Margin = new Thickness(8, 0, 0, 0);
@@ -342,13 +388,82 @@ namespace SwitchAutoUpdater
             GhSearchBox.KeyDown += (a, b) => { if (b.Key == System.Windows.Input.Key.Enter) { b.Handled = true; RunGitHubSearch(); } };
             GhSearchBox.TextChanged += (a, b) => { if (GhSearchBox.IsKeyboardFocusWithin) userEditedSearch = true; };
             searchRow.Children.Add(GhSearchBox);
-            root.Children.Add(searchRow);
+            quickStack.Children.Add(searchRow);
             GhSearchBtn.Click += (a, b) => RunGitHubSearch();
             GhStatusText = T("Searching GitHub…", 11.5, Muted);
-            root.Children.Add(GhStatusText);
+            quickStack.Children.Add(GhStatusText);
             GhResultsPanel = new StackPanel();
             GhResultsScroll = new ScrollViewer { Content = GhResultsPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 230, Background = new SolidColorBrush(Color.FromArgb(0x66, 0x0A, 0x0D, 0x14)), Padding = new Thickness(4) };
-            root.Children.Add(new Border { BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Child = GhResultsScroll });
+            quickStack.Children.Add(new Border { BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Child = GhResultsScroll });
+
+            // Page 2: Deep Scan Results view (v1.4.23)
+            var deepStack = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            if (deepResult == null)
+            {
+                deepStack.Children.Add(T("No Deep Scan results yet. Click \"Deep Scan\" above to inspect deeper NRO/OVL strings, URLs & symbols and match GitHub release-asset filenames in the background.", 12, Muted));
+            }
+            else
+            {
+                deepStack.Children.Add(T(deepResult.Summary, 12, new SolidColorBrush(Color.FromRgb(0xA7, 0xF3, 0xD0))));
+                var listStack = new StackPanel();
+                if (deepResult.Candidates.Count == 0)
+                {
+                    listStack.Children.Add(T("No deep scan matches found. Switch back to Page 1 (Quick Match) to search manually.", 12, Muted));
+                }
+                else
+                {
+                    foreach (var dc in deepResult.Candidates)
+                    {
+                        var repoFull = dc.Repo.FullName;
+                        var card = new Border { Background = Panel, BorderBrush = BorderCol, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(9, 6, 9, 6), Margin = new Thickness(0, 0, 0, 6) };
+                        var dp = new DockPanel();
+                        var useBtn = B("Use", true);
+                        useBtn.Margin = new Thickness(8, 0, 0, 0);
+                        useBtn.VerticalAlignment = VerticalAlignment.Center;
+                        useBtn.Click += (a, b) =>
+                        {
+                            LinkBox.Text = repoFull;
+                            StatusText.Text = "Selected " + repoFull + " from Deep Scan. Click Save & Check.";
+                        };
+                        DockPanel.SetDock(useBtn, Dock.Right);
+                        dp.Children.Add(useBtn);
+
+                        var info = new StackPanel();
+                        info.Children.Add(T(repoFull + "   (" + dc.Confidence + "%)" + (dc.Repo.Stars > 0 ? "  ·  " + dc.Repo.StarsText : ""), 12.5, Fg, true));
+                        if (!string.IsNullOrEmpty(dc.Repo.Description))
+                            info.Children.Add(T(dc.Repo.Description, 11.5, Muted));
+                        var badges = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+                        foreach (var reason in dc.MatchReasons)
+                        {
+                            badges.Children.Add(new Border
+                            {
+                                Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x3A, 0x5F)),
+                                CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 0, 5, 2),
+                                Child = new TextBlock { Text = reason, Foreground = Brushes.White, FontSize = 10.5 }
+                            });
+                        }
+                        info.Children.Add(badges);
+                        dp.Children.Add(info);
+                        card.Child = dp;
+                        listStack.Children.Add(card);
+                    }
+                }
+                deepStack.Children.Add(new ScrollViewer { Content = listStack, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            }
+            deepScanContainer = deepStack;
+            root.Children.Add(deepStack);
+
+            Page1BtnForTest.Click += (a, b) => SwitchPageForTest(0);
+            Page2BtnForTest.Click += (a, b) => SwitchPageForTest(1);
+            DeepScanBtnForTest.Click += (a, b) =>
+            {
+                if (DeepScanHookForTest != null) { DeepScanHookForTest(row); return; }
+                var cb = OnDeepScanRequested;
+                if (cb != null) { Close(); cb(row); return; }
+                var mw = Owner as MainWindow;
+                if (mw != null) { Close(); mw.StartBackgroundDeepScanV1423(row, false); }
+            };
+            SwitchPageForTest(openOnDeepPage && deepResult != null ? 1 : 0);
 
             // 3. Link text box
             root.Children.Add(new Border { Height = 8 });
@@ -415,6 +530,7 @@ namespace SwitchAutoUpdater
                 if (!AutoSearchEnabled) GhStatusText.Text = "Click Search GitHub to look for matching repos.";
                 StartFingerprint();   // v1.4.13: fingerprint first, then the live GitHub auto-search (possibly with an improved query)
             };
+            UiThemeV1423.ApplyToWindow(this);
         }
 
         static string CatalogDefaultRepo(ComponentRow r)
@@ -534,6 +650,7 @@ namespace SwitchAutoUpdater
                 Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             root.Children.Add(SingleWarn);
             Content = root;
+            UiThemeV1423.ApplyToWindow(this);
         }
     }
 }

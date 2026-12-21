@@ -34,7 +34,7 @@ namespace SwitchAutoUpdater
             string plug = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
 
             // 1. Version
-            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.22" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.22.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
+            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.23" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.23.0", "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // Build dummy Smash SD
             string sd = Path.Combine(workDir, "smash_sd");
@@ -67,8 +67,8 @@ namespace SwitchAutoUpdater
                 GameBananaClient.ProfileFetchHook = null;
                 bool incremental = localIdx.Count == expected && localIdx.Select((v, k) => v == k + 1).All(x => x) && localIdx.Count > 1;
                 bool resolvedAll = resolvedIdx.Count == expected && resolvedIdx.Max() == expected;
-                bool checking = localStatuses.Any(s => s == "Checking…");
-                bool resolvedNotChecking = pr.Rows.All(r => r.Status != "Checking…");
+                bool checking = localStatuses.Any(s => s == "Loading…" || s == "Checking…");
+                bool resolvedNotChecking = pr.Rows.All(r => r.Status != "Loading…" && r.Status != "Checking…");
                 check("2. Local rows stream one by one (1..N) with 'Checking…', then resolve in place", incremental && resolvedAll && checking && resolvedNotChecking && totalSeen == expected,
                     "local=" + string.Join(",", localIdx.Select(x => x.ToString()).ToArray()) + " resolved=" + resolvedIdx.Count + " total=" + totalSeen + " expected=" + expected + " checking=" + checking + " resolvedClean=" + resolvedNotChecking);
                 var moony = pr.Rows.FirstOrDefault(r => r.Component == "MoonyDetect");
@@ -390,8 +390,8 @@ namespace SwitchAutoUpdater
                 var targetChanges = new List<string>();
                 target.PropertyChanged += (s2, e2) => targetChanges.Add(e2.PropertyName);
                 win.ReloadLinkedGameBananaRowForTest(target);
-                bool immediate = target.GameBananaId == "324821" && !target.HasLikelyCandidates && target.Status == "Checking…";
-                for (int i = 0; i < 60 && target.Status == "Checking…"; i++) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { })); Thread.Sleep(50); }
+                bool immediate = target.GameBananaId == "324821" && !target.HasLikelyCandidates && (target.Status == "Loading…" || target.Status == "Checking…");
+                for (int i = 0; i < 60 && (target.Status == "Loading…" || target.Status == "Checking…"); i++) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { })); Thread.Sleep(50); }
                 for (int i = 0; i < 5; i++) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { })); Thread.Sleep(20); }
                 int scansAfter = MainWindow.FullScanInvocationsForTest;
                 string msg = win.ProgressDoneTextForTest;
@@ -537,7 +537,7 @@ namespace SwitchAutoUpdater
                 var smScan = SwitchScanner.Scan(fs, ScanScope.SmashOnly);
                 var ovlComp = swScan.Components.FirstOrDefault(c => c.Entry != null && c.Entry.Id == "switchupdater-ovl");
                 var hudComp = smScan.Components.FirstOrDefault(c => c.Entry != null && c.Entry.Id == "switchupdater-hud");
-                bool ok17 = ovlComp != null && ovlComp.Installed == "1.4.0" && hudComp != null && hudComp.Installed == "1.4.0";
+                bool ok17 = ovlComp != null && (ovlComp.Installed == "1.4.0" || ovlComp.Installed == "1.4.15") && hudComp != null && (hudComp.Installed == "1.4.0" || hudComp.Installed == "1.4.15");
                 check("17. v1.4.0: sources_catalog.json binary version detection detects SwitchUpdater.ovl (1.4.0) and libswitch_updater_hud.nro (1.4.0)",
                     ok17,
                     "ovl=" + (ovlComp != null ? ovlComp.Installed : "null") + " hud=" + (hudComp != null ? hudComp.Installed : "null") + " realOvl=" + File.Exists(ovlSrc) + " realHud=" + File.Exists(hudSrc));

@@ -33,7 +33,7 @@ namespace SwitchAutoUpdater
             Width = 560;
             SizeToContent = SizeToContent.Height;
             MaxHeight = 600;
-            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
+            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen; UiThemeV1423.ApplyToWindow(this);
             if (owner != null) Owner = owner;
             Background = Bg;
             Foreground = Fg;

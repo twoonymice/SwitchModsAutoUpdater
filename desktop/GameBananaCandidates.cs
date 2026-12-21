@@ -236,21 +236,157 @@ namespace SwitchAutoUpdater
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
         static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        static readonly Brush TabIdle = new SolidColorBrush(Color.FromRgb(0x22, 0x27, 0x33));
+        static readonly Brush DeepRowBg = new SolidColorBrush(Color.FromRgb(0x1A, 0x1D, 0x24));
+        static readonly Brush BadgeBg = new SolidColorBrush(Color.FromRgb(0x1E, 0x3A, 0x5F));
+
+        public static Action<ComponentRow> DeepScanHookForTest = null;
+        public Action<ComponentRow> OnDeepScanRequested;
+        public readonly Button Page1BtnForTest;
+        public readonly Button Page2BtnForTest;
+        public readonly Button DeepScanBtnForTest;
+        public int ActivePageIndexForTest { get; private set; }
+        public DeepScanGbResult DeepResultForTest { get; private set; }
+
+        readonly UIElement page1View;
+        readonly UIElement page2View;
 
         public GameBananaCandidatesDialog(Window owner, ComponentRow row, Action<string> log, Action onDone)
+            : this(owner, row, log, onDone, null, false) { }
+
+        public GameBananaCandidatesDialog(Window owner, ComponentRow row, Action<string> log, Action onDone, DeepScanGbResult deepResult, bool openOnDeepPage)
         {
+            DeepResultForTest = deepResult;
             Title = "GameBanana Candidates — " + row.Component;
-            Width = 640; SizeToContent = SizeToContent.Height;
-            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Width = 680; SizeToContent = SizeToContent.Height; MaxHeight = 760;
+            if (owner != null && owner.IsVisible) Owner = owner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             ResizeMode = ResizeMode.NoResize;
 
             var root = new StackPanel { Margin = new Thickness(18) };
             root.Children.Add(new TextBlock { Text = "GameBanana Candidates: " + row.Component, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Fg });
-            root.Children.Add(new TextBlock { Text = "/ultimate/mods/" + GbLinkHelper.FolderOf(row) + "/" + (string.IsNullOrEmpty(row.ModAuthors) ? "" : "   ·   authors: " + row.ModAuthors), Foreground = Muted, FontFamily = new FontFamily("Consolas"), FontSize = 12, Margin = new Thickness(0, 4, 0, 12) });
+            root.Children.Add(new TextBlock { Text = "/ultimate/mods/" + GbLinkHelper.FolderOf(row) + "/" + (string.IsNullOrEmpty(row.ModAuthors) ? "" : "   ·   authors: " + row.ModAuthors), Foreground = Muted, FontFamily = new FontFamily("Consolas"), FontSize = 12, Margin = new Thickness(0, 4, 0, 10) });
+
+            // v1.4.23: 2-page switcher (Page 1: Quick Match | Page 2: Deep Scan Results) + opt-in Deep Scan button
+            var tabBar = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            DeepScanBtnForTest = GbCandidatesPanel.MakeBtn("Deep Scan", false);
+            DeepScanBtnForTest.Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED));
+            DeepScanBtnForTest.ToolTip = "Inspect mod files (info.toml, config.json, fighter/stage/sound/ui) in the background and search GameBanana Mod/Wip/Sound";
+            DockPanel.SetDock(DeepScanBtnForTest, Dock.Right);
+            tabBar.Children.Add(DeepScanBtnForTest);
+
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+            Page1BtnForTest = GbCandidatesPanel.MakeBtn("Page 1: Quick Match", true);
+            Page1BtnForTest.Margin = new Thickness(0, 0, 6, 0);
+            Page2BtnForTest = GbCandidatesPanel.MakeBtn(deepResult != null ? ("Page 2: Deep Scan Results (" + deepResult.Candidates.Count + ")") : "Page 2: Deep Scan Results", false);
+            tabs.Children.Add(Page1BtnForTest);
+            tabs.Children.Add(Page2BtnForTest);
+            tabBar.Children.Add(tabs);
+            root.Children.Add(tabBar);
+
             bool linked = false;
             var panel = new GbCandidatesPanel(row, log, (c, p) => { linked = true; });
-            root.Children.Add(panel);
+            page1View = panel;
+            root.Children.Add(page1View);
+
+            // Page 2: Deep Scan Results view
+            var deepPanel = new StackPanel();
+            if (deepResult == null)
+            {
+                deepPanel.Children.Add(new TextBlock
+                {
+                    Text = "No Deep Scan results yet. Click \"Deep Scan\" above to inspect this mod's files on the Switch in the background (non-blocking) and search GameBanana Mod, Wip, and Sound sections.",
+                    Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 8)
+                });
+            }
+            else
+            {
+                deepPanel.Children.Add(new TextBlock
+                {
+                    Text = deepResult.Summary, Foreground = new SolidColorBrush(Color.FromRgb(0xA7, 0xF3, 0xD0)),
+                    FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+                });
+                var listStack = new StackPanel();
+                if (deepResult.Candidates.Count == 0)
+                {
+                    listStack.Children.Add(new TextBlock { Text = "No deep scan matches found. Switch to Page 1 (Quick Match) to search manually.", Foreground = Muted, Margin = new Thickness(4) });
+                }
+                else
+                {
+                    string folder = GbLinkHelper.FolderOf(row);
+                    foreach (var dc in deepResult.Candidates)
+                    {
+                        var candRef = dc.Candidate;
+                        var card = new Border { Background = DeepRowBg, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 0, 0, 6) };
+                        var dp = new DockPanel();
+                        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                        var pick = GbCandidatesPanel.MakeBtn("This is it", true);
+                        pick.Margin = new Thickness(6, 0, 4, 0);
+                        pick.Click += (s, e) =>
+                        {
+                            pick.IsEnabled = false;
+                            var t = new Thread(() =>
+                            {
+                                GbModProfile prof = null;
+                                try { prof = GbLinkHelper.Link(folder, candRef); } catch { }
+                                Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    linked = true;
+                                    if (row != null)
+                                    {
+                                        row.GameBananaId = candRef.ModId;
+                                        row.GameBananaUrl = prof != null && !string.IsNullOrEmpty(prof.ProfileUrl) ? prof.ProfileUrl : candRef.ProfileUrl;
+                                    }
+                                    if (log != null) log("Deep Scan linked /ultimate/mods/" + folder + " to GameBanana #" + candRef.ModId + " (" + candRef.Name + ").");
+                                    Close();
+                                }));
+                            });
+                            t.IsBackground = true; t.Start();
+                        };
+                        var openBtn = GbCandidatesPanel.MakeBtn("Open Page", false);
+                        openBtn.Click += (s, e) => GbLinkHelper.OpenPage(candRef.ProfileUrl);
+                        actions.Children.Add(pick);
+                        actions.Children.Add(openBtn);
+                        DockPanel.SetDock(actions, Dock.Right);
+                        dp.Children.Add(actions);
+
+                        var infoCol = new StackPanel();
+                        infoCol.Children.Add(new TextBlock { Text = candRef.Label + "   (" + ((int)dc.DeepScore) + "%)", Foreground = Fg, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                        var badges = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
+                        foreach (var reason in dc.MatchReasons)
+                        {
+                            badges.Children.Add(new Border
+                            {
+                                Background = BadgeBg, CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 0, 5, 2),
+                                Child = new TextBlock { Text = reason, Foreground = Brushes.White, FontSize = 10.5 }
+                            });
+                        }
+                        infoCol.Children.Add(badges);
+                        dp.Children.Add(infoCol);
+                        card.Child = dp;
+                        listStack.Children.Add(card);
+                    }
+                }
+                deepPanel.Children.Add(new ScrollViewer { Content = listStack, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            }
+            page2View = deepPanel;
+            root.Children.Add(page2View);
+
+            Page1BtnForTest.Click += (s, e) => SwitchPageForTest(0);
+            Page2BtnForTest.Click += (s, e) => SwitchPageForTest(1);
+            DeepScanBtnForTest.Click += (s, e) =>
+            {
+                if (DeepScanHookForTest != null) { DeepScanHookForTest(row); return; }
+                var cb = OnDeepScanRequested;
+                if (cb != null) { Close(); cb(row); return; }
+                var mw = Owner as MainWindow;
+                if (mw != null) { Close(); mw.StartBackgroundDeepScanV1423(row, true); }
+            };
+
+            SwitchPageForTest(openOnDeepPage && deepResult != null ? 1 : 0);
+
             var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
             var close = GbCandidatesPanel.MakeBtn("Close", false);
             close.IsCancel = true;
@@ -259,6 +395,16 @@ namespace SwitchAutoUpdater
             root.Children.Add(bottom);
             Content = root;
             Closed += (s, e) => { if (linked && onDone != null) onDone(); };
+            UiThemeV1423.ApplyToWindow(this);
+        }
+
+        public void SwitchPageForTest(int pageIndex)
+        {
+            ActivePageIndexForTest = pageIndex == 1 ? 1 : 0;
+            page1View.Visibility = ActivePageIndexForTest == 0 ? Visibility.Visible : Visibility.Collapsed;
+            page2View.Visibility = ActivePageIndexForTest == 1 ? Visibility.Visible : Visibility.Collapsed;
+            Page1BtnForTest.Background = ActivePageIndexForTest == 0 ? Accent : TabIdle;
+            Page2BtnForTest.Background = ActivePageIndexForTest == 1 ? Accent : TabIdle;
         }
     }
 }

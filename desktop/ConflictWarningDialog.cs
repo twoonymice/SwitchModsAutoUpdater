@@ -50,7 +50,7 @@ namespace SwitchAutoUpdater
             Width = 600;
             SizeToContent = SizeToContent.Height;
             MaxHeight = 640;
-            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
+            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen; UiThemeV1423.ApplyToWindow(this);
             if (owner != null) Owner = owner;
             Background = Bg;
             Foreground = Fg;
@@ -187,7 +187,7 @@ namespace SwitchAutoUpdater
             Title = title;
             Width = 460;
             SizeToContent = SizeToContent.Height;
-            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
+            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen; UiThemeV1423.ApplyToWindow(this);
             if (owner != null) Owner = owner;
             Background = new SolidColorBrush(Color.FromRgb(0x14, 0x17, 0x1F));
             Foreground = new SolidColorBrush(Color.FromRgb(0xEC, 0xEF, 0xF4));

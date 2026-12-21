@@ -275,7 +275,7 @@ namespace SwitchAutoUpdater
             }
             Width = Math.Max(320, w * ImageLightbox.Coverage);
             Height = Math.Max(240, h * ImageLightbox.Coverage);
-            WindowStartupLocation = WindowStartupLocation.Manual;
+            WindowStartupLocation = WindowStartupLocation.Manual; UiThemeV1423.ApplyToWindow(this);
             Left = left + (w - Width) / 2;
             Top = top + (h - Height) / 2;
         }

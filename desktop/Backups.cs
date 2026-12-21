@@ -398,7 +398,7 @@ namespace SwitchAutoUpdater
         {
             this.openTarget = openTarget; this.log = log; this.onDone = onDone;
             Title = "Backups"; Width = 720; Height = 520; Owner = owner;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             var root = new DockPanel { Margin = new Thickness(16) };
             var head = new StackPanel();

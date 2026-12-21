@@ -438,7 +438,7 @@ namespace SwitchAutoUpdater
             Owner = owner;
             Title = "Push Updates to Switch";
             Width = 820; Height = 720; MinWidth = 660; MinHeight = 520;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             var wa = SystemParameters.WorkArea;
             if (Height > wa.Height) Height = wa.Height;

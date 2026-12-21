@@ -99,7 +99,7 @@ namespace SwitchAutoUpdater
             Width = 760; Height = 700; MinWidth = 660; MinHeight = 560;
             Background = Bg; Foreground = Fg;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Closed += (s, e) => CleanupStaging();
             BuildUi();
             Loaded += (s, e) => { if (!string.IsNullOrEmpty(InitialUrl)) { string u = InitialUrl; InitialUrl = ""; PrefillAndFetch(u); } };   // v1.4.21

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.22.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.22.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.23.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.23.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -215,7 +215,12 @@ namespace SwitchAutoUpdater
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
-            if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) SelfTestRunV1422 = true;   // v1.4.22: no background Switch reads during self-tests
+            if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1423")
+            {
+                return SelfTestV1423.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1422")
             {
@@ -529,6 +534,7 @@ namespace SwitchAutoUpdater
             }
 
             var app = new Application();
+            UiThemeV1423.ApplyGlobal();
             app.DispatcherUnhandledException += (s, e) =>
             {
                 try { File.AppendAllText(Path.Combine(BaseDir, "desktop_app_error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
@@ -717,7 +723,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.22";
+        public const string AppVersion = "1.4.23";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1177,6 +1183,7 @@ namespace SwitchAutoUpdater
                 }
             }
             catch { }
+            UiThemeV1423.ApplyToWindow(this);   // v1.4.23: global dark disabled-button style + off-screen self-test guard
             BuildUi();
             InitArcProfileEarlyV1422();   // v1.4.22: ARCropolis dropdown from local cache immediately, then early config read
             Loaded += (s, e) =>
@@ -1192,6 +1199,7 @@ namespace SwitchAutoUpdater
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
+                if (SelfTestWindowGuardV1423.IsActive) return;   // v1.4.23: keep self-test windows off-screen at (-32000, -32000)
                 var wa = System.Windows.SystemParameters.WorkArea;
                 if (Width > wa.Width) Width = wa.Width;
                 if (Height > wa.Height) Height = wa.Height;
@@ -1205,12 +1213,32 @@ namespace SwitchAutoUpdater
             checkRequestTimer.Start();
         }
 
+        // v1.4.23: Instant offline-first hydration from local cache (switch/smash) with "Loading…" on online columns.
+        bool HydrateCachedRowsV1423(AppPage targetPage, bool markLoading, string cachePath = null)
+        {
+            var pageRows = targetPage == AppPage.Smash ? smashRows : switchRows;
+            if (pageRows.Count == 0)
+            {
+                var cached = ModListCacheV1423.Load(targetPage == AppPage.Smash, cachePath);
+                if (cached.Count == 0) return false;
+                pageRows.AddRange(cached);
+            }
+            if (markLoading) ModListCacheV1423.MarkRowsLoading(pageRows);
+            if (targetPage == activePage)
+            {
+                if (!liveViewInit || liveViewPage != activePage || allRows.Count == 0) ShowRows(pageRows);
+                else { UpdateSummary(); UpdatePushButton(); }
+            }
+            return pageRows.Count > 0;
+        }
+
         void StartupAfterRender()
         {
             if (isTestMode) return;
             LoadStatusFileIntoHeader();
             AppendLog("Switch Mods Auto-Updater v" + RemoteSources.AppVersion + " started. Folder: " + Program.BaseDir);
             try { RemoteSources.EnsureConfig(); } catch { }
+            HydrateCachedRowsV1423(activePage, true);
             RunCheckWithRemoteSources("Launch: Check for Updates", "-Mode Check", false);
         }
 
@@ -1331,8 +1359,9 @@ namespace SwitchAutoUpdater
         Image pageBgImage;
         BitmapSource bgSwitchMods, bgSmashMods;
         string activeBgName = "";
-        static readonly Brush TableBg = FrozenBrush(120, 13, 18, 28);      // v1.4.7: dark glass (~57%); v1.4.20: ~10% more transparent (alpha 145 -> 120)
-        static readonly Brush TableAltBg = FrozenBrush(90, 16, 22, 34);    // v1.4.7: dark glass (~45%); v1.4.20: ~10% more transparent (alpha 115 -> 90)
+        static readonly Brush TableBg = FrozenBrush(95, 13, 18, 28);       // v1.4.23: another ~10% more transparent (alpha 120 -> 95)
+        static readonly Brush TableRowBg = FrozenBrush(65, 13, 18, 28);    // v1.4.23: ~10% more transparent row background (alpha 90 -> 65)
+        static readonly Brush TableAltBg = FrozenBrush(52, 16, 22, 34);    // v1.4.23: lighter alternating row stripe (alpha 90 -> 52)
 
         // v1.4.7: translucent dark-glass surfaces so the page artwork shows through.
         static readonly Brush GlassPanel = FrozenBrush(145, 13, 18, 28);
@@ -1635,7 +1664,7 @@ namespace SwitchAutoUpdater
             grid = new DataGrid
             {
                 AutoGenerateColumns = false, IsReadOnly = true, Background = TableBg, Foreground = GlassText,
-                BorderThickness = new Thickness(0), RowBackground = TableBg, AlternatingRowBackground = TableAltBg,   // v1.3.9: subtly translucent so the page artwork shows faintly
+                BorderThickness = new Thickness(0), RowBackground = TableRowBg, AlternatingRowBackground = TableAltBg,   // v1.3.9: subtly translucent so the page artwork shows faintly
                 HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.None,
                 CanUserAddRows = false, SelectionMode = DataGridSelectionMode.Extended, RowHeight = 30,
                 HorizontalGridLinesBrush = Brushes.Transparent,
@@ -1744,7 +1773,7 @@ namespace SwitchAutoUpdater
             foreach (var c in grid.Columns) if (c.Width.IsStar) starWeights[c] = c.Width.Value;
             var groupHeader = (DataTemplate)XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
-                "<Border Background='#73101622' CornerRadius='6' Padding='10,5,10,5' Margin='0,6,0,4'>" +
+                "<Border Background='#41101622' CornerRadius='6' Padding='10,5,10,5' Margin='0,6,0,4'>" +
                 "<StackPanel Orientation='Horizontal'>" +
                 "<TextBlock Text='{Binding Name}' Foreground='#4C8DFF' FontWeight='Bold' FontSize='13'/>" +
                 "<TextBlock Text='{Binding ItemCount, StringFormat={} ({0})}' Foreground='#9AA1B2' FontSize='13'/>" +
@@ -1769,6 +1798,9 @@ namespace SwitchAutoUpdater
             // v1.3.7: dock the progress strip on top; without this WPF defaulted to Dock.Left and squeezed the table sideways while loading.
             DockPanel.SetDock(progressStrip, Dock.Top);
             root.Children.Add(progressStrip);
+            BuildDeepScanStripV1423();
+            DockPanel.SetDock(deepScanStrip, Dock.Top);
+            root.Children.Add(deepScanStrip);
             // v1.3.12: search / status filter bar + Compact toggle, docked above the table.
             var sb12 = BuildSearchBar();
             RebuildStatusFilterItemsV1419();   // v1.4.19
@@ -2087,6 +2119,12 @@ namespace SwitchAutoUpdater
                 // (hover for the orange button is handled by MouseEnter/MouseLeave below: MultiDataTrigger cannot mix a
                 // property condition with a binding condition)
             }
+            var disTrig = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disTrig.Setters.Add(new Setter(Button.BackgroundProperty, new SolidColorBrush(UiThemeV1423.DisabledBgColor)));
+            disTrig.Setters.Add(new Setter(Button.BorderBrushProperty, new SolidColorBrush(UiThemeV1423.DisabledBorderColor)));
+            disTrig.Setters.Add(new Setter(Button.ForegroundProperty, new SolidColorBrush(UiThemeV1423.DisabledFgColor)));
+            disTrig.Setters.Add(new Setter(UIElement.OpacityProperty, UiThemeV1423.DisabledContentOpacity));
+            btnStyle.Triggers.Add(disTrig);
             btnStyle.Setters.Add(new Setter(Button.TemplateProperty, bdrTpl));
             fef.SetValue(Button.StyleProperty, btnStyle);
 
@@ -2172,11 +2210,10 @@ namespace SwitchAutoUpdater
             busyText.Text = on ? ("⏳ " + what + "…") : "";
         }
 
-        // Runs the optional remote manifest + self-update check in the background, then the normal update check.
+        // v1.4.23: Start the offline-first scan immediately without waiting on RemoteSources; run RemoteSources in parallel.
         void RunCheckWithRemoteSources(string label, string args, bool publish)
         {
-            if (busy) return;
-            SetBusy(true, label);
+            if (busy && !scanLoading) return;
             Task.Factory.StartNew(() =>
             {
                 RemoteSources.Result rr;
@@ -2193,10 +2230,9 @@ namespace SwitchAutoUpdater
                         appUpdateBtn.Background = rr.AppUpdateAvailable ? Accent : Panel2;
                         appUpdateBtn.Content = rr.AppUpdateAvailable ? "Update App!" : "Update App";
                     }
-                    SetBusy(false, null);
-                    RunUniversalScan(label, null, publish, args);
                 }));
             });
+            RunUniversalScan(label, null, publish, args);
         }
 
         string scanModeOverride = null;
@@ -2223,8 +2259,10 @@ namespace SwitchAutoUpdater
             StartProgress(targetPage);
             AppendLog("=== " + label + " (" + (targetPage == AppPage.Smash ? "Smash Mods" : "Switch Mods") + ") ===");
             var pageRows = targetPage == AppPage.Smash ? smashRows : switchRows;
-            pageRows.Clear();
-            if (targetPage == activePage) { allRows.Clear(); ResetLiveView(); UpdateSummary(); }
+            if (pageRows.Count == 0) HydrateCachedRowsV1423(targetPage, true);
+            else ModListCacheV1423.MarkRowsLoading(pageRows);
+            bool hadCachedRows = pageRows.Count > 0;
+            if (!hadCachedRows && targetPage == activePage) { allRows.Clear(); ResetLiveView(); UpdateSummary(); }
 
             Task.Factory.StartNew(() =>
             {
@@ -2308,11 +2346,19 @@ namespace SwitchAutoUpdater
                 var known = ReleaseChecker.LoadKnownVersions();
                 var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 6, QueryRemote = true };
                 opt.OnTotal = total => Dispatcher.BeginInvoke(new Action(() => { if (gen == scanGeneration) SetProgressTotal(total); }));
+                var rowMapV1423 = new Dictionary<ComponentRow, ComponentRow>();
                 opt.OnLocalRow = (row, idx, total) => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (gen != scanGeneration || token.IsCancellationRequested) return;
-                    pageRows.Add(row);
-                    if (targetPage == activePage) { allRows.Add(row); AddToLiveView(row); }
+                    string rkey = ModListCacheV1423.RowIdentityKey(row);
+                    var existing = hadCachedRows && rkey.Length > 0 ? pageRows.FirstOrDefault(x => ModListCacheV1423.RowIdentityKey(x).Equals(rkey, StringComparison.OrdinalIgnoreCase)) : null;
+                    if (existing != null) { existing.CopyFrom(row); rowMapV1423[row] = existing; }
+                    else
+                    {
+                        pageRows.Add(row);
+                        rowMapV1423[row] = row;
+                        if (targetPage == activePage) { allRows.Add(row); AddToLiveView(row); }
+                    }
                     progDone = idx; progTotal = total; progPhase = "local";
                     UpdateProgressText();
                     if (targetPage == activePage) { BuildFilterPills(); UpdateSummary(); }
@@ -2320,6 +2366,8 @@ namespace SwitchAutoUpdater
                 opt.OnResolvedRow = (row, done, total) => Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (gen != scanGeneration || token.IsCancellationRequested) return;
+                    ComponentRow bound;
+                    if (rowMapV1423.TryGetValue(row, out bound) && !ReferenceEquals(bound, row)) bound.CopyFrom(row);
                     progDone = done; progTotal = total; progPhase = "remote";
                     UpdateProgressText();
                     if (targetPage == activePage) { UpdateSummary(); UpdatePushButton(); }
@@ -2337,13 +2385,15 @@ namespace SwitchAutoUpdater
                 {
                     if (gen != scanGeneration || token.IsCancellationRequested) return;
                     foreach (var l in log) AppendLog(l);
-                    pageRows.Clear(); pageRows.AddRange(finalRows);
+                    var reconciled = ModListCacheV1423.ReconcileInPlace(pageRows, finalRows,
+                        added => { if (targetPage == activePage) { allRows.Add(added); AddToLiveView(added); } },
+                        removed => { if (targetPage == activePage) { allRows.Remove(removed); viewRows.Remove(removed); } });
                     if (targetPage == AppPage.Smash) smashScanned = true; else switchScanned = true;
+                    ModListCacheV1423.Save(targetPage == AppPage.Smash, reconciled);
                     if (targetPage == activePage)
                     {
-                        // Keep row instances (selection/scroll) — just refresh dependent UI.
-                        allRows.Clear(); allRows.AddRange(finalRows);
-                        SyncLiveView();
+                        if (!liveViewInit || liveViewPage != activePage) { allRows.Clear(); allRows.AddRange(reconciled); SyncLiveView(); }
+                        else { allRows.Clear(); allRows.AddRange(reconciled); RefreshRowFilterIfActive(); }
                         BuildFilterPills();
                         UpdateSummary();
                         UpdatePushButton();
@@ -2378,6 +2428,108 @@ namespace SwitchAutoUpdater
             if (pageSwitchBtn != null) pageSwitchBtn.IsEnabled = true;
             if (scanBtn != null) scanBtn.IsEnabled = true;
             if (checkBtn != null) checkBtn.IsEnabled = true;
+        }
+
+        // ---------------- v1.4.23: non-blocking background Deep Scan strip & runner ----------------
+        Border deepScanStrip;
+        ProgressBar deepScanProgress;
+        TextBlock deepScanStatus;
+        Button deepScanCancelBtn;
+        System.Threading.CancellationTokenSource deepScanCts;
+        public bool DeepScanRunningForTest { get { return deepScanStrip != null && deepScanStrip.Visibility == Visibility.Visible; } }
+        public Button DeepScanCancelBtnForTest { get { return deepScanCancelBtn; } }
+        public static Action<ComponentRow, bool, object> DeepScanCompleteHookForTest = null;
+
+        void BuildDeepScanStripV1423()
+        {
+            var dp = new DockPanel { LastChildFill = true };
+            deepScanCancelBtn = new Button
+            {
+                Content = "Cancel", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(10, 0, 0, 0),
+                Background = new SolidColorBrush(Color.FromRgb(0x36, 0x1E, 0x22)), Foreground = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x6E, 0x33, 0x3B)), BorderThickness = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.Hand, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center
+            };
+            deepScanCancelBtn.Click += (s, e) => CancelDeepScanV1423();
+            DockPanel.SetDock(deepScanCancelBtn, Dock.Right);
+            dp.Children.Add(deepScanCancelBtn);
+
+            deepScanStatus = new TextBlock { Text = "Deep Scan…", Foreground = Fg, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), MinWidth = 240 };
+            DockPanel.SetDock(deepScanStatus, Dock.Left);
+            dp.Children.Add(deepScanStatus);
+
+            deepScanProgress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1, IsIndeterminate = true, Foreground = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)), Background = Panel2, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+            dp.Children.Add(deepScanProgress);
+
+            deepScanStrip = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6), Child = dp, Visibility = Visibility.Collapsed };
+        }
+
+        public void CancelDeepScanV1423()
+        {
+            if (deepScanCts != null) { try { deepScanCts.Cancel(); } catch { } }
+            if (deepScanStrip != null) deepScanStrip.Visibility = Visibility.Collapsed;
+            AppendLog("Deep Scan cancelled.");
+        }
+
+        public void StartBackgroundDeepScanV1423(ComponentRow row, bool isGameBanana)
+        {
+            if (row == null) return;
+            if (deepScanCts != null) { try { deepScanCts.Cancel(); } catch { } }
+            var cts = new System.Threading.CancellationTokenSource();
+            deepScanCts = cts;
+            var token = cts.Token;
+
+            if (deepScanStrip != null)
+            {
+                deepScanStatus.Text = "Deep Scan (" + row.Component + "): starting…";
+                deepScanProgress.IsIndeterminate = true;
+                deepScanProgress.Value = 0;
+                deepScanStrip.Visibility = Visibility.Visible;
+            }
+            AppendLog("Started background Deep Scan for " + row.Component + " (" + (isGameBanana ? "GameBanana" : "GitHub") + ")…");
+            string mode = scanModeOverride;
+
+            Task.Factory.StartNew(() =>
+            {
+                ISwitchFs fs = null;
+                try
+                {
+                    if (DeepScanEngineV1423.FsHookForTest != null) fs = DeepScanEngineV1423.FsHookForTest();
+                    else { var lg = new List<string>(); string kind; fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, lg, out kind); }
+                }
+                catch { fs = null; }
+
+                Action<int, int, string> prog = (done, total, msg) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (token.IsCancellationRequested || deepScanStrip == null) return;
+                    deepScanProgress.IsIndeterminate = total <= 0;
+                    if (total > 0) { deepScanProgress.Maximum = total; deepScanProgress.Value = Math.Min(done, total); }
+                    deepScanStatus.Text = "Deep Scan (" + row.Component + "): " + msg;
+                }));
+
+                object resultObj = null;
+                bool cancelled = false;
+                if (isGameBanana) { var r = DeepScanEngineV1423.ScanGameBananaMod(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
+                else { var r = DeepScanEngineV1423.ScanGitHubMod(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
+
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (deepScanStrip != null) deepScanStrip.Visibility = Visibility.Collapsed;
+                    if (cancelled || token.IsCancellationRequested) return;
+                    AppendLog("Deep Scan finished for " + row.Component + ".");
+                    if (DeepScanCompleteHookForTest != null) { DeepScanCompleteHookForTest(row, isGameBanana, resultObj); return; }
+                    if (isGameBanana)
+                    {
+                        var dlg = new GameBananaCandidatesDialog(this, row, l => AppendLog(l), () => ReloadLinkedGameBananaRow(row), resultObj as DeepScanGbResult, true);
+                        dlg.ShowDialog();
+                    }
+                    else
+                    {
+                        var dlg = new LinkSourceDialog(this, row, l => AppendLog(l), () => RefreshRowSourceInPlace(row), resultObj as DeepScanGhResult, true);
+                        dlg.ShowDialog();
+                    }
+                }));
+            });
         }
 
         void BuildProgressStrip()
@@ -2564,6 +2716,11 @@ namespace SwitchAutoUpdater
             RebuildStatusFilterItemsV1419();   // v1.4.19: page-specific compatibility / risk / Wi-Fi filter options
             var cached = isSmash ? smashRows : switchRows;
             bool hasScanned = isSmash ? smashScanned : switchScanned;
+            if (!hasScanned && cached.Count == 0 && !isTestMode && !Program.SelfTestRunV1422)
+            {
+                var diskCached = ModListCacheV1423.Load(target == AppPage.Smash);
+                if (diskCached.Count > 0) { ModListCacheV1423.MarkRowsLoading(diskCached); cached.AddRange(diskCached); }
+            }
             ShowRows(cached);
             FitColumnsToWidth();
             if (scanLoading && target != scanPage)
@@ -2712,6 +2869,30 @@ namespace SwitchAutoUpdater
 
             if (r.IsCosmeticMod)
             {
+                var allCos = switchRows.Concat(smashRows).Concat(allRows).GroupBy(x => PostPushState.Key(x.Component)).Select(g => g.First()).ToList();
+                string gbBundleName;
+                var gbMembers = BundleGuardV1423.FindBundleMembers(r, allCos, out gbBundleName);
+                if (gbMembers.Count > 1)
+                {
+                    var bcd = new BundleScopeDialog(this, r.Component, gbBundleName, gbMembers.Select(m => m.Component).ToList());
+                    bcd.ShowDialog();
+                    if (bcd.Choice == 0) return;
+                    if (bcd.Choice == 1)
+                    {
+                        var others = gbMembers.Where(m => m != r).Select(m => m.Component).ToList();
+                        if (!BundleGuardV1423.ConfirmSingleMemberPartialUpdate(this, r.Component, gbBundleName, others)) return;
+                    }
+                    else if (bcd.Choice == 2)
+                    {
+                        foreach (var gm in gbMembers)
+                        {
+                            var mRef = gm;
+                            var cd = new CosmeticModUpdateDialog(this, mRef, openFs, l => AppendLog(l), () => RefreshRowAfterLocalChange(mRef), () => ReloadLinkedGameBananaRow(mRef));
+                            cd.ShowDialog();
+                        }
+                        return;
+                    }
+                }
                 var cdlg = new CosmeticModUpdateDialog(this, r, openFs, l => AppendLog(l), afterDone, () => ReloadLinkedGameBananaRow(r));   // v1.3.10
                 cdlg.ShowDialog();
                 return;
@@ -2795,7 +2976,7 @@ namespace SwitchAutoUpdater
         {
             if (r == null) return;
             SingleRowSourceRefreshesForTest++;
-            r.Latest = "Checking…"; r.Status = "Checking…"; r.StatusKind = "checking";
+            r.Latest = ModListCacheV1423.LoadingText; r.Status = ModListCacheV1423.LoadingText; r.StatusKind = "checking";
             var t = new Thread(() =>
             {
                 ComponentRow fresh = null;
@@ -2913,6 +3094,11 @@ namespace SwitchAutoUpdater
                 var cd = new BundleScopeDialog(this, r.Component, bn, members.Select(m => m.Component).ToList());
                 cd.ShowDialog();
                 if (cd.Choice == 0) return;
+                if (cd.Choice == 1)
+                {
+                    var others = members.Where(m => m != r).Select(m => m.Component).ToList();
+                    if (!BundleGuardV1423.ConfirmSingleMemberPartialUpdate(this, r.Component, bn, others)) return;
+                }
                 if (cd.Choice == 2) chosen = members;
             }
             var items = chosen.Select(m => SourceLinks.MakePushItem(m, cat)).ToList();

@@ -47,7 +47,7 @@ namespace SwitchAutoUpdater
             this.smash = smash;
             this.openSwitch = openSwitch; this.log = log;
             Title = smash ? "Smash Starter Essentials" : "Starter Essentials"; Width = 760; Height = 760; Owner = owner;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             var wa = SystemParameters.WorkArea; if (Height > wa.Height) Height = wa.Height;
 

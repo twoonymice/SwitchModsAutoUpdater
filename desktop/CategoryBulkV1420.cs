@@ -29,6 +29,9 @@ namespace SwitchAutoUpdater
         public string Note = "";
         public GbSearchCandidate Gb;
         public string Mode = "single", BundleId = "", MemberFile = "";
+        public bool BundleFlagged = false;      // v1.4.23: individual member of an existing/shared bundle (unchecked by default)
+        public string BundleBadge = "";         // v1.4.23: badge shown in review dialog
+        public string BundleWarning = "";       // v1.4.23: mismatch/grouping explanation
     }
 
     public static class CategoryBulkLinkV1420
@@ -110,7 +113,9 @@ namespace SwitchAutoUpdater
                             var top = ranked.FirstOrDefault();
                             if (top != null && top.Confidence > best)
                             {
-                                best = top.Confidence; bestRepo = top.FullName; bestLabel = top.FullName; bestMode = "single"; bestBundle = ""; bestMember = "";
+                                bool sameAsKnownBundle = bestMode == "bundle" && !string.IsNullOrEmpty(bestRepo) && top.FullName.Equals(bestRepo, StringComparison.OrdinalIgnoreCase);
+                                best = top.Confidence; bestRepo = top.FullName; bestLabel = top.FullName;
+                                if (!sameAsKnownBundle) { bestMode = "single"; bestBundle = ""; bestMember = ""; }
                             }
                         }
                     }
@@ -146,7 +151,18 @@ namespace SwitchAutoUpdater
                         GbModMapping ex; map.TryGetValue(folder, out ex);
                         var entry = ex ?? new GbModMapping { Folder = folder };
                         entry.ModId = c.LinkTarget; entry.Url = c.Url; entry.Name = c.CandidateName;
+                        if (c.Mode == "bundle" && !string.IsNullOrEmpty(c.BundleId)) entry.BundleId = c.BundleId;
                         GameBananaClient.SaveSingleMapping(entry);
+                    }
+                    if (c.Mode == "bundle" && !string.IsNullOrEmpty(c.BundleId) && GbLinkHookForTest == null)
+                    {
+                        try
+                        {
+                            var map2 = GameBananaClient.LoadMappings();
+                            GbModMapping ex2;
+                            if (map2.TryGetValue(folder, out ex2)) { ex2.BundleId = c.BundleId; GameBananaClient.SaveSingleMapping(ex2); }
+                        }
+                        catch { }
                     }
                     c.Row.GameBananaId = prof != null && !string.IsNullOrEmpty(prof.ModId) ? prof.ModId : c.LinkTarget;
                     c.Row.GameBananaUrl = prof != null && !string.IsNullOrEmpty(prof.ProfileUrl) ? prof.ProfileUrl : c.Url;
@@ -259,6 +275,7 @@ namespace SwitchAutoUpdater
             root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             Content = root;
             UpdateLinkButton();
+            UiThemeV1423.ApplyToWindow(this);
         }
 
         static Button MakeBtn(string text, bool primary)
@@ -286,6 +303,22 @@ namespace SwitchAutoUpdater
             cand.Children.Add(new TextBlock { Text = has ? c.CandidateName : "No match found", Foreground = has ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2)), TextTrimming = TextTrimming.CharacterEllipsis });
             if (has) cand.Children.Add(new TextBlock { Text = c.Url, Foreground = new SolidColorBrush(Color.FromRgb(0x7F, 0xB0, 0xFF)), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = c.Url });
             else if (!string.IsNullOrEmpty(c.Note)) cand.Children.Add(new TextBlock { Text = c.Note, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2)), FontSize = 11 });
+            if (!string.IsNullOrEmpty(c.BundleBadge) || !string.IsNullOrEmpty(c.BundleWarning))
+            {
+                var bw = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
+                if (!string.IsNullOrEmpty(c.BundleBadge))
+                {
+                    bw.Children.Add(new Border
+                    {
+                        Background = new SolidColorBrush(c.BundleFlagged ? Color.FromRgb(0x7C, 0x2D, 0x12) : Color.FromRgb(0x1E, 0x3A, 0x5F)),
+                        CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 0, 6, 2),
+                        Child = new TextBlock { Text = c.BundleBadge, Foreground = Brushes.White, FontSize = 10.5, FontWeight = FontWeights.SemiBold }
+                    });
+                }
+                if (!string.IsNullOrEmpty(c.BundleWarning))
+                    bw.Children.Add(new TextBlock { Text = c.BundleWarning, Foreground = new SolidColorBrush(c.BundleFlagged ? Color.FromRgb(0xFD, 0xBA, 0x74) : Color.FromRgb(0x93, 0xC5, 0xFD)), FontSize = 10.5, TextWrapping = TextWrapping.Wrap });
+                cand.Children.Add(bw);
+            }
             Grid.SetColumn(cand, 2); g.Children.Add(cand);
             bool high = c.HighConfidence;
             var conf = new TextBlock
@@ -412,7 +445,7 @@ namespace SwitchAutoUpdater
             categoryHooksV1420 = true;
             var groupHeader = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<Border Background='#5A101622' CornerRadius='6' Padding='8,4,6,4' Margin='0,6,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +
+                "<Border Background='#41101622' CornerRadius='6' Padding='8,4,6,4' Margin='0,6,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +
                 "<DockPanel LastChildFill='True'>" +
                 "<Button DockPanel.Dock='Right' Tag='CategoryBulkLinkV1420' Content='Link Unlinked…' Height='22' Padding='8,0,8,0' Margin='8,0,0,0' FontSize='11' Cursor='Hand' " +
                 "Background='#EA580C' Foreground='White' BorderThickness='0' Visibility='Collapsed' ToolTip='Find the most likely source for every unlinked mod in this category, then review and confirm before linking'/>" +

@@ -530,7 +530,7 @@ namespace SwitchAutoUpdater
             this.req = req; this.openTarget = openTarget; this.log = log; this.onDone = onDone;
             Title = "Uninstall — " + req.Name;
             Width = 560; SizeToContent = SizeToContent.Height;
-            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             ResizeMode = ResizeMode.NoResize;
 
@@ -661,7 +661,7 @@ namespace SwitchAutoUpdater
 
             Title = "Update Cosmetic Mod — " + row.Component;
             Width = 660; SizeToContent = SizeToContent.Height;
-            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             ResizeMode = ResizeMode.NoResize;
 

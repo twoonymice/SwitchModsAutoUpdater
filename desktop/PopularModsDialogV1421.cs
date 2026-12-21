@@ -56,7 +56,7 @@ namespace SwitchAutoUpdater
             Width = 1040; Height = 720; MinWidth = 820; MinHeight = 480;
             Background = Bg; Foreground = Fg;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             BuildUi();
             CurrentMode = Modes.First();
             Loaded += (s, e) => Load(CurrentMode, false);
