@@ -40,7 +40,7 @@ namespace SwitchAutoUpdater
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
             // 1. Version
-            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.28" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.28.0",
+            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.29" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.29.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2-4. Layout at 1024, 1200, 1366 on startup Switch page, Smash page and after switching back

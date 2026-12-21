@@ -46,7 +46,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version check
             check("1. App version is 1.4.15",
-                RemoteSources.AppVersion == "1.4.28" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.28.0",
+                RemoteSources.AppVersion == "1.4.29" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.29.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2 & 3. Columns & zero clipping at 1040 / 1200 / 1366 on BOTH pages

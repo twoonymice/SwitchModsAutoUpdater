@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.29
+
+- **Bigger page icons beside the top-left titles:** a 28px version of the flat white Smash cross-circle logo sits directly to the left of the **Smash Mods Auto-Updater** title, and a 28px version of the handheld icon sits directly to the left of the **Switch Mods Auto-Updater** title (the page-switcher button icons are 16px). Both are vertically centered with clean spacing and fit at 1366px without crowding the page switcher, `How to Connect?`, or the top-right `Support Me` button.
+- **ARCropolis Workspace (Preset) Creator:** a compact `+ New Workspace` button right beside the `ARCropolis:` dropdown on the Smash Mods page opens a dark dialog. Enter a workspace name (validated: not empty, no duplicate names, no characters ARCropolis or the SD card can't store), and choose the starting mod list: **Empty**, **Copy Current Workspace**, or **Wi-Fi Safe Mods Only**. The workspace is written in ARCropolis's native format (`workspace_list` maps the new name to a preset file with the same name, and that preset file is a JSON array of hash40 values), existing ARCropolis config files are backed up first, and the new workspace is added to the dropdown, selected, stored in the local preset cache, and the Smash Mods table refreshes in place. The Switch's active in-game workspace (`workspace` file) is not changed.
+- **ARCropolis dropdown fix:** the closed dropdown now always shows the explicitly selected profile/workspace.
+- New `--test-v1429` self-test suite; all 29 suites pass.
+
 ## What's new in v1.4.28
 
 - **Google Drive–style full-window Drag-and-Drop Mod Installer (both pages):** dragging any file or folder over the window shows a full-window translucent blue glass overlay with a glowing blue perimeter border, centered upload icon, and drop prompt. Dropping auto-detects ARCropolis Smash mod folders/archives (`.zip`/`.7z`/`.rar`), Skyline `.nro` plugins, Tesla `.ovl` overlays, Switch homebrew `.nro` apps, and SD-root `.zip` packages (`atmosphere/`, `switch/`, `ultimate/`, `bootloader/`).

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.28.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.28.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.29.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.29.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1429")
+            {
+                return SelfTestV1429.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1428")
             {
@@ -751,7 +756,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.28";
+        public const string AppVersion = "1.4.29";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1341,7 +1346,7 @@ namespace SwitchAutoUpdater
         }
 
         // Minimal handheld gamepad: cyan-blue left grip, dark centre screen, coral-red right grip.
-        static FrameworkElement MakeHandheldIcon()
+        static FrameworkElement MakeHandheldIcon(double size = 16)
         {
             var c = new Canvas { Width = 16, Height = 16 };
             c.Children.Add(IconPath("M2.5,2 L5,2 L5,14 L2.5,14 Q1,14 1,12.5 L1,3.5 Q1,2 2.5,2 Z", "#2FB6F0"));
@@ -1350,13 +1355,13 @@ namespace SwitchAutoUpdater
             c.Children.Add(IconPath("M6,3.8 L10,3.8 L10,12.2 L6,12.2 Z", "#1E2A3F"));
             c.Children.Add(new System.Windows.Shapes.Ellipse { Width = 1.8, Height = 1.8, Fill = (Brush)new BrushConverter().ConvertFromString("#D6F3FF"), Margin = new Thickness(1.9, 5, 0, 0) });
             c.Children.Add(new System.Windows.Shapes.Ellipse { Width = 1.8, Height = 1.8, Fill = (Brush)new BrushConverter().ConvertFromString("#FFE1E1"), Margin = new Thickness(12.3, 8.6, 0, 0) });
-            var vb = new Viewbox { Width = 16, Height = 16, Child = c, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+            var vb = new Viewbox { Width = size, Height = size, Child = c, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
             return vb;
         }
 
         // v1.4.7: flat Smash cross-circle logo — white circle cut by an off-center thick vertical bar on the left
         // and a thinner horizontal bar below center (transparent cuts show the button background).
-        static FrameworkElement MakeImpactSparkIcon()
+        static FrameworkElement MakeImpactSparkIcon(double size = 16)
         {
             var circle = new EllipseGeometry(new Point(8, 8), 7.5, 7.5);
             var vbar = new RectangleGeometry(new Rect(4.1, 0, 2.3, 16));
@@ -1365,7 +1370,7 @@ namespace SwitchAutoUpdater
             g = new CombinedGeometry(GeometryCombineMode.Exclude, g, hbar);
             g.Freeze();
             var path = new System.Windows.Shapes.Path { Data = g, Fill = Brushes.White, Width = 16, Height = 16, Stretch = Stretch.None, SnapsToDevicePixels = true };
-            var vb = new Viewbox { Width = 16, Height = 16, Child = path, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+            var vb = new Viewbox { Width = size, Height = size, Child = path, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
             return vb;
         }
 
@@ -1468,6 +1473,7 @@ namespace SwitchAutoUpdater
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             titleText = MakeText("Switch Mods Auto-Updater", 18, Fg, FontWeights.Bold);
+            titleRow.Children.Add(BuildTitleIconV1429(activePage == AppPage.Smash));   // v1.4.29: larger page icon left of the title
             titleRow.Children.Add(titleText);
             pageSwitchBtn = MakeButton("", false, (s, e) => SwitchPage(activePage == AppPage.Switch ? AppPage.Smash : AppPage.Switch, true));
             pageSwitchBtn.Background = new SolidColorBrush(Color.FromRgb(0x5B, 0x4C, 0xE8));
@@ -2872,6 +2878,7 @@ namespace SwitchAutoUpdater
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
             if (titleText != null) titleText.Text = pageTitle;
+            UpdateTitleIconV1429(isSmash);   // v1.4.29
             if (pageSwitchBtn != null)
             {
                 pageSwitchBtn.Content = MakePageSwitchContent(isSmash);   // v1.3.9: vector icon + label

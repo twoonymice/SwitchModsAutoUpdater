@@ -91,6 +91,7 @@ namespace SwitchAutoUpdater
             };
             bar.Children.Add(arcProfileLabelV1420);
             bar.Children.Add(arcProfileBoxV1420);
+            bar.Children.Add(BuildNewWorkspaceButtonV1429());   // v1.4.29: + New Workspace right beside the ARCropolis dropdown
             arcPresetStatusV1426 = new TextBlock { Text = "", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0), Visibility = Visibility.Collapsed };   // v1.4.26
             bar.Children.Add(arcPresetStatusV1426);
         }
@@ -103,6 +104,7 @@ namespace SwitchAutoUpdater
             bool show = smash && arcProfileBoxV1420.Items.Count > 1;
             arcProfileBoxV1420.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             arcProfileLabelV1420.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            UpdateNewWorkspaceButtonVisibilityV1429();   // v1.4.29
         }
 
         public void RefreshArcProfileChoicesV1420()
@@ -118,7 +120,10 @@ namespace SwitchAutoUpdater
                 // v1.4.24: always select something when choices exist (saved choice if still present, else the
                 // newest profile's active workspace), so the closed dropdown is never blank.
                 var list = arcProfileBoxV1420.Items.OfType<ArcWorkspaceChoice>().ToList();
+                // v1.4.29: an explicit user/app selection wins over the last applied key, so the closed dropdown
+                // always shows the workspace that is actually selected (e.g. right after creating a workspace).
                 string sel = ArcPresetReader.LastSelectedKey;
+                if (!string.IsNullOrEmpty(ArcPresetReader.SelectedChoiceKey) && list.Any(c => c.Key == ArcPresetReader.SelectedChoiceKey)) sel = ArcPresetReader.SelectedChoiceKey;
                 var chosen = list.FirstOrDefault(c => !string.IsNullOrEmpty(sel) && c.Key == sel);
                 if (chosen == null) chosen = ArcPresetReader.PickChoice(list, ArcPresetReader.SelectedChoiceKey);
                 bool autoDefault = string.IsNullOrEmpty(ArcPresetReader.SelectedChoiceKey) || !list.Any(c => c.Key == ArcPresetReader.SelectedChoiceKey);
