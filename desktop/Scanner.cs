@@ -208,7 +208,7 @@ namespace SwitchAutoUpdater
     }
 
     // ---------------- SD access abstraction ----------------
-    public class FsEntry { public string Name; public bool IsDir; public long Size; }
+    public class FsEntry { public string Name; public bool IsDir; public long Size; public DateTime Modified; }   // v1.4.20: Modified (best effort; FTP LIST time) used to find the newest ARCropolis profile
 
     public interface ISwitchFs
     {
@@ -235,7 +235,7 @@ namespace SwitchAutoUpdater
             string d = P(relDir);
             if (!Directory.Exists(d)) return res;
             foreach (var di in new DirectoryInfo(d).GetFileSystemInfos())
-                res.Add(new FsEntry { Name = di.Name, IsDir = (di.Attributes & FileAttributes.Directory) != 0, Size = (di is FileInfo) ? ((FileInfo)di).Length : 0 });
+                res.Add(new FsEntry { Name = di.Name, IsDir = (di.Attributes & FileAttributes.Directory) != 0, Size = (di is FileInfo) ? ((FileInfo)di).Length : 0, Modified = di.LastWriteTime });
             return res;
         }
         public byte[] ReadBytes(string rel, int maxBytes)
@@ -318,7 +318,7 @@ namespace SwitchAutoUpdater
                         string l = line.TrimEnd('\r');
                         if (l.Trim().Length == 0) continue;
                         var m = Regex.Match(l, @"^([\-dl])\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+[\d:]+\s+(.+)$");
-                        if (m.Success) { res.Add(new FsEntry { Name = m.Groups[3].Value.Trim(), IsDir = m.Groups[1].Value == "d", Size = long.Parse(m.Groups[2].Value) }); continue; }
+                        if (m.Success) { res.Add(new FsEntry { Name = m.Groups[3].Value.Trim(), IsDir = m.Groups[1].Value == "d", Size = long.Parse(m.Groups[2].Value), Modified = ParseUnixListTimeV1420(l) }); continue; }
                         // DOS style: 12-19-26  03:00AM  <DIR>  name
                         var d = Regex.Match(l, @"^\d\d-\d\d-\d\d\s+\d\d:\d\d\w{2}\s+(<DIR>|\d+)\s+(.+)$");
                         if (d.Success) res.Add(new FsEntry { Name = d.Groups[2].Value.Trim(), IsDir = d.Groups[1].Value == "<DIR>", Size = d.Groups[1].Value == "<DIR>" ? 0 : long.Parse(d.Groups[1].Value) });
@@ -327,6 +327,25 @@ namespace SwitchAutoUpdater
             }
             catch { }
             return res;
+        }
+
+        // v1.4.20: best-effort modification time from a Unix-style FTP LIST line ("Dec 19 02:25" or "Mar 13  2026").
+        static DateTime ParseUnixListTimeV1420(string line)
+        {
+            try
+            {
+                var m = Regex.Match(line ?? "", @"\s([A-Z][a-z]{2})\s+(\d{1,2})\s+(?:(\d{4})|(\d{1,2}):(\d{2}))\s+");
+                if (!m.Success) return DateTime.MinValue;
+                int mon = Array.IndexOf(new[] { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }, m.Groups[1].Value) + 1;
+                if (mon <= 0) return DateTime.MinValue;
+                int day = int.Parse(m.Groups[2].Value);
+                if (m.Groups[3].Success) return new DateTime(int.Parse(m.Groups[3].Value), mon, day);
+                int year = DateTime.Now.Year;
+                var dt = new DateTime(year, mon, day, int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0);
+                if (dt > DateTime.Now.AddDays(2)) dt = dt.AddYears(-1);
+                return dt;
+            }
+            catch { return DateTime.MinValue; }
         }
 
         public bool Exists(string rel)

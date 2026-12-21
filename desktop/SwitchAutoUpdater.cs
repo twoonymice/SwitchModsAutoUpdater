@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.19.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.19.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.20.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.20.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -213,6 +213,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1420")
+            {
+                return SelfTestV1420.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1419")
             {
@@ -699,7 +704,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.19";
+        public const string AppVersion = "1.4.20";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1310,8 +1315,8 @@ namespace SwitchAutoUpdater
         Image pageBgImage;
         BitmapSource bgSwitchMods, bgSmashMods;
         string activeBgName = "";
-        static readonly Brush TableBg = FrozenBrush(145, 13, 18, 28);      // v1.4.7: dark glass (~57%)
-        static readonly Brush TableAltBg = FrozenBrush(115, 16, 22, 34);   // v1.4.7: dark glass (~45%)
+        static readonly Brush TableBg = FrozenBrush(120, 13, 18, 28);      // v1.4.7: dark glass (~57%); v1.4.20: ~10% more transparent (alpha 145 -> 120)
+        static readonly Brush TableAltBg = FrozenBrush(90, 16, 22, 34);    // v1.4.7: dark glass (~45%); v1.4.20: ~10% more transparent (alpha 115 -> 90)
 
         // v1.4.7: translucent dark-glass surfaces so the page artwork shows through.
         static readonly Brush GlassPanel = FrozenBrush(145, 13, 18, 28);
@@ -1523,6 +1528,7 @@ namespace SwitchAutoUpdater
             checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
             checkConflictsBtn.Visibility = Visibility.Collapsed;
             bar.Children.Add(checkConflictsBtn);
+            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods)
             installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
@@ -1734,6 +1740,7 @@ namespace SwitchAutoUpdater
             var sb12 = BuildSearchBar();
             RebuildStatusFilterItemsV1419();   // v1.4.19
             SetupSortAndFiltersV1419();   // v1.4.19: click-to-sort column headers
+            SetupCategoryHeadersV1420();   // v1.4.20: collapsible category headers + Link Unlinked button
             DockPanel.SetDock(sb12, Dock.Top);
             root.Children.Add(sb12);
             SetCompactMode(LoadCompactPref(), false);
@@ -2511,10 +2518,11 @@ namespace SwitchAutoUpdater
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
+            UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
 
             sectionFilter = "All";
-            if (sortKey == ColumnSortV1419.Conflicts && !isSmash) { sortKey = null; sortFlipped = false; }   // v1.4.19
+            if (sortKey == ColumnSortV1419.Conflicts && !isSmash) { sortKey = null; sortFlipped = false; sortTopState = null; }   // v1.4.19
             ResetSearchForPageSwitch();   // v1.3.12
             RebuildStatusFilterItemsV1419();   // v1.4.19: page-specific compatibility / risk / Wi-Fi filter options
             var cached = isSmash ? smashRows : switchRows;
@@ -2917,6 +2925,7 @@ namespace SwitchAutoUpdater
                     {
                         ModConflictDetector.ApplyToRows(smashRows, res);
                         if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, res);
+                        UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
                     }));
                 }
                 catch { }

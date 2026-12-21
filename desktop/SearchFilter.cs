@@ -108,7 +108,9 @@ namespace SwitchAutoUpdater
 
         static void SaveCompactPref(bool on)
         {
-            try { File.WriteAllText(CompactPrefPath, "{\r\n  \"compact_mode\": " + (on ? "true" : "false") + "\r\n}\r\n", new UTF8Encoding(false)); }
+            try { string arcKey = ArcProfilePrefsV1420.Load();   // v1.4.20: keep the saved ARCropolis profile/workspace choice
+                string arcJson = ArcProfilePrefsV1420.EscapeForJsonV1420(arcKey);
+                File.WriteAllText(CompactPrefPath, "{\r\n  \"compact_mode\": " + (on ? "true" : "false") + (arcKey.Length > 0 ? ",\r\n  \"arc_profile_workspace\": \"" + arcJson + "\"" : "") + "\r\n}\r\n", new UTF8Encoding(false)); }
             catch { }
         }
 

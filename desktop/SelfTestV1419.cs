@@ -67,7 +67,7 @@ namespace SwitchAutoUpdater
             };
 
             check("1. App version is 1.4.19 (1.4.19.0)",
-                RemoteSources.AppVersion == "1.4.19" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.19.0",
+                RemoteSources.AppVersion == "1.4.20" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.20.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             string prevBase = Program.BaseDir;
@@ -241,7 +241,7 @@ namespace SwitchAutoUpdater
                         var actionCols = win.GridForTest.Columns.Where(c => new[] { "Toggle", "Update", "Uninstall" }.Contains(Convert.ToString(c.Header))).ToList();
                         bool actionsNoSort = actionCols.Count == 3 && actionCols.All(c => !c.CanUserSort);
                         int sortable = keys.Count;
-                        bool handCursor = keys.Keys.All(c => c.HeaderStyle != null && c.HeaderStyle.Setters.OfType<Setter>().Any(st => st.Property == FrameworkElement.CursorProperty));
+                        bool handCursor = keys.Keys.All(c => c.HeaderStyle != null && (c.HeaderStyle.Setters.OfType<Setter>().Any(st => st.Property == FrameworkElement.CursorProperty) || (c.HeaderStyle.BasedOn != null && c.HeaderStyle.BasedOn.Setters.OfType<Setter>().Any(st => st.Property == FrameworkElement.CursorProperty))));
 
                         bool ok = a1 == "alpha,beta,Mid,Zeta" && h1.Contains("Component ▲")
                             && a2 == "Zeta,Mid,beta,alpha" && h2.Contains("Component ▼")

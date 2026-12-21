@@ -9,6 +9,17 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.20
+
+- **3-state column header sorting (both pages):** left-click a sortable header cycles primary sort → reverse sort → **default order** (arrow removed). Clicking a different column starts at its primary sort.
+- **Right-click header menu (both pages):** dark menu on every sortable header with that column's sort options and **Reset to Default Order**; multi-state columns (Compatibility, Online Risk / Wi-Fi Safe, Status, Conflicts on Smash Mods) also offer quick filters synced with the filter dropdown, plus **Put <state> on top** sorts (Unknown First, Incompatible First, …). Tooltip: `Click to sort (3rd click resets) · Right-click for filter & sort menu`.
+- **More transparent mod list:** table and row backgrounds are ~10% more transparent (alpha 145 → 120, alternating rows 115 → 90) so more of the page artwork shows through.
+- **Collapsible category headers (both pages):** click a category header to collapse/expand it (`▾` / `▸` chevron + item count). Collapsed state is kept across in-place row updates, sorts and filters.
+- **Link Unlinked (N)… per category:** looks up the most likely GameBanana source (ARCropolis mod categories) or GitHub / binary-fingerprint source (Switch Mods / Smash plugins) for every unlinked mod in that category in the background (progress + Cancel), then shows **Review & Confirm Bulk Link** with an amber warning banner, only high-confidence matches pre-checked, and an open-in-browser button per candidate. Before writing, the existing `gamebanana_mods.json`, `sources_catalog.json` and `custom_sources.json` are backed up to a timestamped `backups/*_bulk_link_sources` folder with `bulk_link_manifest.json`; linked rows update in place.
+- **ARCropolis profile/workspace-aware conflicts:** conflicts are evaluated against ONE ARCropolis profile + workspace — by default the most recently modified profile's active workspace — instead of unioning every profile UID folder (a stale profile could keep mods "enabled" that you disabled). A compact **ARCropolis** dropdown on the Smash Mods toolbar (shown when more than one profile/workspace exists) switches which profile/workspace is used and recalculates conflicts in memory without a rescan; the choice is saved in `ui_prefs.json`.
+
+Self-tests: 259/259 passing across all 20 suites (including 10 new v1.4.20 tests).
+
 ## What's new in v1.4.15
 
 - **Wi-Fi Safe & Online Risk columns (replacing `On Switch`):**

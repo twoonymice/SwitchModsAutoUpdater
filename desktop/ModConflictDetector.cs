@@ -220,6 +220,7 @@ namespace SwitchAutoUpdater
         public bool HasPreset = false;          // an ARCropolis active preset was read
         public bool LegacyDiscovery = false;
         public string Source = "";              // description for tooltips/report (no personal data)
+        public string SelectedKey = "", SelectedLabel = "";   // v1.4.20: profile/workspace used
         public HashSet<ulong> EnabledHashes = new HashSet<ulong>();
         public HashSet<string> DisabledFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> SeenFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -332,34 +333,106 @@ namespace SwitchAutoUpdater
             return ParseHashList(body);
         }
 
+        // ---------------- v1.4.20: ARCropolis profiles + workspaces ----------------
+        // ARCropolis keeps a separate config folder per Switch user profile (<uid0>/<uid1>), each with its own
+        // workspaces. v1.4.18 unioned the active presets of ALL profiles, so a stale profile in which a mod was
+        // still enabled made that mod look enabled even though the active (newest) profile had it disabled.
+        // v1.4.20 never unions: it uses ONE profile + workspace, defaulting to the most recently modified profile's
+        // active workspace, and lets the user pick another profile/workspace from the Smash Mods toolbar.
+        public static string SelectedChoiceKey = null;    // null/"" = automatic (newest profile, its active workspace)
+        public static List<ArcWorkspaceChoice> LastChoices = new List<ArcWorkspaceChoice>();
+        public static string LastSelectedKey = "";
+        public static ISwitchFs LastFs = null;
+
+        public static List<ArcWorkspaceChoice> ListChoices(ISwitchFs fs)
+        {
+            var res = new List<ArcWorkspaceChoice>();
+            if (fs == null) return res;
+            var profiles = new List<ArcWorkspaceChoice>();   // one marker per profile for ordering
+            var dirs = FindUserConfigDirs(fs);
+            int pi = 0;
+            foreach (var d in dirs)
+            {
+                pi++;
+                DateTime newest = DateTime.MinValue;
+                var names = new List<string>();
+                try
+                {
+                    foreach (var e in fs.List(d))
+                    {
+                        if (e == null || e.IsDir) continue;
+                        names.Add(e.Name);
+                        if (e.Modified > newest) newest = e.Modified;
+                    }
+                }
+                catch { }
+                string ws = (ReadText(fs, d + "/workspace") ?? "").Trim().Trim('"');
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                string list = ReadText(fs, d + "/workspace_list");
+                if (!string.IsNullOrEmpty(list))
+                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(list, "\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\""))
+                        map[m.Groups[1].Value] = m.Groups[2].Value;
+                if (map.Count == 0) map["Default"] = "presets";
+                if (ws.Length == 0) ws = map.ContainsKey("Default") ? "Default" : map.Keys.First();
+                if (!map.ContainsKey(ws)) map[ws] = ws == "Default" ? "presets" : ws;
+                bool legacy = false;
+                try { legacy = fs.Exists(d + "/legacy_discovery"); } catch { }
+                string uid = d.Substring(d.LastIndexOf('/') + 1);
+                foreach (var kv in map.OrderBy(k => k.Key == ws ? 0 : 1).ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    string presetFile = kv.Value.Length > 0 ? kv.Value : "presets";
+                    string body = ReadText(fs, d + "/" + presetFile);
+                    if (body == null && presetFile != "presets") body = ReadText(fs, d + "/presets");
+                    res.Add(new ArcWorkspaceChoice
+                    {
+                        Dir = d, ProfileIndex = pi, UidTail = uid.Length > 4 ? uid.Substring(uid.Length - 4) : uid,
+                        Workspace = kv.Key, PresetFile = presetFile, IsActiveWorkspace = kv.Key == ws,
+                        Modified = newest, Legacy = legacy, HasPresetFile = body != null,
+                        Hashes = body == null ? new HashSet<ulong>() : ParseHashList(body)
+                    });
+                }
+            }
+            // Profile numbering: newest profile first.
+            var order = res.GroupBy(c => c.Dir).OrderByDescending(g => g.Max(c => c.Modified)).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key).ToList();
+            foreach (var c in res) c.ProfileRank = order.IndexOf(c.Dir) + 1;
+            return res;
+        }
+
+        public static ArcWorkspaceChoice PickChoice(List<ArcWorkspaceChoice> choices, string selectedKey)
+        {
+            if (choices == null || choices.Count == 0) return null;
+            if (!string.IsNullOrEmpty(selectedKey))
+            {
+                var hit = choices.FirstOrDefault(c => c.Key == selectedKey);
+                if (hit != null) return hit;
+            }
+            var newestDir = choices.OrderByDescending(c => c.Modified).ThenBy(c => c.Dir, StringComparer.Ordinal).First().Dir;
+            var inProfile = choices.Where(c => c.Dir == newestDir).ToList();
+            return inProfile.FirstOrDefault(c => c.IsActiveWorkspace) ?? inProfile[0];
+        }
+
         // Computes which /ultimate/mods/ folders are disabled by ARCropolis. Falls back to
         // "non-dot folders are enabled" when no preset exists (fresh setups).
         public static ArcEnabledState Read(ISwitchFs fs, IEnumerable<string> modFolders)
         {
             var st = new ArcEnabledState();
             var folders = (modFolders ?? new string[0]).Where(f => !string.IsNullOrEmpty(f)).ToList();
-            var presets = new List<HashSet<ulong>>();
-            bool anyLegacy = false, allLegacy = true;
-            if (fs != null)
-            {
-                foreach (var d in FindUserConfigDirs(fs))
-                {
-                    bool legacy;
-                    var p = ReadActivePreset(fs, d, out legacy);
-                    if (legacy) anyLegacy = true; else allLegacy = false;
-                    if (p != null && !legacy) presets.Add(p);
-                }
-            }
-            st.LegacyDiscovery = anyLegacy && allLegacy && presets.Count == 0;
-            if (presets.Count > 0)
+            if (fs != null) LastFs = fs;
+            var choices = ListChoices(fs);
+            LastChoices = choices;
+            var pick = PickChoice(choices, SelectedChoiceKey);
+            bool anyLegacy = choices.Any(c => c.Legacy), allLegacy = choices.Count > 0 && choices.All(c => c.Legacy);
+            st.LegacyDiscovery = anyLegacy && allLegacy && !choices.Any(c => c.HasPresetFile && !c.Legacy);
+            if (pick != null && pick.HasPresetFile && !pick.Legacy)
             {
                 st.HasPreset = true;
-                // Multiple users: a mod counts as enabled if it is enabled in any user's active preset
-                // (never hides a real conflict).
-                foreach (var p in presets) st.EnabledHashes.UnionWith(p);
-                st.Source = presets.Count == 1 ? "ARCropolis active preset" : "ARCropolis active presets (" + presets.Count + " users)";
+                st.EnabledHashes = new HashSet<ulong>(pick.Hashes);
+                LastSelectedKey = pick.Key;
+                st.SelectedKey = pick.Key;
+                st.SelectedLabel = pick.Label;
+                st.Source = "ARCropolis " + pick.Label + (string.IsNullOrEmpty(SelectedChoiceKey) || !choices.Any(c => c.Key == SelectedChoiceKey) ? " (newest profile, active workspace)" : "");
             }
-            else st.Source = st.LegacyDiscovery ? "ARCropolis legacy discovery (leading-dot folders disabled)" : "no ARCropolis preset found";
+            else { LastSelectedKey = ""; st.Source = st.LegacyDiscovery ? "ARCropolis legacy discovery (leading-dot folders disabled)" : "no ARCropolis preset found"; }
 
             foreach (var f in folders)
             {
@@ -376,6 +449,25 @@ namespace SwitchAutoUpdater
             }
             return st;
         }
+    }
+
+    // v1.4.20: one ARCropolis profile + workspace (preset) that conflicts can be evaluated against.
+    public class ArcWorkspaceChoice
+    {
+        public string Dir = "", UidTail = "", Workspace = "", PresetFile = "";
+        public int ProfileIndex, ProfileRank;
+        public bool IsActiveWorkspace, Legacy, HasPresetFile;
+        public DateTime Modified;
+        public HashSet<ulong> Hashes = new HashSet<ulong>();
+        public string Key { get { return Dir + "|" + Workspace; } }
+        public string Label
+        {
+            get
+            {
+                return "Profile " + ProfileRank + " (…" + UidTail + ") · " + Workspace + (IsActiveWorkspace ? " (active)" : "");
+            }
+        }
+        public override string ToString() { return Label; }
     }
 
     public static class ModConflictDetector

@@ -50,7 +50,7 @@ namespace SwitchAutoUpdater
             // 1. Version & buttons on both pages
             try
             {
-                bool verOk = RemoteSources.AppVersion == "1.4.19" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.19.0";
+                bool verOk = RemoteSources.AppVersion == "1.4.20" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.20.0";
                 var win = new MainWindow(true);
                 win.SwitchPageForTest(false);
                 bool swOnSwitch = win.InstallFromLinkSwitchVisibleForTest;

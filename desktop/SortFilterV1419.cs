@@ -257,6 +257,7 @@ namespace SwitchAutoUpdater
         public class StableComparer : IComparer
         {
             public string Key; public bool Flipped;
+            public string TopState;   // v1.4.20: "Put <state> on top" (null = normal primary/reverse)
             readonly Dictionary<ComponentRow, int> order = new Dictionary<ComponentRow, int>();
             public StableComparer(IEnumerable rows)
             {
@@ -267,7 +268,7 @@ namespace SwitchAutoUpdater
             {
                 var a = x as ComponentRow; var b = y as ComponentRow;
                 if (a == null || b == null) return 0;
-                int c = ColumnSortV1419.Compare(a, b, Key, Flipped);
+                int c = TopState != null ? ColumnSortV1420.CompareTop(a, b, Key, TopState) : ColumnSortV1419.Compare(a, b, Key, Flipped);   // v1.4.20
                 if (c != 0) return c;
                 int ia, ib;
                 if (!order.TryGetValue(a, out ia)) ia = int.MaxValue;
@@ -316,6 +317,7 @@ namespace SwitchAutoUpdater
             grid.CanUserSortColumns = true;
             grid.Sorting += OnColumnHeaderSortingV1419;
             ApplySortableHeaderLookV1419();
+            AttachHeaderMenusV1420();   // v1.4.20: right-click filter & sort menu on sortable headers
         }
 
         void ApplySortableHeaderLookV1419()
@@ -325,11 +327,7 @@ namespace SwitchAutoUpdater
                 var st = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader), grid.ColumnHeaderStyle);
                 st.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
                 string h = baseHeaders[kv.Key];
-                string tip = kv.Value == ColumnSortV1419.Safety ? "Click to sort by risk (highest risk first) · click again to reverse"
-                    : kv.Value == ColumnSortV1419.Conflicts ? "Click to sort by conflict count (most conflicts first) · click again to reverse"
-                    : kv.Value == ColumnSortV1419.Status ? "Click to sort by status (updates available first) · click again to reverse"
-                    : kv.Value == ColumnSortV1419.Compat ? "Click to sort by compatibility (Compatible first) · click again to reverse"
-                    : "Click to sort by " + h + " · click again to reverse";
+                string tip = HeaderSortMenuV1420.Tooltip;   // v1.4.20: "Click to sort (3rd click resets) · Right-click for filter & sort menu"
                 st.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, tip));
                 var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
                 hover.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
@@ -346,14 +344,29 @@ namespace SwitchAutoUpdater
             ToggleSortV1419(key);
         }
 
+        string sortTopState = null;   // v1.4.20: non-null when a right-click "Put <state> on top" sort is active
+
+        // v1.4.20: 3-state left-click cycle on the same column: primary -> reverse -> default order.
+        // A different column always starts at its primary direction. A "Put <state> on top" sort counts as the
+        // primary step, so the next left-click reverses it and the one after resets.
         public void ToggleSortV1419(string key)
         {
-            if (sortKey == key) sortFlipped = !sortFlipped;
-            else { sortKey = key; sortFlipped = false; }
+            if (sortKey != key) { sortKey = key; sortFlipped = false; sortTopState = null; }
+            else if (sortTopState != null) { sortTopState = null; sortFlipped = true; }
+            else if (!sortFlipped) sortFlipped = true;
+            else { sortKey = null; sortFlipped = false; sortTopState = null; }
             ApplySortV1419();
         }
 
-        public void ClearSortV1419() { sortKey = null; sortFlipped = false; ApplySortV1419(); }
+        public void ClearSortV1419() { sortKey = null; sortFlipped = false; sortTopState = null; ApplySortV1419(); }
+
+        // v1.4.20: explicit sort from the right-click header menu.
+        public void SetSortV1420(string key, bool flipped, string topState)
+        {
+            if (key == null) { ClearSortV1419(); return; }
+            sortKey = key; sortFlipped = topState == null && flipped; sortTopState = topState;
+            ApplySortV1419();
+        }
 
         void UpdateSortHeadersV1419()
         {
@@ -361,7 +374,7 @@ namespace SwitchAutoUpdater
             {
                 string baseH = baseHeaders[kv.Key];
                 if (kv.Value == ColumnSortV1419.Safety) baseH = activePage == AppPage.Smash ? "Wi-Fi Safe" : "Online Risk";
-                string want = sortKey == kv.Value ? baseH + ColumnSortV1419.Arrow(kv.Value, sortFlipped) : baseH;
+                string want = sortKey == kv.Value ? baseH + (sortTopState != null ? " ▲" : ColumnSortV1419.Arrow(kv.Value, sortFlipped)) : baseH;   // v1.4.20
                 if (!Equals(kv.Key.Header, want)) kv.Key.Header = want;
                 kv.Key.SortDirection = null;
             }
@@ -381,7 +394,7 @@ namespace SwitchAutoUpdater
                     if (sortKey == null) { if (v.CustomSort != null) v.CustomSort = null; }
                     else
                     {
-                        var cmp = new ColumnSortV1419.StableComparer(v.SourceCollection) { Key = sortKey, Flipped = sortFlipped };
+                        var cmp = new ColumnSortV1419.StableComparer(v.SourceCollection) { Key = sortKey, Flipped = sortFlipped, TopState = sortTopState };   // v1.4.20
                         v.CustomSort = cmp;
                     }
                 }
