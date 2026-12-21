@@ -1,0 +1,222 @@
+// v1.4.22: the Enable / Disable toggle of ARCropolis Smash mods (/ultimate/mods/<folder>) follows the ARCropolis
+// profile + workspace selected in the "ARCropolis:" dropdown.
+//  - Status: enabled iff the folder is not dot-prefixed AND hash40("sd:/ultimate/mods/<folder>") is listed in the
+//    selected workspace's preset file.
+//  - Disable: removes the mod's hash40 from ONLY the selected workspace's preset file (folder stays in place, so
+//    other profiles / workspaces are untouched).
+//  - Enable: adds the mod's hash40 back to that preset file (compact JSON array, exactly as ARCropolis writes it via
+//    serde_json and as found on Eric's SD card: [h1,h2,...] with no spaces); a leading-dot folder is un-dotted.
+//  - The previous preset file is backed up locally first (BackupManager, respecting the retention cap).
+//  - Skyline plugins keep using skyline/plugins/temporarily disabled/. If no ARCropolis preset exists (fresh SD card)
+//    or legacy discovery is on, the existing folder toggle is used unchanged.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SwitchAutoUpdater
+{
+    public static class ArcPresetToggleV1422
+    {
+        public static bool Enabled = true;   // tests may switch it off
+
+        // The ARCropolis state currently used for rows (selected profile/workspace), if a preset drives it.
+        public static ArcEnabledState ActiveState()
+        {
+            if (!Enabled) return null;
+            var st = ModConflictDetector.Cache.ArcState;
+            if (st == null || !st.HasPreset || st.LegacyDiscovery || string.IsNullOrEmpty(st.PresetRelV1422)) return null;
+            return st;
+        }
+
+        public static bool IsArcModsRow(ComponentRow r)
+        {
+            if (r == null || DisableToggle.KindOf(r) != DisableKind.Cosmetic) return false;
+            string p = (r.SwitchPath ?? "").Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+            return p.StartsWith("ultimate/mods/");
+        }
+
+        // Is this toggle handled by the ARCropolis preset (instead of moving folders)?
+        public static bool Handles(ComponentRow r) { return ActiveState() != null && IsArcModsRow(r); }
+
+        static ulong[] HashVariants(string folder)
+        {
+            return new[] {
+                ArcPresetReader.Hash40("sd:/ultimate/mods/" + folder) & 0xFFFFFFFFFFul,
+                ArcPresetReader.Hash40("sd:/ultimate/mods/" + folder + "/") & 0xFFFFFFFFFFul,
+                ArcPresetReader.Hash40("ultimate/mods/" + folder) & 0xFFFFFFFFFFul
+            };
+        }
+
+        // Parses the preset preserving order and original number spellings.
+        public static List<string> ParseTokens(string body)
+        {
+            var res = new List<string>();
+            foreach (Match m in Regex.Matches(body ?? "", @"\d+")) res.Add(m.Value);
+            return res;
+        }
+
+        public static string FormatPreset(IEnumerable<string> tokens)
+        {
+            return "[" + string.Join(",", tokens.ToArray()) + "]";
+        }
+
+        static ulong TokVal(string t) { ulong v; return ulong.TryParse(t, out v) ? (v & 0xFFFFFFFFFFul) : 0; }
+
+        public static DisableResult Run(ComponentRow r, ISwitchFs fs, IPushTarget target, Action<string> progress)
+        {
+            var res = new DisableResult();
+            var st = ActiveState();
+            if (st == null || target == null || fs == null) { res.Message = "No ARCropolis preset is active."; return res; }
+            string folder = ModConflictDetector.ExtractModFolderName(r);
+            if (string.IsNullOrEmpty(folder)) { res.Message = "Could not determine the mod folder for " + r.Component + "."; return res; }
+            bool disable = !DisableToggle.IsDisabledRow(r);
+            string verb = disable ? "disable" : "enable";
+            int hb = DisableToggle.HeartbeatHook != null ? DisableToggle.HeartbeatHook(target) : PushEngine.HeartbeatState(target);
+            if (hb == 1)
+            {
+                res.Refused = true;
+                res.Message = "Could not " + verb + " " + r.Component + ": Smash is running on the Switch. Close Smash (return to the Home Menu) and try again. Nothing was changed.";
+                return res;
+            }
+            string presetRel = st.PresetRelV1422;
+            string label = string.IsNullOrEmpty(st.SelectedLabel) ? "selected workspace" : st.SelectedLabel;
+            BackupManager.Begin("arc_preset_" + verb);
+            string backupNote = "";
+            try
+            {
+                string body = "[]";
+                if (target.Exists(presetRel))
+                {
+                    var b = fs.ReadBytes(presetRel, 8 * 1024 * 1024);
+                    body = b == null ? "[]" : Encoding.UTF8.GetString(b).TrimStart('\uFEFF');
+                }
+                var tokens = ParseTokens(body);
+                string baseFolder = folder.StartsWith(".", StringComparison.Ordinal) ? folder.TrimStart('.') : folder;
+                var variants = new HashSet<ulong>(HashVariants(folder).Concat(HashVariants(baseFolder)));
+                bool changed = false;
+                if (disable)
+                {
+                    int before = tokens.Count;
+                    tokens = tokens.Where(t => !variants.Contains(TokVal(t))).ToList();
+                    changed = tokens.Count != before;
+                }
+                else
+                {
+                    if (!tokens.Any(t => variants.Contains(TokVal(t))))
+                    {
+                        tokens.Add(ArcPresetReader.Hash40("sd:/ultimate/mods/" + baseFolder).ToString());
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    BackupManager.BeforeChange(target, presetRel);
+                    string tmp = Path.GetTempFileName();
+                    try
+                    {
+                        File.WriteAllText(tmp, FormatPreset(tokens), new UTF8Encoding(false));
+                        target.Put(presetRel, tmp);
+                    }
+                    finally { try { File.Delete(tmp); } catch { } }
+                    var check = fs.ReadBytes(presetRel, 8 * 1024 * 1024);
+                    var after = ParseTokens(check == null ? "" : Encoding.UTF8.GetString(check));
+                    bool ok = disable ? !after.Any(t => variants.Contains(TokVal(t))) : after.Any(t => variants.Contains(TokVal(t)));
+                    if (!ok) { res.Message = "Could not " + verb + " " + r.Component + ": sd:/" + presetRel + " did not update as expected."; return res; }
+                }
+                // Enable: un-dot a folder that was disabled by a leading-dot rename earlier.
+                if (!disable && folder.StartsWith(".", StringComparison.Ordinal) && baseFolder.Length > 0)
+                {
+                    string from = "ultimate/mods/" + folder, to = "ultimate/mods/" + baseFolder;
+                    var ren = target as IRenameTarget;
+                    if (ren != null && target.Exists(from) && !target.Exists(to)) { ren.Rename(from, to); res.NewPath = to; folder = baseFolder; }
+                }
+                // Refresh ARCropolis state from the Switch (fresh read, selected profile/workspace).
+                ArcPresetReader.InvalidateFreshChoicesV1422();
+                var mods = new List<string>();
+                try { mods = fs.List(ModConflictDetector.ModsRootRel).Where(e => e != null && e.IsDir).Select(e => e.Name).ToList(); } catch { }
+                ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, mods);
+                res.Ok = true;
+                res.NowDisabled = disable;
+                res.Message = (disable ? "Disabled " : "Enabled ") + r.Component + " in ARCropolis " + label + " (" + (disable ? "removed its hash40 from" : "added its hash40 to") + " sd:/" + presetRel + "; the mod folder and other profiles/workspaces were not changed).";
+                if (progress != null) progress(res.Message);
+            }
+            catch (Exception ex)
+            {
+                res.Ok = false;
+                res.Message = "Could not " + verb + " " + r.Component + " in ARCropolis " + label + ": " + ex.Message;
+            }
+            finally { backupNote = BackupManager.End(); }
+            if (res.Ok && !string.IsNullOrEmpty(backupNote)) res.Message += " " + backupNote;
+            return res;
+        }
+
+        // Applies the selected ARCropolis profile/workspace enabled state to Smash mod rows' toggle state.
+        // Restores rows that were marked Disabled only because of a previously selected preset, BEFORE conflict labels
+        // are computed, so a mod enabled in the newly selected preset is evaluated again (the disable marking runs after).
+        public static void RestoreBeforeConflicts(IEnumerable<ComponentRow> rows)
+        {
+            if (rows == null) return;
+            var st = ActiveState();
+            foreach (var row in rows.Distinct())
+            {
+                if (row == null || !row.ArcDisabledByPresetV1422) continue;
+                bool stillDisabled = false;
+                if (st != null && IsArcModsRow(row))
+                {
+                    string folder = ModConflictDetector.ExtractModFolderName(row);
+                    stillDisabled = !string.IsNullOrEmpty(folder) && (folder.StartsWith(".", StringComparison.Ordinal) || st.IsDisabledInArc(folder));
+                }
+                if (stillDisabled) continue;
+                row.ArcDisabledByPresetV1422 = false;
+                row.IsDisabled = false;
+                row.Installed = "Installed";
+                bool linked = LinkedStatusRule.IsLinked(row);
+                row.Status = linked ? "Up to date (GameBanana)" : "Installed";
+                row.StatusKind = "ok";
+                row.Compat = "SSBU 13.0.5 (ARCropolis)";
+                row.RaiseToggleChanged();
+            }
+        }
+
+        public static int ApplyToRows(IEnumerable<ComponentRow> rows)
+        {
+            var st = ActiveState();
+            if (rows == null || st == null) return 0;
+            int changed = 0;
+            foreach (var row in rows.Distinct())
+            {
+                if (!IsArcModsRow(row)) continue;
+                string folder = ModConflictDetector.ExtractModFolderName(row);
+                if (string.IsNullOrEmpty(folder)) continue;
+                bool dis = folder.StartsWith(".", StringComparison.Ordinal) || st.IsDisabledInArc(folder);
+                if (dis && !DisableToggle.IsDisabledRow(row))
+                {
+                    row.ArcDisabledByPresetV1422 = true;
+                    DisableToggle.MarkDisabled(row);
+                    row.Compat = "Disabled in ARCropolis (selected profile/workspace) — click Enable to turn it back on";
+                    row.RaiseToggleChanged(); changed++;
+                }
+                else if (!dis && row.ArcDisabledByPresetV1422)
+                {
+                    row.ArcDisabledByPresetV1422 = false;
+                    row.IsDisabled = false;
+                    row.Installed = "Installed";
+                    bool linked = LinkedStatusRule.IsLinked(row);
+                    row.Status = linked ? "Up to date (GameBanana)" : "Installed";
+                    row.StatusKind = "ok";
+                    row.Compat = "SSBU 13.0.5 (ARCropolis)";
+                    row.RaiseToggleChanged(); changed++;
+                }
+            }
+            return changed;
+        }
+    }
+
+    public partial class ComponentRow
+    {
+        public bool ArcDisabledByPresetV1422 = false;   // v1.4.22: row shows Disabled because of the selected ARCropolis preset
+    }
+}

@@ -25,14 +25,14 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.21.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.21.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.22.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.22.0")]
 
 namespace SwitchAutoUpdater
 {
     // v1.3.6: rows notify the grid (INotifyPropertyChanged) so progressive loading can update Latest / Status /
     // Match button visibility in place without rebuilding the view (scroll position and selection are preserved).
-    public class ComponentRow : System.ComponentModel.INotifyPropertyChanged
+    public partial class ComponentRow : System.ComponentModel.INotifyPropertyChanged
     {
         public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
         void Raise(string n) { var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs(n)); }
@@ -205,6 +205,7 @@ namespace SwitchAutoUpdater
     public static class Program
     {
         public static string BaseDir;
+        public static bool SelfTestRunV1422 = false;   // v1.4.22
         public static string ScriptPath;
 
         [STAThread]
@@ -213,6 +214,13 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) SelfTestRunV1422 = true;   // v1.4.22: no background Switch reads during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1422")
+            {
+                return SelfTestV1422.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1421")
             {
@@ -709,7 +717,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.21";
+        public const string AppVersion = "1.4.22";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1170,6 +1178,7 @@ namespace SwitchAutoUpdater
             }
             catch { }
             BuildUi();
+            InitArcProfileEarlyV1422();   // v1.4.22: ARCropolis dropdown from local cache immediately, then early config read
             Loaded += (s, e) =>
             {
                 if (isTestMode) return;
@@ -1221,8 +1230,8 @@ namespace SwitchAutoUpdater
         readonly List<Border> badgeBorders = new List<Border>();
 
         Button pushBtn;
-        Button popularSmashBtn, popularSwitchBtn;   // v1.4.21
-        Button pushInsteadBtn;                      // v1.4.21: secondary "Push Updates to Switch" beside the Starter Essentials CTA
+        Button popularSmashBtn, popularSwitchBtn;   // v1.4.22
+        Button pushInsteadBtn;                      // v1.4.22: secondary "Push Updates to Switch" beside the Starter Essentials CTA
         Button bundleBtnTop;            // v1.3.6: "Offline Push" (adapts to Starter Essentials when essentials are missing)
 
         Button starterEssentialsBtn;
@@ -1421,7 +1430,7 @@ namespace SwitchAutoUpdater
             pushBtn.Margin = new Thickness(0, 0, 8, 0);
             pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushRow.Children.Add(pushBtn);
-            // v1.4.21: when the primary CTA offers Starter Essentials, a small secondary button still opens Push Updates to Switch.
+            // v1.4.22: when the primary CTA offers Starter Essentials, a small secondary button still opens Push Updates to Switch.
             pushInsteadBtn = MakeButton("Push Updates to Switch", false, (s, e) => { if (!busy) OpenPushDialog(); });
             pushInsteadBtn.FontSize = 11;
             pushInsteadBtn.Padding = new Thickness(9, 3, 9, 3);
@@ -1551,7 +1560,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
             bar.Children.Add(scanBtn);
-            // v1.4.21: live Popular Mods browser (both pages).
+            // v1.4.22: live Popular Mods browser (both pages).
             popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
             popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;
             popularSmashBtn.Visibility = Visibility.Collapsed;
@@ -2208,6 +2217,7 @@ namespace SwitchAutoUpdater
             int gen = ++scanGeneration;
             var token = cts.Token;
             scanLoading = true;
+            if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("scan");   // v1.4.22: read ARCropolis config before crawling mods
             SetBusy(true, label);
             EnableDuringScan();
             StartProgress(targetPage);
@@ -2543,9 +2553,10 @@ namespace SwitchAutoUpdater
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
+            if (isSmash) { HydrateArcProfilesFromCacheV1422(); if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("page switch"); }   // v1.4.22
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
-            if (popularSmashBtn != null) popularSmashBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.21
-            if (popularSwitchBtn != null) popularSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;   // v1.4.21
+            if (popularSmashBtn != null) popularSmashBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.22
+            if (popularSwitchBtn != null) popularSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;   // v1.4.22
 
             sectionFilter = "All";
             if (sortKey == ColumnSortV1419.Conflicts && !isSmash) { sortKey = null; sortFlipped = false; sortTopState = null; }   // v1.4.19
@@ -2937,6 +2948,7 @@ namespace SwitchAutoUpdater
 
         void StartBackgroundConflictScan()
         {
+            if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("conflict scan");   // v1.4.22
             string mode = scanModeOverride;
             Task.Run(() =>
             {
@@ -2960,6 +2972,7 @@ namespace SwitchAutoUpdater
 
         void OpenConflictDetector(string focusMod)
         {
+            if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("conflict detector");   // v1.4.22
             string mode = scanModeOverride;
             Func<ISwitchFs> openFs = ToggleSourceHookForTest != null
                 ? ToggleSourceHookForTest
@@ -3007,6 +3020,7 @@ namespace SwitchAutoUpdater
             {
                 DisableResult res = null;
                 var alsoDisabledFolders = new List<string>();
+                bool arcPresetToggle = false;   // v1.4.22
                 HashSet<string> enabledModFiles = null;
                 try
                 {
@@ -3019,6 +3033,19 @@ namespace SwitchAutoUpdater
                     if (isArcEnable && fs != null && target != null && !string.IsNullOrEmpty(modFolder))
                     {
                         string disabledRel = DisableToggle.CosmeticDisabledDir + "/" + modFolder;
+                        if (ArcPresetToggleV1422.Enabled && ArcPresetToggleV1422.IsArcModsRow(row))
+                        {
+                            try
+                            {
+                                if (ArcPresetToggleV1422.ActiveState() == null)
+                                {
+                                    var arcMods1 = fs.List(ModConflictDetector.ModsRootRel).Where(e => e != null && e.IsDir).Select(e => e.Name).ToList();
+                                    ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, arcMods1);
+                                }
+                                if (ArcPresetToggleV1422.Handles(row)) disabledRel = "ultimate/mods/" + modFolder;   // v1.4.22
+                            }
+                            catch { }
+                        }
                         IncomingConflictCheckResult checkRes = null;
                         bool cacheWarm = ModConflictDetector.Cache.IsPopulatedFor(fs.Describe());
                         if (!cacheWarm && ConflictWarningDialog.DecisionHookForTest == null)
@@ -3081,7 +3108,9 @@ namespace SwitchAutoUpdater
                                         OnSwitch = "yes",
                                         SwitchPath = "ultimate/mods/" + cf
                                     };
-                                    var dRes = DisableToggle.Run(synth, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
+                                    var dRes = ArcPresetToggleV1422.Handles(synth)
+                                        ? ArcPresetToggleV1422.Run(synth, fs, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))))   // v1.4.22
+                                        : DisableToggle.Run(synth, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
                                     if (dRes.Ok)
                                     {
                                         alsoDisabledFolders.Add(cf);
@@ -3097,12 +3126,26 @@ namespace SwitchAutoUpdater
                         }
                     }
 
+                    if ((isArcEnable || isArcDisable) && fs != null && ArcPresetToggleV1422.ActiveState() == null && ArcPresetToggleV1422.Enabled)
+                    {
+                        // v1.4.22: make sure the selected ARCropolis profile/workspace state is known before deciding how to toggle.
+                        try
+                        {
+                            var arcMods0 = fs.List(ModConflictDetector.ModsRootRel).Where(e => e != null && e.IsDir).Select(e => e.Name).ToList();
+                            ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, arcMods0);
+                        }
+                        catch { }
+                    }
+                    arcPresetToggle = ArcPresetToggleV1422.Handles(row);   // v1.4.22
+                    if (res == null && arcPresetToggle)
+                        res = ArcPresetToggleV1422.Run(row, fs, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
                     if (res == null)
                         res = DisableToggle.Run(row, target, m => Dispatcher.BeginInvoke(new Action(() => AppendLog(m))));
 
                     if (res.Ok)
                     {
-                        if (isArcDisable && !string.IsNullOrEmpty(modFolder))
+                        if (arcPresetToggle) { /* v1.4.22: ARCropolis state already re-read by ArcPresetToggleV1422 */ }
+                        else if (isArcDisable && !string.IsNullOrEmpty(modFolder))
                             ModConflictDetector.Cache.RemoveMod(modFolder);
                         else if (isArcEnable && !string.IsNullOrEmpty(modFolder))
                         {
@@ -3128,6 +3171,7 @@ namespace SwitchAutoUpdater
                     {
                         SingleRowToggleRefreshesForTest++;
                         if (!string.IsNullOrEmpty(res.NewPath)) row.SwitchPath = res.NewPath;
+                        row.ArcDisabledByPresetV1422 = arcPresetToggle && res.NowDisabled;   // v1.4.22
                         if (res.NowDisabled)
                         {
                             row.IsDisabled = true;
@@ -3153,7 +3197,8 @@ namespace SwitchAutoUpdater
                                 string f2 = ModConflictDetector.ExtractModFolderName(r2);
                                 if (set.Contains(f2) && !DisableToggle.IsDisabledRow(r2))
                                 {
-                                    r2.SwitchPath = DisableToggle.CosmeticDisabledDir + "/" + f2;
+                                    if (!arcPresetToggle) r2.SwitchPath = DisableToggle.CosmeticDisabledDir + "/" + f2;   // v1.4.22: preset disable keeps the folder in place
+                                    else r2.ArcDisabledByPresetV1422 = true;
                                     r2.IsDisabled = true;
                                     DisableToggle.MarkDisabled(r2);
                                     r2.RaiseToggleChanged();
@@ -3821,7 +3866,7 @@ namespace SwitchAutoUpdater
         // ---------------- v1.2.3: Push Updates to Switch ----------------
         void UpdatePushButton()
         {
-            UpdatePushInsteadButton();   // v1.4.21
+            UpdatePushInsteadButton();   // v1.4.22
             if (pushBtn == null) return;
             string baseLabel = activePage == AppPage.Smash ? "Push Smash Updates to Switch" : "Push Updates to Switch";
             int n = allRows.Count(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase));
@@ -3848,7 +3893,7 @@ namespace SwitchAutoUpdater
         public Button PushInsteadButtonForTest { get { return pushInsteadBtn; } }
         public PopularModsDialog LastPopularDialogForTest;
 
-        // v1.4.21: live Popular Mods browser. Install reuses the existing Install from Link pipeline (safety + conflict warnings).
+        // v1.4.22: live Popular Mods browser. Install reuses the existing Install from Link pipeline (safety + conflict warnings).
         public PopularModsDialog OpenPopularMods(bool smash)
         {
             var dlg = new PopularModsDialog(this, smash,

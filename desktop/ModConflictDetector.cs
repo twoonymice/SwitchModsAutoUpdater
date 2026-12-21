@@ -221,6 +221,7 @@ namespace SwitchAutoUpdater
         public bool LegacyDiscovery = false;
         public string Source = "";              // description for tooltips/report (no personal data)
         public string SelectedKey = "", SelectedLabel = "";   // v1.4.20: profile/workspace used
+        public string PresetRelV1422 = "";                  // v1.4.22: sd-relative preset file of the selected profile/workspace
         public HashSet<ulong> EnabledHashes = new HashSet<ulong>();
         public HashSet<string> DisabledFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> SeenFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -344,6 +345,34 @@ namespace SwitchAutoUpdater
         public static string LastSelectedKey = "";
         public static ISwitchFs LastFs = null;
 
+        // v1.4.22: early pre-scan read results, reused once by the next Read() on the same source.
+        static List<ArcWorkspaceChoice> freshChoicesV1422 = null;
+        static string freshFsKeyV1422 = null;
+        static DateTime freshAtV1422 = DateTime.MinValue;
+        public static int ListChoicesCallsV1422 = 0;
+
+        public static void RememberChoicesV1422(ISwitchFs fs, List<ArcWorkspaceChoice> choices)
+        {
+            if (fs != null) LastFs = fs;
+            LastChoices = choices ?? new List<ArcWorkspaceChoice>();
+            var pick = PickChoice(LastChoices, SelectedChoiceKey);
+            LastSelectedKey = pick != null ? pick.Key : "";
+            freshChoicesV1422 = LastChoices;
+            freshFsKeyV1422 = fs != null ? fs.Describe() : null;
+            freshAtV1422 = DateTime.UtcNow;
+        }
+
+        static List<ArcWorkspaceChoice> TakeFreshChoicesV1422(ISwitchFs fs)
+        {
+            var f = freshChoicesV1422;
+            freshChoicesV1422 = null;
+            if (f == null || fs == null || freshFsKeyV1422 != fs.Describe()) return null;
+            if ((DateTime.UtcNow - freshAtV1422).TotalSeconds > 120) return null;
+            return f;
+        }
+
+        public static void InvalidateFreshChoicesV1422() { freshChoicesV1422 = null; }
+
         public static List<ArcWorkspaceChoice> ListChoices(ISwitchFs fs)
         {
             var res = new List<ArcWorkspaceChoice>();
@@ -418,8 +447,9 @@ namespace SwitchAutoUpdater
             var st = new ArcEnabledState();
             var folders = (modFolders ?? new string[0]).Where(f => !string.IsNullOrEmpty(f)).ToList();
             if (fs != null) LastFs = fs;
-            var choices = ListChoices(fs);
+            var choices = TakeFreshChoicesV1422(fs) ?? ListChoices(fs);   // v1.4.22: reuse the early pre-scan read
             LastChoices = choices;
+            if (choices.Count > 0) ArcProfileChoicesCacheV1422.Save(choices);   // v1.4.22: remember choices for instant startup display
             var pick = PickChoice(choices, SelectedChoiceKey);
             bool anyLegacy = choices.Any(c => c.Legacy), allLegacy = choices.Count > 0 && choices.All(c => c.Legacy);
             st.LegacyDiscovery = anyLegacy && allLegacy && !choices.Any(c => c.HasPresetFile && !c.Legacy);
@@ -430,6 +460,7 @@ namespace SwitchAutoUpdater
                 LastSelectedKey = pick.Key;
                 st.SelectedKey = pick.Key;
                 st.SelectedLabel = pick.Label;
+                st.PresetRelV1422 = pick.Dir + "/" + pick.PresetFile;   // v1.4.22
                 st.Source = "ARCropolis " + pick.Label + (string.IsNullOrEmpty(SelectedChoiceKey) || !choices.Any(c => c.Key == SelectedChoiceKey) ? " (newest profile, active workspace)" : "");
             }
             else { LastSelectedKey = ""; st.Source = st.LegacyDiscovery ? "ARCropolis legacy discovery (leading-dot folders disabled)" : "no ARCropolis preset found"; }
@@ -467,7 +498,9 @@ namespace SwitchAutoUpdater
                 return "Profile " + ProfileRank + " (…" + UidTail + ") · " + Workspace + (IsActiveWorkspace ? " (active)" : "");
             }
         }
-        public override string ToString() { return Label; }
+        public string CachedLabelV1422 = null;   // v1.4.22: label restored from the local cache
+        public bool FromCacheV1422 = false;
+        public override string ToString() { return FromCacheV1422 && !string.IsNullOrEmpty(CachedLabelV1422) ? CachedLabelV1422 : Label; }
     }
 
     public static class ModConflictDetector
@@ -838,6 +871,7 @@ namespace SwitchAutoUpdater
         // Updates Conflicts column properties on Smash Mods rows in place.
         public static void ApplyToRows(IEnumerable<ComponentRow> rows, ConflictScanResult result)
         {
+            ArcPresetToggleV1422.RestoreBeforeConflicts(rows);   // v1.4.22
             if (rows == null) return;
             foreach (var row in rows)
             {
@@ -884,6 +918,7 @@ namespace SwitchAutoUpdater
                     row.ConflictTip = "No file conflicts with other enabled ARCropolis mods.";
                 }
             }
+            ArcPresetToggleV1422.ApplyToRows(rows);   // v1.4.22: toggle state follows the selected ARCropolis profile/workspace
         }
 
         public static void ExportReportToFile(ConflictScanResult result, string filePath, string sourceDescription)
