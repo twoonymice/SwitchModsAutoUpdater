@@ -40,7 +40,7 @@ namespace SwitchAutoUpdater
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
             // 1. Version
-            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.27" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.27.0",
+            check("1. App version is 1.4.7", RemoteSources.AppVersion == "1.4.28" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.28.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2-4. Layout at 1024, 1200, 1366 on startup Switch page, Smash page and after switching back
@@ -97,7 +97,7 @@ namespace SwitchAutoUpdater
                         int ci = bar.Children.IndexOf(checkBtn);
                         Button nextVisible = null;
                         for (int k = ci + 1; k < bar.Children.Count; k++) { var bb = bar.Children[k] as Button; if (bb != null && bb.Visibility == Visibility.Visible) { nextVisible = bb; break; } }
-                        bool placement = (nextVisible == link || (!smashPage && nextVisible != null && Equals(nextVisible.Tag, "PopularModsV1426") && bar.Children.IndexOf(link) > bar.Children.IndexOf(nextVisible))) && link.Visibility == Visibility.Visible && Math.Abs(Bounds(link, root).Top - Bounds(checkBtn, root).Top) < 2;
+                        bool placement = (nextVisible == link || (nextVisible != null && (Equals(nextVisible.Tag, "InstallFromFileV1428") || (!smashPage && Equals(nextVisible.Tag, "PopularModsV1426"))) && bar.Children.IndexOf(link) > bar.Children.IndexOf(nextVisible))) && link.Visibility == Visibility.Visible && Math.Abs(Bounds(link, root).Top - Bounds(checkBtn, root).Top) < 2;
                         bool ok = fullWidth && labelOk && noOverlap && busyNotBeside && inside && textsOk && toolbarOk && placement;
                         if (!ok) allOk = false;
                         details.Add(state + "[win=" + win.ActualWidth + " btnW=" + Math.Round(btn.ActualWidth, 1) + " need=" + Math.Round(need, 1) + " label='" + label + "' full=" + fullWidth + " overlap=" + !noOverlap + " beside=" + !busyNotBeside + " texts=" + textsOk + " toolbar=" + toolbarOk + tbBad + " nextToCheck=" + placement + "]");

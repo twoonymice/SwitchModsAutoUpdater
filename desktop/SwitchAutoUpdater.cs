@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.27.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.27.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.28.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.28.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1428")
+            {
+                return SelfTestV1428.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1427")
             {
@@ -746,7 +751,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.27";
+        public const string AppVersion = "1.4.28";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1460,6 +1465,7 @@ namespace SwitchAutoUpdater
             var hs = new Grid();
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
             titleText = MakeText("Switch Mods Auto-Updater", 18, Fg, FontWeights.Bold);
             titleRow.Children.Add(titleText);
@@ -1552,6 +1558,9 @@ namespace SwitchAutoUpdater
             info.Children.Add(scanText);
             right.Children.Add(info);
             hs.Children.Add(right);
+            var supportBtn = BuildSupportMeButtonV1428();   // v1.4.28: Ko-fi Support Me button in top-right corner of header
+            Grid.SetColumn(supportBtn, 2);
+            hs.Children.Add(supportBtn);
             header.Child = hs;
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
@@ -1609,6 +1618,10 @@ namespace SwitchAutoUpdater
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             checkBtn = MakeButton("Check for Updates", true, (s, e) => RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch));
             bar.Children.Add(checkBtn);
+            // v1.4.28: Light-blue Install from File/Folder… button sits right before Install Mod from Link… (Smash Mods).
+            installFromFileSmashBtnV1428 = MakeInstallFromFileButtonV1428();
+            installFromFileSmashBtnV1428.Visibility = Visibility.Collapsed;
+            bar.Children.Add(installFromFileSmashBtnV1428);
             // v1.4.7: Install from Link buttons sit directly next to Check for Updates (Eric's request).
             installModFromLinkBtn = MakeButton("Install Mod from Link…", true, (s, e) => OpenInstallModFromLink());
             installModFromLinkBtn.ToolTip = "Install a Smash mod or Skyline plugin from a GameBanana URL, GitHub repo/release URL, or direct .zip/.7z/.rar/.nro link, with optional ARCropolis character slot remapping (c00–c07).";
@@ -1631,6 +1644,9 @@ namespace SwitchAutoUpdater
             checkConflictsBtn.Visibility = Visibility.Collapsed;
             bar.Children.Add(checkConflictsBtn);
             SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods)
+            // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
+            installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
+            bar.Children.Add(installFromFileSwitchBtnV1428);
             installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
@@ -1867,6 +1883,7 @@ namespace SwitchAutoUpdater
             bgRoot.Children.Add(bgBase);
             bgRoot.Children.Add(pageBgImage);
             bgRoot.Children.Add(root);
+            SetupDragDropV1428(bgRoot);   // v1.4.28: full-window blue-glowing drag-and-drop overlay + file drop handler
             Content = bgRoot;
             ApplyPageBackground();
         }
@@ -2867,10 +2884,12 @@ namespace SwitchAutoUpdater
             ApplyStarterCta(missingStarterEssentials, activePage);   // v1.3.6: restore this page's adaptive CTA / Offline Push state
             UpdateOverlayBanner(switchRows.Count > 0);
             if (pushLocalPluginBtn != null) pushLocalPluginBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
+            if (installFromFileSmashBtnV1428 != null) installFromFileSmashBtnV1428.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.28
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
             if (isSmash) { HydrateArcProfilesFromCacheV1422(); if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("page switch"); }   // v1.4.22
+            if (installFromFileSwitchBtnV1428 != null) installFromFileSwitchBtnV1428.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;   // v1.4.28
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
             if (popularSmashBtn != null) popularSmashBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.22
             if (popularSwitchBtn != null) popularSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;   // v1.4.22

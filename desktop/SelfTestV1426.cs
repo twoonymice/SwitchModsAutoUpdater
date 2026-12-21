@@ -114,7 +114,7 @@ namespace SwitchAutoUpdater
             MainWindow win = null;
             try
             {
-                check("1. App version is 1.4.26 (1.4.26.0)", RemoteSources.AppVersion == "1.4.27" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.27.0",
+                check("1. App version is 1.4.26 (1.4.26.0)", RemoteSources.AppVersion == "1.4.28" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.28.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd");
@@ -313,7 +313,7 @@ namespace SwitchAutoUpdater
                     string prev = idx > 0 ? Convert.ToString(visBtns[idx - 1].Content) : "";
                     string next = idx >= 0 && idx + 1 < visBtns.Count ? Convert.ToString(visBtns[idx + 1].Content) : "";
                     bool order = smashPage ? prev.StartsWith("Install Mod from Link") && next == "Check Conflicts"
-                                           : prev.StartsWith("Check") && next.StartsWith("Install from Link");
+                                           : prev.StartsWith("Check") && (next.StartsWith("Install from File/Folder") || next.StartsWith("Install from Link"));
                     double right = pb != null ? pb.TranslatePoint(new Point(pb.ActualWidth, 0), win).X : 9999;
                     bool fit = pb != null && right <= win.ActualWidth;
                     pb.IsEnabled = false; Pump(win);

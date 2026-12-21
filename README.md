@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.28
+
+- **Google Drive–style full-window Drag-and-Drop Mod Installer (both pages):** dragging any file or folder over the window shows a full-window translucent blue glass overlay with a glowing blue perimeter border, centered upload icon, and drop prompt. Dropping auto-detects ARCropolis Smash mod folders/archives (`.zip`/`.7z`/`.rar`), Skyline `.nro` plugins, Tesla `.ovl` overlays, Switch homebrew `.nro` apps, and SD-root `.zip` packages (`atmosphere/`, `switch/`, `ultimate/`, `bootloader/`).
+- **Pre-install conflict check & dark Confirmation Preview Dialog:** checks conflicts and overwrites before copying anything, displays the detected mod name, type, target destination, any conflicts/warnings, and (for ARCropolis mods) an optional checkbox to enable the mod in the active ARCropolis profile right away. Cancel aborts with zero changes; Install copies/extracts, updates the active preset if checked, and refreshes the mod list in place.
+- **Light-blue `Install from File/Folder…` toolbar button:** placed right before `Install Mod from Link…` on Smash Mods and right before `Install from Link…` on Switch Mods, feeding into the exact same auto-detect, conflict-check, and confirmation-preview installer flow.
+- **`Support Me` (Ko-fi) button:** compact button with a Ko-fi heart/coffee icon and rose/coral accent in the top-right corner of the top header section on both pages, opening `https://ko-fi.com/cindyplays`.
+- **Pairwise `Enable All` conflict check:** `Enable All` now also detects conflicts among disabled mods being enabled together, even when all mods in the category start disabled.
+- New `--test-v1428` self-test suite; all 28 suites pass.
+
 ## What's new in v1.4.27
 
 - **Two search bars in Popular Mods (both pages):** a prominent global **Search** bar in the top-right of the Popular Mods header (search box + `Search` + `Clear`). Enter or `Search` runs a live online search across all Super Smash Bros. Ultimate mods on GameBanana (not limited to any category) or Switch homebrew/plugins on GitHub, showing up to 20 results with the same thumbnail cards, click-to-expand lightbox, safety badges and `Install`/`Installed` buttons. `Clear` returns to the Popular Top 20 list. A second **filter** box right under the category/sort tabs live-filters the currently displayed list as you type (no network) and has a quick `✕` clear button. All inputs stay dark-themed.

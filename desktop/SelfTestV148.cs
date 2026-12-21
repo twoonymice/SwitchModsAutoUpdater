@@ -51,13 +51,17 @@ namespace SwitchAutoUpdater
         public static int Run(string workDir)
         {
             Directory.CreateDirectory(workDir);
+            string prevBase148 = Program.BaseDir;
+            string dstCat = Path.Combine(Path.GetFullPath(workDir), "sources_catalog.json");
+            string srcCat = Path.Combine(prevBase148, "sources_catalog.json");
+            if (!File.Exists(dstCat) && File.Exists(srcCat)) File.Copy(srcCat, dstCat, true);
             Program.BaseDir = Path.GetFullPath(workDir);
             var log = new List<string>();
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
             // 1. Version
-            check("1. App version is 1.4.8", RemoteSources.AppVersion == "1.4.27" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.27.0",
+            check("1. App version is 1.4.8", RemoteSources.AppVersion == "1.4.28" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.28.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2. Catalog wiring

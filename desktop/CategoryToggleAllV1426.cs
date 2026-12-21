@@ -63,20 +63,45 @@ namespace SwitchAutoUpdater
                     var targets = arcRows.Where(r => DisableToggle.IsDisabledRow(r) != disable).ToList();
                     if (!disable && targets.Count > 0 && fs != null)
                     {
-                        // Conflict check before enabling: warn if enabling these mods introduces conflicts.
+                        // v1.4.28: Conflict check before enabling: check each target against already-enabled mods
+                        // AND pairwise among the disabled mods being enabled together.
                         var merged = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                        var targetFiles = new List<KeyValuePair<string, HashSet<string>>>();
+                        var pairwiseSkip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        Action<string, IEnumerable<string>> addConflicts = (modKey, paths) =>
+                        {
+                            List<string> list;
+                            if (!merged.TryGetValue(modKey, out list)) { list = new List<string>(); merged[modKey] = list; }
+                            foreach (var p in paths)
+                                if (!list.Contains(p, StringComparer.OrdinalIgnoreCase)) list.Add(p);
+                        };
                         foreach (var r in targets)
                         {
                             string f = ModConflictDetector.ExtractModFolderName(r);
                             if (string.IsNullOrEmpty(f)) continue;
+                            string clean = f.TrimStart('.');
                             try
                             {
-                                var files = ModConflictDetector.ScanSingleMod(fs, "ultimate/mods/" + f.TrimStart('.'), CancellationToken.None);
-                                var cr = ModConflictDetector.CheckIncomingAgainstEnabled(f.TrimStart('.'), files, fs, false, null, CancellationToken.None);
+                                var files = ModConflictDetector.ScanSingleMod(fs, "ultimate/mods/" + clean, CancellationToken.None);
+                                targetFiles.Add(new KeyValuePair<string, HashSet<string>>(clean, files));
+                                var cr = ModConflictDetector.CheckIncomingAgainstEnabled(clean, files, fs, false, null, CancellationToken.None);
                                 if (cr != null && cr.HasConflicts)
-                                    foreach (var kv in cr.ConflictsByMod) merged[kv.Key] = kv.Value;
+                                    foreach (var kv in cr.ConflictsByMod) addConflicts(kv.Key, kv.Value);
                             }
                             catch { }
+                        }
+                        for (int i = 0; i < targetFiles.Count; i++)
+                        {
+                            for (int j = i + 1; j < targetFiles.Count; j++)
+                            {
+                                var overlap = targetFiles[i].Value.Where(p => targetFiles[j].Value.Contains(p)).ToList();
+                                if (overlap.Count > 0)
+                                {
+                                    addConflicts(targetFiles[i].Key, overlap);
+                                    addConflicts(targetFiles[j].Key, overlap);
+                                    pairwiseSkip.Add(targetFiles[j].Key);
+                                }
+                            }
                         }
                         if (merged.Count > 0)
                         {
@@ -94,6 +119,8 @@ namespace SwitchAutoUpdater
                                     var dRes = ArcPresetToggleV1422.Handles(synth) ? ArcPresetToggleV1422.Run(synth, fs, target, null) : DisableToggle.Run(synth, target, null);
                                     if (dRes.Ok) { alsoDisabled.Add(cf); ModConflictDetector.Cache.RemoveMod(cf); }
                                 }
+                                if (pairwiseSkip.Count > 0)
+                                    targets = targets.Where(r => !pairwiseSkip.Contains((ModConflictDetector.ExtractModFolderName(r) ?? "").TrimStart('.'))).ToList();
                             }
                         }
                     }
