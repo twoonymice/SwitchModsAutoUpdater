@@ -164,7 +164,7 @@ namespace SwitchAutoUpdater
                 BrowserLinks.OpenHookForTest = u => { opened.Add(u); return true; };   // never launch a real browser
 
                 check("1. App version is 1.4.36 (1.4.37.0)",
-                    RemoteSources.AppVersion == "1.4.37" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.37.0",
+                    RemoteSources.AppVersion == "1.4.38" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.38.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 win = new MainWindow(true);

@@ -114,7 +114,7 @@ namespace SwitchAutoUpdater
             MainWindow win = null;
             try
             {
-                check("1. App version is 1.4.26 (1.4.26.0)", RemoteSources.AppVersion == "1.4.37" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.37.0",
+                check("1. App version is 1.4.26 (1.4.26.0)", RemoteSources.AppVersion == "1.4.38" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.38.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd");

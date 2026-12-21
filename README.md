@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.38
+
+- **Live Switch connection / offline status:** the connection label in the top header (Switch Mods and Smash Mods pages) now updates by itself. A lightweight background check runs every 7 s, and right away when the app window is activated again if the last check is more than 3 s old. Before, the label only changed after a scan, ping or script run, so after undocking the Switch it could keep saying "Connected" for a long time.
+  - **Wi-Fi FTP:** a fast TCP connect (900 ms timeout) to the last known Switch address and FTP port; the socket is closed immediately, with no FTP login. Two failed checks in a row are needed to change Connected to Offline, so a short Wi-Fi hiccup does not make the label flicker, and an undocked Switch shows Offline within about 15 s. The first successful check changes Offline back to Connected.
+  - **SD card:** if the SD card drive the last scan used is removed or unplugged, the label changes to Offline right away, or to "Connected at ..." if the Switch answers over Wi-Fi FTP.
+  - The check runs off the UI thread, never overlaps itself, and is skipped while a scan, update, install, toggle, push or ping is running, so it never replaces an active progress message. The connection label stays on one line (ellipsis, full text in the tooltip), so it never makes the header taller at 1366px or 1040px.
+- New `--test-v1438` self-test suite; all 38 suites pass (438 checks).
+
 ## What's new in v1.4.37
 
 - **Profile selector in `+ New Workspace`:** the New ARCropolis Workspace dialog now has a dark **Profile:** dropdown near the top listing every Switch user profile found on the SD card / FTP (`ultimate/arcropolis/config/<uid>/...`), labeled like the main ARCropolis picker (`Profile N (…tail)`), with its workspace count, `(Latest)` for the newest profile and `(current)` for the selected one. It defaults to the currently active profile (and is still shown when there is only one). Switching profile updates the destination preview and the "Copy Current Workspace" source, and duplicate-name checks run against the chosen profile's workspaces. **Create Workspace** writes the new workspace into the chosen profile's folder and selects it in the ARCropolis dropdown.

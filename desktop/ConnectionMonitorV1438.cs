@@ -1,0 +1,337 @@
+// v1.4.38: live background Switch connection / offline monitor.
+// The header connection label ("● Connected at ...", "● SD card connected (...)", "● Not connected — ...") used to change only
+// when a scan, ping or script run finished, so after undocking / unplugging the Switch it could keep saying "Connected" for a long
+// time. A lightweight DispatcherTimer now re-checks the connection every 7 s (plus right away when the window is activated if the
+// last check is more than 3 s old). The probe itself runs on a thread-pool thread with a single-flight guard, is skipped while any
+// scan / update / install / toggle / push / ping is running, and never runs live during self-tests (the self-test drives the state
+// machine through an injectable probe).
+//   * SD card: the SD root the last scan used must still exist and still look like a Switch SD card. If it is gone the label flips
+//     to Offline immediately (or to Wi-Fi FTP when the Switch answers there).
+//   * Wi-Fi FTP: a fast TCP connect (900 ms timeout) to the last known Switch IP / port, closed right away (no FTP login, so ftpsrv
+//     session limits are never touched). Two consecutive failed probes are required to flip Connected -> Offline (no flicker on a
+//     brief Wi-Fi hiccup; an undocked Switch shows Offline within ~15 s). The first successful probe flips Offline -> Connected.
+using System;
+using System.IO;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace SwitchAutoUpdater
+{
+    public enum ConnKindV1438 { Unknown, Sd, Ftp, Offline }
+
+    public sealed class ConnProbeResultV1438
+    {
+        public bool SdPresent;
+        public string SdRoot = "";
+        public bool FtpTargetKnown;
+        public bool FtpReachable;
+        public string FtpEndpoint = "";
+        public bool FtpProbed;
+    }
+
+    // Pure, deterministic state machine (no UI, no I/O) so the self-test can drive it with an injected probe.
+    public sealed class ConnMonitorCoreV1438
+    {
+        public const int FtpFailuresToOffline = 2;
+        public ConnKindV1438 State = ConnKindV1438.Unknown;
+        public int ConsecutiveFtpFailures;
+        public string SdRoot = "";
+        public string FtpEndpoint = "";
+        public int ProbesRun, ProbesSkippedBusy;
+        public Func<ConnKindV1438, ConnProbeResultV1438> Probe;
+
+        public void NoteSd(string root) { State = ConnKindV1438.Sd; SdRoot = root ?? ""; ConsecutiveFtpFailures = 0; }
+        public void NoteFtp(string endpoint) { State = ConnKindV1438.Ftp; if (!string.IsNullOrEmpty(endpoint)) FtpEndpoint = endpoint; ConsecutiveFtpFailures = 0; }
+        public void NoteOffline() { State = ConnKindV1438.Offline; ConsecutiveFtpFailures = 0; }
+
+        // Runs one probe (unless busy) and applies its result. Returns true when the connection state changed.
+        public bool Step(bool busy)
+        {
+            if (busy) { ProbesSkippedBusy++; return false; }
+            if (Probe == null) return false;
+            ConnProbeResultV1438 r;
+            try { r = Probe(State); } catch { r = null; }
+            ProbesRun++;
+            if (r == null) return false;
+            return Apply(r);
+        }
+
+        public bool Apply(ConnProbeResultV1438 r)
+        {
+            var before = State;
+            if (!string.IsNullOrEmpty(r.FtpEndpoint)) FtpEndpoint = r.FtpEndpoint;
+            switch (State)
+            {
+                case ConnKindV1438.Sd:
+                    if (r.SdPresent) { if (!string.IsNullOrEmpty(r.SdRoot)) SdRoot = r.SdRoot; ConsecutiveFtpFailures = 0; break; }
+                    // SD card removed / unplugged: immediate.
+                    if (r.FtpTargetKnown && r.FtpReachable) { State = ConnKindV1438.Ftp; ConsecutiveFtpFailures = 0; }
+                    else State = ConnKindV1438.Offline;
+                    break;
+                case ConnKindV1438.Ftp:
+                    if (!r.FtpTargetKnown) break;   // nothing to probe -> leave the label alone
+                    if (r.FtpReachable) { ConsecutiveFtpFailures = 0; break; }
+                    ConsecutiveFtpFailures++;
+                    if (ConsecutiveFtpFailures >= FtpFailuresToOffline)
+                    {
+                        ConsecutiveFtpFailures = 0;
+                        if (r.SdPresent) { State = ConnKindV1438.Sd; SdRoot = r.SdRoot ?? ""; }
+                        else State = ConnKindV1438.Offline;
+                    }
+                    break;
+                default:   // Unknown / Offline
+                    if (r.SdPresent) { State = ConnKindV1438.Sd; SdRoot = r.SdRoot ?? ""; ConsecutiveFtpFailures = 0; }
+                    else if (r.FtpTargetKnown && r.FtpReachable) { State = ConnKindV1438.Ftp; ConsecutiveFtpFailures = 0; }
+                    else if (State == ConnKindV1438.Unknown && (r.FtpTargetKnown || r.FtpProbed)) State = ConnKindV1438.Offline;
+                    break;
+            }
+            return State != before;
+        }
+    }
+
+    public partial class MainWindow
+    {
+        internal const int ConnMonitorIntervalMsV1438 = 7000;
+        internal const int ConnMonitorActivateAfterMsV1438 = 3000;
+        internal const int ConnMonitorFtpTimeoutMsV1438 = 900;
+
+        readonly ConnMonitorCoreV1438 connCoreV1438 = new ConnMonitorCoreV1438();
+        DispatcherTimer connTimerV1438;
+        int connProbeFlightV1438;                 // single-flight guard (Interlocked)
+        bool connMonitorStoppedV1438;
+        DateTime connLastCheckUtcV1438 = DateTime.MinValue;
+        string connSdRootV1438 = "";              // SD root the last SD scan used
+        string connSdDescV1438 = "";
+        public int ConnMonitorUiUpdatesV1438 { get; private set; }
+        public ConnMonitorCoreV1438 ConnCoreForTestV1438 { get { return connCoreV1438; } }
+        public bool ConnMonitorTimerRunningForTestV1438 { get { return connTimerV1438 != null && connTimerV1438.IsEnabled; } }
+        public TextBlock LinkTextForTestV1438 { get { return linkText; } }
+        public bool LinkOnlineForTestV1438 { get { return linkOnline; } }
+        public string BusyTextValueForTestV1438 { get { return busyText != null ? busyText.Text : null; } }
+
+        // Self-test hook: runs one monitor step synchronously with the injected probe (core.Probe); updates the header label on change.
+        public bool ConnMonitorStepForTestV1438(bool forceBusy)
+        {
+            bool changed = connCoreV1438.Step(forceBusy || ConnMonitorBusyV1438());
+            if (changed) ApplyConnMonitorUiV1438(null);
+            return changed;
+        }
+        public void ApplyConnMonitorUiForTestV1438() { ApplyConnMonitorUiV1438(null); }
+        public void SetBusyForTestV1438(bool on) { SetBusy(on, on ? "Self-test operation" : null); }
+
+        // Called once from the constructor.
+        internal void InitConnMonitorV1438()
+        {
+            Closed += (s, e) => StopConnMonitorV1438();
+            // Never start live probing in self-tests / test windows.
+            if (isTestMode || Program.SelfTestRunV1422) return;
+            connTimerV1438 = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(ConnMonitorIntervalMsV1438) };
+            connTimerV1438.Tick += (s, e) => RequestConnCheckV1438(false);
+            Activated += (s, e) =>
+            {
+                if ((DateTime.UtcNow - connLastCheckUtcV1438).TotalMilliseconds > ConnMonitorActivateAfterMsV1438) RequestConnCheckV1438(false);
+            };
+            connTimerV1438.Start();
+        }
+
+        internal void StopConnMonitorV1438()
+        {
+            connMonitorStoppedV1438 = true;
+            try { if (connTimerV1438 != null) connTimerV1438.Stop(); } catch { }
+        }
+
+        bool ConnMonitorBusyV1438()
+        {
+            return busy || scanLoading || externalWriteV1435;
+        }
+
+        // ---- hooks from the existing scan / ping paths (UI thread) ----
+        internal void NoteConnSourceV1438(string kind, string sourceDescription, string ftpEndpoint)
+        {
+            try
+            {
+                if (kind == "sd")
+                {
+                    string d = sourceDescription ?? "";
+                    connSdDescV1438 = d;
+                    connSdRootV1438 = d.StartsWith("SD card drive ", StringComparison.Ordinal) ? d.Substring(14).Trim() : "";
+                    connCoreV1438.NoteSd(connSdRootV1438);
+                }
+                else if (kind == "ftp")
+                {
+                    connCoreV1438.NoteFtp(ftpEndpoint);
+                }
+                connLastCheckUtcV1438 = DateTime.UtcNow;
+            }
+            catch { }
+        }
+
+        internal void NoteConnFtpLinkV1438(bool online, string ipPort)
+        {
+            if (online) connCoreV1438.NoteFtp(ipPort); else connCoreV1438.NoteOffline();
+            connLastCheckUtcV1438 = DateTime.UtcNow;
+        }
+
+        internal void NoteConnOfflineV1438() { if (connCoreV1438.State != ConnKindV1438.Sd) { connCoreV1438.NoteOffline(); connLastCheckUtcV1438 = DateTime.UtcNow; } }
+
+        // ---- scheduling ----
+        void RequestConnCheckV1438(bool force)
+        {
+            if (connMonitorStoppedV1438) return;
+            if (ConnMonitorBusyV1438()) { connCoreV1438.ProbesSkippedBusy++; return; }
+            if (Interlocked.CompareExchange(ref connProbeFlightV1438, 1, 0) != 0) return;   // a probe is already running
+            connLastCheckUtcV1438 = DateTime.UtcNow;
+            var startState = connCoreV1438.State;
+            string sdRoot = connSdRootV1438;
+            string ftpEp = connCoreV1438.FtpEndpoint;
+            string lastIp = lastKnownIp;
+            Task.Factory.StartNew(() =>
+            {
+                ConnProbeResultV1438 res = null;
+                try { res = ProbeConnectionV1438(startState, sdRoot, ftpEp, lastIp); } catch { res = null; }
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            if (connMonitorStoppedV1438 || res == null) return;
+                            connCoreV1438.ProbesRun++;
+                            // An operation started meanwhile (or the scan changed the state): drop this stale result.
+                            if (ConnMonitorBusyV1438() || connCoreV1438.State != startState) return;
+                            if (connCoreV1438.Apply(res)) ApplyConnMonitorUiV1438(res);
+                        }
+                        finally { Interlocked.Exchange(ref connProbeFlightV1438, 0); }
+                    }));
+                }
+                catch { Interlocked.Exchange(ref connProbeFlightV1438, 0); }
+            });
+        }
+
+        // Background thread: no UI access, no FTP login, never logs hosts / credentials.
+        internal static ConnProbeResultV1438 ProbeConnectionV1438(ConnKindV1438 state, string sdRoot, string ftpEndpoint, string lastIp)
+        {
+            var r = new ConnProbeResultV1438();
+            AppSettings s;
+            try { s = AppSettings.Load(); } catch { s = new AppSettings(); }
+            string mode = (s.ConnectionMode ?? "auto").ToLowerInvariant();
+
+            // SD card
+            if (mode != "ftp")
+            {
+                if (state == ConnKindV1438.Sd && !string.IsNullOrEmpty(sdRoot))
+                {
+                    if (SdRootValidV1438(sdRoot)) { r.SdPresent = true; r.SdRoot = sdRoot; }
+                }
+                else if (state != ConnKindV1438.Sd)
+                {
+                    try
+                    {
+                        var found = new System.Collections.Generic.List<string>();
+                        if (!string.IsNullOrEmpty(s.SdDrive) && LocalSdFs.LooksLikeSwitchSd(s.SdDrive)) found.Add(s.SdDrive);
+                        else found.AddRange(LocalSdFs.FindSwitchSdDrives());
+                        if (found.Count > 0) { r.SdPresent = true; r.SdRoot = found[0]; }
+                    }
+                    catch { }
+                }
+                else
+                {
+                    // SD state without a remembered root: any Switch SD drive still present?
+                    try { var f = LocalSdFs.FindSwitchSdDrives(); if (f.Count > 0) { r.SdPresent = true; r.SdRoot = f[0]; } } catch { }
+                }
+            }
+
+            // Wi-Fi FTP: only when the SD card is not the (still present) source.
+            bool sdIsSource = state == ConnKindV1438.Sd && r.SdPresent;
+            if (!sdIsSource && mode != "sd")
+            {
+                string host = ""; int port = s.FtpPort > 0 ? s.FtpPort : 5000;
+                if (!string.IsNullOrEmpty(ftpEndpoint))
+                {
+                    int c = ftpEndpoint.LastIndexOf(':');
+                    host = c > 0 ? ftpEndpoint.Substring(0, c) : ftpEndpoint;   // port always comes from Settings (FtpPort)
+                }
+                if (host.Length == 0 && !string.IsNullOrEmpty(s.FtpHost)) host = s.FtpHost;
+                if (host.Length == 0 && !string.IsNullOrEmpty(lastIp)) host = lastIp;
+                if (host.Length == 0) { try { host = Heartbeat.CachedIp() ?? ""; } catch { } }
+                if (host.Length > 0)
+                {
+                    r.FtpTargetKnown = true;
+                    r.FtpEndpoint = host + ":" + port;
+                    r.FtpProbed = true;
+                    r.FtpReachable = TcpProbeV1438(host, port, ConnMonitorFtpTimeoutMsV1438);
+                }
+            }
+            return r;
+        }
+
+        internal static bool SdRootValidV1438(string root)
+        {
+            try { return !string.IsNullOrEmpty(root) && Directory.Exists(root) && LocalSdFs.LooksLikeSwitchSd(root); }
+            catch { return false; }
+        }
+
+        // Fast TCP connect with timeout; the socket is closed immediately (no FTP login).
+        internal static bool TcpProbeV1438(string host, int port, int timeoutMs)
+        {
+            TcpClient c = null;
+            try
+            {
+                c = new TcpClient();
+                var ar = c.BeginConnect(host, port, null, null);
+                if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) return false;
+                c.EndConnect(ar);
+                return c.Connected;
+            }
+            catch { return false; }
+            finally { try { if (c != null) c.Close(); } catch { } }
+        }
+
+        FrameworkElement linkInfoPanelV1438;
+        // Caps the connection label to the width of its WrapPanel so the single-line ellipsized text never widens the header.
+        internal void CapLinkTextWidthV1438()
+        {
+            if (linkText == null) return;
+            if (linkInfoPanelV1438 == null) linkInfoPanelV1438 = linkText.Parent as FrameworkElement;
+            if (linkInfoPanelV1438 == null) return;
+            double w = linkInfoPanelV1438.ActualWidth - linkText.Margin.Left - linkText.Margin.Right;
+            if (w <= 40) return;
+            if (double.IsNaN(linkText.MaxWidth) || Math.Abs(linkText.MaxWidth - w) > 0.5) linkText.MaxWidth = Math.Floor(w);
+        }
+
+        // ---- UI ----
+        internal void ApplyConnMonitorUiV1438(ConnProbeResultV1438 r)
+        {
+            if (linkText == null || ConnMonitorBusyV1438()) return;
+            var st = connCoreV1438.State;
+            if (st == ConnKindV1438.Sd)
+            {
+                string root = !string.IsNullOrEmpty(connCoreV1438.SdRoot) ? connCoreV1438.SdRoot : (r != null ? r.SdRoot : "");
+                string desc = (!string.IsNullOrEmpty(connSdDescV1438) && string.Equals(connSdRootV1438.TrimEnd('\\', '/'), (root ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                    ? connSdDescV1438 : new LocalSdFs(root ?? "").Describe();
+                linkText.Text = "● SD card connected (" + desc + ")";
+                linkText.Foreground = Green;
+                linkOnline = false;
+                if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
+                if (!string.IsNullOrEmpty(root)) { connSdRootV1438 = root; connSdDescV1438 = desc; }
+            }
+            else if (st == ConnKindV1438.Ftp)
+            {
+                string ep = !string.IsNullOrEmpty(connCoreV1438.FtpEndpoint) ? connCoreV1438.FtpEndpoint : (r != null ? r.FtpEndpoint : "");
+                SetLink(true, ep);
+            }
+            else if (st == ConnKindV1438.Offline)
+            {
+                SetLink(false, null);
+                linkText.ToolTip = "Switch offline — last checked " + DateTime.Now.ToString("h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + " by the background connection monitor";
+                if (hbText != null) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Muted; }
+            }
+            ConnMonitorUiUpdatesV1438++;
+        }
+    }
+}

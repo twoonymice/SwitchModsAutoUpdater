@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.37.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.37.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.38.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.38.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1438")
+            {
+                return SelfTestV1438.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1437")
             {
@@ -796,7 +801,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.37";
+        public const string AppVersion = "1.4.38";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1298,6 +1303,7 @@ namespace SwitchAutoUpdater
             checkRequestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
             checkRequestTimer.Tick += (s, e) => PollCheckRequestAsync();
             checkRequestTimer.Start();
+            InitConnMonitorV1438();   // v1.4.38: live background Switch connection / offline monitor
         }
 
         // v1.4.23: Instant offline-first hydration from local cache (switch/smash) with "Loading…" on online columns.
@@ -1597,6 +1603,11 @@ namespace SwitchAutoUpdater
             linkText = MakeText("Checking Switch Wi-Fi connection…", 13, Muted, FontWeights.SemiBold);
             linkText.HorizontalAlignment = HorizontalAlignment.Right;
             linkText.TextAlignment = TextAlignment.Right;
+            // v1.4.38: the connection label now also changes in the background; keep it on one line (ellipsis + full-text tooltip)
+            // so a long "Not connected — ..." label can never wrap and grow the header on narrow windows (e.g. 1040px).
+            linkText.TextWrapping = TextWrapping.NoWrap;
+            linkText.TextTrimming = TextTrimming.CharacterEllipsis;
+            linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
             var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
             hbText = MakeText("Smash Heartbeat: checking…", 12, Muted); hbText.Margin = new Thickness(0, 0, 16, 0);
             checkedText = MakeText("Last Checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
@@ -2495,6 +2506,7 @@ namespace SwitchAutoUpdater
                         scanLoading = false;
                         StopProgress(null);
                         scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
+                        NoteConnOfflineV1438();   // v1.4.38
                         SetBusy(false, null);
                         if (targetPage == AppPage.Switch && File.Exists(Program.ScriptPath)) RunScript(label + " (backend fallback)", fallbackArgs, true);
                         else { SetLink(false, null); AppendLog(NotConnectedMsg + ", or insert the Switch SD card into this PC."); }
@@ -2515,6 +2527,7 @@ namespace SwitchAutoUpdater
                     scanText.Text = "Scanned: " + scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
                     else if (kindRef == "sd") { linkText.Text = "● SD card connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
+                    NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ApplyStarterCta(missingRef, targetPage);
                 }));
 
@@ -3901,6 +3914,7 @@ namespace SwitchAutoUpdater
 
         void SetLink(bool online, string ipPort)
         {
+            NoteConnFtpLinkV1438(online, ipPort);   // v1.4.38
             linkOnline = online;
             if (connectBanner != null) connectBanner.Visibility = online ? Visibility.Collapsed : Visibility.Visible;
             if (online)
