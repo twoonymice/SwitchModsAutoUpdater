@@ -1,0 +1,51 @@
+// v1.4.37: long status / last-action messages next to "Offline Push" (e.g. "Created ARCropolis workspace ...") never widen the
+// left header column, so the middle info WrapPanel never wraps onto extra lines and the top header never grows downward.
+// The status text is capped to the space left inside the title row's width, ellipsized (NoWrap + CharacterEllipsis), and the
+// full message is available as its tooltip.
+using System;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SwitchAutoUpdater
+{
+    public partial class MainWindow
+    {
+        Border headerBorderV1437;
+        FrameworkElement headerTitleRowV1437, headerPushRowV1437;
+        public Border HeaderBorderForTestV1437 { get { return headerBorderV1437; } }
+        public TextBlock BusyTextForTestV1437 { get { return busyText; } }
+
+        internal void CapHeaderStatusWidthV1437()
+        {
+            try
+            {
+                if (busyText == null || headerTitleRowV1437 == null || headerPushRowV1437 == null) return;
+                var row = headerPushRowV1437 as Panel;
+                if (row == null) return;
+                double titleW = headerTitleRowV1437.ActualWidth;
+                if (titleW <= 0) return;
+                double used = 0;
+                foreach (UIElement c in row.Children)
+                {
+                    if (ReferenceEquals(c, busyText)) continue;
+                    var fe = c as FrameworkElement;
+                    if (fe == null || fe.Visibility == Visibility.Collapsed) continue;
+                    used += fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
+                }
+                double avail = Math.Floor(titleW - used - busyText.Margin.Left - busyText.Margin.Right);
+                if (avail < 24) avail = 24;
+                if (Math.Abs(busyText.MaxWidth - avail) > 0.5) busyText.MaxWidth = avail;
+                SyncHeaderStatusTipV1437();
+            }
+            catch { }
+        }
+
+        internal void SyncHeaderStatusTipV1437()
+        {
+            if (busyText == null) return;
+            string t = busyText.Text ?? "";
+            object tip = string.IsNullOrEmpty(t) ? null : (object)t;
+            if (!Equals(busyText.ToolTip, tip)) busyText.ToolTip = tip;
+        }
+    }
+}

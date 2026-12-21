@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.36.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.36.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.37.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.37.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1437")
+            {
+                return SelfTestV1437.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1436")
             {
@@ -791,7 +796,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.36";
+        public const string AppVersion = "1.4.37";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1568,6 +1573,21 @@ namespace SwitchAutoUpdater
             busyText.Margin = new Thickness(10, 0, 0, 0);
             busyText.VerticalAlignment = VerticalAlignment.Center;
             pushRow.Children.Add(busyText);
+            // v1.4.37: the left header column is Auto-sized, so a long status message (up to MaxWidth) widened it, squeezed the
+            // middle info WrapPanel and made that wrap onto extra lines -> the whole header grew downward. Cap the status text to
+            // the space left inside the title row's width so it ellipsizes instead, and keep the full text in its tooltip.
+            headerBorderV1437 = header;
+            headerTitleRowV1437 = titleRow;
+            headerPushRowV1437 = pushRow;
+            Action capStatusV1437 = () => CapHeaderStatusWidthV1437();
+            titleRow.SizeChanged += (s, e) => capStatusV1437();
+            pushRow.SizeChanged += (s, e) => capStatusV1437();
+            pushBtn.SizeChanged += (s, e) => capStatusV1437();
+            bundleBtnTop.SizeChanged += (s, e) => capStatusV1437();
+            pushInsteadBtn.IsVisibleChanged += (s, e) => capStatusV1437();
+            busyText.ToolTip = null;
+            ToolTipService.SetShowOnDisabled(busyText, true);
+            busyText.LayoutUpdated += (s, e) => SyncHeaderStatusTipV1437();   // v1.4.37: tooltip always mirrors the full status text
             leftCol.Children.Add(pushRow);
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
@@ -2858,6 +2878,7 @@ namespace SwitchAutoUpdater
             {
                 busyText.Text = doneNote ?? "";
                 busyText.Foreground = Green;
+                SyncHeaderStatusTipV1437();   // v1.4.37
             }
         }
 

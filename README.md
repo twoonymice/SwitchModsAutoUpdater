@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.37
+
+- **Profile selector in `+ New Workspace`:** the New ARCropolis Workspace dialog now has a dark **Profile:** dropdown near the top listing every Switch user profile found on the SD card / FTP (`ultimate/arcropolis/config/<uid>/...`), labeled like the main ARCropolis picker (`Profile N (…tail)`), with its workspace count, `(Latest)` for the newest profile and `(current)` for the selected one. It defaults to the currently active profile (and is still shown when there is only one). Switching profile updates the destination preview and the "Copy Current Workspace" source, and duplicate-name checks run against the chosen profile's workspaces. **Create Workspace** writes the new workspace into the chosen profile's folder and selects it in the ARCropolis dropdown.
+- **Header no longer grows for long status messages:** long green status / last-action messages next to **Offline Push** (for example after creating a workspace) no longer widen the left header column, so the top header keeps its height. The message stays on one line with an ellipsis, and hovering shows the full text.
+- **Compact Fresh ftpsrv panel:** the **Fresh ftpsrv sysmodule** card in **How to Connect?** no longer keeps an empty status line at the bottom; the status appears only when there is a message, and the card hugs its buttons with balanced padding.
+- New `--test-v1437` self-test suite; all 37 suites pass (430 checks).
+
 ## What's new in v1.4.36
 
 - **Credits button:** a dark-glass **Credits** button now sits directly to the left of **Support Me** on the top row of the top-right header on both the Switch Mods and Smash Mods pages (`Credits` | `Support Me`, with `GitHub: MoonyTwice` and `Discord: MoonySB` right-aligned below). It fits at 1366px and 1040px without colliding with the title, and it stays enabled while a page is loading/scanning and during SD/FTP writes.

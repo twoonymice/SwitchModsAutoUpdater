@@ -91,6 +91,7 @@ namespace SwitchAutoUpdater
             if (busyText == null) return;
             busyText.Text = msg;
             busyText.Foreground = Green;
+            SyncHeaderStatusTipV1437();   // v1.4.37
         }
     }
 }

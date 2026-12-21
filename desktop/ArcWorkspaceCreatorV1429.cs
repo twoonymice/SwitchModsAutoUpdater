@@ -192,22 +192,42 @@ namespace SwitchAutoUpdater
     // Dark dialog: name + starting mod list.
     public class ArcNewWorkspaceDialogV1429 : Window
     {
-        public class Decision { public bool Confirmed; public string Name = ""; public ArcWorkspaceStartV1429 Start = ArcWorkspaceStartV1429.Empty; }
+        public class Decision { public bool Confirmed; public string Name = ""; public ArcWorkspaceStartV1429 Start = ArcWorkspaceStartV1429.Empty; public string ProfileDir = ""; }   // v1.4.37: chosen profile dir
         public static Func<List<string>, string, Decision> DecisionHookForTest = null;
+
+        // v1.4.37: one Switch user profile (sd:/ultimate/arcropolis/config/<uid>/<uid>/) offered in the Profile dropdown.
+        public class ProfileOptionV1437
+        {
+            public string Dir = "", Label = "", CopyWorkspace = "";
+            public List<string> ExistingNames = new List<string>();
+            public override string ToString() { return Label; }
+        }
 
         TextBox nameBox;
         TextBlock errorText;
         RadioButton rbEmpty, rbCopy, rbWifi;
-        readonly List<string> existing;
+        List<string> existing;
         readonly ISwitchFs fs;
-        readonly string dir;
+        string dir;
+        // v1.4.37: Profile dropdown
+        ComboBox profileBoxV1437;
+        TextBlock destTextV1437;
+        readonly List<ProfileOptionV1437> profilesV1437;
+        public ComboBox ProfileBoxForTestV1437 { get { return profileBoxV1437; } }
+        public TextBlock DestTextForTestV1437 { get { return destTextV1437; } }
+        public RadioButton CopyRadioForTestV1437 { get { return rbCopy; } }
+        public ProfileOptionV1437 SelectedProfileV1437 { get { return profileBoxV1437 != null ? profileBoxV1437.SelectedItem as ProfileOptionV1437 : null; } }
         public Decision Result = new Decision();
 
         public TextBox NameBoxForTest { get { return nameBox; } }
         public TextBlock ErrorTextForTest { get { return errorText; } }
 
         public ArcNewWorkspaceDialogV1429(Window owner, List<string> existingNames, string currentWorkspace, ISwitchFs fs_, string dir_)
+            : this(owner, existingNames, currentWorkspace, fs_, dir_, null) { }
+
+        public ArcNewWorkspaceDialogV1429(Window owner, List<string> existingNames, string currentWorkspace, ISwitchFs fs_, string dir_, List<ProfileOptionV1437> profiles_)
         {
+            profilesV1437 = profiles_;
             existing = existingNames ?? new List<string>();
             fs = fs_; dir = dir_;
             Title = "New ARCropolis Workspace";
@@ -224,6 +244,29 @@ namespace SwitchAutoUpdater
 
             var root = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
             root.Children.Add(new TextBlock { Text = "Create a New ARCropolis Workspace", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = fg, Margin = new Thickness(0, 0, 0, 10) });
+            // v1.4.37: Profile selector near the top of the dialog.
+            if (profilesV1437 != null && profilesV1437.Count > 0)
+            {
+                var prow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
+                var pl = new TextBlock { Text = "Profile:", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                DockPanel.SetDock(pl, Dock.Left);
+                prow.Children.Add(pl);
+                profileBoxV1437 = new ComboBox
+                {
+                    Height = 28, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush(Color.FromRgb(0x23, 0x27, 0x33)), Foreground = fg,
+                    ToolTip = "Switch user profile (sd:/ultimate/arcropolis/config/<uid>/) that the new workspace is created in."
+                };
+                ComboThemeV1424.ApplyToCombo(profileBoxV1437);
+                foreach (var po in profilesV1437) profileBoxV1437.Items.Add(po);
+                var pre = profilesV1437.FirstOrDefault(po => po.Dir == dir) ?? profilesV1437[0];
+                profileBoxV1437.SelectedItem = pre;
+                prow.Children.Add(profileBoxV1437);
+                root.Children.Add(prow);
+                destTextV1437 = new TextBlock { Text = "", Foreground = muted, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+                root.Children.Add(destTextV1437);
+                ApplyProfileV1437(pre, existingNames);
+            }
             root.Children.Add(new TextBlock { Text = "Workspace name", Foreground = muted, Margin = new Thickness(0, 0, 0, 4) });
             nameBox = new TextBox
             {
@@ -241,6 +284,8 @@ namespace SwitchAutoUpdater
             Func<string, bool, RadioButton> mk = (label, chk) => new RadioButton { Content = label, Foreground = fg, IsChecked = chk, GroupName = "start", Margin = new Thickness(0, 3, 0, 3) };
             rbEmpty = mk("Empty (all mods disabled)", true);
             rbCopy = mk("Copy Current Workspace" + (string.IsNullOrEmpty(currentWorkspace) ? "" : " (" + currentWorkspace + ")"), false);
+            if (profileBoxV1437 != null && SelectedProfileV1437 != null && !string.IsNullOrEmpty(SelectedProfileV1437.CopyWorkspace))
+                rbCopy.Content = "Copy Current Workspace (" + SelectedProfileV1437.CopyWorkspace + ")";
             rbWifi = mk("Wi-Fi Safe Mods Only", false);
             cs.Children.Add(rbEmpty); cs.Children.Add(rbCopy); cs.Children.Add(rbWifi);
             card.Child = cs;
@@ -257,11 +302,14 @@ namespace SwitchAutoUpdater
             cancel.Click += (s, e) => { Result.Confirmed = false; try { DialogResult = false; } catch { } Close(); };
             create.Click += (s, e) =>
             {
+                var selP = SelectedProfileV1437;   // v1.4.37: validate against the chosen target profile
+                if (selP != null) { dir = selP.Dir; existing = selP.ExistingNames ?? new List<string>(); }
                 string err = ArcWorkspaceCreatorV1429.ValidateName(nameBox.Text, existing, fs, dir);
                 if (err != null) { errorText.Text = err; nameBox.Focus(); return; }
                 Result.Confirmed = true;
                 Result.Name = nameBox.Text.Trim();
                 Result.Start = rbCopy.IsChecked == true ? ArcWorkspaceStartV1429.CopyCurrent : rbWifi.IsChecked == true ? ArcWorkspaceStartV1429.WifiSafeOnly : ArcWorkspaceStartV1429.Empty;
+                Result.ProfileDir = dir ?? "";
                 try { DialogResult = true; } catch { }
                 Close();
             };
@@ -269,6 +317,40 @@ namespace SwitchAutoUpdater
             root.Children.Add(btns);
             Content = root;
             Loaded += (s, e) => nameBox.Focus();
+            if (profileBoxV1437 != null)
+                profileBoxV1437.SelectionChanged += (s, e) =>
+                {
+                    var po = SelectedProfileV1437;
+                    if (po == null) return;
+                    ApplyProfileV1437(po, null);
+                    if (errorText != null && !string.IsNullOrEmpty(nameBox.Text))
+                        errorText.Text = ArcWorkspaceCreatorV1429.ValidateName(nameBox.Text, existing, fs, dir) ?? "";
+                    else if (errorText != null) errorText.Text = "";
+                };
+        }
+
+        // v1.4.37: point the dialog at a profile: existing names for duplicate checks, destination preview, copy label.
+        void ApplyProfileV1437(ProfileOptionV1437 po, List<string> fallbackExisting)
+        {
+            if (po == null) return;
+            dir = po.Dir;
+            existing = po.ExistingNames ?? fallbackExisting ?? new List<string>();
+            if (destTextV1437 != null)
+            {
+                string nm = nameBox != null ? (nameBox.Text ?? "").Trim() : "";
+                destTextV1437.Text = "Destination: sd:/" + po.Dir + "/" + (nm.Length > 0 ? nm : "<name>") + "   ·   existing workspaces: " + string.Join(", ", existing.ToArray());
+                destTextV1437.ToolTip = destTextV1437.Text;
+            }
+            if (rbCopy != null) rbCopy.Content = "Copy Current Workspace" + (string.IsNullOrEmpty(po.CopyWorkspace) ? "" : " (" + po.CopyWorkspace + ")");
+            if (nameBox != null && destHookedV1437 == false) { destHookedV1437 = true; nameBox.TextChanged += (s, e) => { var p2 = SelectedProfileV1437; if (p2 != null) ApplyProfileV1437PreviewOnly(p2); }; }
+        }
+        bool destHookedV1437 = false;
+        void ApplyProfileV1437PreviewOnly(ProfileOptionV1437 po)
+        {
+            if (destTextV1437 == null || po == null) return;
+            string nm = (nameBox.Text ?? "").Trim();
+            destTextV1437.Text = "Destination: sd:/" + po.Dir + "/" + (nm.Length > 0 ? nm : "<name>") + "   ·   existing workspaces: " + string.Join(", ", (po.ExistingNames ?? new List<string>()).ToArray());
+            destTextV1437.ToolTip = destTextV1437.Text;
         }
     }
 
@@ -322,6 +404,8 @@ namespace SwitchAutoUpdater
             return fs;
         }
 
+        ISwitchFs OpenArcFsSafeV1437() { try { return OpenArcFsV1429(); } catch { return null; } }
+
         List<string> WifiSafeFoldersV1429()
         {
             var res = new List<string>();
@@ -353,19 +437,70 @@ namespace SwitchAutoUpdater
                 if (ArcNewWorkspaceDialogV1429.DecisionHookForTest != null) d = ArcNewWorkspaceDialogV1429.DecisionHookForTest(existing, cur != null ? cur.Workspace : "");
                 else
                 {
-                    var dlg = new ArcNewWorkspaceDialogV1429(this, existing, cur != null ? cur.Workspace : "", fs, dir);
+                    var profiles = BuildNewWorkspaceProfilesV1437(fs, cur);   // v1.4.37
+                    var dlg = new ArcNewWorkspaceDialogV1429(this, existing, cur != null ? cur.Workspace : "", fs, dir, profiles);
+                    LastNewWorkspaceDialogForTestV1437 = dlg;
                     dlg.ShowDialog();
                     d = dlg.Result;
                 }
                 if (d == null || !d.Confirmed) { AppendLog("New ARCropolis workspace cancelled."); return; }
-                CreateArcWorkspaceV1429(d.Name, d.Start);
+                CreateArcWorkspaceV1429(d.Name, d.Start, d.ProfileDir);   // v1.4.37: chosen profile
             }
             catch (Exception ex) { AppendLog("Could not open New Workspace dialog: " + ex.Message); }
         }
 
-        public void CreateArcWorkspaceV1429(string name, ArcWorkspaceStartV1429 start)
+        public ArcNewWorkspaceDialogV1429 LastNewWorkspaceDialogForTestV1437;
+
+        // v1.4.37: every discovered Switch profile (ARCropolis user config dir) with a friendly label matching the
+        // main ARCropolis picker ("Profile N (…tail)"), its workspace count, "(Latest)" for the newest profile,
+        // and a "(current)" tag on the currently selected profile.
+        public List<ArcNewWorkspaceDialogV1429.ProfileOptionV1437> BuildNewWorkspaceProfilesV1437(ISwitchFs fs, ArcWorkspaceChoice cur)
         {
-            var cur = CurrentArcChoiceV1429();
+            var res = new List<ArcNewWorkspaceDialogV1429.ProfileOptionV1437>();
+            var choices = new List<ArcWorkspaceChoice>();
+            if (fs != null) { try { choices = ArcPresetReader.ListChoices(fs) ?? new List<ArcWorkspaceChoice>(); } catch { choices = new List<ArcWorkspaceChoice>(); } }
+            if (choices.Count == 0) choices = new List<ArcWorkspaceChoice>(ArcPresetReader.LastChoices ?? new List<ArcWorkspaceChoice>());
+            if (cur != null && !string.IsNullOrEmpty(cur.Dir) && !choices.Any(c => c != null && c.Dir == cur.Dir)) choices.Add(cur);
+            var dirs = choices.Where(c => c != null && !string.IsNullOrEmpty(c.Dir)).GroupBy(c => c.Dir)
+                .OrderBy(g => g.Min(c => c.ProfileRank <= 0 ? 99 : c.ProfileRank)).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+            foreach (var g in dirs)
+            {
+                var first = g.OrderBy(c => c.IsActiveWorkspace ? 0 : 1).First();
+                int rank = g.Min(c => c.ProfileRank <= 0 ? 99 : c.ProfileRank);
+                string tail = first.UidTail ?? "";
+                if (tail.Length == 0) { string uid = g.Key.Substring(g.Key.LastIndexOf('/') + 1); tail = uid.Length > 4 ? uid.Substring(uid.Length - 4) : uid; }
+                List<string> names;
+                if (fs != null) names = ArcWorkspaceCreatorV1429.ExistingWorkspaceNames(fs, g.Key);
+                else names = g.Select(c => c.Workspace).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
+                int wsCount = names.Count;
+                bool isCur = cur != null && cur.Dir == g.Key;
+                string copyWs;
+                if (isCur && !string.IsNullOrEmpty(cur.Workspace)) copyWs = cur.Workspace;
+                else { var act = g.FirstOrDefault(c => c.IsActiveWorkspace) ?? first; copyWs = act.Workspace; }
+                string label = "Profile " + rank + " (…" + tail + ") · " + wsCount + " workspace" + (wsCount == 1 ? "" : "s")
+                    + (rank == 1 && dirs.Count > 1 ? " (Latest)" : "") + (isCur ? " (current)" : "");
+                res.Add(new ArcNewWorkspaceDialogV1429.ProfileOptionV1437 { Dir = g.Key, Label = label, CopyWorkspace = copyWs ?? "", ExistingNames = names });
+            }
+            return res;
+        }
+
+        // v1.4.37: the ARCropolis choice used as the target/copy source for a chosen profile dir.
+        ArcWorkspaceChoice ChoiceForProfileDirV1437(string profileDir, ArcWorkspaceChoice cur, ISwitchFs fs)
+        {
+            if (string.IsNullOrEmpty(profileDir) || (cur != null && cur.Dir == profileDir)) return cur;
+            var list = new List<ArcWorkspaceChoice>();
+            if (fs != null) { try { list = ArcPresetReader.ListChoices(fs) ?? list; } catch { } }
+            if (!list.Any(c => c != null && c.Dir == profileDir)) list.AddRange(ArcPresetReader.LastChoices ?? new List<ArcWorkspaceChoice>());
+            var inDir = list.Where(c => c != null && c.Dir == profileDir).ToList();
+            var pick = inDir.FirstOrDefault(c => c.IsActiveWorkspace) ?? inDir.FirstOrDefault();
+            return pick ?? new ArcWorkspaceChoice { Dir = profileDir, Workspace = "Default", PresetFile = "presets" };
+        }
+
+        public void CreateArcWorkspaceV1429(string name, ArcWorkspaceStartV1429 start) { CreateArcWorkspaceV1429(name, start, null); }
+
+        public void CreateArcWorkspaceV1429(string name, ArcWorkspaceStartV1429 start, string profileDir)
+        {
+            var cur = ChoiceForProfileDirV1437(profileDir, CurrentArcChoiceV1429(), OpenArcFsSafeV1437());
             var wifi = WifiSafeFoldersV1429();
             NewWorkspaceDoneForTestV1429 = false;
             SetRowStatusMessage("Creating ARCropolis workspace \"" + (name ?? "").Trim() + "\"…");

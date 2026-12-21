@@ -69,6 +69,15 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- v1.4.35: fresh ftpsrv sysmodule ----------------
+        Border ftpsrvCardV1437;
+        public Border FtpsrvCardForTestV1437 { get { return ftpsrvCardV1437; } }
+        public TextBlock FtpsrvStatusTextForTestV1437 { get { return ftpsrvStatusV1435; } }
+        void SyncFtpsrvStatusVisibilityV1437()
+        {
+            if (ftpsrvStatusV1435 == null) return;
+            ftpsrvStatusV1435.Visibility = string.IsNullOrEmpty(ftpsrvStatusV1435.Text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         Button ftpsrvInstallBtnV1435, ftpsrvDownloadBtnV1435;
         TextBlock ftpsrvLinkV1435, ftpsrvStatusV1435;
         ProgressBar ftpsrvProgressV1435;
@@ -81,11 +90,12 @@ namespace SwitchAutoUpdater
 
         Border BuildFtpsrvCardV1435()
         {
-            var b = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
-            var sp = new StackPanel();
+            var b = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10), VerticalAlignment = VerticalAlignment.Top, Height = double.NaN };   // v1.4.37: hug content
+            ftpsrvCardV1437 = b;
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
             sp.Children.Add(new TextBlock { Text = "Fresh ftpsrv sysmodule (official ITotalJustice/ftpsrv release)", FontWeight = FontWeights.Bold, Foreground = Green, Margin = new Thickness(0, 0, 0, 5) });
             sp.Children.Add(new TextBlock { Text = "Puts the latest official ftpsrv sysmodule (atmosphere/contents/420000000000011B/) onto your Switch SD card. Uses the stock upstream files only and never changes an existing sd:/config/ftpsrv/config.ini.", Foreground = Fg, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
-            var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
+            var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };   // v1.4.37: no extra space under the buttons
             ftpsrvInstallBtnV1435 = MakeBtn(FtpsrvFreshV1435.InstallButtonText, true);
             ftpsrvInstallBtnV1435.Margin = new Thickness(0, 0, 8, 0);
             ftpsrvInstallBtnV1435.ToolTip = "Download the latest official ftpsrv sysmodule and extract it onto the detected Switch SD card (asks for the SD card drive/folder if none is detected).";
@@ -103,9 +113,10 @@ namespace SwitchAutoUpdater
             ftpsrvLinkV1435.MouseLeftButtonUp += (s, e) => FtpsrvFreshV1435.OpenReleasesPage();
             row.Children.Add(ftpsrvLinkV1435);
             sp.Children.Add(row);
-            ftpsrvProgressV1435 = new ProgressBar { Height = 6, IsIndeterminate = true, Visibility = System.Windows.Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 4), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
+            ftpsrvProgressV1435 = new ProgressBar { Height = 6, IsIndeterminate = true, Visibility = System.Windows.Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
             sp.Children.Add(ftpsrvProgressV1435);
-            ftpsrvStatusV1435 = new TextBlock { Text = "", Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            ftpsrvStatusV1435 = new TextBlock { Text = "", Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };   // v1.4.37: collapsed while empty
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock)).AddValueChanged(ftpsrvStatusV1435, (s, e) => SyncFtpsrvStatusVisibilityV1437());
             sp.Children.Add(ftpsrvStatusV1435);
             b.Child = sp;
             return b;
