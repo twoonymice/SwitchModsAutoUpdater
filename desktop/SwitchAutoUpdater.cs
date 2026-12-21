@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.20.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.20.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.21.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.21.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -213,6 +213,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1421")
+            {
+                return SelfTestV1421.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1420")
             {
@@ -704,7 +709,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.20";
+        public const string AppVersion = "1.4.21";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1216,6 +1221,8 @@ namespace SwitchAutoUpdater
         readonly List<Border> badgeBorders = new List<Border>();
 
         Button pushBtn;
+        Button popularSmashBtn, popularSwitchBtn;   // v1.4.21
+        Button pushInsteadBtn;                      // v1.4.21: secondary "Push Updates to Switch" beside the Starter Essentials CTA
         Button bundleBtnTop;            // v1.3.6: "Offline Push" (adapts to Starter Essentials when essentials are missing)
 
         Button starterEssentialsBtn;
@@ -1414,6 +1421,15 @@ namespace SwitchAutoUpdater
             pushBtn.Margin = new Thickness(0, 0, 8, 0);
             pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushRow.Children.Add(pushBtn);
+            // v1.4.21: when the primary CTA offers Starter Essentials, a small secondary button still opens Push Updates to Switch.
+            pushInsteadBtn = MakeButton("Push Updates to Switch", false, (s, e) => { if (!busy) OpenPushDialog(); });
+            pushInsteadBtn.FontSize = 11;
+            pushInsteadBtn.Padding = new Thickness(9, 3, 9, 3);
+            pushInsteadBtn.Margin = new Thickness(0, 0, 8, 0);
+            pushInsteadBtn.VerticalAlignment = VerticalAlignment.Center;
+            pushInsteadBtn.Visibility = Visibility.Collapsed;
+            pushInsteadBtn.ToolTip = "Push Updates to Switch even though some Starter Essentials are missing: download every row marked Update available and push it to the Switch.";
+            pushRow.Children.Add(pushInsteadBtn);
             bundleBtnTop = MakeButton("Offline Push", false, (s, e) => OnManualPushClick());
             bundleBtnTop.FontSize = 11;
             bundleBtnTop.Padding = new Thickness(9, 3, 9, 3);
@@ -1535,6 +1551,14 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
             bar.Children.Add(scanBtn);
+            // v1.4.21: live Popular Mods browser (both pages).
+            popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
+            popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;
+            popularSmashBtn.Visibility = Visibility.Collapsed;
+            bar.Children.Add(popularSmashBtn);
+            popularSwitchBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(false));
+            popularSwitchBtn.ToolTip = PopularModsV1421.SwitchButtonTip;
+            bar.Children.Add(popularSwitchBtn);
             // v1.4.18: Open SD Card (shown on both Switch Mods and Smash Mods pages).
             openSdCardBtn = MakeButton(OpenSdCard.ButtonLabel, false, (s, e) => OpenSwitchSdCard());
             openSdCardBtn.ToolTip = OpenSdCard.ButtonToolTip;
@@ -2520,6 +2544,8 @@ namespace SwitchAutoUpdater
             if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
+            if (popularSmashBtn != null) popularSmashBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.21
+            if (popularSwitchBtn != null) popularSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;   // v1.4.21
 
             sectionFilter = "All";
             if (sortKey == ColumnSortV1419.Conflicts && !isSmash) { sortKey = null; sortFlipped = false; sortTopState = null; }   // v1.4.19
@@ -3795,6 +3821,7 @@ namespace SwitchAutoUpdater
         // ---------------- v1.2.3: Push Updates to Switch ----------------
         void UpdatePushButton()
         {
+            UpdatePushInsteadButton();   // v1.4.21
             if (pushBtn == null) return;
             string baseLabel = activePage == AppPage.Smash ? "Push Smash Updates to Switch" : "Push Updates to Switch";
             int n = allRows.Count(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase));
@@ -3807,6 +3834,34 @@ namespace SwitchAutoUpdater
             }
             pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushBtn.Content = n > 0 ? baseLabel + " (" + n + ")" : baseLabel;
+        }
+
+        void UpdatePushInsteadButton()
+        {
+            if (pushInsteadBtn == null) return;
+            pushInsteadBtn.Visibility = StarterMissing ? Visibility.Visible : Visibility.Collapsed;
+            pushInsteadBtn.Content = activePage == AppPage.Smash ? "Push Smash Updates to Switch" : "Push Updates to Switch";
+        }
+
+        public Button PopularSmashButtonForTest { get { return popularSmashBtn; } }
+        public Button PopularSwitchButtonForTest { get { return popularSwitchBtn; } }
+        public Button PushInsteadButtonForTest { get { return pushInsteadBtn; } }
+        public PopularModsDialog LastPopularDialogForTest;
+
+        // v1.4.21: live Popular Mods browser. Install reuses the existing Install from Link pipeline (safety + conflict warnings).
+        public PopularModsDialog OpenPopularMods(bool smash)
+        {
+            var dlg = new PopularModsDialog(this, smash,
+                () => smash ? smashRows.ToList() : switchRows.ToList(),
+                e =>
+                {
+                    if (smash) OpenInstallModFromLink(e.InstallUrl);
+                    else OpenInstallFromLinkSwitch(e.InstallUrl);
+                },
+                l => AppendLog(l));
+            LastPopularDialogForTest = dlg;
+            dlg.Show();
+            return dlg;
         }
 
         static string CategoryOf(ComponentRow r, List<CatalogEntry> cat)
@@ -4075,10 +4130,12 @@ namespace SwitchAutoUpdater
             return result;
         }
 
-        void OpenInstallFromLinkSwitch()
+        void OpenInstallFromLinkSwitch() { OpenInstallFromLinkSwitch(null); }
+
+        void OpenInstallFromLinkSwitch(string initialUrl)
         {
             if (busy) return;
-            var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true);
+            var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true) { InitialUrl = initialUrl ?? "" };
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
             AppendLog("Installed from link on Switch Mods page: " + (dlg.SwitchInstalledSummary ?? ""));
             UpsertInstalledSwitchRowInPlace(
@@ -4090,10 +4147,12 @@ namespace SwitchAutoUpdater
                 dlg.SwitchInstalledSummary);
         }
 
-        void OpenInstallModFromLink()
+        void OpenInstallModFromLink() { OpenInstallModFromLink(null); }
+
+        void OpenInstallModFromLink(string initialUrl)
         {
             if (busy) return;
-            var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l));
+            var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l)) { InitialUrl = initialUrl ?? "" };
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
 
             var prof = dlg.InstalledProfile;

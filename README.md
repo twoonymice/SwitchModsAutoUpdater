@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.21
+
+- **Popular Mods on Smash Mods (live from GameBanana):** a **Popular Mods** button on the Smash Mods toolbar opens a dark-glass browser with the live Top 20 Super Smash Bros. Ultimate mods from GameBanana API v11. Ranking toggles: **Hot / Trending** (GameBanana Top Subs for today / this week / this month, topped up with the most-liked mods added in the last 7 days), **Popular (Month)** (mods added in the last 30 days, ranked by likes), **All-Time Popular** and **Most Downloaded** (`Mod/Index` `_sSort=Generic_MostDownloaded`), **Most Liked** (`Generic_MostLiked`), **Recently Updated** (`Generic_LatestUpdated`) and **Newest** (`Generic_Newest`). Each card shows a clickable thumbnail (opens the ~90% image lightbox), mod name, creator, likes / views / downloads, category, Wi-Fi Safe badge, open-in-browser link, and **Install** (opens Install Mod from Link with the GameBanana URL pre-filled and fetched, so the usual Wi-Fi safety and conflict warnings apply) or **Installed** when the mod is already on the Switch.
+- **Popular Mods on Switch Mods (live from GitHub):** a **Popular Mods** button on the Switch Mods toolbar opens the live Top 20 Switch homebrew, overlays, sysmodules and CFW tools from the GitHub public API (catalog repos plus discovered Switch homebrew, with PC-only tools and emulators filtered out). Toggles: **Most Starred (All-Time)**, **Hot / Trending (Recently Active)** (repos pushed in the last 120 days first, by stars) and **Recently Updated**. Each card shows stars, latest release tag, category, description, Online Risk badge, open-in-browser GitHub link, and **Install** (existing GitHub install flow with the Online Risk warning) or **Installed**. If the unauthenticated GitHub search API is rate-limited (HTTP 403/429) or offline, the browser shows the last cached GitHub list, or the built-in curated catalog list, and labels it **Cached fallback** / **Curated fallback**.
+- Both browsers load in the background with a loading indicator, keep a session cache per ranking (manual **Refresh**), and show a clear message if the source is unreachable.
+- **Push Updates while Starter Essentials are missing:** when the big primary button reads **Install Starter Essentials (N missing)** / **Install Smash Starter Essentials (N missing)**, a small **Push Updates to Switch** (Smash: **Push Smash Updates to Switch**) button appears beside it so updates can still be pushed. It is hidden when no essentials are missing.
+
+Self-tests: 266/266 passing across all 21 suites (including 7 new v1.4.21 tests).
+
 ## What's new in v1.4.20
 
 - **3-state column header sorting (both pages):** left-click a sortable header cycles primary sort → reverse sort → **default order** (arrow removed). Clicking a different column starts at its primary sort.

@@ -102,6 +102,16 @@ namespace SwitchAutoUpdater
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Closed += (s, e) => CleanupStaging();
             BuildUi();
+            Loaded += (s, e) => { if (!string.IsNullOrEmpty(InitialUrl)) { string u = InitialUrl; InitialUrl = ""; PrefillAndFetch(u); } };   // v1.4.21
+        }
+
+        // v1.4.21: Popular Mods "Install" opens this dialog with the link pre-filled and fetched (same pipeline afterwards).
+        public string InitialUrl = "";
+        public void PrefillAndFetch(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url) || urlBox == null) return;
+            urlBox.Text = url.Trim();
+            StartFetch();
         }
 
         Button MakeBtn(string text, bool primary, RoutedEventHandler onClick)
