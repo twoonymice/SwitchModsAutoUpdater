@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.33.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.33.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.34.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.34.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1434")
+            {
+                return SelfTestV1434.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1433")
             {
@@ -776,7 +781,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.33";
+        public const string AppVersion = "1.4.34";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 

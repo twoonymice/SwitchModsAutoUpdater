@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.34
+
+- **Popular Smash Mods Wi-Fi Safe badges fixed:** in 1.4.33, background GameBanana enrichment updated each card's details line in place but never refreshed the card's Wi-Fi badge, so cards stayed on `Wi-Fi Unknown`. Each card now keeps a reference to its badge, and enrichment updates the badge text, colors and tooltip in place (no list rebuild, scroll position kept). The same in-place refresh applies to the `Online Risk:` badges on Popular Switch Mods.
+- **Live GameBanana Wi-Fi data:** GameBanana's ProfilePage JSON no longer includes `_bIsWifiSafe`. Wi-Fi safety is now read from GameBanana's `Wifi Safe` tags (`Wifi Safe`, `Wi-Fi safe: Yes`, `Wifi-Safe: No`) and from explicit statements in the mod description (`WiFi Safe`, `NOT wifi safe`; mixed statements are ignored). If nothing explicit is found, mods in cosmetic GameBanana categories (Skins, UI, Music Packs, Effects, Animation, ...) are shown as `Wi-Fi Safe`; movesets / gameplay mods stay `Wi-Fi Unsafe`.
+- **Enriched lists are saved back to the per-mode disk cache**, and cached Smash lists are re-assessed when loaded, so reopening Popular Smash Mods shows the Wi-Fi labels right away instead of flashing `Wi-Fi Unknown`.
+- New `--test-v1434` self-test suite; all 34 suites pass.
+
 ## What's new in v1.4.33
 
 - **GitHub badge between `Support Me` and `Discord: MoonySB`:** the top-right header on both the Smash Mods and Switch Mods pages now stacks `Support Me` (Ko-fi), then `GitHub: MoonyTwice` with a clean flat white GitHub Octocat vector icon, then `Discord: MoonySB` with the hover-animated MoonySB avatar. Clicking `GitHub: MoonyTwice` opens `https://github.com/twoonymice` in your browser.

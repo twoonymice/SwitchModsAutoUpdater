@@ -113,6 +113,8 @@ namespace SwitchAutoUpdater
                             object w; if (m.TryGetValue("WifiSafe", out w) && w is bool) e.WifiSafe = (bool)w;
                             e.SafetyLevel = S(m, "SafetyLevel"); e.SafetyLabel = S(m, "SafetyLabel"); e.SafetyReason = S(m, "SafetyReason");
                             e.LatestTag = S(m, "LatestTag"); e.CatalogId = S(m, "CatalogId"); e.Repo = S(m, "Repo");
+                            // v1.4.34: re-assess cached Smash entries so lists saved by 1.4.33 (all "Wi-Fi Unknown") pick up the new rules immediately.
+                            if (smash) PopularModsV1421.AssessSmash(e);
                             res.Items.Add(e);
                         }
                     return res.Ok ? res : null;

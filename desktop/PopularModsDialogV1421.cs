@@ -339,14 +339,21 @@ namespace SwitchAutoUpdater
         {
             var items = res.Items.ToList();
             bool smash = Smash;
+            string modeAtStartV1434 = CurrentMode;   // v1.4.34
+            bool searchAtStartV1434 = SearchActiveV1427 && SearchResultV1427 == res;
             Task.Run(() =>
             {
                 bool pending = false;
+                bool anyChangedV1434 = false;
                 DateTime lastUi = DateTime.MinValue;
                 for (int i = 0; i < items.Count; i++)
                 {
                     var e = items[i];
-                    if (closedV1431 || seq != loadSeq) return;
+                    if (closedV1431 || seq != loadSeq)
+                    {
+                        SaveEnrichedDiskCacheV1434(res, smash, modeAtStartV1434, searchAtStartV1434, anyChangedV1434);   // v1.4.34
+                        return;
+                    }
                     bool changed = false;
                     try
                     {
@@ -365,6 +372,7 @@ namespace SwitchAutoUpdater
                     }
                     catch { }
                     if (changed) pending = true;
+                    if (changed) anyChangedV1434 = true;
                     bool last = i == items.Count - 1;
                     if (pending && (last || (DateTime.UtcNow - lastUi).TotalMilliseconds >= 400))
                     {
@@ -379,7 +387,17 @@ namespace SwitchAutoUpdater
                         }));
                     }
                 }
+                // v1.4.34: persist the enriched list (Wi-Fi Safe labels, downloads, latest tags) so reopening shows it straight from disk.
+                SaveEnrichedDiskCacheV1434(res, smash, modeAtStartV1434, searchAtStartV1434, anyChangedV1434);
             });
+        }
+
+        // v1.4.34
+        public int EnrichedDiskSavesForTestV1434 = 0;
+        void SaveEnrichedDiskCacheV1434(PopularResult res, bool smash, string mode, bool search, bool changed)
+        {
+            if (!changed || search || res == null || !res.Ok || string.IsNullOrEmpty(mode)) return;
+            try { PopularDiskCacheV1433.Save(smash, mode, res); EnrichedDiskSavesForTestV1434++; } catch { }
         }
 
         void pendingLaterV1431(PopularResult res, int seq)
@@ -498,7 +516,8 @@ namespace SwitchAutoUpdater
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var nameRow = new WrapPanel();
             nameRow.Children.Add(new TextBlock { Text = e.Name, Foreground = Fg, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 8, 0) });
-            if (Smash) nameRow.Children.Add(Badge(e.SafetyLabel, SafetyClassifier.BrushForLevel(e.SafetyLevel), e.SafetyReason));
+            Border safetyBadgeV1434 = null; TextBlock riskLabelV1434 = null; Panel riskWrapV1434 = null;
+            if (Smash) { safetyBadgeV1434 = Badge(e.SafetyLabel, SafetyClassifier.BrushForLevel(e.SafetyLevel), e.SafetyReason); nameRow.Children.Add(safetyBadgeV1434); }
             else
             {
                 // v1.4.31: self-explanatory Popular Switch Mods risk badge: "Online Risk:" label + [Low] / [Caution] / [High / Offline]
@@ -510,6 +529,7 @@ namespace SwitchAutoUpdater
                 riskWrap.Children.Add(rb);
                 riskWrap.ToolTip = riskTip;
                 nameRow.Children.Add(riskWrap);
+                safetyBadgeV1434 = rb; riskLabelV1434 = (TextBlock)riskWrap.Children[0]; riskWrapV1434 = riskWrap;   // v1.4.34
             }
             if (e.Installed) nameRow.Children.Add(Badge("Installed", Green, "Already present on the Switch / SD card"));
             if (Smash && e.Period.Length > 0) nameRow.Children.Add(Badge("Top: " + e.Period, Muted, "GameBanana Top Subs period"));
@@ -538,7 +558,7 @@ namespace SwitchAutoUpdater
                 info.Children.Add(new TextBlock { Text = e.Description, Foreground = Fg, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.85 });
             row.Children.Add(info);
             card.Child = row;
-            card.Tag = new CardStateV1433 { Entry = e, Meta = metaText };   // v1.4.33
+            card.Tag = new CardStateV1433 { Entry = e, Meta = metaText, SafetyBadge = safetyBadgeV1434, SafetyText = safetyBadgeV1434 != null ? safetyBadgeV1434.Child as TextBlock : null, RiskLabel = riskLabelV1434, RiskWrap = riskWrapV1434 };   // v1.4.33 + v1.4.34 badge refs
             return card;
         }
 

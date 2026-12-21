@@ -21,6 +21,11 @@ namespace SwitchAutoUpdater
     {
         public PopularModEntry Entry;
         public TextBlock Meta;
+        // v1.4.34: safety badge references so enrichment can refresh the badge in place
+        public Border SafetyBadge;
+        public TextBlock SafetyText;
+        public TextBlock RiskLabel;   // Popular Switch Mods "Online Risk:" label
+        public Panel RiskWrap;
     }
 
     public partial class PopularModsDialog
@@ -268,10 +273,50 @@ namespace SwitchAutoUpdater
                     // copy enriched fields onto the displayed entry
                     st.Entry.LatestTag = src.LatestTag; st.Entry.Downloads = src.Downloads;
                     st.Entry.SafetyLabel = src.SafetyLabel; st.Entry.SafetyLevel = src.SafetyLevel; st.Entry.SafetyReason = src.SafetyReason;
+                    st.Entry.WifiSafe = src.WifiSafe;
                 }
                 string txt = MetaTextV1433(st.Entry);
                 if (st.Meta.Text != txt) st.Meta.Text = txt;
+                UpdateSafetyBadgeV1434(st);   // v1.4.34: refresh the Wi-Fi Safe / Online Risk badge itself, not just the meta line
             }
+        }
+
+        // v1.4.34: apply the same badge styling MakeCard uses (text, border/foreground brush by level, tooltip).
+        void UpdateSafetyBadgeV1434(CardStateV1433 st)
+        {
+            var e = st.Entry;
+            if (st.SafetyBadge == null || st.SafetyText == null || e == null) return;
+            string label = e.SafetyLabel ?? "";
+            string want = Smash ? label : "[" + label + "]";
+            Brush brush = SafetyClassifier.BrushForLevel(e.SafetyLevel);
+            if (st.SafetyText.Text != want) st.SafetyText.Text = want;
+            if (!ReferenceEquals(st.SafetyBadge.BorderBrush, brush)) st.SafetyBadge.BorderBrush = brush;
+            if (!ReferenceEquals(st.SafetyText.Foreground, brush)) st.SafetyText.Foreground = brush;
+            if (Smash)
+            {
+                object tip = string.IsNullOrEmpty(e.SafetyReason) ? null : e.SafetyReason;
+                if (!Equals(st.SafetyBadge.ToolTip, tip)) st.SafetyBadge.ToolTip = tip;
+            }
+            else
+            {
+                string tip = OnlineRiskTooltipV1431(e);
+                if (!Equals(st.SafetyBadge.ToolTip, tip)) st.SafetyBadge.ToolTip = tip;
+                if (st.RiskLabel != null && !Equals(st.RiskLabel.ToolTip, tip)) st.RiskLabel.ToolTip = tip;
+                if (st.RiskWrap != null && !Equals(st.RiskWrap.ToolTip, tip)) st.RiskWrap.ToolTip = tip;
+            }
+        }
+
+        // v1.4.34: badge text of a rendered card (for tests / diagnostics), found via the card state.
+        public List<string> SafetyBadgeTextsForTestV1434()
+        {
+            var outp = new List<string>();
+            foreach (var el in listItemsV1433)
+            {
+                var card = el as Border;
+                var st = card != null ? card.Tag as CardStateV1433 : null;
+                if (st != null && st.SafetyText != null) outp.Add(st.SafetyText.Text);
+            }
+            return outp;
         }
 
         string MetaTextV1433(PopularModEntry e)

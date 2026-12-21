@@ -280,6 +280,73 @@ namespace SwitchAutoUpdater
             else if (e.SafetyLevel == "unsafe") e.SafetyLabel = "Wi-Fi Unsafe";
             else if (e.SafetyLevel == "caution") e.SafetyLabel = "Wi-Fi Caution";
             else e.SafetyLabel = "Wi-Fi Unknown";
+            // v1.4.34: GameBanana no longer exposes _bIsWifiSafe, so fall back to the GameBanana category for cosmetic
+            // categories when nothing explicit says otherwise (movesets / gameplay are already "unsafe" above).
+            if (e.SafetyLevel == "unknown" && !e.WifiSafe.HasValue && IsCosmeticSmashCategoryV1434(e.Category))
+            {
+                e.SafetyLevel = "safe"; e.SafetyLabel = "Wi-Fi Safe";
+                e.SafetyReason = "Cosmetic category on GameBanana (" + e.Category + ") — skins, UI, audio and effects mods are client-side only";
+            }
+        }
+
+        // v1.4.34: cosmetic GameBanana root categories ("Skins / Mario", "UI / ...", "Music Packs", ...).
+        static readonly Regex CosmeticCatRxV1434 = new Regex(@"^(skins?|ui|music|music packs|sound|sounds|audio|voice|voices|voice clips|effects|visual effects|animation|animations|textures|portraits|css)\b", RegexOptions.IgnoreCase);
+        public static bool IsCosmeticSmashCategoryV1434(string category)
+        {
+            string c = (category ?? "").Trim();
+            if (c.Length == 0) return false;
+            if (MovesetWords.IsMatch(c) || Regex.IsMatch(c, @"\b(skyline|plugins?|gameplay|stages?|modpacks?)\b", RegexOptions.IgnoreCase)) return false;
+            return CosmeticCatRxV1434.IsMatch(c);
+        }
+
+        // v1.4.34: live GameBanana ProfilePage JSON has no _bIsWifiSafe; authors declare it with tags such as
+        // {"_sValue":"Wifi Safe","_sIconClasses":"MiscIcon WifiIcon"}, {"_sTitle":"Wi-Fi safe","_sValue":"Yes"} or {"_sTitle":"Wifi-Safe","_sValue":"No"}.
+        static readonly Regex WifiWordRxV1434 = new Regex(@"wi[\s\-_]*fi", RegexOptions.IgnoreCase);
+        public static bool? WifiSafeFromTagsV1434(object profile)
+        {
+            object tags = Get(profile, "_aTags");
+            IEnumerable list = tags as object[] ?? (IEnumerable)(tags as ArrayList);
+            if (list == null) return null;
+            bool? result = null;
+            foreach (var t in list)
+            {
+                string title = S(t, "_sTitle"), value = S(t, "_sValue"), icon = S(t, "_sIconClasses");
+                string all = title + " " + value;
+                bool wifiTag = WifiWordRxV1434.IsMatch(all) || icon.IndexOf("WifiIcon", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!wifiTag) continue;
+                string v = value.Trim().ToLowerInvariant();
+                bool no = v == "no" || v == "false" || v == "unsafe" || v == "not safe" || Regex.IsMatch(all, @"\b(unsafe|not\s+safe)\b", RegexOptions.IgnoreCase);
+                if (no) return false;          // an explicit "No" wins
+                result = true;
+            }
+            return result;
+        }
+
+        // v1.4.34: explicit statements in the mod description / install instructions ("This mod is Wi-Fi Safe", "NOT wifi safe").
+        static readonly Regex WifiNegRxV1434 = new Regex(@"(?:\b(?:not|isn['’]?t|aren['’]?t|never|no\s+longer)\b[\s\-]*(?:be\s+|been\s+|fully\s+|completely\s+|100%\s+)?|\bnon[\s\-]?)wi[\s\-_]*fi[\s\-_]*(?:safe|friendly|compatible)|wi[\s\-_]*fi[\s\-_]*(?:unsafe|un-safe|not\s+safe)", RegexOptions.IgnoreCase);
+        static readonly Regex WifiPosRxV1434 = new Regex(@"wi[\s\-_]*fi[\s\-_]*(?:safe|friendly)", RegexOptions.IgnoreCase);
+        static readonly Regex WifiUncertainRxV1434 = new Regex(@"(?:don['’]?t\s+know|not\s+sure|unsure|unknown|maybe|probably|possibly|whether|idk)[^.!?]{0,30}wi[\s\-_]*fi", RegexOptions.IgnoreCase);
+        public static bool? WifiSafeFromTextV1434(object profile)
+        {
+            var sb = new StringBuilder();
+            foreach (var k in new[] { "_sText", "_sDescription", "_sFeedbackInstructions" })
+            {
+                string t = S(profile, k);
+                if (t.Length > 0) sb.Append(Regex.Replace(t, "<[^>]+>", " ")).Append(' ');
+            }
+            object files = Get(profile, "_aFiles");
+            IEnumerable fl = files as object[] ?? (IEnumerable)(files as ArrayList);
+            if (fl != null) foreach (var f in fl) sb.Append(S(f, "_sDescription")).Append(' ');
+            string text = System.Net.WebUtility.HtmlDecode(sb.ToString());
+            if (text.Trim().Length == 0) return null;
+            bool neg = WifiNegRxV1434.IsMatch(text);
+            bool uncertain = WifiUncertainRxV1434.IsMatch(text);
+            string rest = WifiNegRxV1434.Replace(text, " ");
+            bool pos = WifiPosRxV1434.IsMatch(rest) && !uncertain;
+            if (neg && pos) return null;   // mixed statements (e.g. one variant is not safe): leave to other signals
+            if (neg) return false;
+            if (pos) return true;
+            return null;
         }
 
         // Applies ProfilePage details (downloads, Wi-Fi Safe flag, thumbnail) to an entry.
@@ -298,6 +365,8 @@ namespace SwitchAutoUpdater
                     if (Regex.IsMatch(profileJson, "\"_aAttributes\"[^}]*\"Wi-?Fi\\s+Unsafe\"", RegexOptions.IgnoreCase)) w = false;
                     else if (Regex.IsMatch(profileJson, "\"_aAttributes\"[^}]*\"Wi-?Fi\\s+Safe\"", RegexOptions.IgnoreCase)) w = true;
                 }
+                if (!w.HasValue) w = WifiSafeFromTagsV1434(p);    // v1.4.34: GameBanana "Wifi Safe" tags
+                if (!w.HasValue) w = WifiSafeFromTextV1434(p);    // v1.4.34: explicit Wi-Fi Safe / not Wi-Fi Safe statements
                 if (w.HasValue) e.WifiSafe = w;
                 if (string.IsNullOrEmpty(e.ThumbnailUrl)) e.ThumbnailUrl = ThumbOf(p);
                 if (string.IsNullOrEmpty(e.Category)) e.Category = S(Get(p, "_aCategory"), "_sName");
