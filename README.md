@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.25
+
+- **Cancel button for scans and update checks (both pages):** while an update check or SD scan is running on Switch Mods or Smash Mods, a dark **Cancel** button appears right beside the loading progress bar and stays enabled. Clicking it cancels the run's `CancellationTokenSource` so background FTP/SD/GitHub/GameBanana work stops at its next check and late results are ignored, restores every `Loading…` cell in `Latest` / `Status` / `Compatibility` to its cached value (or a clean `Cancelled` / `—` when there is no cached value), hides the progress bar and Cancel button, logs the cancellation, and re-enables the toolbar buttons immediately. The background Smash conflict scan is cancelled too. The next scan or check starts with a fresh token.
+- New `--test-v1425` self-test suite (9 checks); all self-test windows stay hidden off-screen.
+
 ## What's new in v1.4.24
 
 - **Global dark ComboBox + ComboBoxItem styling:** the ARCropolis profile/workspace dropdown, Status filter, Settings dropdowns (including editable) and Install Mod from Link dropdowns now use one dark style: dark closed box with subtle border, crisp light text and readable arrow; dark dropdown popup and items (never white), clear hover/selected highlight, and muted dark disabled styling. The Install Mod from Link file picker no longer forces black text.

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.24.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.24.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.25.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.25.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -217,6 +217,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1425")
+            {
+                return SelfTestV1425.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1424")
             {
@@ -729,7 +734,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.24";
+        public const string AppVersion = "1.4.25";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -2283,7 +2288,13 @@ namespace SwitchAutoUpdater
             StartProgress(targetPage);
             AppendLog("=== " + label + " (" + (targetPage == AppPage.Smash ? "Smash Mods" : "Switch Mods") + ") ===");
             var pageRows = targetPage == AppPage.Smash ? smashRows : switchRows;
-            if (pageRows.Count == 0) HydrateCachedRowsV1423(targetPage, true);
+            SnapshotOnlineColumnsV1425(pageRows);   // v1.4.25: remember values so Cancel can restore them
+            if (pageRows.Count == 0)
+            {
+                HydrateCachedRowsV1423(targetPage, false);
+                SnapshotOnlineColumnsV1425(pageRows);   // v1.4.25
+                ModListCacheV1423.MarkRowsLoading(pageRows);
+            }
             else ModListCacheV1423.MarkRowsLoading(pageRows);
             bool hadCachedRows = pageRows.Count > 0;
             if (!hadCachedRows && targetPage == activePage) { allRows.Clear(); ResetLiveView(); UpdateSummary(); }
@@ -2444,7 +2455,100 @@ namespace SwitchAutoUpdater
             scanGeneration++;
             if (scanLoading) AppendLog("Scan " + why + " — previous background scan cancelled.");
             scanLoading = false;
+            if (why != "restarted") RestoreLoadingRowsV1425();   // v1.4.25
         }
+
+        // ---------------- v1.4.25: Cancel button for in-progress scans / update checks / conflict scans ----------------
+        Button cancelScanBtnV1425;
+        System.Threading.CancellationTokenSource conflictCtsV1425;
+        readonly Dictionary<ComponentRow, string[]> preLoadingSnapshotV1425 = new Dictionary<ComponentRow, string[]>();
+        public int UserCancelCountForTestV1425 { get; private set; }
+        public Button CancelScanButtonForTest { get { return cancelScanBtnV1425; } }
+        public bool ScanLoadingForTest { get { return scanLoading; } }
+        public bool BusyForTest { get { return busy; } }
+        public bool ScanTokenCancelledForTest { get { return scanCts != null && scanCts.IsCancellationRequested; } }
+        public bool ToolbarButtonsEnabledForTest { get { return buttons.Where(b => b != null && b.Visibility == Visibility.Visible).All(b => b.IsEnabled); } }
+        public System.Threading.CancellationToken ConflictTokenForTest { get { return conflictCtsV1425 != null ? conflictCtsV1425.Token : System.Threading.CancellationToken.None; } }
+
+        void SnapshotOnlineColumnsV1425(IEnumerable<ComponentRow> rows)
+        {
+            preLoadingSnapshotV1425.Clear();
+            if (rows == null) return;
+            foreach (var r in rows)
+            {
+                if (r == null) continue;
+                if (r.Latest == ModListCacheV1423.LoadingText || r.Status == ModListCacheV1423.LoadingText) continue;
+                preLoadingSnapshotV1425[r] = new[] { r.Latest, r.Status, r.StatusKind, r.Compat };
+            }
+        }
+
+        int RestoreLoadingRowsV1425()
+        {
+            int restored = 0;
+            string L = ModListCacheV1423.LoadingText;
+            foreach (var r in switchRows.Concat(smashRows).Concat(allRows).Distinct().ToList())
+            {
+                if (r == null) continue;
+                bool loading = r.Latest == L || r.Status == L || r.Compat == L || r.StatusKind == "checking";
+                if (!loading) continue;
+                string[] snap;
+                preLoadingSnapshotV1425.TryGetValue(r, out snap);
+                if (r.Latest == L) r.Latest = snap != null && snap[0] != L && !string.IsNullOrEmpty(snap[0]) ? snap[0] : "—";
+                if (r.Status == L || r.StatusKind == "checking")
+                {
+                    if (snap != null && snap[1] != L && !string.IsNullOrEmpty(snap[1])) { r.Status = snap[1]; r.StatusKind = snap[2]; }
+                    else { r.Status = "Cancelled"; r.StatusKind = "none"; }
+                }
+                if (r.Compat == L) r.Compat = snap != null && snap[3] != L && !string.IsNullOrEmpty(snap[3]) ? snap[3] : "—";
+                restored++;
+            }
+            preLoadingSnapshotV1425.Clear();
+            return restored;
+        }
+
+        void CancelScanByUserV1425()
+        {
+            bool any = scanLoading || busy || (progressStrip != null && progressStrip.Visibility == Visibility.Visible);
+            if (!any) return;
+            UserCancelCountForTestV1425++;
+            string pageName = scanPage == AppPage.Smash ? "Smash Mods" : "Switch Mods";
+            if (scanCts != null) { try { scanCts.Cancel(); } catch { } }
+            if (conflictCtsV1425 != null) { try { conflictCtsV1425.Cancel(); } catch { } }
+            scanGeneration++;
+            scanLoading = false;
+            int restored = RestoreLoadingRowsV1425();
+            SetBusy(false, null);
+            StopProgress("Cancelled");
+            if (busyText != null) { busyText.Text = "Cancelled"; busyText.Foreground = Amber; }
+            try { BuildFilterPills(); UpdateSummary(); } catch { }
+            AppendLog("Scan / update check cancelled by user (" + pageName + ") — background checks stopped, " + restored + " row(s) restored from cache.");
+        }
+
+        public void BeginScanStateForTestV1425(bool smash)
+        {
+            SwitchPageForTest(smash);
+            AppPage targetPage = activePage;
+            scanPage = targetPage;
+            scanCts = new System.Threading.CancellationTokenSource();
+            scanGeneration++;
+            scanLoading = true;
+            SetBusy(true, smash ? "Check Smash Updates" : "Check for Updates");
+            EnableDuringScan();
+            StartProgress(targetPage);
+            var pageRows = targetPage == AppPage.Smash ? smashRows : switchRows;
+            SnapshotOnlineColumnsV1425(pageRows);
+            ModListCacheV1423.MarkRowsLoading(pageRows);
+        }
+
+        public void SetPageRowsForTestV1425(bool smash, List<ComponentRow> rows)
+        {
+            var pageRows = smash ? smashRows : switchRows;
+            pageRows.Clear(); pageRows.AddRange(rows);
+            SwitchPageForTest(smash);
+            ShowRows(pageRows);
+        }
+
+        public List<ComponentRow> PageRowsForTestV1425(bool smash) { return smash ? smashRows : switchRows; }
 
         void EnableDuringScan()
         {
@@ -2565,6 +2669,18 @@ namespace SwitchAutoUpdater
             progressCounter = new TextBlock { Text = "Connecting…", Foreground = Fg, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), MinWidth = 250 };
             DockPanel.SetDock(progressCounter, Dock.Left);
             dp.Children.Add(progressCounter);
+            cancelScanBtnV1425 = new Button
+            {
+                Content = "Cancel", Tag = "CancelScanV1425", Padding = new Thickness(12, 2, 12, 2), Margin = new Thickness(10, 0, 0, 0),
+                Height = 22, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand,
+                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x3A, 0x55)), Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x45, 0x5C)), BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, IsEnabled = true,
+                ToolTip = "Stop the current scan / update check / conflict scan now."
+            };
+            cancelScanBtnV1425.Click += (s, e) => CancelScanByUserV1425();
+            DockPanel.SetDock(cancelScanBtnV1425, Dock.Right);
+            dp.Children.Add(cancelScanBtnV1425);
             scanProgress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1, IsIndeterminate = true, Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
             dp.Children.Add(scanProgress);
             progressStrip = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6), Child = dp, Visibility = Visibility.Collapsed };
@@ -2583,6 +2699,7 @@ namespace SwitchAutoUpdater
             scanProgress.IsIndeterminate = true;
             scanProgress.Value = 0;
             progressStrip.Visibility = Visibility.Visible;
+            if (cancelScanBtnV1425 != null) { cancelScanBtnV1425.IsEnabled = true; cancelScanBtnV1425.Visibility = Visibility.Visible; }   // v1.4.25
             elapsedTimer.Start();
         }
 
@@ -2617,6 +2734,7 @@ namespace SwitchAutoUpdater
             elapsedTimer.Stop();
             scanWatch.Stop();
             progressStrip.Visibility = Visibility.Collapsed;
+            if (cancelScanBtnV1425 != null) cancelScanBtnV1425.Visibility = Visibility.Collapsed;   // v1.4.25
             if (busyText != null)
             {
                 busyText.Text = doneNote ?? "";
@@ -3158,6 +3276,10 @@ namespace SwitchAutoUpdater
 
         void StartBackgroundConflictScan()
         {
+            if (conflictCtsV1425 != null) { try { conflictCtsV1425.Cancel(); } catch { } }
+            var conflictCts = new System.Threading.CancellationTokenSource();
+            conflictCtsV1425 = conflictCts;
+            var conflictToken = conflictCts.Token;
             if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("conflict scan");   // v1.4.22
             string mode = scanModeOverride;
             Task.Run(() =>
@@ -3167,10 +3289,11 @@ namespace SwitchAutoUpdater
                     var log = new List<string>(); string kind;
                     var fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind);
                     if (fs == null) return;
-                    var res = ModConflictDetector.ScanEnabledMods(fs, false, null, CancellationToken.None);
-                    if (res.Cancelled) return;
+                    var res = ModConflictDetector.ScanEnabledMods(fs, false, null, conflictToken);
+                    if (res.Cancelled || conflictToken.IsCancellationRequested) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
+                        if (conflictToken.IsCancellationRequested) return;
                         ModConflictDetector.ApplyToRows(smashRows, res);
                         if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, res);
                         UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
