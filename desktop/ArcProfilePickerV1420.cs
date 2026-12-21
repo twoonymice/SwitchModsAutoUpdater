@@ -87,10 +87,12 @@ namespace SwitchAutoUpdater
                 if (arcProfileFillingV1420) return;
                 var c = arcProfileBoxV1420.SelectedItem as ArcWorkspaceChoice;
                 if (c == null) return;
-                SelectArcProfileV1420(c.Key, true);
+                SelectArcProfileV1426(c.Key, true);   // v1.4.26: instant from cache / async otherwise, never blocks the UI thread
             };
             bar.Children.Add(arcProfileLabelV1420);
             bar.Children.Add(arcProfileBoxV1420);
+            arcPresetStatusV1426 = new TextBlock { Text = "", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0), Visibility = Visibility.Collapsed };   // v1.4.26
+            bar.Children.Add(arcPresetStatusV1426);
         }
 
         void UpdateArcProfilePickerVisibilityV1420()

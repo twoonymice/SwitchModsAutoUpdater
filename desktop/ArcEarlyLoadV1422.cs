@@ -128,6 +128,7 @@ namespace SwitchAutoUpdater
                 }
             }
             UpdateArcProfilePickerVisibilityV1420();
+            InitArcPresetStateV1426();   // v1.4.26: cached preset -> instant toggles, otherwise Loading…
         }
 
         // Lightweight, non-blocking read of /ultimate/arcropolis/config/ only.
@@ -144,7 +145,7 @@ namespace SwitchAutoUpdater
                     if (ArcEarlySourceHookForTest != null) fs = ArcEarlySourceHookForTest();
                     else if (ToggleSourceHookForTest != null) fs = ToggleSourceHookForTest();
                     else { var l = new List<string>(); string kind; fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); }
-                    if (fs == null) { ArcEarlyFetchDoneForTest = true; return; }
+                    if (fs == null) { Dispatcher.BeginInvoke(new Action(() => { if (gen == arcEarlyFetchGenV1422) OnLiveArcChoicesV1426(null); })); ArcEarlyFetchDoneForTest = true; return; }   // v1.4.26
                     var choices = ArcPresetReader.ListChoices(fs);
                     ArcPresetReader.RememberChoicesV1422(fs, choices);
                     if (choices.Count > 0) ArcProfileChoicesCacheV1422.Save(choices);
@@ -154,6 +155,7 @@ namespace SwitchAutoUpdater
                         ArcEarlyFetchCountForTest++;
                         ArcDropdownFromCacheForTest = false;
                         UpdateArcProfilePickerVisibilityV1420();
+                        OnLiveArcChoicesV1426(choices);   // v1.4.26: reconcile Toggle/Conflicts in place as soon as the preset is read
                         ArcEarlyFetchDoneForTest = true;
                     }));
                 }

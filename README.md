@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.26
+
+- **Honest `Loading…` ARCropolis toggles:** Smash `/ultimate/mods/` rows show a disabled `Loading…` in `Toggle` (and `Conflicts`) until the selected ARCropolis profile/workspace preset is genuinely known (local preset cache or live Switch read), never a false `Disable`. When the live read finishes, every row's `Toggle` and `Conflicts` reconcile in place without switching profiles.
+- **Instant ARCropolis profile switching:** every profile/workspace preset hash40 set is cached locally in `arc_preset_cache.json` (updated on every live read and after every Enable/Disable). Switching the `ARCropolis:` dropdown never reads the Switch on the UI thread: cached presets apply instantly, then a background refresh updates only if something changed; uncached presets show `Loading…` while fetched in the background. `Cancel` during loading reverts toggles to the last known cached state (or `—` if never loaded).
+- **Category header buttons:** each category header shows `Enable All`, `Disable All` and `Link Unlinked (N)…` right beside the category name. `Enable All` is disabled when everything is already enabled, `Disable All` when everything is already disabled, and both while presets are `Loading…`. For ARCropolis categories, they update only the selected profile/workspace preset in one batched write with one automatic backup (with the conflict warning before `Enable All` when conflicts would appear). Clicking these buttons never collapses the category.
+- **Popular Mods spotlight button:** luminous violet → magenta → amber gradient, gold border, soft glow and a vector sparkle icon next to bold white text, brighter on hover, clean dark disabled state. Moved right after `Install Mod from Link…` (before `Check Conflicts`) on Smash Mods and before `Install from Link…` on Switch Mods.
+- New `--test-v1426` self-test suite (13 checks); all self-test windows stay hidden off-screen.
+
 ## What's new in v1.4.25
 
 - **Cancel button for scans and update checks (both pages):** while an update check or SD scan is running on Switch Mods or Smash Mods, a dark **Cancel** button appears right beside the loading progress bar and stays enabled. Clicking it cancels the run's `CancellationTokenSource` so background FTP/SD/GitHub/GameBanana work stops at its next check and late results are ignored, restores every `Loading…` cell in `Latest` / `Status` / `Compatibility` to its cached value (or a clean `Cancelled` / `—` when there is no cached value), hides the progress bar and Cancel button, logs the cancellation, and re-enables the toolbar buttons immediately. The background Smash conflict scan is cancelled too. The next scan or check starts with a fresh token.

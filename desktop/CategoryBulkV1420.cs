@@ -446,16 +446,20 @@ namespace SwitchAutoUpdater
             var groupHeader = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
                 "<Border Background='#2E7DC3FF' BorderBrush='#5F91D2FF' BorderThickness='1' CornerRadius='6' Padding='8,4,6,4' Margin='0,6,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +   // v1.4.24: soft light-blue translucent glass tint
-                "<DockPanel LastChildFill='True'>" +
-                "<Button DockPanel.Dock='Right' Tag='CategoryBulkLinkV1420' Content='Link Unlinked…' Height='22' Padding='8,0,8,0' Margin='8,0,0,0' FontSize='11' Cursor='Hand' " +
-                "Background='#EA580C' Foreground='White' BorderThickness='0' Visibility='Collapsed' ToolTip='Find the most likely source for every unlinked mod in this category, then review and confirm before linking'/>" +
-                "<StackPanel Orientation='Horizontal' VerticalAlignment='Center'>" +
+                "<StackPanel Orientation='Horizontal' VerticalAlignment='Center' HorizontalAlignment='Left'>" +
                 "<TextBlock Tag='CategoryChevronV1420' Text='▾' Foreground='#4C8DFF' FontWeight='Bold' FontSize='13' Width='16'/>" +
                 "<TextBlock Text='{Binding Name}' Foreground='#EEF7FF' FontWeight='Bold' FontSize='13'/>" +   // v1.4.24: ice-white title for contrast on the light-blue tint
                 "<TextBlock Text='{Binding ItemCount, StringFormat={} ({0})}' Foreground='#D6EAFF' FontSize='13'/>" +
-                "</StackPanel></DockPanel></Border></DataTemplate>");
+                "<Button Tag='CategoryEnableAllV1426' Content='Enable All' Height='20' Padding='8,0,8,0' Margin='12,0,0,0' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' VerticalAlignment='Center' " +
+                "Background='#17332B' Foreground='#7FE0B8' BorderBrush='#2F6B57' BorderThickness='1' Visibility='Collapsed' ToolTip='Enable every toggleable mod in this category'/>" +   // v1.4.26
+                "<Button Tag='CategoryDisableAllV1426' Content='Disable All' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' VerticalAlignment='Center' " +
+                "Background='#2A2230' Foreground='#E3A3AE' BorderBrush='#5A3A44' BorderThickness='1' Visibility='Collapsed' ToolTip='Disable every toggleable mod in this category'/>" +   // v1.4.26
+                "<Button Tag='CategoryBulkLinkV1420' Content='Link Unlinked…' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='11' Cursor='Hand' VerticalAlignment='Center' " +
+                "Background='#EA580C' Foreground='White' BorderThickness='0' Visibility='Collapsed' ToolTip='Find the most likely source for every unlinked mod in this category, then review and confirm before linking'/>" +
+                "</StackPanel></Border></DataTemplate>");
             if (grid.GroupStyle.Count > 0) grid.GroupStyle[0].HeaderTemplate = groupHeader;
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryBulkLinkClickV1420));
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryToggleAllClickV1426));   // v1.4.26
             grid.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnCategoryHeaderMouseUpV1420));
             grid.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((s, e) => QueueCategoryRefreshV1420()));
             grid.LayoutUpdated += (s, e) => QueueCategoryRefreshV1420();
@@ -500,7 +504,7 @@ namespace SwitchAutoUpdater
             while (d != null)
             {
                 var b = d as Button;
-                if (b != null && Equals(b.Tag, "CategoryBulkLinkV1420")) return true;
+                if (b != null && (Equals(b.Tag, "CategoryBulkLinkV1420") || Equals(b.Tag, "CategoryEnableAllV1426") || Equals(b.Tag, "CategoryDisableAllV1426"))) return true;
                 if (d is GroupItem) return false;
                 d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
             }
@@ -580,7 +584,51 @@ namespace SwitchAutoUpdater
                     if (!Equals(btn.Tag, "CategoryBulkLinkV1420")) btn.Tag = "CategoryBulkLinkV1420";
                     btn.CommandParameter = name;
                 }
+                AlignCategoryHeaderButtonsV1426(gi, null, btn);
             }
+        }
+
+        // v1.4.26: positions the category header buttons under the Update / Toggle columns, tracking column widths,
+        // display order, visibility and horizontal scrolling.
+        double ColumnLeftInV1426(DataGridColumn col, Visual relativeTo)
+        {
+            if (col == null || col.Visibility != Visibility.Visible) return double.NaN;
+            var h = FindChildrenV1420<System.Windows.Controls.Primitives.DataGridColumnHeader>(grid).FirstOrDefault(x => x.Column == col && x.IsVisible);
+            if (h == null) return double.NaN;
+            try { return h.TransformToVisual(relativeTo).Transform(new Point(0, 0)).X; } catch { return double.NaN; }
+        }
+
+        DataGridColumn ColumnByHeaderV1426(string header)
+        {
+            return grid.Columns.FirstOrDefault(c => Equals(c.Header as string, header));
+        }
+
+        void PlaceHeaderButtonV1426(Button b, DataGridColumn col, Border hdr)
+        {
+            if (b == null) return;
+            double left = ColumnLeftInV1426(col, hdr);
+            // The header Border lays out its child inside Padding + BorderThickness; margins are relative to that content box.
+            if (!double.IsNaN(left)) left -= hdr.Padding.Left + hdr.BorderThickness.Left;
+            if (double.IsNaN(left) || col == null) { b.Margin = new Thickness(2, 0, 2, 0); b.Width = double.NaN; return; }
+            double w = Math.Max(20, col.ActualWidth - 4);
+            var m = new Thickness(Math.Max(0, left + 2), 0, 0, 0);
+            if (b.Margin != m) b.Margin = m;
+            if (Math.Abs(b.Width - w) > 0.5) b.Width = w;
+        }
+
+        // v1.4.26: Enable All / Disable All sit beside the category name. Each is disabled when it would change nothing,
+        // or while ARCropolis preset state is still Loading….
+        void AlignCategoryHeaderButtonsV1426(GroupItem gi, Border hdr, Button linkBtn)
+        {
+            var rows = GroupRowsV1420(gi.DataContext as CollectionViewGroup).Where(r => r != null && r.ShowDisableToggle).ToList();
+            bool loading = rows.Any(r => ArcPresetStateV1426.ToggleBlocked(r));
+            bool anyEnabled = rows.Any(r => !DisableToggle.IsDisabledRow(r));
+            bool anyDisabled = rows.Any(r => DisableToggle.IsDisabledRow(r));
+            var vis = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var en = FindChildrenV1420<Button>(gi).FirstOrDefault(b => Equals(b.Tag, "CategoryEnableAllV1426"));
+            var dis = FindChildrenV1420<Button>(gi).FirstOrDefault(b => Equals(b.Tag, "CategoryDisableAllV1426"));
+            if (en != null) { if (en.Visibility != vis) en.Visibility = vis; bool want = !loading && anyDisabled; if (en.IsEnabled != want) en.IsEnabled = want; }
+            if (dis != null) { if (dis.Visibility != vis) dis.Visibility = vis; bool want = !loading && anyEnabled; if (dis.IsEnabled != want) dis.IsEnabled = want; }
         }
 
         void OnCategoryBulkLinkClickV1420(object sender, RoutedEventArgs e)

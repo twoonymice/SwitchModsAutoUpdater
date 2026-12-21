@@ -355,6 +355,7 @@ namespace SwitchAutoUpdater
         {
             if (fs != null) LastFs = fs;
             LastChoices = choices ?? new List<ArcWorkspaceChoice>();
+            ArcPresetCacheV1426.StoreChoices(LastChoices);   // v1.4.26
             var pick = PickChoice(LastChoices, SelectedChoiceKey);
             LastSelectedKey = pick != null ? pick.Key : "";
             freshChoicesV1422 = LastChoices;
@@ -449,6 +450,7 @@ namespace SwitchAutoUpdater
             if (fs != null) LastFs = fs;
             var choices = TakeFreshChoicesV1422(fs) ?? ListChoices(fs);   // v1.4.22: reuse the early pre-scan read
             LastChoices = choices;
+            ArcPresetCacheV1426.StoreChoices(choices);   // v1.4.26
             if (choices.Count > 0) ArcProfileChoicesCacheV1422.Save(choices);   // v1.4.22: remember choices for instant startup display
             var pick = PickChoice(choices, SelectedChoiceKey);
             bool anyLegacy = choices.Any(c => c.Legacy), allLegacy = choices.Count > 0 && choices.All(c => c.Legacy);
@@ -733,6 +735,7 @@ namespace SwitchAutoUpdater
 
             Cache.ReplaceAll(key, newIndex);
             Cache.ArcState = ArcPresetReader.Read(fs, newIndex.Keys);   // v1.4.18: ARCropolis enabled/disabled state
+            ArcPresetStateV1426.Known = Cache.ArcState != null && (Cache.ArcState.HasPreset || Cache.ArcState.LegacyDiscovery); ArcPresetStateV1426.Pending = false; if (ArcPresetStateV1426.Known) { ArcPresetStateV1426.Unavailable = false; ArcPresetStateV1426.LastKnownKey = Cache.ArcState.SelectedKey ?? ""; }   // v1.4.26
             return ComputeFromIndex(newIndex);
         }
 

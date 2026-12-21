@@ -138,6 +138,7 @@ namespace SwitchAutoUpdater
                 var mods = new List<string>();
                 try { mods = fs.List(ModConflictDetector.ModsRootRel).Where(e => e != null && e.IsDir).Select(e => e.Name).ToList(); } catch { }
                 ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, mods);
+                try { var stc = ModConflictDetector.Cache.ArcState; if (stc != null) ArcPresetCacheV1426.UpdateFolder(stc.SelectedKey, folder, !disable); } catch { }   // v1.4.26
                 res.Ok = true;
                 res.NowDisabled = disable;
                 res.Message = (disable ? "Disabled " : "Enabled ") + r.Component + " in ARCropolis " + label + " (" + (disable ? "removed its hash40 from" : "added its hash40 to") + " sd:/" + presetRel + "; the mod folder and other profiles/workspaces were not changed).";
@@ -148,6 +149,106 @@ namespace SwitchAutoUpdater
                 res.Ok = false;
                 res.Message = "Could not " + verb + " " + r.Component + " in ARCropolis " + label + ": " + ex.Message;
             }
+            finally { backupNote = BackupManager.End(); }
+            if (res.Ok && !string.IsNullOrEmpty(backupNote)) res.Message += " " + backupNote;
+            return res;
+        }
+
+        public class BatchResultV1426
+        {
+            public bool Ok;
+            public string Message = "";
+            public int Changed;
+            public int Writes;
+            public int Backups;
+            public List<string> Folders = new List<string>();
+        }
+
+        // v1.4.26: Disable All / Enable All for a category — ONE read, ONE backup, ONE write of ONLY the selected
+        // profile/workspace preset file.
+        public static BatchResultV1426 RunBatchV1426(IEnumerable<ComponentRow> rows, bool disable, ISwitchFs fs, IPushTarget target)
+        {
+            var res = new BatchResultV1426();
+            var st = ActiveState();
+            if (st == null || target == null || fs == null) { res.Message = "No ARCropolis preset is active."; return res; }
+            string presetRel = st.PresetRelV1422;
+            string label = string.IsNullOrEmpty(st.SelectedLabel) ? "selected workspace" : st.SelectedLabel;
+            var folders = new List<string>();
+            foreach (var r in rows ?? new ComponentRow[0])
+            {
+                if (!IsArcModsRow(r)) continue;
+                string f = ModConflictDetector.ExtractModFolderName(r);
+                if (string.IsNullOrEmpty(f)) continue;
+                if (!disable && f.StartsWith(".", StringComparison.Ordinal)) { res.Message = "Leading-dot folders need individual Enable."; }
+                string bf = f.TrimStart('.');
+                if (bf.Length > 0 && !folders.Contains(bf)) folders.Add(bf);
+            }
+            res.Folders = folders;
+            if (folders.Count == 0) { res.Ok = true; res.Message = "Nothing to change."; return res; }
+            int hb = DisableToggle.HeartbeatHook != null ? DisableToggle.HeartbeatHook(target) : PushEngine.HeartbeatState(target);
+            if (hb == 1) { res.Message = "Smash is running on the Switch. Close Smash (return to the Home Menu) and try again. Nothing was changed."; return res; }
+            BackupManager.Begin("arc_preset_" + (disable ? "disable" : "enable") + "_all");
+            string backupNote = "";
+            try
+            {
+                string body = "[]";
+                if (target.Exists(presetRel))
+                {
+                    var b = fs.ReadBytes(presetRel, 8 * 1024 * 1024);
+                    body = b == null ? "[]" : Encoding.UTF8.GetString(b).TrimStart('\uFEFF');
+                }
+                var tokens = ParseTokens(body);
+                var allVariants = new HashSet<ulong>();
+                foreach (var f in folders)
+                    foreach (var v in HashVariants(f)) allVariants.Add(v);
+                int changed = 0;
+                if (disable)
+                {
+                    int before = tokens.Count;
+                    tokens = tokens.Where(t => !allVariants.Contains(TokVal(t))).ToList();
+                    changed = before - tokens.Count;
+                }
+                else
+                {
+                    foreach (var f in folders)
+                    {
+                        var vs = new HashSet<ulong>(HashVariants(f));
+                        if (!tokens.Any(t => vs.Contains(TokVal(t)))) { tokens.Add(ArcPresetReader.Hash40("sd:/ultimate/mods/" + f).ToString()); changed++; }
+                    }
+                }
+                if (changed > 0)
+                {
+                    BackupManager.BeforeChange(target, presetRel);
+                    res.Backups = 1;
+                    string tmp = Path.GetTempFileName();
+                    try
+                    {
+                        File.WriteAllText(tmp, FormatPreset(tokens), new UTF8Encoding(false));
+                        target.Put(presetRel, tmp);
+                        res.Writes = 1;
+                    }
+                    finally { try { File.Delete(tmp); } catch { } }
+                    var check = fs.ReadBytes(presetRel, 8 * 1024 * 1024);
+                    var after = ParseTokens(check == null ? "" : Encoding.UTF8.GetString(check));
+                    bool ok = disable ? !after.Any(t => allVariants.Contains(TokVal(t)))
+                        : folders.All(f => { var vs = new HashSet<ulong>(HashVariants(f)); return after.Any(t => vs.Contains(TokVal(t))); });
+                    if (!ok) { res.Message = "sd:/" + presetRel + " did not update as expected."; return res; }
+                }
+                res.Changed = changed;
+                ArcPresetReader.InvalidateFreshChoicesV1422();
+                var mods = new List<string>();
+                try { mods = fs.List(ModConflictDetector.ModsRootRel).Where(e => e != null && e.IsDir).Select(e => e.Name).ToList(); } catch { }
+                ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, mods);
+                try
+                {
+                    var stc = ModConflictDetector.Cache.ArcState;
+                    if (stc != null) foreach (var f in folders) ArcPresetCacheV1426.UpdateFolder(stc.SelectedKey, f, !disable);
+                }
+                catch { }
+                res.Ok = true;
+                res.Message = (disable ? "Disabled " : "Enabled ") + folders.Count + " mod(s) in ARCropolis " + label + " with one preset write (sd:/" + presetRel + "; other profiles/workspaces unchanged).";
+            }
+            catch (Exception ex) { res.Message = "Could not update ARCropolis " + label + ": " + ex.Message; }
             finally { backupNote = BackupManager.End(); }
             if (res.Ok && !string.IsNullOrEmpty(backupNote)) res.Message += " " + backupNote;
             return res;

@@ -106,7 +106,7 @@ namespace SwitchAutoUpdater
                 PopularModsV1421.TagHook = repo => "v9.9.9";
 
                 // 1. version
-                check("1. App version is 1.4.21 (1.4.21.0)", RemoteSources.AppVersion == "1.4.25" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.25.0",
+                check("1. App version is 1.4.21 (1.4.21.0)", RemoteSources.AppVersion == "1.4.26" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.26.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // 2. GameBanana parsing
@@ -267,7 +267,7 @@ namespace SwitchAutoUpdater
                         win.SwitchPageForTest(smash); Pump(win);
                         var b = smash ? win.PopularSmashButtonForTest : win.PopularSwitchButtonForTest;
                         var other = smash ? win.PopularSwitchButtonForTest : win.PopularSmashButtonForTest;
-                        bool vis = b != null && b.IsVisible && Convert.ToString(b.Content) == "Popular Mods";
+                        bool vis = b != null && b.IsVisible && (Convert.ToString(b.Content) == "Popular Mods" || (b.Content is Panel && ((Panel)b.Content).Children.OfType<TextBlock>().Any(tb => tb.Text == "Popular Mods")));   // v1.4.26: sparkle + text content
                         bool otherHidden = other == null || !other.IsVisible;
                         double right = b != null ? b.TranslatePoint(new Point(b.ActualWidth, 0), win).X : 99999;
                         bool fit = b != null && b.ActualWidth > 0 && right <= win.ActualWidth && b.TranslatePoint(new Point(0, 0), win).X >= 0;

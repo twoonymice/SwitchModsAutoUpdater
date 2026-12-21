@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.25.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.25.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.26.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.26.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
         // v1.4.16: ARCropolis mod conflict status (Smash Mods page)
         public int ConflictCount { get { return conflictCount; } set { Set(ref conflictCount, value, "ConflictCount"); } }
         public string ConflictLevel { get { return conflictLevel; } set { Set(ref conflictLevel, value, "ConflictLevel", "ConflictBrush", "IsConflictClickable"); } }
-        public string ConflictLabel { get { return conflictLabel; } set { Set(ref conflictLabel, value, "ConflictLabel"); } }
+        public string ConflictLabel { get { try { if (ArcPresetStateV1426.ToggleOverride(this) != null) return ArcPresetStateV1426.ToggleOverride(this); } catch { } return conflictLabel; } set { Set(ref conflictLabel, value, "ConflictLabel"); } }   // v1.4.26
         public string ConflictTip { get { return conflictTip; } set { Set(ref conflictTip, value, "ConflictTip"); } }
         public System.Windows.Media.Brush ConflictBrush { get { return ModConflictDetector.BrushForLevel(conflictLevel); } }
         public bool IsConflictClickable { get { return conflictLevel == "conflict"; } }
@@ -83,8 +83,10 @@ namespace SwitchAutoUpdater
         public bool IsDisabled { get { return isDisabled; } set { Set(ref isDisabled, value, "IsDisabled", "DisableToggleText", "IsDisabledState", "ShowDisableToggle"); } }
         // v1.4.12: single Disable / Enable toggle shown to the right of the status pill.
         public bool ShowDisableToggle { get { try { return DisableToggle.CanToggle(this); } catch { return false; } } }
+        public bool ToggleButtonEnabledV1426 { get { try { return !ArcPresetStateV1426.ToggleBlocked(this); } catch { return true; } } }   // v1.4.26
         public bool IsDisabledState { get { try { return DisableToggle.IsDisabledRow(this); } catch { return isDisabled; } } }
-        public string DisableToggleText { get { return IsDisabledState ? "Enable" : "Disable"; } }
+        public string DisableToggleText { get { try { string o = ArcPresetStateV1426.ToggleOverride(this); if (o != null) return o; } catch { } return IsDisabledState ? "Enable" : "Disable"; } }   // v1.4.26: Loading… until the ARCropolis preset is known
+        public void RaiseArcToggleV1426() { Raise("DisableToggleText"); Raise("ToggleButtonEnabledV1426"); Raise("IsDisabledState"); Raise("ConflictLabel"); }
         public void RaiseToggleChanged()
         {
             Raise("IsDisabled"); Raise("ShowDisableToggle"); Raise("IsDisabledState"); Raise("DisableToggleText"); Raise("Status"); Raise("StatusKind");
@@ -217,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1426")
+            {
+                return SelfTestV1426.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1425")
             {
@@ -734,7 +741,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.25";
+        public const string AppVersion = "1.4.26";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1602,6 +1609,17 @@ namespace SwitchAutoUpdater
             installModFromLinkBtn.ToolTip = "Install a Smash mod or Skyline plugin from a GameBanana URL, GitHub repo/release URL, or direct .zip/.7z/.rar/.nro link, with optional ARCropolis character slot remapping (c00–c07).";
             installModFromLinkBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(installModFromLinkBtn);
+            // v1.4.26: Popular Mods sits right after the blue buttons — Smash: after Install Mod from Link… (before Check Conflicts);
+            // Switch: before Install from Link….
+            popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
+            popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;
+            popularSmashBtn.Visibility = Visibility.Collapsed;
+            bar.Children.Add(popularSmashBtn);
+            popularSwitchBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(false));
+            popularSwitchBtn.ToolTip = PopularModsV1421.SwitchButtonTip;
+            bar.Children.Add(popularSwitchBtn);
+            StylePopularButtonV1426(popularSmashBtn);
+            StylePopularButtonV1426(popularSwitchBtn);
             // v1.4.16: ARCropolis-style Mod Conflict Detector button (Smash Mods page).
             checkConflictsBtn = MakeButton("Check Conflicts", false, (s, e) => OpenConflictDetector(null));
             checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
@@ -1614,14 +1632,6 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
             bar.Children.Add(scanBtn);
-            // v1.4.22: live Popular Mods browser (both pages).
-            popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
-            popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;
-            popularSmashBtn.Visibility = Visibility.Collapsed;
-            bar.Children.Add(popularSmashBtn);
-            popularSwitchBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(false));
-            popularSwitchBtn.ToolTip = PopularModsV1421.SwitchButtonTip;
-            bar.Children.Add(popularSwitchBtn);
             // v1.4.18: Open SD Card (shown on both Switch Mods and Smash Mods pages).
             openSdCardBtn = MakeButton(OpenSdCard.ButtonLabel, false, (s, e) => OpenSwitchSdCard());
             openSdCardBtn.ToolTip = OpenSdCard.ButtonToolTip;
@@ -2054,7 +2064,7 @@ namespace SwitchAutoUpdater
         {
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<Button x:Name='toggleBtn' Tag='DisableToggle' Content='{Binding DisableToggleText}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='1' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False'>" +
+                "<Button x:Name='toggleBtn' Tag='DisableToggle' IsEnabled='{Binding ToggleButtonEnabledV1426}' Content='{Binding DisableToggleText}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='1' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False'>" +
                 "<Button.Style><Style TargetType='Button'>" +
                 "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
                 "<Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'>" +
@@ -2521,6 +2531,7 @@ namespace SwitchAutoUpdater
             StopProgress("Cancelled");
             if (busyText != null) { busyText.Text = "Cancelled"; busyText.Foreground = Amber; }
             try { BuildFilterPills(); UpdateSummary(); } catch { }
+            CancelArcPresetLoadingV1426();   // v1.4.26
             AppendLog("Scan / update check cancelled by user (" + pageName + ") — background checks stopped, " + restored + " row(s) restored from cache.");
         }
 
