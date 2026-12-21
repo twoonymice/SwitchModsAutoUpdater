@@ -49,13 +49,14 @@ namespace SwitchAutoUpdater
         public int DiscordDecodeThreadIdForTestV1432 { get { return discordDecodeThreadIdV1432; } }
         public BitmapSource[] DiscordFramesForTestV1432 { get { return discordFramesV1432; } }
 
-        // Header column 2: Support Me on top, Discord badge directly underneath (both right-aligned).
+        // Header column 2: Support Me on top, GitHub: MoonyTwice badge (v1.4.33), then Discord badge (all right-aligned).
         FrameworkElement BuildHeaderRightColumnV1432()
         {
             var col = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Tag = "HeaderRightColumnV1432" };
             var supportBtn = BuildSupportMeButtonV1428();   // v1.4.28: Ko-fi Support Me button in top-right corner of header
             supportBtn.HorizontalAlignment = HorizontalAlignment.Right;
             col.Children.Add(supportBtn);
+            col.Children.Add(BuildGitHubBadgeV1433());    // v1.4.33: GitHub: MoonyTwice badge between Support Me and Discord
             col.Children.Add(BuildDiscordBadgeV1432());
             return col;
         }

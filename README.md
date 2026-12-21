@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.33
+
+- **GitHub badge between `Support Me` and `Discord: MoonySB`:** the top-right header on both the Smash Mods and Switch Mods pages now stacks `Support Me` (Ko-fi), then `GitHub: MoonyTwice` with a clean flat white GitHub Octocat vector icon, then `Discord: MoonySB` with the hover-animated MoonySB avatar. Clicking `GitHub: MoonyTwice` opens `https://github.com/twoonymice` in your browser.
+- **Popular Switch Mods opens instantly and stays scrollable:** each sort tab (Most Starred (All-Time), Hot / Trending, Recently Updated) is saved to a per-mode disk cache after a successful live load. Reopening the window, even after restarting the app, shows the saved list right away. A saved list older than its TTL (6 h for Most Starred (All-Time), 45 min for Trending / Recently Updated) is still shown instantly and refreshed silently in the background; `Refresh` always pulls a fresh list.
+- The card list is now a virtualized `ListBox` (recycling, pixel scrolling, no outer `ScrollViewer`) instead of a `StackPanel` inside a `ScrollViewer`. Cards stream in, in small chunks at background priority, and background enrichment updates each card's details in place instead of rebuilding the list, so the scroll position stays put.
+- New `--test-v1433` self-test suite; all 33 suites pass.
+
 ## What's new in v1.4.32
 
 - **Discord badge under `Support Me`:** a circular profile picture of the animated MoonySB Discord avatar sits directly under the `Support Me` (Ko-fi) button in the top-right header on both the Smash Mods and Switch Mods pages, with the label `Discord: MoonySB` next to it. The avatar GIF is embedded in the `.exe` (80x80, all 104 frames, original 30 ms frame delays), so it works fully offline.

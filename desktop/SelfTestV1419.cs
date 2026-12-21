@@ -67,7 +67,7 @@ namespace SwitchAutoUpdater
             };
 
             check("1. App version is 1.4.19 (1.4.19.0)",
-                RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
+                RemoteSources.AppVersion == "1.4.33" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.33.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             string prevBase = Program.BaseDir;

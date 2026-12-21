@@ -112,7 +112,7 @@ namespace SwitchAutoUpdater
             {
                 // 1. Version check
                 check("1. App version is 1.4.28 (1.4.28.0)",
-                    RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
+                    RemoteSources.AppVersion == "1.4.33" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.33.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // Mock SD card + ARCropolis workspace

@@ -126,6 +126,15 @@ namespace SwitchAutoUpdater
             return sb.ToString();
         }
 
+        static List<DependencyObject> LogicalAllV1433(DependencyObject d)
+        {
+            var list = new List<DependencyObject>();
+            foreach (var c in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) { list.Add(c); list.AddRange(LogicalAllV1433(c)); }
+            var lb = d as ItemsControl;
+            if (lb != null) foreach (var it in lb.Items.OfType<DependencyObject>()) { if (!list.Contains(it)) { list.Add(it); list.AddRange(LogicalAllV1433(it)); } }
+            return list;
+        }
+
         public static int Run(string workDir)
         {
             Directory.CreateDirectory(workDir);
@@ -156,7 +165,7 @@ namespace SwitchAutoUpdater
                 GbThumbnails.DisableLoading = true;
 
                 check("1. App version is 1.4.31 (1.4.31.0)",
-                    RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
+                    RemoteSources.AppVersion == "1.4.33" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.33.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 win = new MainWindow(true);
@@ -274,10 +283,10 @@ namespace SwitchAutoUpdater
 
                 // 7. Online Risk labels on Popular Switch Mods cards
                 var labels = new List<TextBlock>(); FindAll(dlg, labels);
-                var riskLabels = labels.Where(t => Equals(t.Tag, "PopularRiskLabelV1431")).ToList();
+                var riskLabels = LogicalAllV1433(dlg).OfType<TextBlock>().Where(t => Equals(t.Tag, "PopularRiskLabelV1431")).ToList();   // v1.4.33: logical tree, since the virtualized list only realizes visible cards
                 var borders = new List<Border>(); FindAll(dlg, borders);
-                var riskBadges = borders.Where(b => Equals(b.Tag, "PopularRiskBadgeV1431")).ToList();
-                bool labelOk = riskLabels.Count == dlg.RenderedCount && riskLabels.All(t => t.Text == "Online Risk:" && t.IsVisible);
+                var riskBadges = LogicalAllV1433(dlg).OfType<Border>().Where(b => Equals(b.Tag, "PopularRiskBadgeV1431")).ToList();   // v1.4.33
+                bool labelOk = riskLabels.Count == dlg.RenderedCount && riskLabels.All(t => t.Text == "Online Risk:");
                 bool badgeOk = riskBadges.Count == dlg.RenderedCount && riskBadges.All(b =>
                 {
                     var tb = b.Child as TextBlock;

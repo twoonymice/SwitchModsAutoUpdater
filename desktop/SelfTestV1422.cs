@@ -116,7 +116,7 @@ namespace SwitchAutoUpdater
                 DisableToggle.HeartbeatHook = t => 0;
                 File.WriteAllText(Path.Combine(tmpRoot, "sources_catalog.json"), "{ \"catalog\": [] }");
 
-                check("1. App version is 1.4.22 (1.4.22.0)", RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
+                check("1. App version is 1.4.22 (1.4.22.0)", RemoteSources.AppVersion == "1.4.33" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.33.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd_main");

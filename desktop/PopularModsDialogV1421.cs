@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 
 namespace SwitchAutoUpdater
 {
-    public class PopularModsDialog : Window
+    public partial class PopularModsDialog : Window
     {
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE9, 0xEF));
@@ -29,6 +29,8 @@ namespace SwitchAutoUpdater
 
         WrapPanel modeBar;
         StackPanel listPanel;
+        ListBox listBoxV1433;   // v1.4.33: virtualized list replaces StackPanel inside an outer ScrollViewer
+        readonly System.Collections.ObjectModel.ObservableCollection<UIElement> listItemsV1433 = new System.Collections.ObjectModel.ObservableCollection<UIElement>();
         TextBlock statusText, sourceBadge;
         Button refreshBtn;
         ProgressBar loading;
@@ -149,12 +151,11 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(statusRow, Dock.Top);
             root.Children.Add(statusRow);
 
-            listPanel = new StackPanel();
-            var scroll = new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            listScrollV1431 = scroll;   // v1.4.31
-            scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0) lastScrollV1431 = DateTime.UtcNow; };
+            listPanel = null;
+            listBoxV1433 = BuildVirtualListV1433(listItemsV1433);   // v1.4.33
+            listBoxV1433.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => { if (e.VerticalChange != 0) lastScrollV1431 = DateTime.UtcNow; }));
             Closed += (s, e) => { closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); };   // v1.4.31: stop background enrichment & thumbnail fetches
-            root.Children.Add(scroll);
+            root.Children.Add(listBoxV1433);
             Content = root;
         }
 
@@ -263,6 +264,7 @@ namespace SwitchAutoUpdater
                     SearchResultV1427 = res;
                     ApplySearchResultV1427(res, query);
                     SearchFinishedForTestV1427 = true;
+                    MarkSearchAppliedV1433();   // v1.4.33: wait for streamed cards
                     if (res.Ok) EnrichAsync(res, loadSeq);
                 }));
             });
@@ -272,14 +274,14 @@ namespace SwitchAutoUpdater
         {
             if (res == null || !res.Ok)
             {
-                listPanel.Children.Clear();
+                ClearListV1433();
                 RenderedCount = 0; RenderedNamesForTestV1427.Clear();
                 InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear();
                 sourceBadge.Text = "Search";
                 sourceBadge.Foreground = Muted;
                 string msg = (res != null && res.Error.Length > 0 ? res.Error : "No results.") + "  Click Clear to go back to the Popular Top 20 list.";
                 statusText.Text = msg;
-                listPanel.Children.Add(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
+                AddListItemV1433(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
                 return;
             }
             sourceBadge.Text = "🔎 Search results";
@@ -321,33 +323,7 @@ namespace SwitchAutoUpdater
             }
         }
 
-        public void Load(string mode, bool forceRefresh)
-        {
-            CurrentMode = mode;
-            HighlightModes();
-            int seq = ++loadSeq;
-            LastLoadFinishedForTest = false;
-            var cached = forceRefresh ? null : PopularModsV1421.GetCached(Smash, mode);
-            if (cached != null) { Apply(cached, true); LastLoadFinishedForTest = true; return; }
-            loading.Visibility = Visibility.Visible;
-            statusText.Text = "Loading live " + (Smash ? "GameBanana" : "GitHub") + " list (" + mode + ")…";
-            sourceBadge.Text = "";
-            refreshBtn.IsEnabled = false;
-            bool smash = Smash;
-            Task.Run(() =>
-            {
-                PopularResult res = smash ? PopularModsV1421.FetchSmash(mode, forceRefresh) : PopularModsV1421.FetchSwitch(mode, forceRefresh);
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (seq != loadSeq) return;
-                    loading.Visibility = Visibility.Collapsed;
-                    refreshBtn.IsEnabled = true;
-                    Apply(res, false);
-                    LastLoadFinishedForTest = true;
-                    if (res.Ok) EnrichAsync(res, seq);
-                }));
-            });
-        }
+        public void Load(string mode, bool forceRefresh) { LoadV1433(mode, forceRefresh); }
 
         // Background enrichment: GameBanana ProfilePage (downloads + Wi-Fi Safe flag) / GitHub latest release tag.
         // v1.4.31: enrichment no longer rebuilds the whole card list after EVERY item (up to 20 full UI rebuilds that reset
@@ -399,9 +375,7 @@ namespace SwitchAutoUpdater
                             if (closedV1431 || seq != loadSeq || !(CurrentResult == res || (SearchActiveV1427 && SearchResultV1427 == res))) return;
                             EnrichUiUpdatesForTestV1431++;
                             if ((DateTime.UtcNow - lastScrollV1431).TotalMilliseconds < 600 && !last) { pendingLaterV1431(res, seq); return; }
-                            double off = listScrollV1431 != null ? listScrollV1431.VerticalOffset : 0;
-                            Render(res);
-                            if (listScrollV1431 != null && off > 0) listScrollV1431.ScrollToVerticalOffset(off);
+                            UpdateCardsInPlaceV1433(res);   // v1.4.33: no rebuild, scroll offset untouched
                         }));
                     }
                 }
@@ -415,9 +389,7 @@ namespace SwitchAutoUpdater
             {
                 t.Stop();
                 if (closedV1431 || seq != loadSeq || !(CurrentResult == res || (SearchActiveV1427 && SearchResultV1427 == res))) return;
-                double off = listScrollV1431 != null ? listScrollV1431.VerticalOffset : 0;
-                Render(res);
-                if (listScrollV1431 != null && off > 0) listScrollV1431.ScrollToVerticalOffset(off);
+                UpdateCardsInPlaceV1433(res);   // v1.4.33: no rebuild, scroll offset untouched
             };
             t.Start();
         }
@@ -427,13 +399,13 @@ namespace SwitchAutoUpdater
             CurrentResult = res;
             if (res == null || !res.Ok)
             {
-                listPanel.Children.Clear();
+                ClearListV1433();
                 RenderedCount = 0;
                 sourceBadge.Text = "Unavailable";
                 sourceBadge.Foreground = Muted;
                 string msg = (res != null && res.Error.Length > 0 ? res.Error : "No popular mods available.") + "  Check your internet connection and click Refresh.";
                 statusText.Text = msg;
-                listPanel.Children.Add(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
+                AddListItemV1433(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
                 return;
             }
             if (res.Source == "live") { sourceBadge.Text = fromCache ? "● Live (cached this session)" : "● Live"; sourceBadge.Foreground = Green; }
@@ -448,8 +420,10 @@ namespace SwitchAutoUpdater
 
         void Render(PopularResult res)
         {
+            RenderStreamingV1433(res);   // v1.4.33: stream cards in tiny background-priority chunks into the virtualized list
+            if (true) return;
             RenderPassesForTestV1431++;   // v1.4.31
-            listPanel.Children.Clear();
+            ClearListV1433();
             InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
             var rows = installedRows != null ? (installedRows() ?? new List<ComponentRow>()) : new List<ComponentRow>();
             string filter = inlineFilterBox != null ? inlineFilterBox.Text : "";
@@ -458,12 +432,12 @@ namespace SwitchAutoUpdater
             {
                 if (!PopularSearchV1427.MatchesFilter(e, filter)) continue;   // v1.4.27: inline live filter
                 e.Installed = Smash ? PopularModsV1421.IsInstalledSmash(e, rows) : PopularModsV1421.IsInstalledSwitch(e, rows);
-                listPanel.Children.Add(MakeCard(e));
+                AddListItemV1433(MakeCard(e));
                 RenderedNamesForTestV1427.Add(e.Name);
                 shown++;
             }
             if (shown == 0 && !string.IsNullOrEmpty(filter))
-                listPanel.Children.Add(new TextBlock { Text = "No mods in this list match \"" + filter + "\".", Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), FontSize = 14 });
+                AddListItemV1433(new TextBlock { Text = "No mods in this list match \"" + filter + "\".", Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), FontSize = 14 });
             RenderedCount = shown;
         }
 
@@ -558,11 +532,13 @@ namespace SwitchAutoUpdater
                 if (e.LatestTag.Length > 0) meta.Add("Latest " + e.LatestTag);
             }
             if (e.Updated.HasValue) meta.Add("Updated " + e.Updated.Value.ToLocalTime().ToString("yyyy-MM-dd"));
-            info.Children.Add(new TextBlock { Text = string.Join("  ·  ", meta.ToArray()), Foreground = Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+            var metaText = new TextBlock { Text = string.Join("  ·  ", meta.ToArray()), Foreground = Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Tag = "PopularMetaV1433" };
+            info.Children.Add(metaText);
             if (!Smash && e.Description.Length > 0)
                 info.Children.Add(new TextBlock { Text = e.Description, Foreground = Fg, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.85 });
             row.Children.Add(info);
             card.Child = row;
+            card.Tag = new CardStateV1433 { Entry = e, Meta = metaText };   // v1.4.33
             return card;
         }
 

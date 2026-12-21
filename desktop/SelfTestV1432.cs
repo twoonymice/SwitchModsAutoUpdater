@@ -62,7 +62,10 @@ namespace SwitchAutoUpdater
             var img = win.DiscordAvatarImageForTestV1432;
             Rect sb = BoundsIn(support, win), bb = BoundsIn(badge, win), ib = BoundsIn(img, win), lb = BoundsIn(label, win);
             bool visible = support != null && badge != null && support.IsVisible && badge.IsVisible && img != null && img.IsVisible && label != null && label.IsVisible;
-            bool under = !sb.IsEmpty && !bb.IsEmpty && bb.Top >= sb.Bottom - 0.5 && bb.Top - sb.Bottom <= 10;
+            // v1.4.33: the GitHub: MoonyTwice badge now sits between Support Me and the Discord badge, so Discord is directly under the GitHub badge.
+            var ghV1433 = win.GitHubBadgeForTestV1433;
+            Rect gbV1433 = BoundsIn(ghV1433, win);
+            bool under = !sb.IsEmpty && !bb.IsEmpty && !gbV1433.IsEmpty && gbV1433.Top >= sb.Bottom - 0.5 && bb.Top >= gbV1433.Bottom - 0.5 && bb.Top - gbV1433.Bottom <= 10;
             bool rightAligned = Math.Abs(bb.Right - sb.Right) <= 1.0 || (bb.Right <= sb.Right + 0.5 && sb.Right - bb.Right <= 1.0);
             bool overlapX = bb.Right > sb.Left && bb.Left < sb.Right;
             string text = label != null ? label.Text : null;
@@ -104,7 +107,7 @@ namespace SwitchAutoUpdater
                 GbThumbnails.DisableLoading = true;
 
                 check("1. App version is 1.4.32 (1.4.32.0)",
-                    RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
+                    RemoteSources.AppVersion == "1.4.33" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.33.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // 2. embedded resource
@@ -140,9 +143,9 @@ namespace SwitchAutoUpdater
 
                 // 4/5. placement on both pages
                 var p1 = CheckPage(win, true);
-                check("4. Smash Mods page: Discord badge sits directly under the Support Me button with exact text 'Discord: MoonySB' and a circular avatar left of the label", p1.ok, p1.detail);
+                check("4. Smash Mods page: Discord badge sits under the Support Me button (directly under the v1.4.33 GitHub badge) with exact text 'Discord: MoonySB' and a circular avatar left of the label", p1.ok, p1.detail);
                 var p2 = CheckPage(win, false);
-                check("5. Switch Mods page: Discord badge sits directly under the Support Me button with exact text 'Discord: MoonySB' and a circular avatar left of the label", p2.ok, p2.detail);
+                check("5. Switch Mods page: Discord badge sits under the Support Me button (directly under the v1.4.33 GitHub badge) with exact text 'Discord: MoonySB' and a circular avatar left of the label", p2.ok, p2.detail);
 
                 // 6. at rest
                 var img = win.DiscordAvatarImageForTestV1432;
