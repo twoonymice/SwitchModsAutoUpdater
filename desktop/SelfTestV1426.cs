@@ -114,7 +114,7 @@ namespace SwitchAutoUpdater
             MainWindow win = null;
             try
             {
-                check("1. App version is 1.4.26 (1.4.26.0)", RemoteSources.AppVersion == "1.4.34" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.34.0",
+                check("1. App version is 1.4.26 (1.4.26.0)", RemoteSources.AppVersion == "1.4.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.35.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd");
@@ -219,7 +219,7 @@ namespace SwitchAutoUpdater
                 check("8. Cancel during a preset loading state reverts Loading… toggles to the last known cached state (never stuck on Loading…)",
                     wasLoading && cancelReverted && notStuck, "wasLoading=" + wasLoading + " rows=" + Dump(smash));
 
-                // 9. Category header: [chevron name (count)] Enable All, Disable All, Link Unlinked (N)… beside the name
+                // 9. Category header: [chevron name (count)] Enable All, Disable All, Link Unlinked (N) beside the name
                 win.SelectArcProfileV1426(NewP + "|Main", true);
                 end = DateTime.Now.AddSeconds(5);
                 while (!win.ArcAsyncDoneForTestV1426 && DateTime.Now < end) PumpMs(win, 30);
@@ -237,7 +237,7 @@ namespace SwitchAutoUpdater
                 bool visibleOk = enBtn != null && disBtn != null && enBtn.IsVisible && disBtn.IsVisible;
                 // Main: ModA, ModC enabled; ModB disabled -> mixed -> both buttons enabled
                 bool mixedOk = enBtn != null && disBtn != null && enBtn.IsEnabled && disBtn.IsEnabled;
-                check("9. Category header shows Enable All, then Disable All, then Link Unlinked (N)… right beside the category name; in a mixed category both Enable All and Disable All are enabled",
+                check("9. Category header shows Enable All, then Disable All, then Link Unlinked (N) right beside the category name; in a mixed category both Enable All and Disable All are enabled",
                     orderOk && labelsOk && visibleOk && mixedOk,
                     "order=" + orderOk + " labels=" + labelsOk + " visible=" + visibleOk + " mixed=" + mixedOk + " x name=" + X(nameTb).ToString("0") + " en=" + X(enBtn).ToString("0") + " dis=" + X(disBtn).ToString("0") + " link=" + X(lnBtn).ToString("0") + "(" + (lnBtn != null ? lnBtn.Visibility.ToString() : "-") + ")");
 

@@ -881,7 +881,7 @@ namespace SwitchAutoUpdater
 
             PreviewDragEnter += (s, e) =>
             {
-                if (!busy && e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+                if (!WriteBlockedV1435 && e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
                 {
                     e.Effects = DragDropEffects.Copy;
                     e.Handled = true;
@@ -890,7 +890,7 @@ namespace SwitchAutoUpdater
             };
             PreviewDragOver += (s, e) =>
             {
-                if (!busy && e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+                if (!WriteBlockedV1435 && e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
                 {
                     e.Effects = DragDropEffects.Copy;
                     e.Handled = true;
@@ -911,7 +911,7 @@ namespace SwitchAutoUpdater
             PreviewDrop += (s, e) =>
             {
                 SetDragDropOverlayVisibleV1428(false);
-                if (busy || e.Data == null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+                if (WriteBlockedV1435 || e.Data == null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;   // v1.4.35
                 var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (paths == null || paths.Length == 0 || string.IsNullOrEmpty(paths[0])) return;
                 e.Handled = true;
@@ -927,7 +927,7 @@ namespace SwitchAutoUpdater
 
         void OpenInstallFromFilePickerV1428()
         {
-            if (busy) return;
+            if (WriteBlockedV1435) return;   // v1.4.35: allowed while a page scan is loading
             var picker = new PickLocalModSourceDialogV1428(this);
             if (picker.ShowDialog() == true && !string.IsNullOrEmpty(picker.ChosenPath))
                 HandleLocalModPathV1428(picker.ChosenPath);
@@ -941,6 +941,7 @@ namespace SwitchAutoUpdater
             LastLocalInstallPreviewForTestV1428 = null;
 
             string mode = scanModeOverride;
+            SupersedeScanForWriteV1435("local mod install");   // v1.4.35: inspection reads the SD/FTP, so a running page scan is cancelled first
             SetRowStatusMessage("Inspecting dropped mod…");
             var t = new Thread(() =>
             {
@@ -993,6 +994,7 @@ namespace SwitchAutoUpdater
                 }
 
                 ModInstallResult res;
+                Dispatcher.Invoke(new Action(() => BeginExternalWriteV1435("Installing local mod")));   // v1.4.35
                 try
                 {
                     var target = fs != null ? PushEngine.Wrap(fs, null) : null;
@@ -1008,6 +1010,7 @@ namespace SwitchAutoUpdater
                 finally
                 {
                     LocalModDetectorV1428.CleanupStage(preview);
+                    Dispatcher.Invoke(new Action(() => EndExternalWriteV1435()));   // v1.4.35
                 }
 
                 LastLocalInstallResultForTestV1428 = res;

@@ -62,7 +62,7 @@ namespace SwitchAutoUpdater
             try
             {
                 check("1. App version is 1.4.26 (1.4.26.0)",
-                    RemoteSources.AppVersion == "1.4.34" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.34.0",
+                    RemoteSources.AppVersion == "1.4.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.35.0",
                     "AppVersion=" + RemoteSources.AppVersion + " Assembly=" + typeof(Program).Assembly.GetName().Version);
 
                 win = new MainWindow(true);

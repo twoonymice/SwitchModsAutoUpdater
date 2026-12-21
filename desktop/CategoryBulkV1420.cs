@@ -454,7 +454,7 @@ namespace SwitchAutoUpdater
                 "Background='#17332B' Foreground='#7FE0B8' BorderBrush='#2F6B57' BorderThickness='1' Visibility='Collapsed' ToolTip='Enable every toggleable mod in this category'/>" +   // v1.4.26
                 "<Button Tag='CategoryDisableAllV1426' Content='Disable All' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' VerticalAlignment='Center' " +
                 "Background='#2A2230' Foreground='#E3A3AE' BorderBrush='#5A3A44' BorderThickness='1' Visibility='Collapsed' ToolTip='Disable every toggleable mod in this category'/>" +   // v1.4.26
-                "<Button Tag='CategoryBulkLinkV1420' Content='Link Unlinked…' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='11' Cursor='Hand' VerticalAlignment='Center' " +
+                "<Button Tag='CategoryBulkLinkV1420' Content='Link Unlinked' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='11' Cursor='Hand' VerticalAlignment='Center' " +
                 "Background='#EA580C' Foreground='White' BorderThickness='0' Visibility='Collapsed' ToolTip='Find the most likely source for every unlinked mod in this category, then review and confirm before linking'/>" +
                 "<Button Tag='CategoryUninstallAllV1427' Content='Uninstall All' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='10.5' FontWeight='Bold' Cursor='Hand' VerticalAlignment='Center' " +
                 "Background='#7F1D1D' Foreground='#FFE4E6' BorderBrush='#EF4444' BorderThickness='1' Visibility='Collapsed' ToolTip='Uninstall every uninstallable mod in this category from the Switch SD card (asks for confirmation first; protected core CFW items are kept)'/>" +   // v1.4.27
@@ -582,7 +582,7 @@ namespace SwitchAutoUpdater
                     int n = GroupRowsV1420(gi.DataContext as CollectionViewGroup).Count(CategoryBulkLinkV1420.IsUnlinked);
                     var vis = n > 0 ? Visibility.Visible : Visibility.Collapsed;
                     if (btn.Visibility != vis) btn.Visibility = vis;
-                    string txt = "Link Unlinked (" + n + ")…";
+                    string txt = "Link Unlinked (" + n + ")";
                     if (!Equals(btn.Content, txt)) btn.Content = txt;
                     if (!Equals(btn.Tag, "CategoryBulkLinkV1420")) btn.Tag = "CategoryBulkLinkV1420";
                     btn.CommandParameter = name;

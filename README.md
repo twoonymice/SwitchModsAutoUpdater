@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.35
+
+- **Fewer grayed-out buttons while a page loads:** on both the Switch Mods and Smash Mods pages, a page load / scan / update check now only grays out **Check for Updates**, **Scan Switch / SD**, **Push Updates to Switch** / **Offline Push**, **Ping Switch Wi-Fi**, **Sync Metadata…** and the category **Link Unlinked** buttons. **Popular Mods**, **Install from File/Folder…**, **Install from Link…** / **Install Mod from Link…**, **Open SD Card**, **How to Connect?**, **Payloads / TegraRcmGUI**, the page switcher, Settings, Backups and **Cancel** stay usable.
+- **During an actual SD/FTP write** (install, update, uninstall, push), competing write buttons and row Update / Uninstall / Toggle buttons are grayed out so two writes never collide, while read-only controls (Popular Mods, Open SD Card, How to Connect?, Payloads / TegraRcmGUI, Settings, page switcher) stay enabled.
+- **Installing while a scan is running:** the install dialog opens right away; when the SD/FTP access begins, the running background scan is cancelled cleanly (its stale results are ignored) and the main window is marked as writing until the install finishes.
+- **Link Unlinked** category buttons no longer end with an ellipsis (`Link Unlinked (N)`).
+- **How to Connect? → fresh ftpsrv sysmodule:** new **Install ftpsrv to SD Card** (downloads the latest official `ITotalJustice/ftpsrv` Switch sysmodule `switch_sysmod.zip` and extracts `atmosphere/contents/420000000000011B/` onto the detected Switch SD card, or a folder you choose), **Download ftpsrv Zip** (saves the zip plus a ready-to-copy SD card folder), and a link to the ftpsrv releases page. Runs in the background with status shown in the dialog; stock upstream files only, and an existing `sd:/config/ftpsrv/config.ini` is never overwritten.
+- New `--test-v1435` self-test suite; all 35 suites pass.
+
 ## What's new in v1.4.34
 
 - **Popular Smash Mods Wi-Fi Safe badges fixed:** in 1.4.33, background GameBanana enrichment updated each card's details line in place but never refreshed the card's Wi-Fi badge, so cards stayed on `Wi-Fi Unknown`. Each card now keeps a reference to its badge, and enrichment updates the badge text, colors and tooltip in place (no list rebuild, scroll position kept). The same in-place refresh applies to the `Online Risk:` badges on Popular Switch Mods.

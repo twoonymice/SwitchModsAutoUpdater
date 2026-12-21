@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
             };
 
             check("1. App version is 1.4.20 (1.4.20.0)",
-                RemoteSources.AppVersion == "1.4.34" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.34.0",
+                RemoteSources.AppVersion == "1.4.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.35.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             string prevBase = Program.BaseDir;
@@ -288,13 +288,13 @@ namespace SwitchAutoUpdater
                     string gUnl = rows[1].Section, gLinked = rows[2].Section;
                     var bb = win.GroupBulkButtonForTest(gLinked);
                     var bb0 = win.GroupBulkButtonForTest(gUnl);
-                    // the group holding rows[1] (unlinked) -> button visible "Link Unlinked (1)…"; the other group has none
+                    // the group holding rows[1] (unlinked) -> button visible "Link Unlinked (1)"; the other group has none
                     string btnText = bb0 != null ? Convert.ToString(bb0.Content) : "(none)";
-                    bool btnOk = bb0 != null && bb0.Visibility == Visibility.Visible && btnText == "Link Unlinked (1)…" && (bb == null || bb.Visibility == Visibility.Collapsed);
+                    bool btnOk = bb0 != null && bb0.Visibility == Visibility.Visible && btnText == "Link Unlinked (1)" && (bb == null || bb.Visibility == Visibility.Collapsed);
                     if (!(grouped && initExpanded && collapsed && keptInPlace && keptSort && keptFilter && expanded && btnOk)) catOk = false;
                     catNotes.Add((smash ? "Smash" : "Switch") + ": groups=" + string.Join(",", groups.ToArray()) + " init=" + initExpanded + " collapsed=" + collapsed + " keptInPlace=" + keptInPlace + " keptSort=" + keptSort + " keptFilter=" + keptFilter + " expanded=" + expanded + " btn='" + btnText + "' btnOk=" + btnOk);
                 }
-                check("7. Collapsible category headers on both pages: ▾ expanded / ▸ collapsed, collapse hides that category's rows, expand restores, collapsed state kept across in-place updates, sorts and filters; 'Link Unlinked (N)…' button shown only for categories with unlinked mods",
+                check("7. Collapsible category headers on both pages: ▾ expanded / ▸ collapsed, collapse hides that category's rows, expand restores, collapsed state kept across in-place updates, sorts and filters; 'Link Unlinked (N)' button shown only for categories with unlinked mods",
                     catOk, string.Join(" || ", catNotes.ToArray()));
 
                 // 8. bulk candidate selection

@@ -37,6 +37,8 @@ namespace SwitchAutoUpdater
                 "3. By default ftpsrv uses port 5000 with anonymous login. If you configured a username/password in sd:/config/ftpsrv/config.ini, enter that same login in Settings… (or place a copy in ftpsrv_config.ini next to this app).\n" +
                 "4. Click Check for Updates — the app auto-discovers your Switch IP on port 5000, or you can enter your Switch's IP manually in Settings… (Switch System Settings → Internet)."));
 
+            root.Children.Add(BuildFtpsrvCardV1435());   // v1.4.35: fresh official ftpsrv sysmodule
+
             root.Children.Add(MakeCard("Option 2: Plug-in SD Card (no Wi-Fi needed)", Accent,
                 "1. Insert your Switch microSD card into your PC (or mount it via Hekate → Tools → USB Tools → SD Card).\n" +
                 "2. Leave Connection Mode on Auto (or pick SD card in Settings…) and click Check for Updates."));
@@ -64,6 +66,108 @@ namespace SwitchAutoUpdater
             root.Children.Add(btnRow);
 
             Content = root;
+        }
+
+        // ---------------- v1.4.35: fresh ftpsrv sysmodule ----------------
+        Button ftpsrvInstallBtnV1435, ftpsrvDownloadBtnV1435;
+        TextBlock ftpsrvLinkV1435, ftpsrvStatusV1435;
+        ProgressBar ftpsrvProgressV1435;
+        public Button FtpsrvInstallButtonForTestV1435 { get { return ftpsrvInstallBtnV1435; } }
+        public Button FtpsrvDownloadButtonForTestV1435 { get { return ftpsrvDownloadBtnV1435; } }
+        public TextBlock FtpsrvLinkForTestV1435 { get { return ftpsrvLinkV1435; } }
+        public string FtpsrvStatusForTestV1435 { get { return ftpsrvStatusV1435 != null ? ftpsrvStatusV1435.Text : ""; } }
+        public FtpsrvFreshV1435.Result LastFtpsrvResultForTestV1435;
+        public bool FtpsrvBusyForTestV1435;
+
+        Border BuildFtpsrvCardV1435()
+        {
+            var b = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = "Fresh ftpsrv sysmodule (official ITotalJustice/ftpsrv release)", FontWeight = FontWeights.Bold, Foreground = Green, Margin = new Thickness(0, 0, 0, 5) });
+            sp.Children.Add(new TextBlock { Text = "Puts the latest official ftpsrv sysmodule (atmosphere/contents/420000000000011B/) onto your Switch SD card. Uses the stock upstream files only and never changes an existing sd:/config/ftpsrv/config.ini.", Foreground = Fg, FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
+            var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
+            ftpsrvInstallBtnV1435 = MakeBtn(FtpsrvFreshV1435.InstallButtonText, true);
+            ftpsrvInstallBtnV1435.Margin = new Thickness(0, 0, 8, 0);
+            ftpsrvInstallBtnV1435.ToolTip = "Download the latest official ftpsrv sysmodule and extract it onto the detected Switch SD card (asks for the SD card drive/folder if none is detected).";
+            ftpsrvInstallBtnV1435.Click += (s, e) => StartFtpsrvInstallV1435();
+            ftpsrvDownloadBtnV1435 = MakeBtn(FtpsrvFreshV1435.DownloadButtonText, false);
+            ftpsrvDownloadBtnV1435.Margin = new Thickness(0, 0, 8, 0);
+            ftpsrvDownloadBtnV1435.ToolTip = "Save the latest ftpsrv sysmodule zip and a ready-to-copy SD card folder to a folder you choose.";
+            ftpsrvDownloadBtnV1435.Click += (s, e) => StartFtpsrvDownloadV1435();
+            row.Children.Add(ftpsrvInstallBtnV1435);
+            row.Children.Add(ftpsrvDownloadBtnV1435);
+            ftpsrvLinkV1435 = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = FtpsrvFreshV1435.ReleasesPageUrl };
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("ftpsrv releases on GitHub")) { Foreground = Accent };
+            link.Click += (s, e) => FtpsrvFreshV1435.OpenReleasesPage();
+            ftpsrvLinkV1435.Inlines.Add(link);
+            ftpsrvLinkV1435.MouseLeftButtonUp += (s, e) => FtpsrvFreshV1435.OpenReleasesPage();
+            row.Children.Add(ftpsrvLinkV1435);
+            sp.Children.Add(row);
+            ftpsrvProgressV1435 = new ProgressBar { Height = 6, IsIndeterminate = true, Visibility = System.Windows.Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 4), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
+            sp.Children.Add(ftpsrvProgressV1435);
+            ftpsrvStatusV1435 = new TextBlock { Text = "", Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            sp.Children.Add(ftpsrvStatusV1435);
+            b.Child = sp;
+            return b;
+        }
+
+        string PickFolderV1435(string description)
+        {
+            if (FtpsrvFreshV1435.FolderPickerHookForTest != null) return FtpsrvFreshV1435.FolderPickerHookForTest();
+            using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = description, ShowNewFolderButton = true })
+                return fb.ShowDialog() == System.Windows.Forms.DialogResult.OK ? fb.SelectedPath : null;
+        }
+
+        void SetFtpsrvBusyV1435(bool on, string status)
+        {
+            FtpsrvBusyForTestV1435 = on;
+            ftpsrvInstallBtnV1435.IsEnabled = !on;
+            ftpsrvDownloadBtnV1435.IsEnabled = !on;
+            ftpsrvProgressV1435.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (status != null) { ftpsrvStatusV1435.Text = status; ftpsrvStatusV1435.Foreground = Muted; }
+        }
+
+        void RunFtpsrvJobV1435(Func<Action<string>, FtpsrvFreshV1435.Result> job)
+        {
+            SetFtpsrvBusyV1435(true, "Starting…");
+            var t = new System.Threading.Thread(() =>
+            {
+                FtpsrvFreshV1435.Result res;
+                try { res = job(msg => Dispatcher.BeginInvoke(new Action(() => { ftpsrvStatusV1435.Text = msg; }))); }
+                catch (Exception ex) { res = new FtpsrvFreshV1435.Result { Ok = false, Message = "ftpsrv: " + ex.Message }; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    LastFtpsrvResultForTestV1435 = res;
+                    SetFtpsrvBusyV1435(false, null);
+                    ftpsrvStatusV1435.Text = res.Message;
+                    ftpsrvStatusV1435.Foreground = res.Ok ? Green : new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+                }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        public void StartFtpsrvInstallV1435()
+        {
+            if (FtpsrvBusyForTestV1435) return;
+            string sd = FtpsrvFreshV1435.DetectLocalSdRoot();
+            if (string.IsNullOrEmpty(sd))
+            {
+                ftpsrvStatusV1435.Text = "No Switch SD card detected in this PC — choose your SD card drive or folder.";
+                sd = PickFolderV1435("Choose your Switch SD card drive or the root folder of the SD card");
+                if (string.IsNullOrEmpty(sd)) { ftpsrvStatusV1435.Text = "ftpsrv install cancelled — no SD card folder selected."; return; }
+            }
+            string root = sd;
+            RunFtpsrvJobV1435(p => FtpsrvFreshV1435.InstallToSd(root, p));
+        }
+
+        public void StartFtpsrvDownloadV1435()
+        {
+            if (FtpsrvBusyForTestV1435) return;
+            string folder = PickFolderV1435("Choose where to save the ftpsrv sysmodule zip");
+            if (string.IsNullOrEmpty(folder)) { ftpsrvStatusV1435.Text = "ftpsrv download cancelled — no folder selected."; return; }
+            string f = folder;
+            RunFtpsrvJobV1435(p => FtpsrvFreshV1435.DownloadToFolder(f, p));
         }
 
         Border MakeCard(string heading, Brush headingColor, string body)

@@ -142,7 +142,7 @@ namespace SwitchAutoUpdater
             var dialogs = new List<Window>();
             try
             {
-                check("1. App version is 1.4.27 (1.4.27.0)", RemoteSources.AppVersion == "1.4.34" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.34.0",
+                check("1. App version is 1.4.27 (1.4.27.0)", RemoteSources.AppVersion == "1.4.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.35.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd");
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
                 var unBg = unBtn != null ? unBtn.Background as SolidColorBrush : null;
                 bool red = unBg != null && unBg.Color.R > unBg.Color.G + 40 && unBg.Color.R > unBg.Color.B + 40;
                 bool order = enBtn != null && disBtn != null && unBtn != null && X(enBtn) < X(disBtn) && (!lnBtn.IsVisible || X(disBtn) < X(lnBtn)) && X(lnBtn.IsVisible ? lnBtn : disBtn) < X(unBtn);
-                check("4. Category header shows a red Uninstall All button after Enable All, Disable All and Link Unlinked (N)…, visible because the category has uninstallable mods",
+                check("4. Category header shows a red Uninstall All button after Enable All, Disable All and Link Unlinked (N), visible because the category has uninstallable mods",
                     unBtn != null && unBtn.IsVisible && Equals(unBtn.Content, "Uninstall All") && red && order,
                     "visible=" + (unBtn != null && unBtn.IsVisible) + " red=" + red + " order=" + order + " x en=" + X(enBtn).ToString("0") + " dis=" + X(disBtn).ToString("0") + " link=" + X(lnBtn).ToString("0") + " un=" + X(unBtn).ToString("0"));
 

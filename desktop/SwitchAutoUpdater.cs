@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.34.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.34.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.35.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.35.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1435")
+            {
+                return SelfTestV1435.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1434")
             {
@@ -781,7 +786,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.34";
+        public const string AppVersion = "1.4.35";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -2343,13 +2348,14 @@ namespace SwitchAutoUpdater
         void SetBusy(bool on, string what)
         {
             busy = on;
-            foreach (var b in buttons) b.IsEnabled = !on;
             busyText.Text = on ? ("⏳ " + what + "…") : "";
+            ApplyBusyButtonStatesV1435();   // v1.4.35: only gray out the buttons that actually conflict with the current scan / write
         }
 
         // v1.4.23: Start the offline-first scan immediately without waiting on RemoteSources; run RemoteSources in parallel.
         void RunCheckWithRemoteSources(string label, string args, bool publish)
         {
+            if (externalWriteV1435) return;   // v1.4.35
             if (busy && !scanLoading) return;
             Task.Factory.StartNew(() =>
             {
@@ -2380,6 +2386,7 @@ namespace SwitchAutoUpdater
         // Falls back to switch_updater.ps1 if no source is reachable.
         void RunUniversalScan(string label, string modeOverride, bool publish, string fallbackArgs = "-Mode Check")
         {
+            if (externalWriteV1435) return;            // v1.4.35: an install is writing to the Switch / SD card
             if (busy && !scanLoading) return;          // another non-scan operation is running
             FullScanCountForTest++;
             if (scanLoading) CancelActiveScan("restarted");
@@ -2661,10 +2668,8 @@ namespace SwitchAutoUpdater
 
         void EnableDuringScan()
         {
-            // Keep navigation and rescans usable while rows are still loading.
-            if (pageSwitchBtn != null) pageSwitchBtn.IsEnabled = true;
-            if (scanBtn != null) scanBtn.IsEnabled = true;
-            if (checkBtn != null) checkBtn.IsEnabled = true;
+            // v1.4.35: button states are decided centrally (scanning vs mutating) instead of re-enabling Check / Scan.
+            ApplyBusyButtonStatesV1435();
         }
 
         // ---------------- v1.4.23: non-blocking background Deep Scan strip & runner ----------------
@@ -3109,7 +3114,7 @@ namespace SwitchAutoUpdater
         // v1.3.5: opens the GameBanana candidates picker for an unlinked cosmetic mod.
         void OnRowMatchClick(ComponentRow r)
         {
-            if (r == null || (busy && !scanLoading)) return;
+            if (r == null || MutatingBusyV1435) return;   // v1.4.35
             Action afterDone = () => ReloadLinkedGameBananaRow(r);   // v1.3.10: reload only this row, no full page scan
             var dlg = new GameBananaCandidatesDialog(this, r, l => AppendLog(l), afterDone);
             dlg.ShowDialog();
@@ -3117,7 +3122,7 @@ namespace SwitchAutoUpdater
 
         void OnRowUpdateClick(ComponentRow r)
         {
-            if (r == null || (busy && !scanLoading)) return;
+            if (r == null || MutatingBusyV1435) return;   // v1.4.35
             string mode = scanModeOverride;
             Func<ISwitchFs> openFs = () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
             Action afterDone = () => { AppendLog("Refreshing " + r.Component + " in place after update (single row, no full rescan)…"); RefreshRowAfterLocalChange(r); };   // v1.4.7
@@ -3379,7 +3384,7 @@ namespace SwitchAutoUpdater
 
         void OnRowDisableToggleClick(ComponentRow r)
         {
-            if (r == null || (busy && !scanLoading)) return;
+            if (r == null || MutatingBusyV1435) return;   // v1.4.35
             if (DisableToggle.NeedsFtpsrvConfirmation(r))
             {
                 bool yes;
@@ -3713,7 +3718,7 @@ namespace SwitchAutoUpdater
 
         void OnRowUninstallClick(ComponentRow r)
         {
-            if (r == null || (busy && !scanLoading)) return;
+            if (r == null || MutatingBusyV1435) return;   // v1.4.35
             var req = UninstallEngine.BuildRequest(r, Catalog.Load());
             string mode = scanModeOverride;
             Func<ISwitchFs> openFs = () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
@@ -4135,7 +4140,7 @@ namespace SwitchAutoUpdater
 
         void StageFirmware()
         {
-            if (busy) return;
+            if (WriteBlockedV1435) return;   // v1.4.35: dialogs may open while a page scan is loading
             if (!ShowFirmwareNotice()) { AppendLog("Stage Firmware cancelled at the notice."); return; }
             string picked = PickFirmwareSource();
             if (picked == null) return;
@@ -4231,8 +4236,12 @@ namespace SwitchAutoUpdater
         // ---------------- v1.2.3: Payloads / TegraRcmGUI ----------------
         void FetchPayloads()
         {
-            if (busy) return;
-            SetBusy(true, "Payloads / TegraRcmGUI");
+            // v1.4.35: Payloads only downloads to the local payloads folder, so it stays usable during scans and writes
+            // and then runs without touching the busy state of the scan / write in progress.
+            if (payloadsIndependentV1435) return;
+            bool independent = busy || externalWriteV1435;
+            if (independent) payloadsIndependentV1435 = true;
+            else SetBusy(true, "Payloads / TegraRcmGUI");
             AppendLog("=== Payloads / TegraRcmGUI === downloading the latest Hekate and Atmosphère payloads");
             Task.Factory.StartNew(() =>
             {
@@ -4240,7 +4249,7 @@ namespace SwitchAutoUpdater
                 try { res = Payloads.Fetch(null); } catch (Exception ex) { error = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    SetBusy(false, null);
+                    if (independent) payloadsIndependentV1435 = false; else SetBusy(false, null);   // v1.4.35
                     if (error != null || res == null)
                     {
                         AppendLog("Payload download failed: " + error);
@@ -4630,7 +4639,7 @@ namespace SwitchAutoUpdater
 
         void OpenInstallFromLinkSwitch(string initialUrl)
         {
-            if (busy) return;
+            if (WriteBlockedV1435) return;   // v1.4.35: the dialog may open while a page scan is loading
             var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true) { InitialUrl = initialUrl ?? "" };
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
             AppendLog("Installed from link on Switch Mods page: " + (dlg.SwitchInstalledSummary ?? ""));
@@ -4647,7 +4656,7 @@ namespace SwitchAutoUpdater
 
         void OpenInstallModFromLink(string initialUrl)
         {
-            if (busy) return;
+            if (WriteBlockedV1435) return;   // v1.4.35: the dialog may open while a page scan is loading
             var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l)) { InitialUrl = initialUrl ?? "" };
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
 
@@ -4757,7 +4766,7 @@ namespace SwitchAutoUpdater
 
         void PushPlugin()
         {
-            if (busy) return;
+            if (WriteBlockedV1435) return;   // v1.4.35: dialogs may open while a page scan is loading
             var dlg = new OpenFileDialog
             {
                 Title = "Choose a Smash plugin (.nro) to push to the Switch",

@@ -385,6 +385,14 @@ namespace SwitchAutoUpdater
             }));
         }
 
+        bool mainWriteNotifiedV1435 = false;
+        void NotifyMainWriteV1435(bool start)
+        {
+            if (start && !mainWriteNotifiedV1435) { mainWriteNotifiedV1435 = true; MainWriteNotifierV1435.Begin(Owner, "Installing mod"); }
+            else if (!start && mainWriteNotifiedV1435) { mainWriteNotifiedV1435 = false; MainWriteNotifierV1435.End(Owner); }
+        }
+        protected override void OnClosed(EventArgs e) { NotifyMainWriteV1435(false); base.OnClosed(e); }
+
         void SetBusy(bool isBusy, string status)
         {
             busy = isBusy;
@@ -963,6 +971,7 @@ namespace SwitchAutoUpdater
             if (confirm != MessageBoxResult.Yes) return;
 
             SetBusy(true, "Installing mod…");
+            NotifyMainWriteV1435(true);   // v1.4.35: supersede a running page scan and mark the main window as writing
             var analysisRef = currentAnalysis;
             var profileRef = currentProfile;
             var fileRef = selectedFile;
@@ -982,6 +991,7 @@ namespace SwitchAutoUpdater
                             Dispatcher.BeginInvoke(new Action(() =>
                             {
                                 SetBusy(false, "Slot remapping failed.");
+                                NotifyMainWriteV1435(false);   // v1.4.35
                                 MessageBox.Show(this, remapRes.Error, "Slot Remapping Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                             }));
                             return;
@@ -1035,6 +1045,7 @@ namespace SwitchAutoUpdater
                             {
                                 Log("Install of " + destFolder + " cancelled due to mod conflict.");
                                 Dispatcher.BeginInvoke(new Action(() => SetBusy(false, "Install cancelled — nothing was written.")));
+                                NotifyMainWriteV1435(false);   // v1.4.35
                                 return;
                             }
                             if (decision == ConflictWarningDecision.DisableConflictingAndProceed)
@@ -1066,6 +1077,7 @@ namespace SwitchAutoUpdater
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         SetBusy(false, installRes.Message);
+                        NotifyMainWriteV1435(false);   // v1.4.35
                         if (installRes.Ok)
                         {
                             InstallSucceeded = true;
@@ -1095,6 +1107,7 @@ namespace SwitchAutoUpdater
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         SetBusy(false, "Install failed.");
+                        NotifyMainWriteV1435(false);   // v1.4.35
                         Log("ERROR: " + ex.Message);
                         MessageBox.Show(this, "Install failed:\n\n" + ex.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                     }));
@@ -1207,6 +1220,7 @@ namespace SwitchAutoUpdater
             if (confirm != MessageBoxResult.Yes) return;
 
             SetBusy(true, "Installing…");
+            NotifyMainWriteV1435(true);   // v1.4.35: supersede a running page scan and mark the main window as writing
             string rootRef = switchAnalysis.Root;
             var planRef = switchPlan.ToList();
             string label = switchAnalysis.KindLabel;
@@ -1225,6 +1239,7 @@ namespace SwitchAutoUpdater
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         SetBusy(false, installRes.Message);
+                        NotifyMainWriteV1435(false);   // v1.4.35
                         if (installRes.Ok)
                         {
                             InstallSucceeded = true;
@@ -1250,6 +1265,7 @@ namespace SwitchAutoUpdater
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         SetBusy(false, "Install failed.");
+                        NotifyMainWriteV1435(false);   // v1.4.35
                         Log("ERROR: " + ex.Message);
                         MessageBox.Show(this, "Install failed:\n\n" + ex.Message, "Install Failed", MessageBoxButton.OK, MessageBoxImage.Error);
                     }));
