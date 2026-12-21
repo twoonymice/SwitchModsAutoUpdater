@@ -45,6 +45,29 @@ namespace SwitchAutoUpdater
         public string SourceBadgeTextForTest { get { return sourceBadge != null ? sourceBadge.Text : ""; } }
         public string StatusTextForTest { get { return statusText != null ? statusText.Text : ""; } }
 
+        // v1.4.27: two-bar search. Global online search (top-right of the header) + inline filter under the category tabs.
+        TextBox globalSearchBox, inlineFilterBox;
+        Button globalSearchBtn, globalClearBtn, inlineClearBtn;
+        TextBlock globalPlaceholder, inlinePlaceholder;
+        Grid globalSearchWrap, inlineFilterWrap;
+        public bool SearchActiveV1427 { get; private set; }
+        public string ActiveSearchQueryV1427 { get; private set; }
+        public PopularResult SearchResultV1427 { get; private set; }
+        public bool SearchFinishedForTestV1427 = true;
+        public string ModeBeforeSearchV1427 = null;
+        PopularResult popularBeforeSearchV1427 = null;
+        int searchSeqV1427 = 0;
+        public string InlineFilterTextV1427 { get { return inlineFilterBox != null ? inlineFilterBox.Text : ""; } }
+        public TextBox GlobalSearchBoxForTestV1427 { get { return globalSearchBox; } }
+        public TextBox InlineFilterBoxForTestV1427 { get { return inlineFilterBox; } }
+        public Button GlobalSearchButtonForTestV1427 { get { return globalSearchBtn; } }
+        public Button GlobalClearButtonForTestV1427 { get { return globalClearBtn; } }
+        public Button InlineClearButtonForTestV1427 { get { return inlineClearBtn; } }
+        public Grid GlobalSearchWrapForTestV1427 { get { return globalSearchWrap; } }
+        public Grid InlineFilterWrapForTestV1427 { get { return inlineFilterWrap; } }
+        public WrapPanel ModeBarForTestV1427 { get { return modeBar; } }
+        public List<string> RenderedNamesForTestV1427 = new List<string>();
+
         public PopularModsDialog(Window owner, bool smash, Func<List<ComponentRow>> installedRows, Action<PopularModEntry> installAction, Action<string> log)
         {
             Owner = owner;
@@ -80,6 +103,9 @@ namespace SwitchAutoUpdater
             var sub = new TextBlock { Text = Smash ? "Live Top 20 Super Smash Bros. Ultimate mods from GameBanana" : "Live Top 20 Switch homebrew, overlays, sysmodules & CFW from GitHub", Foreground = Muted, FontSize = 12 };
             var titleStack = new StackPanel();
             titleStack.Children.Add(title); titleStack.Children.Add(sub);
+            var gsearch = BuildGlobalSearchV1427();
+            DockPanel.SetDock(gsearch, Dock.Right);
+            head.Children.Add(gsearch);   // v1.4.27: prominent global search, top-right of the header
             head.Children.Add(titleStack);
             DockPanel.SetDock(head, Dock.Top);
             root.Children.Add(head);
@@ -88,7 +114,7 @@ namespace SwitchAutoUpdater
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             refreshBtn = MakeBtn("⟳ Refresh", false);
             refreshBtn.ToolTip = "Fetch the live list again (ignores the session cache).";
-            refreshBtn.Click += (s, e) => Load(CurrentMode, true);
+            refreshBtn.Click += (s, e) => { if (SearchActiveV1427) RunGlobalSearchV1427(ActiveSearchQueryV1427); else Load(CurrentMode, true); };
             var close = MakeBtn("Close", false);
             close.Click += (s, e) => Close();
             right.Children.Add(refreshBtn); right.Children.Add(close);
@@ -99,13 +125,17 @@ namespace SwitchAutoUpdater
             {
                 string mode = m;
                 var b = MakeBtn(mode, false);
-                b.Click += (s, e) => Load(mode, false);
+                b.Click += (s, e) => { if (SearchActiveV1427) { SearchActiveV1427 = false; SearchResultV1427 = null; searchSeqV1427++; globalSearchBox.Text = ""; } Load(mode, false); };   // v1.4.27
                 modeButtons[mode] = b;
                 modeBar.Children.Add(b);
             }
             bar.Children.Add(modeBar);
             DockPanel.SetDock(bar, Dock.Top);
             root.Children.Add(bar);
+
+            var inline = BuildInlineFilterV1427();   // v1.4.27: live filter right underneath the category/sort tabs
+            DockPanel.SetDock(inline, Dock.Top);
+            root.Children.Add(inline);
 
             var statusRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
             sourceBadge = new TextBlock { FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -125,13 +155,166 @@ namespace SwitchAutoUpdater
             Content = root;
         }
 
+        static TextBox DarkBoxV1427(string tag, double fontSize)
+        {
+            return new TextBox
+            {
+                Tag = tag, Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1F, 0x29)), Foreground = Fg,
+                CaretBrush = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF)), BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 3, 26, 3), VerticalContentAlignment = VerticalAlignment.Center, FontSize = fontSize,
+                SelectionBrush = Accent
+            };
+        }
+
+        FrameworkElement BuildGlobalSearchV1427()
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+            globalSearchWrap = new Grid { Width = 330, Height = 34, Margin = new Thickness(0, 0, 6, 0) };
+            globalSearchBox = DarkBoxV1427("PopularGlobalSearchV1427", 14);
+            globalSearchBox.ToolTip = Smash ? "Search ALL Super Smash Bros. Ultimate mods on GameBanana (not limited to any category). Press Enter or click Search."
+                                            : "Search Switch homebrew, plugins, sysmodules, overlays and CFW on GitHub. Press Enter or click Search.";
+            globalPlaceholder = new TextBlock { Text = Smash ? "🔎 Search all Smash mods on GameBanana…" : "🔎 Search Switch homebrew & plugins on GitHub…",
+                Foreground = Muted, FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            globalSearchWrap.Children.Add(globalSearchBox);
+            globalSearchWrap.Children.Add(globalPlaceholder);
+            globalSearchBox.TextChanged += (s, e) => { globalPlaceholder.Visibility = globalSearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
+            globalSearchBox.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; RunGlobalSearchV1427(globalSearchBox.Text); } };
+            panel.Children.Add(globalSearchWrap);
+            globalSearchBtn = MakeBtn("Search", true);
+            globalSearchBtn.Tag = "PopularGlobalSearchBtnV1427";
+            globalSearchBtn.FontWeight = FontWeights.SemiBold;
+            globalSearchBtn.Height = 34; globalSearchBtn.Margin = new Thickness(0, 0, 6, 0);
+            globalSearchBtn.Click += (s, e) => RunGlobalSearchV1427(globalSearchBox.Text);
+            globalClearBtn = MakeBtn("Clear", false);
+            globalClearBtn.Tag = "PopularGlobalClearBtnV1427";
+            globalClearBtn.Height = 34; globalClearBtn.Margin = new Thickness(0, 0, 0, 0);
+            globalClearBtn.ToolTip = "Clear the search and go back to the Popular Top 20 list.";
+            globalClearBtn.Click += (s, e) => ClearGlobalSearchV1427();
+            panel.Children.Add(globalSearchBtn);
+            panel.Children.Add(globalClearBtn);
+            return panel;
+        }
+
+        FrameworkElement BuildInlineFilterV1427()
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = false };
+            inlineFilterWrap = new Grid { Width = 360, Height = 28, HorizontalAlignment = HorizontalAlignment.Left };
+            inlineFilterBox = DarkBoxV1427("PopularInlineFilterV1427", 12.5);
+            inlineFilterBox.BorderBrush = CardBorder;
+            inlineFilterBox.ToolTip = "Filter the mods currently shown below as you type (no internet needed).";
+            inlinePlaceholder = new TextBlock { Text = "Filter this list…", Foreground = Muted, FontSize = 12, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            inlineClearBtn = new Button { Tag = "PopularInlineClearV1427", Content = "✕", Width = 22, Height = 22, Padding = new Thickness(0), Margin = new Thickness(0, 0, 3, 0),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent, Foreground = Muted,
+                BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, ToolTip = "Clear this filter" };
+            inlineClearBtn.Click += (s, e) => { inlineFilterBox.Text = ""; inlineFilterBox.Focus(); };
+            inlineFilterWrap.Children.Add(inlineFilterBox);
+            inlineFilterWrap.Children.Add(inlinePlaceholder);
+            inlineFilterWrap.Children.Add(inlineClearBtn);
+            inlineFilterBox.TextChanged += (s, e) =>
+            {
+                bool any = inlineFilterBox.Text.Length > 0;
+                inlinePlaceholder.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+                inlineClearBtn.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                ApplyInlineFilterOnlyV1427();
+            };
+            row.Children.Add(inlineFilterWrap);
+            return row;
+        }
+
+        PopularResult DisplayedBaseV1427() { return SearchActiveV1427 ? SearchResultV1427 : CurrentResult; }
+
+        void ApplyInlineFilterOnlyV1427()
+        {
+            var res = DisplayedBaseV1427();
+            if (res != null && res.Ok) Render(res);
+            else if (res != null && inlineFilterBox != null && inlineFilterBox.Text.Length > 0) { }
+        }
+
+        public void RunGlobalSearchV1427(string query)
+        {
+            query = (query ?? "").Trim();
+            if (query.Length == 0) { ClearGlobalSearchV1427(); return; }
+            if (globalSearchBox.Text != query) globalSearchBox.Text = query;
+            if (!SearchActiveV1427)
+            {
+                ModeBeforeSearchV1427 = CurrentMode;
+                popularBeforeSearchV1427 = CurrentResult;
+            }
+            SearchActiveV1427 = true;
+            ActiveSearchQueryV1427 = query;
+            int seq = ++searchSeqV1427;
+            loadSeq++;   // ignore any in-flight popular load
+            SearchFinishedForTestV1427 = false;
+            loading.Visibility = Visibility.Visible;
+            sourceBadge.Text = "";
+            statusText.Text = "Searching " + (Smash ? "all Smash Ultimate mods on GameBanana" : "Switch homebrew & plugins on GitHub") + " for \"" + query + "\"…";
+            HighlightModes();
+            bool smash = Smash;
+            Task.Run(() =>
+            {
+                PopularResult res = smash ? PopularSearchV1427.SearchSmash(query) : PopularSearchV1427.SearchSwitch(query);
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (seq != searchSeqV1427 || !SearchActiveV1427) return;
+                    loading.Visibility = Visibility.Collapsed;
+                    SearchResultV1427 = res;
+                    ApplySearchResultV1427(res, query);
+                    SearchFinishedForTestV1427 = true;
+                    if (res.Ok) EnrichAsync(res, loadSeq);
+                }));
+            });
+        }
+
+        void ApplySearchResultV1427(PopularResult res, string query)
+        {
+            if (res == null || !res.Ok)
+            {
+                listPanel.Children.Clear();
+                RenderedCount = 0; RenderedNamesForTestV1427.Clear();
+                InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear();
+                sourceBadge.Text = "Search";
+                sourceBadge.Foreground = Muted;
+                string msg = (res != null && res.Error.Length > 0 ? res.Error : "No results.") + "  Click Clear to go back to the Popular Top 20 list.";
+                statusText.Text = msg;
+                listPanel.Children.Add(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
+                return;
+            }
+            sourceBadge.Text = "🔎 Search results";
+            sourceBadge.Foreground = Accent;
+            statusText.Text = "\"" + query + "\" · " + res.Items.Count + " result" + (res.Items.Count == 1 ? "" : "s") + " · " + res.Note + " · Clear returns to the Popular Top 20";
+            Render(res);
+            log("Popular Mods search (" + (Smash ? "Smash" : "Switch") + ", \"" + query + "\"): " + res.Items.Count + " result(s).");
+        }
+
+        public void ClearGlobalSearchV1427()
+        {
+            searchSeqV1427++;
+            globalSearchBox.Text = "";
+            bool wasActive = SearchActiveV1427;
+            SearchActiveV1427 = false;
+            ActiveSearchQueryV1427 = null;
+            SearchResultV1427 = null;
+            SearchFinishedForTestV1427 = true;
+            loading.Visibility = Visibility.Collapsed;
+            refreshBtn.IsEnabled = true;
+            if (!wasActive) return;
+            string mode = ModeBeforeSearchV1427 ?? Modes.First();
+            if (popularBeforeSearchV1427 != null)
+            {
+                CurrentMode = mode;
+                HighlightModes();
+                Apply(popularBeforeSearchV1427, true);
+            }
+            else Load(mode, false);
+        }
+
         void HighlightModes()
         {
             foreach (var kv in modeButtons)
             {
                 bool on = kv.Key == CurrentMode;
-                kv.Value.Background = on ? Accent : Panel2;
-                kv.Value.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+                kv.Value.Background = on && !SearchActiveV1427 ? Accent : Panel2;
+                kv.Value.FontWeight = on && !SearchActiveV1427 ? FontWeights.Bold : FontWeights.Normal;
             }
         }
 
@@ -182,7 +365,7 @@ namespace SwitchAutoUpdater
                         else if (e.LatestTag.Length == 0) e.LatestTag = PopularModsV1421.LatestReleaseTag(e.Repo);
                     }
                     catch { }
-                    Dispatcher.BeginInvoke(new Action(() => { if (seq == loadSeq && CurrentResult == res) Render(res); }));
+                    Dispatcher.BeginInvoke(new Action(() => { if (seq == loadSeq && (CurrentResult == res || (SearchActiveV1427 && SearchResultV1427 == res))) Render(res); }));
                 }
             });
         }
@@ -209,19 +392,26 @@ namespace SwitchAutoUpdater
             log("Popular Mods (" + (Smash ? "Smash" : "Switch") + ", " + CurrentMode + "): " + res.Items.Count + " entries, source=" + res.Source + ".");
         }
 
-        public void RefreshInstalledBadges() { if (CurrentResult != null && CurrentResult.Ok) Render(CurrentResult); }
+        public void RefreshInstalledBadges() { var d = DisplayedBaseV1427(); if (d != null && d.Ok) Render(d); }
 
         void Render(PopularResult res)
         {
             listPanel.Children.Clear();
-            InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear();
+            InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
             var rows = installedRows != null ? (installedRows() ?? new List<ComponentRow>()) : new List<ComponentRow>();
+            string filter = inlineFilterBox != null ? inlineFilterBox.Text : "";
+            int shown = 0;
             foreach (var e in res.Items)
             {
+                if (!PopularSearchV1427.MatchesFilter(e, filter)) continue;   // v1.4.27: inline live filter
                 e.Installed = Smash ? PopularModsV1421.IsInstalledSmash(e, rows) : PopularModsV1421.IsInstalledSwitch(e, rows);
                 listPanel.Children.Add(MakeCard(e));
+                RenderedNamesForTestV1427.Add(e.Name);
+                shown++;
             }
-            RenderedCount = res.Items.Count;
+            if (shown == 0 && !string.IsNullOrEmpty(filter))
+                listPanel.Children.Add(new TextBlock { Text = "No mods in this list match \"" + filter + "\".", Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), FontSize = 14 });
+            RenderedCount = shown;
         }
 
         Border MakeCard(PopularModEntry e)

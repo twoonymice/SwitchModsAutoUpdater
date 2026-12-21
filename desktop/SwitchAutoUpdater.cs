@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.26.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.26.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.27.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.27.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1427")
+            {
+                return SelfTestV1427.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1426")
             {
@@ -741,7 +746,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.26";
+        public const string AppVersion = "1.4.27";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1782,6 +1787,13 @@ namespace SwitchAutoUpdater
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
             var rowSelTrigger = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
             rowSelTrigger.Setters.Add(new Setter(Control.BackgroundProperty, selBrush));
+            // v1.4.27: File Explorer-style translucent light-blue hover wash (same ~row transparency, alpha 65) with a subtle
+            // light-blue accent border. Only the row background changes; cell text, badges, icons and buttons stay fully opaque.
+            var rowHoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            var hoverBrush = FrozenBrush(65, 110, 185, 255);
+            rowHoverTrigger.Setters.Add(new Setter(Control.BackgroundProperty, hoverBrush));
+            rowHoverTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, FrozenBrush(150, 140, 200, 255)));
+            rowStyle.Triggers.Add(rowHoverTrigger);
             rowStyle.Triggers.Add(rowSelTrigger);
             rowStyle.Setters.Add(new Setter(FrameworkElement.ContextMenuProperty, BuildRowContextMenu()));   // v1.4.8
             grid.RowStyle = rowStyle;

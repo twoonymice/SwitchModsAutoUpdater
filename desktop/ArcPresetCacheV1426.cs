@@ -119,6 +119,17 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v1.4.27: an uninstalled mod leaves every cached profile/workspace preset.
+        public static void UpdateFolderAllV1427(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return;
+            lock (gate)
+            {
+                EnsureLoaded();
+                foreach (var key in mem.Keys.ToList()) UpdateFolder(key, folder, false);
+            }
+        }
+
         public static void ClearForTest() { lock (gate) { mem = new Dictionary<string, ArcWorkspaceChoice>(StringComparer.Ordinal); try { if (File.Exists(Path_)) File.Delete(Path_); } catch { } } }
         public static void ReloadForTest() { lock (gate) { mem = null; } }
     }

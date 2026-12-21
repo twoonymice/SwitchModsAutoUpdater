@@ -456,10 +456,13 @@ namespace SwitchAutoUpdater
                 "Background='#2A2230' Foreground='#E3A3AE' BorderBrush='#5A3A44' BorderThickness='1' Visibility='Collapsed' ToolTip='Disable every toggleable mod in this category'/>" +   // v1.4.26
                 "<Button Tag='CategoryBulkLinkV1420' Content='Link Unlinked…' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='11' Cursor='Hand' VerticalAlignment='Center' " +
                 "Background='#EA580C' Foreground='White' BorderThickness='0' Visibility='Collapsed' ToolTip='Find the most likely source for every unlinked mod in this category, then review and confirm before linking'/>" +
+                "<Button Tag='CategoryUninstallAllV1427' Content='Uninstall All' Height='20' Padding='8,0,8,0' Margin='6,0,0,0' FontSize='10.5' FontWeight='Bold' Cursor='Hand' VerticalAlignment='Center' " +
+                "Background='#7F1D1D' Foreground='#FFE4E6' BorderBrush='#EF4444' BorderThickness='1' Visibility='Collapsed' ToolTip='Uninstall every uninstallable mod in this category from the Switch SD card (asks for confirmation first; protected core CFW items are kept)'/>" +   // v1.4.27
                 "</StackPanel></Border></DataTemplate>");
             if (grid.GroupStyle.Count > 0) grid.GroupStyle[0].HeaderTemplate = groupHeader;
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryBulkLinkClickV1420));
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryToggleAllClickV1426));   // v1.4.26
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryUninstallAllClickV1427));   // v1.4.27
             grid.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnCategoryHeaderMouseUpV1420));
             grid.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((s, e) => QueueCategoryRefreshV1420()));
             grid.LayoutUpdated += (s, e) => QueueCategoryRefreshV1420();
@@ -504,7 +507,7 @@ namespace SwitchAutoUpdater
             while (d != null)
             {
                 var b = d as Button;
-                if (b != null && (Equals(b.Tag, "CategoryBulkLinkV1420") || Equals(b.Tag, "CategoryEnableAllV1426") || Equals(b.Tag, "CategoryDisableAllV1426"))) return true;
+                if (b != null && (Equals(b.Tag, "CategoryBulkLinkV1420") || Equals(b.Tag, "CategoryEnableAllV1426") || Equals(b.Tag, "CategoryDisableAllV1426") || Equals(b.Tag, "CategoryUninstallAllV1427"))) return true;
                 if (d is GroupItem) return false;
                 d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
             }
@@ -629,6 +632,15 @@ namespace SwitchAutoUpdater
             var dis = FindChildrenV1420<Button>(gi).FirstOrDefault(b => Equals(b.Tag, "CategoryDisableAllV1426"));
             if (en != null) { if (en.Visibility != vis) en.Visibility = vis; bool want = !loading && anyDisabled; if (en.IsEnabled != want) en.IsEnabled = want; }
             if (dis != null) { if (dis.Visibility != vis) dis.Visibility = vis; bool want = !loading && anyEnabled; if (dis.IsEnabled != want) dis.IsEnabled = want; }
+            // v1.4.27: Uninstall All shown when the category has uninstallable mods.
+            var un = FindChildrenV1420<Button>(gi).FirstOrDefault(b => Equals(b.Tag, "CategoryUninstallAllV1427"));
+            if (un != null)
+            {
+                var cat = Catalog.Load();
+                bool anyUn = GroupRowsV1420(gi.DataContext as CollectionViewGroup).Any(r => IsUninstallableRowV1427(r, cat));
+                var uvis = anyUn ? Visibility.Visible : Visibility.Collapsed;
+                if (un.Visibility != uvis) un.Visibility = uvis;
+            }
         }
 
         void OnCategoryBulkLinkClickV1420(object sender, RoutedEventArgs e)

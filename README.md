@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.27
+
+- **Two search bars in Popular Mods (both pages):** a prominent global **Search** bar in the top-right of the Popular Mods header (search box + `Search` + `Clear`). Enter or `Search` runs a live online search across all Super Smash Bros. Ultimate mods on GameBanana (not limited to any category) or Switch homebrew/plugins on GitHub, showing up to 20 results with the same thumbnail cards, click-to-expand lightbox, safety badges and `Install`/`Installed` buttons. `Clear` returns to the Popular Top 20 list. A second **filter** box right under the category/sort tabs live-filters the currently displayed list as you type (no network) and has a quick `✕` clear button. All inputs stay dark-themed.
+- **Category `Uninstall All`:** a red `Uninstall All` button after `Enable All`, `Disable All` and `Link Unlinked (N)…` on each category header (shown when the category has uninstallable mods; clicking it never collapses the category). It opens a high-contrast warning listing the category name, exact count and mod names before anything is deleted. Cancel changes nothing. Confirm removes only that category's uninstallable mods (protected core CFW items such as Atmosphère and Hekate are kept), removes uninstalled ARCropolis mods' hash40s from the ARCropolis presets, and removes the rows in place without a full rescan.
+- **`Enable All` conflict warning verified:** on Smash Mods, `Enable All` checks the mods it would enable against the active ARCropolis workspace and shows the conflict warning first when conflicts would appear (Cancel enables nothing; Enable Anyway proceeds).
+- **Row hover highlight:** hovering a row on Switch Mods or Smash Mods shows a File Explorer-style translucent light-blue wash (same ~row transparency) with a subtle light-blue accent border; text, badges, icons and buttons stay fully opaque.
+- New `--test-v1427` self-test suite (11 checks); all self-test windows stay hidden off-screen.
+
 ## What's new in v1.4.26
 
 - **Honest `Loading…` ARCropolis toggles:** Smash `/ultimate/mods/` rows show a disabled `Loading…` in `Toggle` (and `Conflicts`) until the selected ARCropolis profile/workspace preset is genuinely known (local preset cache or live Switch read), never a false `Disable`. When the live read finishes, every row's `Toggle` and `Conflicts` reconcile in place without switching profiles.
