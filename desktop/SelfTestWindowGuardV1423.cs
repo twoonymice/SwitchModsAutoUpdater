@@ -33,6 +33,7 @@ namespace SwitchAutoUpdater
         public static void InstallGlobal()
         {
             if (!IsActive) return;
+            ComboThemeV1424.ApplyGlobal();   // v1.4.24: tests return before the normal Application setup
             if (!globalInstalled)
             {
                 globalInstalled = true;

@@ -221,7 +221,7 @@ namespace SwitchAutoUpdater
             downloadAnalyzeBtn.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(downloadAnalyzeBtn, Dock.Right);
             fpDock.Children.Add(downloadAnalyzeBtn);
-            filePicker = new ComboBox { Background = Panel2, Foreground = Brushes.Black, Padding = new Thickness(6, 5, 6, 5) };
+            filePicker = new ComboBox { Background = Panel2, Foreground = Fg, Padding = new Thickness(6, 5, 6, 5) };   // v1.4.24: light text on dark background
             fpDock.Children.Add(filePicker);
             filePickerRow.Children.Add(fpDock);
             profStack.Children.Add(filePickerRow);

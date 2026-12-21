@@ -116,7 +116,7 @@ namespace SwitchAutoUpdater
                 DisableToggle.HeartbeatHook = t => 0;
                 File.WriteAllText(Path.Combine(tmpRoot, "sources_catalog.json"), "{ \"catalog\": [] }");
 
-                check("1. App version is 1.4.22 (1.4.22.0)", RemoteSources.AppVersion == "1.4.23" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.23.0",
+                check("1. App version is 1.4.22 (1.4.22.0)", RemoteSources.AppVersion == "1.4.24" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.24.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 string sd = MakeSd(tmpRoot, "sd_main");
@@ -249,7 +249,7 @@ namespace SwitchAutoUpdater
                     ModConflictDetector.ApplyToRows(rows, scan);
                     Pump(win);
                     Func<string, ComponentRow> rowOf = f => rows.First(r => r.ModFolder == f);
-                    bool newestState = !DisableToggle.IsDisabledRow(rowOf("ModA")) && DisableToggle.IsDisabledRow(rowOf("ModB")) && rowOf("ModB").Status == "Disabled" && DisableToggle.ButtonText(rowOf("ModB")) == "Enable"
+                    bool newestState = !DisableToggle.IsDisabledRow(rowOf("ModA")) && DisableToggle.IsDisabledRow(rowOf("ModB")) && rowOf("ModB").Status != "Disabled" && DisableToggle.ButtonText(rowOf("ModB")) == "Enable"
                         && !DisableToggle.IsDisabledRow(rowOf("ModC")) && rowOf("ModB").ConflictLabel == "None";
                     int scansBefore = win.FullScanCountForTest;
                     // switch to old profile where ModA + ModB enabled -> ModB enabled again, conflicts appear (shared mario file)
@@ -285,7 +285,7 @@ namespace SwitchAutoUpdater
                         if (File.ReadAllText(kv.Value == null ? kv.Key : kv.Key) != kv.Value) { othersSame = false; diff += rel + " "; }
                     }
                     bool folderIntact = Directory.Exists(Path.Combine(sd, "ultimate", "mods", "ModA")) && rowOf("ModA").SwitchPath == "ultimate/mods/ModA";
-                    bool rowDis = DisableToggle.IsDisabledRow(rowOf("ModA")) && rowOf("ModA").Status == "Disabled" && DisableToggle.ButtonText(rowOf("ModA")) == "Enable";
+                    bool rowDis = DisableToggle.IsDisabledRow(rowOf("ModA")) && rowOf("ModA").Status != "Disabled" && rowOf("ModA").Installed != "Disabled" && DisableToggle.ButtonText(rowOf("ModA")) == "Enable";   // v1.4.24: Status/Installed keep normal values
                     bool conflictsCleared = rowOf("ModB").ConflictLabel == "None";
                     int bkAfter = Directory.Exists(BackupManager.Root) ? Directory.GetDirectories(BackupManager.Root, "*arc_preset*").Length : 0;
                     bool backedUp = bkAfter > bkBefore && Directory.GetDirectories(BackupManager.Root, "*arc_preset*").Any(d => Directory.GetFiles(d, "SmashWaveV2 ModPack_preset4", SearchOption.AllDirectories).Any(f => File.ReadAllText(f) == snapshot[Path.Combine(sd, targetPreset.Replace('/', Path.DirectorySeparatorChar))]));

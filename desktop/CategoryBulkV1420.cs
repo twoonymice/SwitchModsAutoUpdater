@@ -445,14 +445,14 @@ namespace SwitchAutoUpdater
             categoryHooksV1420 = true;
             var groupHeader = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<Border Background='#41101622' CornerRadius='6' Padding='8,4,6,4' Margin='0,6,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +
+                "<Border Background='#2E7DC3FF' BorderBrush='#5F91D2FF' BorderThickness='1' CornerRadius='6' Padding='8,4,6,4' Margin='0,6,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +   // v1.4.24: soft light-blue translucent glass tint
                 "<DockPanel LastChildFill='True'>" +
                 "<Button DockPanel.Dock='Right' Tag='CategoryBulkLinkV1420' Content='Link Unlinked…' Height='22' Padding='8,0,8,0' Margin='8,0,0,0' FontSize='11' Cursor='Hand' " +
                 "Background='#EA580C' Foreground='White' BorderThickness='0' Visibility='Collapsed' ToolTip='Find the most likely source for every unlinked mod in this category, then review and confirm before linking'/>" +
                 "<StackPanel Orientation='Horizontal' VerticalAlignment='Center'>" +
                 "<TextBlock Tag='CategoryChevronV1420' Text='▾' Foreground='#4C8DFF' FontWeight='Bold' FontSize='13' Width='16'/>" +
-                "<TextBlock Text='{Binding Name}' Foreground='#4C8DFF' FontWeight='Bold' FontSize='13'/>" +
-                "<TextBlock Text='{Binding ItemCount, StringFormat={} ({0})}' Foreground='#9AA1B2' FontSize='13'/>" +
+                "<TextBlock Text='{Binding Name}' Foreground='#EEF7FF' FontWeight='Bold' FontSize='13'/>" +   // v1.4.24: ice-white title for contrast on the light-blue tint
+                "<TextBlock Text='{Binding ItemCount, StringFormat={} ({0})}' Foreground='#D6EAFF' FontSize='13'/>" +
                 "</StackPanel></DockPanel></Border></DataTemplate>");
             if (grid.GroupStyle.Count > 0) grid.GroupStyle[0].HeaderTemplate = groupHeader;
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryBulkLinkClickV1420));

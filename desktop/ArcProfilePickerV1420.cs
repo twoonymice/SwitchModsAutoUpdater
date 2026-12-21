@@ -81,7 +81,7 @@ namespace SwitchAutoUpdater
                 Background = new SolidColorBrush(Color.FromRgb(0x23, 0x27, 0x33)), Foreground = Fg,
                 ToolTip = "ARCropolis profile + workspace used to decide which Smash mods are enabled for conflict detection. Default: the most recently modified profile's active workspace."
             };
-            if (statusFilterBox != null) { arcProfileBoxV1420.ItemContainerStyle = statusFilterBox.ItemContainerStyle; }
+            ComboThemeV1424.ApplyToCombo(arcProfileBoxV1420);   // v1.4.24: full dark template (closed box + popup), not only item containers
             arcProfileBoxV1420.SelectionChanged += (s, e) =>
             {
                 if (arcProfileFillingV1420) return;
@@ -113,8 +113,21 @@ namespace SwitchAutoUpdater
                 arcProfileBoxV1420.Items.Clear();
                 foreach (var c in choices.OrderBy(c => c.ProfileRank).ThenBy(c => c.IsActiveWorkspace ? 0 : 1).ThenBy(c => c.Workspace, StringComparer.OrdinalIgnoreCase))
                     arcProfileBoxV1420.Items.Add(c);
+                // v1.4.24: always select something when choices exist (saved choice if still present, else the
+                // newest profile's active workspace), so the closed dropdown is never blank.
+                var list = arcProfileBoxV1420.Items.OfType<ArcWorkspaceChoice>().ToList();
                 string sel = ArcPresetReader.LastSelectedKey;
-                foreach (var o in arcProfileBoxV1420.Items) { var c = o as ArcWorkspaceChoice; if (c != null && c.Key == sel) { arcProfileBoxV1420.SelectedItem = c; break; } }
+                var chosen = list.FirstOrDefault(c => !string.IsNullOrEmpty(sel) && c.Key == sel);
+                if (chosen == null) chosen = ArcPresetReader.PickChoice(list, ArcPresetReader.SelectedChoiceKey);
+                bool autoDefault = string.IsNullOrEmpty(ArcPresetReader.SelectedChoiceKey) || !list.Any(c => c.Key == ArcPresetReader.SelectedChoiceKey);
+                var latest = autoDefault ? ArcPresetReader.PickChoice(list, null) : null;
+                foreach (var c in list) c.IsLatestDefaultV1424 = latest != null && c == latest;
+                if (chosen != null)
+                {
+                    arcProfileBoxV1420.SelectedItem = chosen;
+                    ArcPresetReader.LastSelectedKey = chosen.Key;
+                }
+                else if (list.Count > 0) arcProfileBoxV1420.SelectedIndex = 0;
             }
             finally { arcProfileFillingV1420 = false; }
         }

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.23.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.23.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.24.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.24.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -53,7 +53,8 @@ namespace SwitchAutoUpdater
         List<string> candidateQueries;
 
         public string Component { get { return component; } set { Set(ref component, value, "Component", "Section"); } }
-        public string Installed { get { return installed; } set { Set(ref installed, value, "Installed"); } }
+        // v1.4.24: the Installed column never shows "Disabled" (Status/Toggle already show the disabled state); show "Installed" instead.
+        public string Installed { get { return installed; } set { Set(ref installed, value != null && value.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Installed" : value, "Installed"); } }
         public string Latest { get { return latest; } set { Set(ref latest, value, "Latest"); } }
         public string Status { get { return status; } set { Set(ref status, value, "Status"); } }
         public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind"); } }   // ok | update | error | unknown | none | checking
@@ -216,6 +217,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1424")
+            {
+                return SelfTestV1424.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1423")
             {
@@ -723,7 +729,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.23";
+        public const string AppVersion = "1.4.24";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1129,6 +1135,20 @@ namespace SwitchAutoUpdater
         public bool CheckConflictsVisibleForTest { get { return checkConflictsBtn != null && checkConflictsBtn.Visibility == Visibility.Visible; } }
         public bool InstallFromLinkSwitchVisibleForTest { get { return installFromLinkSwitchBtn != null && installFromLinkSwitchBtn.Visibility == Visibility.Visible; } }
         WrapPanel filterBar;
+        WrapPanel toolbarBarV1424;
+        public const double ToolbarRowGapV1424 = 5;   // v1.4.24: very slight vertical gap between wrapped toolbar rows
+        void ApplyToolbarRowGapV1424()
+        {
+            if (toolbarBarV1424 == null) return;
+            foreach (FrameworkElement child in toolbarBarV1424.Children)
+            {
+                child.Margin = new Thickness(child.Margin.Left, child.Margin.Top, child.Margin.Right, ToolbarRowGapV1424);
+                var wp = child as Panel;
+                if (wp != null) foreach (FrameworkElement inner in wp.Children) inner.Margin = new Thickness(inner.Margin.Left, inner.Margin.Top, inner.Margin.Right, ToolbarRowGapV1424);
+            }
+        }
+
+        public WrapPanel ToolbarBarForTest { get { return toolbarBarV1424; } }
         readonly List<Border> filterPills = new List<Border>();
         TextBox log;
         TextBlock logToggleText, logSummaryText;
@@ -1623,6 +1643,9 @@ namespace SwitchAutoUpdater
             summaryText = MakeText("", 12, Muted);
             summaryText.Margin = new Thickness(6, 0, 6, 0);
             bar.Children.Add(summaryText);
+            // v1.4.24: vertical separation between wrapped toolbar button rows so they no longer touch.
+            toolbarBarV1424 = bar;
+            foreach (FrameworkElement child in bar.Children) child.Margin = new Thickness(child.Margin.Left, child.Margin.Top, child.Margin.Right, ToolbarRowGapV1424);
             DockPanel.SetDock(bar, Dock.Top);
             root.Children.Add(bar);
 
@@ -1631,6 +1654,7 @@ namespace SwitchAutoUpdater
             filterBar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             bar.Children.Add(filterBar);
             BuildFilterPills();
+            ApplyToolbarRowGapV1424();   // v1.4.24
 
             // Live log (bottom): collapsed by default in v1.2.1; slim toggle bar shows the latest log line.
             var logPanel = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -3361,7 +3385,8 @@ namespace SwitchAutoUpdater
                         if (res.NowDisabled)
                         {
                             row.IsDisabled = true;
-                            DisableToggle.MarkDisabled(row);
+                            if (arcPresetToggle) ArcPresetToggleV1422.MarkDisabledKeepInfoV1424(row);   // v1.4.24
+                            else DisableToggle.MarkDisabled(row);
                         }
                         else
                         {
@@ -3386,7 +3411,8 @@ namespace SwitchAutoUpdater
                                     if (!arcPresetToggle) r2.SwitchPath = DisableToggle.CosmeticDisabledDir + "/" + f2;   // v1.4.22: preset disable keeps the folder in place
                                     else r2.ArcDisabledByPresetV1422 = true;
                                     r2.IsDisabled = true;
-                                    DisableToggle.MarkDisabled(r2);
+                                    if (arcPresetToggle) ArcPresetToggleV1422.MarkDisabledKeepInfoV1424(r2);   // v1.4.24
+                                    else DisableToggle.MarkDisabled(r2);
                                     r2.RaiseToggleChanged();
                                 }
                             }

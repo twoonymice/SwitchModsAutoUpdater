@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.24
+
+- **Global dark ComboBox + ComboBoxItem styling:** the ARCropolis profile/workspace dropdown, Status filter, Settings dropdowns (including editable) and Install Mod from Link dropdowns now use one dark style: dark closed box with subtle border, crisp light text and readable arrow; dark dropdown popup and items (never white), clear hover/selected highlight, and muted dark disabled styling. The Install Mod from Link file picker no longer forces black text.
+- **ARCropolis dropdown always shows a selection:** when no saved choice exists, the newest profile's active workspace is auto-selected and labelled `(Latest)`; a saved choice still wins. The closed box always draws the selected label in light text.
+- **Light-blue glass category headers:** collapsible category header rows (Cosmetic Mods, Smash Plugins, Sysmodules, …) use a soft translucent light-blue tint (#2E7DC3FF) with a subtle light-blue border (#5F91D2FF) and crisp ice-white titles (#EEF7FF).
+- **Disabled ARCropolis mods keep normal columns:** mods disabled in ARCropolis keep their real Compatibility (e.g. `SSBU 13.0.5 (ARCropolis)`), show `Installed` (or the installed version) in Installed, and keep their normal Status (Installed / Up to date / …). The Toggle column (Enable vs Disable) shows the disabled state.
+- **Slightly more space between toolbar rows:** wrapped top toolbar button rows on both pages now have a very slight 5px vertical gap so they no longer look like they touch.
+- New `--test-v1424` self-test suite (13 checks); all self-test windows stay hidden off-screen.
+
 ## What's new in v1.4.23
 
 - **Instant offline-first mod loading & progressive background online checks (both pages):** both **Switch Mods** and **Smash Mods** now populate the full mod list immediately from the local cache (`mod_list_cache.json`) and Switch SD listing without waiting on GitHub or GameBanana APIs first, so you can immediately browse, search, filter, sort, toggle Enable/Disable, uninstall, and link sources while online checks run. Columns waiting on online data (`Latest`, online `Status`, and online-dependent `Compatibility`) show `Loading…` while the progress bar remains visible, and fill in smoothly in place without resetting scroll position, collapsed categories, filter/search state, or column sort.

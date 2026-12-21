@@ -65,6 +65,7 @@ namespace SwitchAutoUpdater
                     Application.Current.Resources[typeof(Button)] = CreateDarkButtonStyle();
             }
             catch { }
+            ComboThemeV1424.ApplyGlobal();   // v1.4.24
         }
 
         public static void ApplyToWindow(Window w)
@@ -76,6 +77,7 @@ namespace SwitchAutoUpdater
                     w.Resources[typeof(Button)] = CreateDarkButtonStyle();
             }
             catch { }
+            ComboThemeV1424.ApplyToWindow(w);   // v1.4.24
             SelfTestWindowGuardV1423.Apply(w);
         }
     }

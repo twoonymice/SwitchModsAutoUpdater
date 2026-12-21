@@ -181,11 +181,46 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v1.4.24: marks an ARCropolis mod disabled WITHOUT overwriting Installed / Status / Compatibility.
+        // The Toggle column (Enable vs Disable) and IsDisabled carry the disabled state.
+        public static void MarkDisabledKeepInfoV1424(ComponentRow row)
+        {
+            if (row == null) return;
+            row.IsDisabled = true;
+            if (string.IsNullOrEmpty(row.Installed) || row.Installed.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase)) row.Installed = "Installed";
+            string st = (row.Status ?? "").Trim();
+            if (st.Length == 0 || st.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+            {
+                bool linked = false;
+                try { linked = LinkedStatusRule.IsLinked(row); } catch { }
+                row.Status = linked ? "Up to date (GameBanana)" : "Installed";
+                row.StatusKind = "ok";
+            }
+            else if (row.StatusKind == "disabled" || row.StatusKind == "none") row.StatusKind = "ok";
+            if (!string.IsNullOrEmpty(row.Compat) && row.Compat.StartsWith("Disabled", StringComparison.OrdinalIgnoreCase)) row.Compat = "SSBU 13.0.5 (ARCropolis)";
+            row.RaiseToggleChanged();
+        }
+
+        // v1.4.24: ARCropolis mods in /ultimate/disabled_mods/ (legacy folder disable) also keep normal Installed/Status.
+        public static bool IsArcDisabledFolderRowV1424(ComponentRow r)
+        {
+            if (r == null || !r.IsCosmeticMod) return false;
+            string p = (r.SwitchPath ?? "").Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+            return p.StartsWith("ultimate/disabled_mods/");
+        }
+
         public static int ApplyToRows(IEnumerable<ComponentRow> rows)
         {
             var st = ActiveState();
-            if (rows == null || st == null) return 0;
+            if (rows == null) return 0;
             int changed = 0;
+            if (st == null)
+            {
+                foreach (var row in rows.Distinct())
+                    if (IsArcDisabledFolderRowV1424(row) && ((row.Status ?? "").Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) || (row.Installed ?? "").Equals("Disabled", StringComparison.OrdinalIgnoreCase)))
+                    { row.IsDisabled = true; MarkDisabledKeepInfoV1424(row); changed++; }
+                return changed;
+            }
             foreach (var row in rows.Distinct())
             {
                 if (!IsArcModsRow(row)) continue;
@@ -195,9 +230,16 @@ namespace SwitchAutoUpdater
                 if (dis && !DisableToggle.IsDisabledRow(row))
                 {
                     row.ArcDisabledByPresetV1422 = true;
-                    DisableToggle.MarkDisabled(row);
-                    row.Compat = "Disabled in ARCropolis (selected profile/workspace) — click Enable to turn it back on";
+                    MarkDisabledKeepInfoV1424(row);   // v1.4.24: Toggle shows Enable; Installed/Status/Compatibility keep their normal values
+                    // v1.4.24: keep the mod's real compatibility; Status/Toggle already show it is disabled in ARCropolis.
+                    if (!string.IsNullOrEmpty(row.Compat) && row.Compat.StartsWith("Disabled", StringComparison.OrdinalIgnoreCase)) row.Compat = "SSBU 13.0.5 (ARCropolis)";
                     row.RaiseToggleChanged(); changed++;
+                }
+                else if (dis && row.ArcDisabledByPresetV1422)
+                {
+                    // v1.4.24: already marked disabled by the preset — make sure Installed/Status/Compatibility stay normal.
+                    if ((row.Status ?? "").Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) || (row.Installed ?? "").Equals("Disabled", StringComparison.OrdinalIgnoreCase) || (row.Compat ?? "").StartsWith("Disabled", StringComparison.OrdinalIgnoreCase))
+                    { MarkDisabledKeepInfoV1424(row); changed++; }
                 }
                 else if (!dis && row.ArcDisabledByPresetV1422)
                 {
@@ -210,6 +252,13 @@ namespace SwitchAutoUpdater
                     row.Compat = "SSBU 13.0.5 (ARCropolis)";
                     row.RaiseToggleChanged(); changed++;
                 }
+            }
+            // v1.4.24: legacy folder-disabled ARCropolis mods (/ultimate/disabled_mods/) keep normal Installed/Status/Compatibility.
+            foreach (var row in rows.Distinct())
+            {
+                if (!IsArcDisabledFolderRowV1424(row)) continue;
+                if ((row.Status ?? "").Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) || (row.Installed ?? "").Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                { row.IsDisabled = true; MarkDisabledKeepInfoV1424(row); changed++; }
             }
             return changed;
         }

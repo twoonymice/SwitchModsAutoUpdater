@@ -500,7 +500,17 @@ namespace SwitchAutoUpdater
         }
         public string CachedLabelV1422 = null;   // v1.4.22: label restored from the local cache
         public bool FromCacheV1422 = false;
-        public override string ToString() { return FromCacheV1422 && !string.IsNullOrEmpty(CachedLabelV1422) ? CachedLabelV1422 : Label; }
+        public bool IsLatestDefaultV1424 = false;   // v1.4.24: newest profile's active workspace shown as the automatic default
+        // v1.4.24: label shown in the ARCropolis dropdown (adds "(Latest)" on the automatic newest-profile default).
+        public string DisplayLabelV1424
+        {
+            get
+            {
+                string b = FromCacheV1422 && !string.IsNullOrEmpty(CachedLabelV1422) ? CachedLabelV1422 : Label;
+                return IsLatestDefaultV1424 && b.IndexOf("(Latest)", StringComparison.Ordinal) < 0 ? b + " (Latest)" : b;
+            }
+        }
+        public override string ToString() { return DisplayLabelV1424; }
     }
 
     public static class ModConflictDetector
