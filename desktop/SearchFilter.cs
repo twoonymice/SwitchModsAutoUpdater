@@ -132,7 +132,8 @@ namespace SwitchAutoUpdater
             dp.Children.Add(right);
 
             // Status filter
-            statusFilterBox = new ComboBox { Width = 170, Height = 26, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter by status" };
+            statusFilterBox = new ComboBox { Width = 226, MaxDropDownHeight = 420,   // v1.4.19: fits "Online Risk: High / Offline" / "Unknown Compatibility"
+                Height = 26, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter by status" };
             foreach (var f in RowSearch.StatusFilters) statusFilterBox.Items.Add(f);
             statusFilterBox.SelectedIndex = 0;
             StyleComboDark(statusFilterBox);
@@ -282,7 +283,7 @@ namespace SwitchAutoUpdater
             var r = o as ComponentRow;
             if (r == null) return true;
             if (sectionFilter != "All" && r.Section != sectionFilter) return false;
-            return RowSearch.Matches(r, searchQuery, statusFilter);
+            return RowFiltersV1419.Matches(r, searchQuery, statusFilter);   // v1.4.19: also handles compatibility / online risk / Wi-Fi / conflicts filters
         }
 
         // Applies the filter to whichever view is bound; never touches the underlying row lists or the network.
@@ -310,6 +311,7 @@ namespace SwitchAutoUpdater
                 try { if (liveView.Filter != (Predicate<object>)RowPassesFilter) liveView.Filter = RowPassesFilter; else liveView.Refresh(); } catch { }
             }
             UpdateFilterCount();
+            ReapplySortAfterFilterV1419();   // v1.4.19: keep the active column sort on rebuilt / refiltered views
         }
 
         void UpdateFilterCount()
@@ -317,7 +319,7 @@ namespace SwitchAutoUpdater
             if (filterCountText == null) return;
             var shownBase = allRows.Where(r => sectionFilter == "All" || r.Section == sectionFilter).ToList();
             if (!FilterActive) { filterCountText.Text = shownBase.Count + " item" + (shownBase.Count == 1 ? "" : "s"); filterCountText.Foreground = Muted; return; }
-            int n = shownBase.Count(r => RowSearch.Matches(r, searchQuery, statusFilter));
+            int n = shownBase.Count(r => RowFiltersV1419.Matches(r, searchQuery, statusFilter));
             filterCountText.Text = "Showing " + n + " of " + shownBase.Count;
             filterCountText.Foreground = n == 0 ? Amber : Accent;
         }

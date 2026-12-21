@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.18.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.18.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.19.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.19.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -213,6 +213,11 @@ namespace SwitchAutoUpdater
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
+
+            if (args.Length >= 2 && args[0] == "--test-v1419")
+            {
+                return SelfTestV1419.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1418")
             {
@@ -694,7 +699,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.18";
+        public const string AppVersion = "1.4.19";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1727,6 +1732,8 @@ namespace SwitchAutoUpdater
             root.Children.Add(progressStrip);
             // v1.3.12: search / status filter bar + Compact toggle, docked above the table.
             var sb12 = BuildSearchBar();
+            RebuildStatusFilterItemsV1419();   // v1.4.19
+            SetupSortAndFiltersV1419();   // v1.4.19: click-to-sort column headers
             DockPanel.SetDock(sb12, Dock.Top);
             root.Children.Add(sb12);
             SetCompactMode(LoadCompactPref(), false);
@@ -2472,6 +2479,7 @@ namespace SwitchAutoUpdater
                 var v = grid != null ? grid.ItemsSource as ListCollectionView : null;
                 if (v != null && FilterActive && v.Filter != null) v.Refresh();
                 UpdateFilterCount();
+                if (sortKey != null && v is ListCollectionView && sortHooked) { try { ((ListCollectionView)v).Refresh(); } catch { } }   // v1.4.19: re-sort after in-place row changes
             }
             catch { }
         }
@@ -2506,7 +2514,9 @@ namespace SwitchAutoUpdater
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
 
             sectionFilter = "All";
+            if (sortKey == ColumnSortV1419.Conflicts && !isSmash) { sortKey = null; sortFlipped = false; }   // v1.4.19
             ResetSearchForPageSwitch();   // v1.3.12
+            RebuildStatusFilterItemsV1419();   // v1.4.19: page-specific compatibility / risk / Wi-Fi filter options
             var cached = isSmash ? smashRows : switchRows;
             bool hasScanned = isSmash ? smashScanned : switchScanned;
             ShowRows(cached);
