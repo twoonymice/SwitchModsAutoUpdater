@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.29.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.29.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.30.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.30.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -219,6 +219,11 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+
+            if (args.Length >= 2 && args[0] == "--test-v1430")
+            {
+                return SelfTestV1430.Run(Path.GetFullPath(args[1]));
+            }
 
             if (args.Length >= 2 && args[0] == "--test-v1429")
             {
@@ -756,7 +761,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.29";
+        public const string AppVersion = "1.4.30";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1650,6 +1655,7 @@ namespace SwitchAutoUpdater
             checkConflictsBtn.Visibility = Visibility.Collapsed;
             bar.Children.Add(checkConflictsBtn);
             SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods)
+            bar.Children.Add(BuildSyncMetadataButtonV1430());   // v1.4.30: Batch ARCropolis metadata sync (Smash Mods)
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
@@ -2895,6 +2901,7 @@ namespace SwitchAutoUpdater
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
+            UpdateSyncMetadataButtonVisibilityV1430();   // v1.4.30
             if (isSmash) { HydrateArcProfilesFromCacheV1422(); if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("page switch"); }   // v1.4.22
             if (installFromFileSwitchBtnV1428 != null) installFromFileSwitchBtnV1428.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;   // v1.4.28
             if (installFromLinkSwitchBtn != null) installFromLinkSwitchBtn.Visibility = isSmash ? Visibility.Collapsed : Visibility.Visible;
@@ -3254,13 +3261,16 @@ namespace SwitchAutoUpdater
             };
             var rebooted = new MenuItem { Header = "I've Rebooted — Clear Reboot Reminder", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };   // v1.4.9
             rebooted.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) DismissRebootReminder(r.Component); };
-            cm.Items.Add(link); cm.Items.Add(reset); cm.Items.Add(rebooted);
+            var syncMeta = new MenuItem { Header = "Sync ARCropolis Metadata (info.toml & preview.webp)…", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };   // v1.4.30
+            syncMeta.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) OpenPerModMetadataDialogV1430(r); };
+            cm.Items.Add(link); cm.Items.Add(syncMeta); cm.Items.Add(reset); cm.Items.Add(rebooted);
             cm.Opened += (s, e) =>
             {
                 var r = cm.PlacementTarget is FrameworkElement ? ((FrameworkElement)cm.PlacementTarget).DataContext as ComponentRow : null;
                 link.IsEnabled = r != null;   // v1.4.14: cosmetic mods can link/change their GameBanana source from the menu too
                 link.Header = r != null && r.SourceLinked && r.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…";
                 reset.Visibility = r != null && SourceLinks.HasCustom(SourceLinks.RowKey(r)) ? Visibility.Visible : Visibility.Collapsed;
+                syncMeta.Visibility = ArcMetadataV1430.IsLinkedArcMod(r) ? Visibility.Visible : Visibility.Collapsed;   // v1.4.30
                 rebooted.Visibility = r != null && PostPushState.IsPendingReboot(r.Component) ? Visibility.Visible : Visibility.Collapsed;   // v1.4.9
             };
             return cm;

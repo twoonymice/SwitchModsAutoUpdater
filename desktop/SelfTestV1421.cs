@@ -106,7 +106,7 @@ namespace SwitchAutoUpdater
                 PopularModsV1421.TagHook = repo => "v9.9.9";
 
                 // 1. version
-                check("1. App version is 1.4.21 (1.4.21.0)", RemoteSources.AppVersion == "1.4.29" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.29.0",
+                check("1. App version is 1.4.21 (1.4.21.0)", RemoteSources.AppVersion == "1.4.30" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.30.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // 2. GameBanana parsing

@@ -30,6 +30,8 @@ namespace SwitchAutoUpdater
         public string Author = "";         // v1.4.5: _aSubmitter._sName
         public string Category = "";       // v1.4.5: _aCategory._sName
         public bool? IsWifiSafe = null;    // v1.4.15: _bIsWifiSafe / Wi-Fi Safe attribute
+        public string Description = "";    // v1.4.30: _sText / _sDescription from ProfilePage
+        public List<string> PreviewImageUrls = new List<string>();   // v1.4.30: all _aPreviewMedia._aImages URLs (preferring _sFile530 / _sFile)
         public List<GbFileInfo> Files = new List<GbFileInfo>();
 
         public GbFileInfo PrimaryFile
@@ -218,6 +220,10 @@ namespace SwitchAutoUpdater
             p.DateUpdated = upd > 0 ? upd : mod;
             p.ProfileUrl = JsonStr(json, "_sProfileUrl");
             p.ThumbnailUrl = ExtractPreviewThumbnail(json);
+            p.PreviewImageUrls = ExtractAllPreviewImages(json);
+            string rawDesc = JsonStr(json, "_sText");
+            if (string.IsNullOrEmpty(rawDesc)) rawDesc = JsonStr(json, "_sDescription");
+            p.Description = rawDesc;
             string subObj = ExtractJsonObjectShared(json, "_aSubmitter");
             if (subObj.Length > 0) p.Author = JsonStr(subObj, "_sName");
             string catObj = ExtractJsonObjectShared(json, "_aCategory");
@@ -265,6 +271,32 @@ namespace SwitchAutoUpdater
                 if (f.Length > 0) return baseUrl + "/" + f;
             }
             return "";
+        }
+
+        // v1.4.30: all preview images from _aPreviewMedia._aImages, preferring crisp _sFile530 / _sFile for ARCropolis preview.webp.
+        internal static List<string> ExtractAllPreviewImages(string json)
+        {
+            var res = new List<string>();
+            if (string.IsNullOrEmpty(json)) return res;
+            string media = ExtractJsonObjectShared(json, "_aPreviewMedia");
+            if (media.Length == 0) return res;
+            string imgs = ExtractJsonArray(media, "_aImages");
+            foreach (var img in SplitTopLevelObjects(imgs))
+            {
+                string baseUrl = JsonStr(img, "_sBaseUrl").TrimEnd('/');
+                if (baseUrl.Length == 0) continue;
+                foreach (var key in new[] { "_sFile530", "_sFile", "_sFile220", "_sFile100" })
+                {
+                    string f = JsonStr(img, key).Trim().TrimStart('/');
+                    if (f.Length > 0)
+                    {
+                        string full = baseUrl + "/" + f;
+                        if (!res.Contains(full)) res.Add(full);
+                        break;
+                    }
+                }
+            }
+            return res;
         }
 
         static string ExtractJsonObjectShared(string json, string key)

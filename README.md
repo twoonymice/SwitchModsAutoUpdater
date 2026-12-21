@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.30
+
+- **ARCropolis Thumbnail & Description Sync (`preview.webp` + `info.toml`):** pull thumbnails and descriptions straight from linked GameBanana pages and write ARCropolis-native `info.toml` (UTF-8 without BOM, proper TOML escaping, HTML-cleaned descriptions, canonical ARCropolis category mapping, preserving unknown keys & sections when merging) and `preview.webp` (pure managed VP8L lossless WebP encoder built right into the single `.exe` with zero external runtime dependencies, automatically resized cleanly from PNG/JPEG/BMP/GIF).
+- **Per-mod Preview & Edit Dialog:** right-click any GameBanana-linked Smash ARCropolis mod and choose **`Sync ARCropolis Metadata (info.toml & preview.webp)…`** to preview the thumbnail (switch between available GameBanana preview images or load a custom local image), edit `Display Name`, `Authors`, `Version`, `Category`, and `Description`, toggle `Write preview.webp` / `Write info.toml` (with existing/missing indicators), and either **Cancel** (zero writes) or **Save to Mod Folder** over SD or FTP.
+- **Batch `Sync Metadata…` Dialog:** compact dark button on the Smash Mods toolbar listing all GameBanana-linked ARCropolis mods with `info.toml` / `preview.webp` status, defaulting to **Fill Missing Only** (with an optional **Overwrite existing metadata** checkbox), live progress bar, and **Cancel** support.
+- New `--test-v1430` self-test suite; all 30 suites pass.
+
 ## What's new in v1.4.29
 
 - **Bigger page icons beside the top-left titles:** a 28px version of the flat white Smash cross-circle logo sits directly to the left of the **Smash Mods Auto-Updater** title, and a 28px version of the handheld icon sits directly to the left of the **Switch Mods Auto-Updater** title (the page-switcher button icons are 16px). Both are vertically centered with clean spacing and fit at 1366px without crowding the page switcher, `How to Connect?`, or the top-right `Support Me` button.
