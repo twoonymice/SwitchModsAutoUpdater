@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.4.38.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.38.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -220,6 +220,14 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
+            if (args.Length >= 2 && args[0] == "--test-v150")
+            {
+                return SelfTestV150.Run(Path.GetFullPath(args[1]));
+            }
+            if (args.Length >= 2 && args[0] == "--test-startunmodded")
+            {
+                return SelfTestStartUnmodded.Run(Path.GetFullPath(args[1]));
+            }
             if (args.Length >= 2 && args[0] == "--test-v1438")
             {
                 return SelfTestV1438.Run(Path.GetFullPath(args[1]));
@@ -487,7 +495,7 @@ namespace SwitchAutoUpdater
                 foreach (var l in res.Log) sb.AppendLine(l);
                 foreach (var l in res.Problems) sb.AppendLine("PROBLEM " + l);
                 foreach (var f in res.Saved) sb.AppendLine("SAVED " + f);
-                sb.AppendLine("tegrarcmgui=" + (res.TegraRcmGui.Length > 0 ? res.TegraRcmGui : "not found"));
+                sb.AppendLine("saved=" + res.Saved.Count);
                 File.WriteAllText(args.Length >= 2 ? args[1] : Path.Combine(BaseDir, "payloads_result.txt"), sb.ToString(), new UTF8Encoding(false));
                 return res.Problems.Count == 0 ? 0 : 1;
             }
@@ -801,7 +809,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.4.38";
+        public const string AppVersion = "1.5.0";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1552,6 +1560,7 @@ namespace SwitchAutoUpdater
             pushBtn.FontWeight = FontWeights.Bold;
             pushBtn.Padding = new Thickness(20, 8, 20, 8);
             pushBtn.Margin = new Thickness(0, 0, 8, 0);
+            pushBtn.VerticalAlignment = VerticalAlignment.Stretch;
             pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushRow.Children.Add(pushBtn);
             // v1.4.22: when the primary CTA offers Starter Essentials, a small secondary button still opens Push Updates to Switch.
@@ -1563,14 +1572,20 @@ namespace SwitchAutoUpdater
             pushInsteadBtn.Visibility = Visibility.Collapsed;
             pushInsteadBtn.ToolTip = "Push Updates to Switch even though some Starter Essentials are missing: download every row marked Update available and push it to the Switch.";
             pushRow.Children.Add(pushInsteadBtn);
+            // v1.5.0: compact vertical stack to the right of Push Updates to Switch — Offline Push on top, Start from Unmodded directly below it.
+            // Keeps the top header at its original compact height while keeping Push Updates to Switch big.
+            var sideBtnCol = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0) };
             bundleBtnTop = MakeButton("Offline Push", false, (s, e) => OnManualPushClick());
             bundleBtnTop.FontSize = 11;
-            bundleBtnTop.Padding = new Thickness(9, 3, 9, 3);
+            bundleBtnTop.Padding = new Thickness(9, 2, 9, 2);
             bundleBtnTop.Margin = new Thickness(0);
-            bundleBtnTop.VerticalAlignment = VerticalAlignment.Center;
+            bundleBtnTop.HorizontalAlignment = HorizontalAlignment.Stretch;
             bundleBtnTop.Foreground = Muted;
             bundleBtnTop.ToolTip = "Offline Push: save the latest files to a ready-to-copy SD card folder on this PC, or push them directly to a Switch SD card via USB / card reader.";
-            pushRow.Children.Add(bundleBtnTop);
+            sideBtnCol.Children.Add(bundleBtnTop);
+            sideBtnCol.Children.Add(BuildStartUnmoddedButton());
+            sideBtnCol.SizeChanged += (s, e) => CapHeaderStatusWidthV1437();
+            pushRow.Children.Add(sideBtnCol);
             // v1.4.7: status text ("Loaded 45 items in 9.8s", busy notes) lives on the second header row, never beside the page switcher.
             busyText = MakeText("", 12, Amber);
             busyText.TextWrapping = TextWrapping.NoWrap;
@@ -1636,6 +1651,9 @@ namespace SwitchAutoUpdater
             header.Child = hs;
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
+            var fwHoldBanner = BuildFirmwareHoldOffBannerV150();
+            DockPanel.SetDock(fwHoldBanner, Dock.Top);
+            root.Children.Add(fwHoldBanner);
 
             // v1.3.0: unobtrusive dark banner shown only when no Switch / SD card is connected.
             connectBanner = new Border
@@ -1736,8 +1754,8 @@ namespace SwitchAutoUpdater
             bar.Children.Add(pushLocalPluginBtn);
             stageFwBtn = MakeButton("Stage Firmware for Daybreak…", false, (s, e) => StageFirmware());
             bar.Children.Add(stageFwBtn);
-            payloadsBtn = MakeButton("Payloads / TegraRcmGUI", false, (s, e) => FetchPayloads());
-            payloadsBtn.ToolTip = "Download the latest official Hekate (hekate_ctcaer_*.bin) and Atmosphère (fusee.bin) payloads into the payloads folder next to this app, then open TegraRcmGUI if installed. This app does not inject payloads itself.";
+            payloadsBtn = MakeButton("Inject Payload", false, (s, e) => OpenInjectPayloadDialog());
+            payloadsBtn.ToolTip = "Download the latest official Hekate (hekate_ctcaer_*.bin) and Atmosphère (fusee.bin) payloads into the payloads folder next to this app, then inject the one you pick into a Switch in RCM — all from inside this app.";
             bar.Children.Add(payloadsBtn);
             var starterBtn = MakeButton("Starter Essentials…", false, (s, e) => OpenStarter());
             starterBtn.ToolTip = "Install missing essentials (Atmosphère, Hekate, sys-patch, ftpsrv, nx-ovlloader, Ultrahand, SwitchUpdater.ovl) on a blank, stock or partially modded SD card.";
@@ -3146,7 +3164,7 @@ namespace SwitchAutoUpdater
 
         void OpenConnectGuide()
         {
-            var dlg = new ConnectGuideDialog(this, () => OpenSettings(), () => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false), () => OpenStarter());
+            var dlg = new ConnectGuideDialog(this, () => OpenSettings(), () => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false), () => OpenStarter(), () => OpenStartUnmoddedWizard(0), () => OpenStartUnmoddedWizard(2));
             dlg.ShowDialog();
         }
 
@@ -4273,45 +4291,7 @@ namespace SwitchAutoUpdater
             });
         }
 
-        // ---------------- v1.2.3: Payloads / TegraRcmGUI ----------------
-        void FetchPayloads()
-        {
-            // v1.4.35: Payloads only downloads to the local payloads folder, so it stays usable during scans and writes
-            // and then runs without touching the busy state of the scan / write in progress.
-            if (payloadsIndependentV1435) return;
-            bool independent = busy || externalWriteV1435;
-            if (independent) payloadsIndependentV1435 = true;
-            else SetBusy(true, "Payloads / TegraRcmGUI");
-            AppendLog("=== Payloads / TegraRcmGUI === downloading the latest Hekate and Atmosphère payloads");
-            Task.Factory.StartNew(() =>
-            {
-                Payloads.Result res = null; string error = null;
-                try { res = Payloads.Fetch(null); } catch (Exception ex) { error = ex.Message; }
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (independent) payloadsIndependentV1435 = false; else SetBusy(false, null);   // v1.4.35
-                    if (error != null || res == null)
-                    {
-                        AppendLog("Payload download failed: " + error);
-                        MessageBox.Show(this, "Could not download the payloads: " + error, "Payloads / TegraRcmGUI", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
-                    foreach (var l in res.Log) AppendLog(l);
-                    foreach (var l in res.Problems) AppendLog("Problem: " + l);
-                    try { Process.Start("explorer.exe", "\"" + res.Folder + "\""); } catch (Exception ex) { AppendLog("Could not open payloads folder: " + ex.Message); }
-                    string tegra = "";
-                    if (res.TegraRcmGui.Length > 0)
-                    {
-                        try { Process.Start(new ProcessStartInfo(res.TegraRcmGui) { WorkingDirectory = Path.GetDirectoryName(res.TegraRcmGui), UseShellExecute = true }); res.TegraLaunched = true; tegra = "TegraRcmGUI was opened (" + res.TegraRcmGui + "). Pick a .bin file from the payloads folder there."; }
-                        catch (Exception ex) { tegra = "TegraRcmGUI was found at " + res.TegraRcmGui + " but could not be started: " + ex.Message; }
-                    }
-                    else tegra = "TegraRcmGUI was not found in the standard install folders. Open the .bin files in TegraRcmGUI yourself, or copy them to an RCMLoader.";
-                    AppendLog(tegra);
-                    var pdlg = new PayloadsResultDialog(this, res);
-                    pdlg.ShowDialog();
-                }));
-            });
-        }
+        // Payload injection now lives in StartUnmoddedUi.cs / StartUnmoddedCore.cs ("Inject Payload" button).
 
         // ---------------- v1.3.6: adaptive primary CTA + Offline Push for missing Starter Essentials ----------------
         List<string> missingSwitchEssentials = null, missingSmashEssentials = null;   // null = not checked yet (v1.3.6, per page)

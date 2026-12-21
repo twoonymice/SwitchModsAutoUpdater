@@ -1,0 +1,15 @@
+Switch Mods Auto-Updater — Start from Unmodded Third-Party Attributions & Licenses
+===================================================================================
+
+1. RCM Intermezzo stub (BUILTIN_INTERMEZZO in desktop/StartUnmoddedCore.cs)
+   - Derived from TegraRcmSmash / fusée-gelée (https://github.com/rajkosto/TegraRcmSmash)
+   - License: GNU General Public License v3.0 (GPL-3.0)
+
+2. One-click APX WinUSB Driver Installer (wdi-simple.exe, downloaded on demand with SHA-256 verification)
+   - Upstream project: libwdi by Pete Batard (https://github.com/pbatard/libwdi)
+   - Binary redistributed by Raspberry Pi Ltd (https://github.com/raspberrypi/usbboot)
+   - License: GNU Lesser General Public License v3.0 (LGPL-3.0)
+
+3. Real Reference Photos (embedded in desktop/assets/)
+   - rcm_jig_photo.jpg: RCM jig reference photo from fail0verflow/shofel2 (https://github.com/fail0verflow/shofel2/tree/master/rcm-jig)
+   - rcm_paperclip_photo.jpg: Bent paperclip RCM reference photo (community DIY guide)

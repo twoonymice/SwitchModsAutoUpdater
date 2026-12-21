@@ -48,6 +48,7 @@ namespace SwitchAutoUpdater
         {
             if (b == null) return false;
             if (b == popularSmashBtn || b == popularSwitchBtn || b == openSdCardBtn || b == howToConnectBtn || b == payloadsBtn) return true;
+            if (b == startUnmoddedBtn) return true;   // v1.5.0: Start from Unmodded is read-only until user confirms injection
             if (b == pageSwitchBtn || b == appUpdateBtn) return true;
             if (b == creditsBtnV1436) return true;   // v1.4.36: Credits is read-only and always available
             string t = ButtonTextV1435(b);
@@ -164,9 +165,6 @@ namespace SwitchAutoUpdater
             if (!externalWriteV1435 && !busy && busyText != null && busyText.Text.StartsWith("⏳", StringComparison.Ordinal)) busyText.Text = "";
             ApplyBusyButtonStatesV1435();
         }
-
-        // Payloads / TegraRcmGUI only downloads to the local payloads folder: it never touches busy state while a scan or write runs.
-        bool payloadsIndependentV1435 = false;
     }
 
     // v1.4.35: lets install dialogs tell the main window when an SD/FTP write begins / ends.

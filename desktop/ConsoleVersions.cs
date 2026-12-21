@@ -133,7 +133,7 @@ namespace SwitchAutoUpdater
                        (cv.OfficialHos.Length > 0 ? "; latest official HOS in sources_catalog.json: " + cv.OfficialHos : ""));
             cv.Log.Add("SSBU version: " + (cv.Ssbu.Length > 0 ? cv.Ssbu + " (source: " + cv.SsbuSource + ")" : "unknown — set it in Settings") +
                        (cv.OfficialSsbu.Length > 0 ? "; latest official SSBU in sources_catalog.json: " + cv.OfficialSsbu : ""));
-            if (cv.HosNewerAvailable) cv.Log.Add("Nintendo has released a newer Switch firmware (" + cv.OfficialHos + "). Update Atmosphère, Hekate and patches first, then use Stage Firmware for Daybreak…");
+            if (cv.HosNewerAvailable) cv.Log.Add("Nintendo has released a newer Switch firmware (" + cv.OfficialHos + "). Hold off on updating Switch firmware until Atmosphère, Hekate, sys-patch, and nx-ovlloader all officially support it.");
             if (cv.SsbuNewerAvailable) cv.Log.Add("A newer SSBU game update (" + cv.OfficialSsbu + ") is listed. Smash plugins may need updates for it.");
             return cv;
         }
@@ -186,6 +186,13 @@ namespace SwitchAutoUpdater
         }
 
         // Highest HOS firmware mentioned in release notes near a support keyword.
+        public static string GetSupportedHosForRepo(string repo)
+        {
+            if (string.IsNullOrEmpty(repo)) return "";
+            var ri = Release(repo);
+            return ri.Ok ? SupportedHosFromNotes(ri.Name + "\n" + ri.Body) : "";
+        }
+
         public static string SupportedHosFromNotes(string notes)
         {
             if (string.IsNullOrEmpty(notes)) return "";

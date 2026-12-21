@@ -1,0 +1,1138 @@
+// v1.5.0: Start from Unmodded — first-run RCM setup wizard, pinned RCM status banner,
+// real embedded RCM jig & paperclip photos, one-click libwdi APX driver installer,
+// and in-app Inject Payload dialog.
+// Header button sits directly below "Offline Push" to the right of "Push Updates to Switch"
+// inside the existing compact header height.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Path = System.IO.Path;
+
+namespace SwitchAutoUpdater
+{
+    public partial class MainWindow
+    {
+        public const string StartFromUnmoddedButtonText = "Start from Unmodded";
+        Button startUnmoddedBtn;
+
+        StartUnmoddedWizard startUnmoddedWizard;
+        InjectPayloadDialog injectPayloadDialog;
+        public Button StartFromUnmoddedButtonForTest { get { return startUnmoddedBtn; } }
+        public Button StartUnmoddedButtonForTest { get { return startUnmoddedBtn; } }
+        public Button InjectPayloadButtonForTest { get { return payloadsBtn; } }
+        public StartUnmoddedWizard StartUnmoddedWizardForTest { get { return startUnmoddedWizard; } }
+        public InjectPayloadDialog InjectPayloadDialogForTest { get { return injectPayloadDialog; } }
+        public Button OfflinePushButtonForTest { get { return bundleBtnTop; } }
+        public Button PushUpdatesButtonForTest { get { return pushBtn; } }
+        public string StartUnmoddedButtonTextForTest { get { return startUnmoddedBtn != null ? Convert.ToString(startUnmoddedBtn.Content) : ""; } }
+
+        // Compact blue button placed directly below "Offline Push" to the right of the big "Push Updates to Switch" button.
+        public Button BuildStartUnmoddedButton()
+        {
+            startUnmoddedBtn = MakeButton(StartFromUnmoddedButtonText, true, (s, e) => OpenStartUnmoddedWizard(0));
+            startUnmoddedBtn.FontSize = 11;
+            startUnmoddedBtn.FontWeight = FontWeights.SemiBold;
+            startUnmoddedBtn.Padding = new Thickness(9, 2, 9, 2);
+            startUnmoddedBtn.Margin = new Thickness(0, 3, 0, 0);
+            startUnmoddedBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
+            startUnmoddedBtn.ToolTip = "Start from a completely unmodded Switch: guided walkthrough for RCM, one-click APX driver install, injecting Hekate, and installing Starter Essentials.";
+            return startUnmoddedBtn;
+        }
+
+        public StartUnmoddedWizard OpenStartUnmoddedWizard()
+        {
+            return OpenStartUnmoddedWizard(0);
+        }
+
+        public StartUnmoddedWizard OpenStartUnmoddedWizard(int initialStep)
+        {
+            var dlg = new StartUnmoddedWizard(this, initialStep);
+            startUnmoddedWizard = dlg;
+            dlg.OnLaunchStarterEssentials = () =>
+            {
+                try { OpenStarter(); } catch { }
+            };
+            if (Program.SelfTestRunV1422)
+            {
+                dlg.ShowInTaskbar = false;
+                dlg.ShowActivated = false;
+                dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+                dlg.Left = -32000; dlg.Top = -32000; dlg.Opacity = 0;
+                dlg.Show();
+                return dlg;
+            }
+            dlg.ShowDialog();
+            return dlg;
+        }
+
+        public InjectPayloadDialog OpenInjectPayloadDialog()
+        {
+            var dlg = new InjectPayloadDialog(this);
+            injectPayloadDialog = dlg;
+            if (Program.SelfTestRunV1422)
+            {
+                dlg.ShowInTaskbar = false;
+                dlg.ShowActivated = false;
+                dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+                dlg.Left = -32000; dlg.Top = -32000; dlg.Opacity = 0;
+                dlg.Show();
+                return dlg;
+            }
+            dlg.ShowDialog();
+            return dlg;
+        }
+    }
+
+    // Prominent 3-state live RCM status banner (pinned at top of wizard, outside ScrollViewer).
+    public class RcmIndicator : Border
+    {
+        readonly Ellipse dot;
+        readonly TextBlock title;
+        readonly TextBlock detail;
+
+        public bool IsDetected { get; private set; }
+        public RcmDriverKind LastDriverKind { get; private set; }
+        public string StatusTitleForTest { get { return title.Text; } }
+        public string TitleText { get { return title.Text; } }
+        public string StatusDetailForTest { get { return detail.Text; } }
+
+        public RcmIndicator()
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C));
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x36, 0x3C, 0x4E));
+            BorderThickness = new Thickness(1);
+            CornerRadius = new CornerRadius(8);
+            Padding = new Thickness(12, 7, 12, 7);
+            Margin = new Thickness(0, 0, 0, 8);
+
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            dot = new Ellipse { Width = 13, Height = 13, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(dot, 0);
+            row.Children.Add(dot);
+
+            var textCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            title = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.Bold };
+            detail = new TextBlock { FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0xA4, 0xAC, 0xBE)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) };
+            textCol.Children.Add(title);
+            textCol.Children.Add(detail);
+            Grid.SetColumn(textCol, 1);
+            row.Children.Add(textCol);
+
+            Child = row;
+            SetDetected(null);
+        }
+
+        public void SetDetected(RcmDeviceInfo device)
+        {
+            IsDetected = device != null;
+            LastDriverKind = device != null ? device.Driver : RcmDriverKind.Disconnected;
+            if (device == null)
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C));
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x45, 0x36, 0x3A));
+                dot.Fill = new SolidColorBrush(Color.FromRgb(0xD9, 0x3B, 0x3B));
+                title.Text = "Waiting for Switch in RCM…";
+                title.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A));
+                detail.Text = "No Switch in RCM detected on USB yet. Turns green automatically once Windows sees APX (VID 0955, PID 7321).";
+            }
+            else if (device.Driver == RcmDriverKind.WinUsbReady)
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x17, 0x29, 0x22));
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x8F, 0x62));
+                dot.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+                title.Text = "RCM Detected — Ready to Inject";
+                title.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+                detail.Text = device.Description + " · WinUSB driver is ready.";
+            }
+            else
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x24, 0x18));
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xB8, 0x82, 0x2E));
+                dot.Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+                title.Text = "APX Connected — Driver Needed";
+                title.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+                detail.Text = device.Description + " · Click \"Install APX Driver\" below to bind WinUSB in one click.";
+            }
+        }
+    }
+
+    public class StartUnmoddedWizard : Window
+    {
+        public const string WizardTitle = "Start from Unmodded — First-Run Setup";
+        public const string HekateUsbToolsPath = "Tools → USB Tools → SD Card";
+
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+
+        readonly List<FrameworkElement> stepPanels = new List<FrameworkElement>();
+        readonly TextBlock stepHeading;
+        readonly ScrollViewer wizardScroll;
+        readonly Button backBtn, nextBtn, cancelBtn;
+        readonly DispatcherTimer pollTimer;
+        readonly int initialStepIndex;
+
+        // Step 1
+        CheckBox offCheck, pluggedCheck;
+        // Pinned RCM banner + Step 2
+        RcmIndicator rcmIndicator;
+        Image jigPhotoImg, paperclipPhotoImg;
+        FrameworkElement step2Panel;
+        // Step 3
+        TextBlock hekatePayloadText, injectStatusText;
+        ProgressBar injectProgress;
+        Button injectHekateBtn, downloadHekateBtn, browsePayloadBtn;
+        DriverStatusPanel driverPanelStep2, driverPanelStep3;
+        string customPayloadPath = "";
+        bool hekateInjected;
+        bool injectBusy;
+        // Step 4
+        TextBlock sdStatusText, sdDetailsText;
+        Button launchStarterBtn, finishBtn;
+
+        int stepIndex;
+        bool rcmSeen;
+        SdWatchResult lastSd = new SdWatchResult();
+
+        public Action OnLaunchStarterEssentials;
+
+        // Test hooks & accessors
+        public int CurrentStepForTest { get { return stepIndex; } }
+        public int StepIndexForTest { get { return stepIndex; } }
+        public RcmIndicator RcmIndicatorForTest { get { return rcmIndicator; } }
+        public Button NextButtonForTest { get { return nextBtn; } }
+        public Button BackButtonForTest { get { return backBtn; } }
+        public CheckBox OffCheckForTest { get { return offCheck; } }
+        public CheckBox PluggedCheckForTest { get { return pluggedCheck; } }
+        public CheckBox InjectConfirmForTest { get { return null; } }
+        public Button InjectHekateButtonForTest { get { return injectHekateBtn; } }
+        public Button ScanModsButtonForTest { get { return finishBtn; } }
+        public Button StarterButtonForTest { get { return launchStarterBtn; } }
+        public TextBlock SdStatusForTest { get { return sdDetailsText; } }
+        public TextBlock InjectStatusForTest { get { return injectStatusText; } }
+        public Button BrowseCustomButtonForTest { get { return browsePayloadBtn; } }
+        public string CustomPayloadPathForTest { get { return customPayloadPath; } }
+        public SdWatchResult LastSdResultForTest { get { return lastSd; } }
+        public InjectResult LastInjectResultForTest { get; private set; }
+        public bool NextEnabledForTest { get { return nextBtn.IsEnabled; } }
+        public bool BackEnabledForTest { get { return backBtn.IsEnabled; } }
+        public bool RcmDetectedForTest { get { return rcmIndicator != null && rcmIndicator.IsDetected; } }
+        public RcmIndicator PinnedRcmBannerForTest { get { return rcmIndicator; } }
+        public ScrollViewer WizardScrollViewerForTest { get { return wizardScroll; } }
+        public Image JigPhotoImageForTest { get { return jigPhotoImg; } }
+        public Image PaperclipPhotoImageForTest { get { return paperclipPhotoImg; } }
+        public FrameworkElement Step2PanelForTest { get { return step2Panel; } }
+        public bool StarterButtonEnabledForTest { get { return launchStarterBtn != null && launchStarterBtn.IsEnabled; } }
+        public string SdStatusTextForTest { get { return sdStatusText != null ? sdStatusText.Text : ""; } }
+        public string InjectStatusTextForTest { get { return injectStatusText != null ? injectStatusText.Text : ""; } }
+        public bool InjectBusyForTest { get { return injectBusy; } }
+        public DriverStatusPanel DriverPanelStep2ForTest { get { return driverPanelStep2; } }
+        public DriverStatusPanel DriverPanelStep3ForTest { get { return driverPanelStep3; } }
+        public string SelectedPayloadPathForTest { get { return customPayloadPath; } }
+        public string HekatePayloadLabelForTest { get { return hekatePayloadText != null ? hekatePayloadText.Text : ""; } }
+        public void SetStep1ChecksForTest(bool off, bool plugged) { offCheck.IsChecked = off; pluggedCheck.IsChecked = plugged; RefreshNav(); }
+        public void SetCustomPayloadForTest(string path) { SetCustomPayload(path); }
+        public bool HekateInjectedForTest { get { return hekateInjected; } set { hekateInjected = value; RefreshNav(); } }
+
+        public void ForceRcmDetectedForTest()
+        {
+            rcmSeen = true;
+            var dev = new RcmDeviceInfo { Description = "Nintendo APX (RCM) device (VID 0955, PID 7321)", ViaInterface = true, Driver = RcmDriverKind.WinUsbReady };
+            if (rcmIndicator != null) rcmIndicator.SetDetected(dev);
+            UpdateDriverPanels(dev);
+            RefreshNav();
+        }
+
+        public void GoToStepForTest(int index) { ShowStep(index); }
+
+        public StartUnmoddedWizard(Window owner) : this(owner, 0) { }
+
+        public StartUnmoddedWizard(Window owner, int initialStep)
+        {
+            initialStepIndex = Math.Max(0, Math.Min(3, initialStep));
+            Title = WizardTitle;
+            Width = 760; Height = 640; MinWidth = 660; MinHeight = 520;
+            if (owner != null && owner.IsVisible) { Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
+            else WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            UiThemeV1423.ApplyToWindow(this);
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 12.5;
+
+            var root = new DockPanel { Margin = new Thickness(16, 12, 16, 12), LastChildFill = true };
+
+            // Top header (title + step subtitle)
+            var header = new StackPanel { Margin = new Thickness(2, 0, 0, 6) };
+            header.Children.Add(new TextBlock { Text = "Start from Unmodded", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Fg });
+            stepHeading = new TextBlock { Text = "", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap };
+            header.Children.Add(stepHeading);
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+
+            // Pinned prominent RCM status banner — OUTSIDE the ScrollViewer so it is always visible without scrolling!
+            rcmIndicator = new RcmIndicator();
+            DockPanel.SetDock(rcmIndicator, Dock.Top);
+            root.Children.Add(rcmIndicator);
+
+            // Bottom navigation bar
+            var nav = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+            backBtn = MakeBtn("Back", false); backBtn.Click += (s, e) => ShowStep(stepIndex - 1);
+            nextBtn = MakeBtn("Next", true); nextBtn.Click += (s, e) => ShowStep(stepIndex + 1);
+            cancelBtn = MakeBtn("Cancel", false); cancelBtn.IsCancel = true; cancelBtn.Click += (s, e) => Close();
+            nav.Children.Add(backBtn); nav.Children.Add(nextBtn); nav.Children.Add(cancelBtn);
+            DockPanel.SetDock(nav, Dock.Bottom);
+            root.Children.Add(nav);
+
+            var body = new StackPanel();
+            body.Children.Add(BuildStepConfirmOff());
+            step2Panel = BuildStepRcm();
+            body.Children.Add(step2Panel);
+            body.Children.Add(BuildStepInject());
+            body.Children.Add(BuildStepSdCard());
+            wizardScroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            root.Children.Add(wizardScroll);
+            Content = root;
+
+            pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            pollTimer.Tick += (s, e) => PollDevices();
+            Loaded += (s, e) => { ShowStep(initialStepIndex); PollDevices(); pollTimer.Start(); };
+            Closed += (s, e) => { try { pollTimer.Stop(); } catch { } };
+        }
+
+        FrameworkElement BuildStepConfirmOff()
+        {
+            var sp = StepPanel();
+            sp.Children.Add(BodyText("This walkthrough starts a completely unmodded (stock) Switch from scratch. It only works on unpatched, RCM-capable units; patched and Mariko units can show a black screen in RCM but cannot run an injected payload."));
+            var card = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 2, 0, 8) };
+            var csp = new StackPanel();
+            csp.Children.Add(new TextBlock { Text = "Before anything else, get the Switch ready:", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 5) });
+            csp.Children.Add(Bullet("Fully turn the Switch OFF — hold Power, choose Power Options → Turn Off (sleep mode is not off)."));
+            csp.Children.Add(Bullet("Remove any game card, and keep the microSD card you want to mod inserted in the Switch."));
+            csp.Children.Add(Bullet("Plug the Switch directly into this PC with a USB-C data cable (not a charge-only cable)."));
+            card.Child = csp;
+            sp.Children.Add(card);
+            offCheck = MakeCheck("My Switch is fully turned off (not sleeping)");
+            pluggedCheck = MakeCheck("My Switch is plugged into this PC with a USB-C data cable");
+            sp.Children.Add(offCheck);
+            sp.Children.Add(pluggedCheck);
+            sp.Children.Add(BodyText("When both boxes are ticked, choose Next. Nothing is sent to the Switch on this step."));
+            return sp;
+        }
+
+        FrameworkElement BuildStepRcm()
+        {
+            var sp = StepPanel();
+            sp.Children.Add(BodyText("Put the Switch into RCM (Recovery Mode — the screen stays completely black). Pick ONE method below:"));
+
+            // Side-by-side 2-column grid so Method A and Method B fit cleanly with minimal/zero scrolling
+            var cols = new Grid { Margin = new Thickness(0, 2, 0, 6) };
+            cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var jigCard = BuildMethodCard(true);
+            Grid.SetColumn(jigCard, 0);
+            cols.Children.Add(jigCard);
+
+            var clipCard = BuildMethodCard(false);
+            Grid.SetColumn(clipCard, 2);
+            cols.Children.Add(clipCard);
+            sp.Children.Add(cols);
+
+            var comboNote = new Border { Background = Panel, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6) };
+            comboNote.Child = new TextBlock
+            {
+                Text = "Then (with jig/paperclip seated & USB-C plugged in): hold Volume Up, tap Power once, and release both. Watch the pinned banner at the top — it turns green as soon as RCM is detected.",
+                Foreground = Fg, FontSize = 12, TextWrapping = TextWrapping.Wrap
+            };
+            sp.Children.Add(comboNote);
+
+            driverPanelStep2 = new DriverStatusPanel(() => PollDevices());
+            sp.Children.Add(driverPanelStep2);
+
+            sp.Children.Add(new TextBlock
+            {
+                Text = "Still waiting? Unplug USB, hold Power for 12s to force off, verify only pins 1 & 10 are bridged, and retry. Never force anything into the rail.",
+                Foreground = Muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0)
+            });
+            return sp;
+        }
+
+        Border BuildMethodCard(bool jig)
+        {
+            var card = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8, 10, 8) };
+            var sp = new StackPanel();
+            sp.Children.Add(new TextBlock
+            {
+                Text = jig ? "Method A — RCM Jig (recommended)" : "Method B — Paperclip (no jig handy)",
+                FontWeight = FontWeights.Bold, FontSize = 12.5,
+                Foreground = jig ? Green : Amber,
+                Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap
+            });
+
+            // Real embedded photo in dark-glass rounded frame
+            var photoFrame = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x10, 0x13, 0x1A)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x34, 0x3A, 0x4C)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(4),
+                Margin = new Thickness(0, 0, 0, 6),
+                Height = 104,
+                ClipToBounds = true
+            };
+            var bmp = StartUnmoddedAssets.LoadEmbeddedPhoto(jig ? StartUnmoddedAssets.JigPhotoResource : StartUnmoddedAssets.PaperclipPhotoResource);
+            var img = new Image
+            {
+                Source = bmp,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            if (jig) jigPhotoImg = img; else paperclipPhotoImg = img;
+            photoFrame.Child = img;
+            sp.Children.Add(photoFrame);
+
+            if (jig)
+            {
+                sp.Children.Add(CompactBullet("Slide the right Joy-Con off the Switch."));
+                sp.Children.Add(CompactBullet("Slide the RCM jig down the right rail until seated (bridges pins 1 & 10)."));
+                sp.Children.Add(CompactBullet("Leave it in for Vol+ & Power, then remove once in RCM."));
+            }
+            else
+            {
+                sp.Children.Add(CompactBullet("Bend a small paperclip into a tight “U” shape as shown."));
+                sp.Children.Add(CompactBullet("Slide off the right Joy-Con and gently touch only pins 1 & 10 at the bottom of the rail."));
+                sp.Children.Add(CompactBullet("Hold steady for Vol+ & Power, then remove right away. Do not scrape pins."));
+            }
+            card.Child = sp;
+            return card;
+        }
+
+        FrameworkElement BuildStepInject()
+        {
+            var sp = StepPanel();
+            sp.Children.Add(BodyText("Inject Hekate into your Switch in RCM. Hekate gives you a safe on-screen menu and lets you mount the Switch's microSD card over the same USB-C cable."));
+
+            var box = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 2, 0, 8) };
+            var bsp = new StackPanel();
+            hekatePayloadText = new TextBlock { Text = "", Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            bsp.Children.Add(hekatePayloadText);
+
+            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            injectHekateBtn = MakeBtn("Inject Hekate", true);
+            injectHekateBtn.Margin = new Thickness(0, 0, 8, 4);
+            injectHekateBtn.Click += (s, e) => StartHekateInjection();
+            downloadHekateBtn = MakeBtn("Download Latest Hekate", false);
+            downloadHekateBtn.Margin = new Thickness(0, 0, 8, 4);
+            downloadHekateBtn.Click += (s, e) => StartHekateDownloadOnly();
+            browsePayloadBtn = MakeBtn("Browse .bin…", false);
+            browsePayloadBtn.Margin = new Thickness(0, 0, 0, 4);
+            browsePayloadBtn.ToolTip = "Pick any local .bin payload file instead of the downloaded Hekate payload.";
+            browsePayloadBtn.Click += (s, e) => BrowseCustomPayload();
+            row.Children.Add(injectHekateBtn);
+            row.Children.Add(downloadHekateBtn);
+            row.Children.Add(browsePayloadBtn);
+            bsp.Children.Add(row);
+
+            injectProgress = new ProgressBar { Height = 6, IsIndeterminate = true, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 6), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
+            bsp.Children.Add(injectProgress);
+
+            injectStatusText = new TextBlock { Text = "Ready. Click Inject Hekate once the pinned banner at the top is green.", Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+            bsp.Children.Add(injectStatusText);
+            driverPanelStep3 = new DriverStatusPanel(() => PollDevices());
+            bsp.Children.Add(driverPanelStep3);
+            box.Child = bsp;
+            sp.Children.Add(box);
+
+            sp.Children.Add(BodyText("If the Switch screen shows the Hekate menu (or a \"Missing nyx\" text menu on a blank SD card), injection succeeded — choose Next."));
+            return sp;
+        }
+
+        FrameworkElement BuildStepSdCard()
+        {
+            var sp = StepPanel();
+            sp.Children.Add(BodyText("Now expose the Switch's microSD card to this PC through Hekate — you do not need to take the card out of the Switch:"));
+            var stepsCard = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 2, 0, 8) };
+            var sc = new StackPanel();
+            sc.Children.Add(Bullet("On the Switch in Hekate, choose " + HekateUsbToolsPath + "."));
+            sc.Children.Add(Bullet("Wait a moment while Windows mounts the Switch's SD card as a removable drive."));
+            sc.Children.Add(Bullet("When it appears below, click Open Starter Essentials… to copy Atmosphère, Hekate, sys-patch, ftpsrv, Ultrahand and SwitchUpdater.ovl onto the card."));
+            stepsCard.Child = sc;
+            sp.Children.Add(stepsCard);
+
+            var card = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 8) };
+            var csp = new StackPanel();
+            sdStatusText = new TextBlock { Text = "Waiting for the Switch SD card to appear on this PC…", FontWeight = FontWeights.SemiBold, Foreground = Amber, TextWrapping = TextWrapping.Wrap };
+            sdDetailsText = new TextBlock { Text = "No mounted Switch SD card yet. On the Switch, open " + HekateUsbToolsPath + ".", Foreground = Muted, Margin = new Thickness(0, 4, 0, 8), TextWrapping = TextWrapping.Wrap };
+            csp.Children.Add(sdStatusText);
+            csp.Children.Add(sdDetailsText);
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            launchStarterBtn = MakeBtn("Open Starter Essentials…", true);
+            launchStarterBtn.Margin = new Thickness(0, 0, 8, 0);
+            launchStarterBtn.IsEnabled = false;
+            launchStarterBtn.Click += (s, e) => { Close(); if (OnLaunchStarterEssentials != null) OnLaunchStarterEssentials(); };
+            var rescanBtn = MakeBtn("Check SD Card Now", false);
+            rescanBtn.Margin = new Thickness(0, 0, 8, 0);
+            rescanBtn.Click += (s, e) => InspectSd(PostHekateSd.FindSdRoot());
+            finishBtn = MakeBtn("Finish", false);
+            finishBtn.Click += (s, e) => Close();
+            row.Children.Add(launchStarterBtn);
+            row.Children.Add(rescanBtn);
+            row.Children.Add(finishBtn);
+            csp.Children.Add(row);
+            card.Child = csp;
+            sp.Children.Add(card);
+
+            sp.Children.Add(BodyText("Note: on a brand-new blank SD card, Hekate may boot in its text-only menu — navigate with Volume +/- and Power to USB Tools → SD Card."));
+            return sp;
+        }
+
+        StackPanel StepPanel()
+        {
+            var sp = new StackPanel { Visibility = Visibility.Collapsed };
+            stepPanels.Add(sp);
+            return sp;
+        }
+
+        static TextBlock BodyText(string text)
+        {
+            return new TextBlock { Text = text, Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        }
+
+        static TextBlock Bullet(string text)
+        {
+            return new TextBlock { Text = "•  " + text, Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 0, 4) };
+        }
+
+        static TextBlock CompactBullet(string text)
+        {
+            return new TextBlock { Text = "• " + text, Foreground = Fg, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 3) };
+        }
+
+        CheckBox MakeCheck(string label)
+        {
+            var cb = new CheckBox { Content = label, Foreground = Fg, Margin = new Thickness(0, 2, 0, 5) };
+            cb.Checked += (s, e) => RefreshNav();
+            cb.Unchecked += (s, e) => RefreshNav();
+            return cb;
+        }
+
+        Button MakeBtn(string text, bool primary)
+        {
+            var b = new Button
+            {
+                Content = text, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(8, 0, 0, 0),
+                Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+            b.Resources.Add(typeof(Border), st);
+            return b;
+        }
+
+        void ShowStep(int index)
+        {
+            if (index < 0) index = 0;
+            if (index >= stepPanels.Count) index = stepPanels.Count - 1;
+            stepIndex = index;
+            for (int i = 0; i < stepPanels.Count; i++)
+                stepPanels[i].Visibility = i == stepIndex ? Visibility.Visible : Visibility.Collapsed;
+            string[] titles = {
+                "Step 1 of 4 — Confirm the Switch is completely powered off",
+                "Step 2 of 4 — Enter RCM (Recovery Mode) & APX driver",
+                "Step 3 of 4 — Inject Hekate payload",
+                "Step 4 of 4 — Mount SD card via Hekate & install Starter Essentials"
+            };
+            stepHeading.Text = titles[stepIndex];
+            if (wizardScroll != null) wizardScroll.ScrollToTop();
+            if (stepIndex == 2) RefreshHekatePayloadText();
+            if (stepIndex == 3) InspectSd(PostHekateSd.FindSdRoot());
+            RefreshNav();
+        }
+
+        void RefreshNav()
+        {
+            backBtn.IsEnabled = stepIndex > 0 && !injectBusy;
+            nextBtn.Visibility = stepIndex < stepPanels.Count - 1 ? Visibility.Visible : Visibility.Collapsed;
+            if (stepIndex == 0)
+                nextBtn.IsEnabled = (offCheck.IsChecked == true) && (pluggedCheck.IsChecked == true);
+            else if (stepIndex == 1)
+                nextBtn.IsEnabled = rcmSeen;
+            else if (stepIndex == 2)
+                nextBtn.IsEnabled = hekateInjected && !injectBusy;
+            else
+                nextBtn.IsEnabled = false;
+        }
+
+        void PollDevices()
+        {
+            RcmDeviceInfo dev = RcmDetector.Detect();
+            if (dev != null) rcmSeen = true;
+            if (rcmIndicator != null) rcmIndicator.SetDetected(dev);
+            UpdateDriverPanels(dev);
+            if (stepIndex == 3)
+            {
+                string sdRoot = PostHekateSd.FindSdRoot();
+                if (!string.Equals(sdRoot, lastSd.Root, StringComparison.OrdinalIgnoreCase) || (!lastSd.Found && sdRoot.Length > 0))
+                    InspectSd(sdRoot);
+            }
+            RefreshNav();
+        }
+
+        void InspectSd(string root)
+        {
+            lastSd = PostHekateSd.Inspect(root);
+            if (sdStatusText == null) return;
+            if (lastSd.Found)
+            {
+                sdStatusText.Text = "Switch SD card detected at " + lastSd.Root;
+                sdStatusText.Foreground = Green;
+                sdDetailsText.Text = lastSd.Message;
+                launchStarterBtn.IsEnabled = true;
+            }
+            else
+            {
+                sdStatusText.Text = "Waiting for the Switch SD card to appear on this PC…";
+                sdStatusText.Foreground = Amber;
+                sdDetailsText.Text = "No mounted Switch SD card yet. On the Switch, open " + HekateUsbToolsPath + ".";
+                launchStarterBtn.IsEnabled = false;
+            }
+        }
+
+        public void InspectSdForTest(string root) { InspectSd(root); }
+
+        void SetCustomPayload(string path)
+        {
+            customPayloadPath = string.IsNullOrEmpty(path) ? "" : path;
+            RefreshHekatePayloadText();
+        }
+
+        void BrowseCustomPayload()
+        {
+            string picked = StartUnmoddedFilePicker.PickPayloadBin(this);
+            if (!string.IsNullOrEmpty(picked)) SetCustomPayload(picked);
+        }
+
+        void UpdateDriverPanels(RcmDeviceInfo dev)
+        {
+            if (driverPanelStep2 != null) driverPanelStep2.Update(dev);
+            if (driverPanelStep3 != null) driverPanelStep3.Update(dev);
+        }
+
+        void RefreshHekatePayloadText()
+        {
+            if (hekatePayloadText == null) return;
+            if (!string.IsNullOrEmpty(customPayloadPath))
+            {
+                hekatePayloadText.Text = File.Exists(customPayloadPath)
+                    ? "Selected custom payload: " + Path.GetFileName(customPayloadPath) + "  (" + customPayloadPath + ")"
+                    : "Selected custom payload not found: " + customPayloadPath;
+                return;
+            }
+            string p = InjectPayloadCatalog.FindHekate();
+            hekatePayloadText.Text = p.Length > 0
+                ? "Payload ready: " + Path.GetFileName(p) + "  (" + p + ")"
+                : "No Hekate payload downloaded yet. Clicking Inject Hekate will download the latest official Hekate automatically, or pick a local .bin with Browse .bin….";
+        }
+
+        void StartHekateDownloadOnly()
+        {
+            if (injectBusy) return;
+            injectBusy = true;
+            injectProgress.Visibility = Visibility.Visible;
+            injectHekateBtn.IsEnabled = false;
+            downloadHekateBtn.IsEnabled = false;
+            injectStatusText.Text = "Downloading the latest official Hekate payload…";
+            injectStatusText.Foreground = Muted;
+            RefreshNav();
+            Task.Factory.StartNew(() =>
+            {
+                Payloads.Result res = null; string err = null;
+                try { res = Payloads.Fetch(null); } catch (Exception ex) { err = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    injectBusy = false;
+                    injectProgress.Visibility = Visibility.Collapsed;
+                    injectHekateBtn.IsEnabled = true;
+                    downloadHekateBtn.IsEnabled = true;
+                    customPayloadPath = "";
+                    RefreshHekatePayloadText();
+                    if (err != null) { injectStatusText.Text = "Download failed: " + err; injectStatusText.Foreground = Amber; }
+                    else if (res != null && res.Problems.Count > 0) { injectStatusText.Text = string.Join(" ", res.Problems.ToArray()); injectStatusText.Foreground = Amber; }
+                    else { injectStatusText.Text = "Downloaded the latest official payloads. Ready to inject."; injectStatusText.Foreground = Green; }
+                    RefreshNav();
+                }));
+            });
+        }
+
+        void StartHekateInjection()
+        {
+            if (injectBusy) return;
+            injectBusy = true;
+            injectProgress.Visibility = Visibility.Visible;
+            injectHekateBtn.IsEnabled = false;
+            downloadHekateBtn.IsEnabled = false;
+            injectStatusText.Text = "Preparing Hekate payload…";
+            injectStatusText.Foreground = Muted;
+            RefreshNav();
+            Task.Factory.StartNew(() =>
+            {
+                string payload = !string.IsNullOrEmpty(customPayloadPath) ? customPayloadPath : InjectPayloadCatalog.FindHekate();
+                if (payload.Length == 0)
+                {
+                    Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = "Downloading the latest official Hekate payload…"; }));
+                    try { Payloads.Fetch(null); } catch { }
+                    payload = InjectPayloadCatalog.FindHekate();
+                }
+                InjectResult res;
+                if (payload.Length == 0)
+                    res = new InjectResult { Ok = false, Message = "Could not download a Hekate .bin payload. Check your internet connection or use Browse .bin…." };
+                else
+                    res = PayloadInjector.Inject(payload, msg => Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = msg; })));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    injectBusy = false;
+                    injectProgress.Visibility = Visibility.Collapsed;
+                    injectHekateBtn.IsEnabled = true;
+                    downloadHekateBtn.IsEnabled = true;
+                    RefreshHekatePayloadText();
+                    if (res.Ok)
+                    {
+                        hekateInjected = true;
+                        injectStatusText.Text = res.Message + " Check the Switch screen for Hekate, then choose Next.";
+                        injectStatusText.Foreground = Green;
+                    }
+                    else
+                    {
+                        injectStatusText.Text = res.Message;
+                        injectStatusText.Foreground = Amber;
+                    }
+                    RefreshNav();
+                }));
+            });
+        }
+
+        public InjectResult InjectHekateSyncForTest(string payloadPath)
+        {
+            var res = PayloadInjector.Inject(payloadPath, null);
+            LastInjectResultForTest = res;
+            if (res.Ok) hekateInjected = true;
+            injectStatusText.Text = res.Message;
+            RefreshNav();
+            return res;
+        }
+    }
+
+    // Standalone "Inject Payload" dialog (replaces "Payloads / TegraRcmGUI" on the toolbar).
+    public class InjectPayloadDialog : Window
+    {
+        static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
+        static readonly Brush Panel2 = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33));
+        static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+        static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+        static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+
+        readonly RcmIndicator indicator;
+        readonly DriverStatusPanel driverPanel;
+        readonly ListBox payloadList;
+        readonly TextBlock statusText;
+        readonly ProgressBar progress;
+        readonly Button injectBtn, downloadBtn, browseBtn, openFolderBtn;
+        readonly DispatcherTimer pollTimer;
+        readonly List<PayloadChoice> payloadChoices = new List<PayloadChoice>();
+        readonly List<string> customPaths = new List<string>();
+        bool busy;
+
+        public RcmIndicator IndicatorForTest { get { return indicator; } }
+        public RcmIndicator RcmIndicatorForTest { get { return indicator; } }
+        public Button InjectButtonForTest { get { return injectBtn; } }
+        public Button DownloadButtonForTest { get { return downloadBtn; } }
+        public TextBlock StatusForTest { get { return statusText; } }
+        public Button BrowseButtonForTest { get { return browseBtn; } }
+        public InjectResult LastInjectResultForTest { get; private set; }
+        public DriverStatusPanel DriverPanelForTest { get { return driverPanel; } }
+        public ListBox PayloadListForTest { get { return payloadList; } }
+        public string StatusTextForTest { get { return statusText.Text; } }
+        public int PayloadCountForTest { get { return payloadChoices.Count; } }
+        public void AddCustomPayloadForTest(string path) { AddCustomPayload(path); }
+
+        public InjectPayloadDialog(Window owner)
+        {
+            Title = "Inject Payload";
+            Width = 600; Height = 490; MinWidth = 520; MinHeight = 420;
+            if (owner != null && owner.IsVisible) { Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
+            else WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            UiThemeV1423.ApplyToWindow(this);
+            Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 12.5;
+
+            var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };
+
+            var top = new StackPanel();
+            top.Children.Add(new TextBlock { Text = "Inject Payload", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Fg });
+            top.Children.Add(new TextBlock { Text = "Download the latest official Hekate / Atmosphère payloads, or pick any .bin from your PC, and inject it into a Switch in RCM.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 8) });
+            indicator = new RcmIndicator();
+            top.Children.Add(indicator);
+            driverPanel = new DriverStatusPanel(() => Poll());
+            top.Children.Add(driverPanel);
+            DockPanel.SetDock(top, Dock.Top);
+            root.Children.Add(top);
+
+            var bottom = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            progress = new ProgressBar { Height = 6, IsIndeterminate = true, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
+            bottom.Children.Add(progress);
+            statusText = new TextBlock { Text = "Select a payload and click Inject Selected Payload.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            bottom.Children.Add(statusText);
+
+            var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            downloadBtn = MakeBtn("Download Latest Payloads", false);
+            downloadBtn.Click += (s, e) => StartDownload();
+            browseBtn = MakeBtn("Browse .bin…", false);
+            browseBtn.ToolTip = "Pick any local .bin payload file on your PC.";
+            browseBtn.Click += (s, e) => { string p = StartUnmoddedFilePicker.PickPayloadBin(this); if (!string.IsNullOrEmpty(p)) AddCustomPayload(p); };
+            openFolderBtn = MakeBtn("Open Folder", false);
+            openFolderBtn.Click += (s, e) => { try { Directory.CreateDirectory(Payloads.Folder); System.Diagnostics.Process.Start("explorer.exe", "\"" + Payloads.Folder + "\""); } catch { } };
+            injectBtn = MakeBtn("Inject Selected Payload", true);
+            injectBtn.Click += (s, e) => StartInject();
+            var closeBtn = MakeBtn("Close", false);
+            closeBtn.IsCancel = true;
+            closeBtn.Click += (s, e) => Close();
+            row.Children.Add(downloadBtn);
+            row.Children.Add(browseBtn);
+            row.Children.Add(openFolderBtn);
+            row.Children.Add(injectBtn);
+            row.Children.Add(closeBtn);
+            bottom.Children.Add(row);
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            root.Children.Add(bottom);
+
+            payloadList = new ListBox
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27)),
+                Foreground = Fg,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0x33, 0x42)),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            payloadList.SelectionChanged += (s, e) => RefreshInjectEnabled();
+            root.Children.Add(payloadList);
+            Content = root;
+
+            RefreshPayloadList();
+
+            pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            pollTimer.Tick += (s, e) => Poll();
+            Loaded += (s, e) => { Poll(); pollTimer.Start(); };
+            Closed += (s, e) => { try { pollTimer.Stop(); } catch { } };
+        }
+
+        void Poll()
+        {
+            var dev = RcmDetector.Detect();
+            indicator.SetDetected(dev);
+            driverPanel.Update(dev);
+            RefreshInjectEnabled();
+        }
+
+        Button MakeBtn(string text, bool primary)
+        {
+            var b = new Button
+            {
+                Content = text, Padding = new Thickness(11, 5, 11, 5), Margin = new Thickness(6, 0, 0, 4),
+                Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+            b.Resources.Add(typeof(Border), st);
+            return b;
+        }
+
+        public void RefreshPayloadList()
+        {
+            payloadChoices.Clear();
+            payloadList.Items.Clear();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in InjectPayloadCatalog.ListDownloaded())
+            {
+                if (seen.Add(c.Path)) { payloadChoices.Add(c); payloadList.Items.Add(c); }
+            }
+            foreach (var p in customPaths)
+            {
+                if (File.Exists(p) && seen.Add(p))
+                {
+                    var c = InjectPayloadCatalog.Custom(p);
+                    payloadChoices.Add(c);
+                    payloadList.Items.Add(c);
+                }
+            }
+            if (payloadChoices.Count > 0 && payloadList.SelectedIndex < 0) payloadList.SelectedIndex = 0;
+            RefreshInjectEnabled();
+        }
+
+        void AddCustomPayload(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            if (!customPaths.Any(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase)))
+                customPaths.Add(path);
+            RefreshPayloadList();
+            for (int i = 0; i < payloadChoices.Count; i++)
+                if (string.Equals(payloadChoices[i].Path, path, StringComparison.OrdinalIgnoreCase))
+                { payloadList.SelectedIndex = i; break; }
+            statusText.Text = "Selected custom payload: " + Path.GetFileName(path);
+            statusText.Foreground = Fg;
+            RefreshInjectEnabled();
+        }
+
+        void RefreshInjectEnabled()
+        {
+            bool hasSelection = payloadList.SelectedIndex >= 0 && payloadList.SelectedIndex < payloadChoices.Count;
+            bool ok = !busy && hasSelection && indicator.IsDetected;
+            injectBtn.IsEnabled = ok;
+            injectBtn.ToolTip = ok ? "Inject the selected .bin payload into the Switch in RCM." : "Connect a Switch in RCM and select a .bin payload first.";
+        }
+
+        public bool InjectEnabledForTest()
+        {
+            RefreshInjectEnabled();
+            return injectBtn.IsEnabled;
+        }
+
+        void StartDownload()
+        {
+            if (busy) return;
+            busy = true;
+            progress.Visibility = Visibility.Visible;
+            downloadBtn.IsEnabled = false;
+            RefreshInjectEnabled();
+            statusText.Text = "Downloading latest official Hekate and Atmosphère payloads…";
+            statusText.Foreground = Muted;
+            Task.Factory.StartNew(() =>
+            {
+                Payloads.Result res = null; string err = null;
+                try { res = Payloads.Fetch(null); } catch (Exception ex) { err = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    busy = false;
+                    progress.Visibility = Visibility.Collapsed;
+                    downloadBtn.IsEnabled = true;
+                    RefreshPayloadList();
+                    if (err != null) { statusText.Text = "Download failed: " + err; statusText.Foreground = Amber; }
+                    else if (res != null && res.Problems.Count > 0) { statusText.Text = string.Join(" ", res.Problems.ToArray()); statusText.Foreground = Amber; }
+                    else { statusText.Text = "Downloaded " + (res != null ? res.Saved.Count : 0) + " payload(s) into " + Payloads.Folder + "."; statusText.Foreground = Green; }
+                }));
+            });
+        }
+
+        void StartInject()
+        {
+            if (busy || payloadList.SelectedIndex < 0 || payloadList.SelectedIndex >= payloadChoices.Count) return;
+            string path = payloadChoices[payloadList.SelectedIndex].Path;
+            busy = true;
+            progress.Visibility = Visibility.Visible;
+            downloadBtn.IsEnabled = false;
+            RefreshInjectEnabled();
+            statusText.Text = "Injecting " + Path.GetFileName(path) + "…";
+            statusText.Foreground = Muted;
+            Task.Factory.StartNew(() =>
+            {
+                var res = PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { statusText.Text = msg; })));
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    busy = false;
+                    progress.Visibility = Visibility.Collapsed;
+                    downloadBtn.IsEnabled = true;
+                    statusText.Text = res.Message;
+                    statusText.Foreground = res.Ok ? Green : Amber;
+                    RefreshInjectEnabled();
+                }));
+            });
+        }
+
+        public InjectResult InjectSelectedSyncForTest()
+        {
+            if (payloadList.SelectedIndex < 0 || payloadList.SelectedIndex >= payloadChoices.Count)
+                return new InjectResult { Ok = false, Message = "No payload selected." };
+            var res = PayloadInjector.Inject(payloadChoices[payloadList.SelectedIndex].Path, null);
+            LastInjectResultForTest = res;
+            statusText.Text = res.Message;
+            return res;
+        }
+    }
+
+    public static class StartUnmoddedFilePicker
+    {
+        public static Func<string> PickPayloadHookForTest = null;
+        public static Func<string> PickHookForTest { get { return PickPayloadHookForTest; } set { PickPayloadHookForTest = value; } }
+
+        public static string PickPayloadBin(Window owner)
+        {
+            if (PickPayloadHookForTest != null) return PickPayloadHookForTest() ?? "";
+            try
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Choose a Nintendo Switch RCM payload (.bin)",
+                    Filter = "Switch payloads (*.bin)|*.bin|All files (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (Directory.Exists(Payloads.Folder)) dlg.InitialDirectory = Payloads.Folder;
+                return dlg.ShowDialog(owner) == true ? (dlg.FileName ?? "") : "";
+            }
+            catch { return ""; }
+        }
+    }
+
+    // Compact Driver status + one-click Install APX Driver button (libwdi) + secondary Zadig manual fallback.
+    public class DriverStatusPanel : Border
+    {
+        readonly TextBlock stateText;
+        readonly Button installDriverBtn;
+        readonly TextBlock zadigLink;
+        readonly Action onAfterInstall;
+        bool installBusy;
+
+        public DriverStatusPanel() : this(null) { }
+
+        public DriverStatusPanel(Action onAfterInstall)
+        {
+            this.onAfterInstall = onAfterInstall;
+            Background = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0x33, 0x42));
+            BorderThickness = new Thickness(1);
+            CornerRadius = new CornerRadius(7);
+            Padding = new Thickness(10, 7, 10, 7);
+            Margin = new Thickness(0, 2, 0, 4);
+
+            var sp = new StackPanel();
+            stateText = new TextBlock
+            {
+                Text = "Windows needs the WinUSB driver for Nintendo APX once per PC (no Zadig required).",
+                Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2)),
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap
+            };
+            sp.Children.Add(stateText);
+
+            var row = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
+            installDriverBtn = new Button
+            {
+                Content = "Install APX Driver",
+                Padding = new Thickness(11, 4, 11, 4),
+                Margin = new Thickness(0, 0, 10, 0),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE)),
+                Background = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF)),
+                BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                ToolTip = "One-click WinUSB driver installer for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(5)));
+            installDriverBtn.Resources.Add(typeof(Border), st);
+            installDriverBtn.Click += (s, e) => StartDriverInstall();
+            row.Children.Add(installDriverBtn);
+
+            zadigLink = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+            var hl = new Hyperlink(new Run("Open Zadig (manual fallback)"))
+            {
+                NavigateUri = new Uri(RcmDriverStates.ZadigUrl),
+                Foreground = new SolidColorBrush(Color.FromRgb(0x7B, 0xAA, 0xFF))
+            };
+            hl.Click += (s, e) => { try { BrowserLinks.Open(RcmDriverStates.ZadigUrl); } catch { } };
+            zadigLink.Inlines.Add(hl);
+            row.Children.Add(zadigLink);
+
+            sp.Children.Add(row);
+            Child = sp;
+            Update(null);
+        }
+
+        public string StateTextForTest { get { return stateText.Text; } }
+        public bool LinkVisibleForTest { get { return zadigLink.Visibility == Visibility.Visible; } }
+        public Button InstallDriverButtonForTest { get { return installDriverBtn; } }
+        public bool InstallBusyForTest { get { return installBusy; } }
+        public ApxDriverInstallResult LastInstallResultForTest { get; private set; }
+        public RcmDriverKind KindForTest { get; private set; }
+
+        public void StartDriverInstall()
+        {
+            if (installBusy) return;
+            installBusy = true;
+            installDriverBtn.IsEnabled = false;
+            installDriverBtn.Content = "Installing APX Driver…";
+            stateText.Text = "Starting one-click WinUSB APX driver install…";
+            stateText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+            Task.Factory.StartNew(() =>
+            {
+                var res = ApxDriverInstaller.InstallWinUsb(msg =>
+                {
+                    Dispatcher.BeginInvoke(new Action(() => { stateText.Text = msg; }));
+                });
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    installBusy = false;
+                    LastInstallResultForTest = res;
+                    installDriverBtn.IsEnabled = true;
+                    installDriverBtn.Content = "Install APX Driver";
+                    stateText.Text = res.Message;
+                    stateText.Foreground = res.Ok
+                        ? new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C))
+                        : new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+                    if (onAfterInstall != null) onAfterInstall();
+                }));
+            });
+        }
+
+        public void Update(RcmDeviceInfo dev)
+        {
+            RcmDriverKind k = dev == null ? RcmDriverKind.Disconnected : dev.Driver;
+            KindForTest = k;
+            if (installBusy) return;
+            if (k == RcmDriverKind.Disconnected)
+            {
+                stateText.Text = "First time on this PC? Click Install APX Driver (one-click WinUSB, no Zadig needed) once the Switch is in RCM.";
+                stateText.Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+                installDriverBtn.Visibility = Visibility.Visible;
+                zadigLink.Visibility = Visibility.Collapsed;
+                return;
+            }
+            stateText.Text = RcmDriverStates.Describe(k);
+            if (k == RcmDriverKind.WinUsbReady)
+            {
+                stateText.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
+                installDriverBtn.Visibility = Visibility.Collapsed;
+                zadigLink.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                stateText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+                installDriverBtn.Visibility = Visibility.Visible;
+                zadigLink.Visibility = Visibility.Visible;
+            }
+        }
+    }
+}

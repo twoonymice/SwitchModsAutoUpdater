@@ -124,6 +124,13 @@ namespace SwitchAutoUpdater
             E("MoonyDetect", "MoonyTwice — inspired by SableDetect by nerf_0", "https://github.com/twoonymice/MoonyDetect"),
         };
 
+        public static readonly CreditsEntryV1436[] RcmCreditsV150 = new[]
+        {
+            E("TegraRcmSmash / fusée-gelée (GPL-3.0)", "rajkosto / reswitched — RCM intermezzo stub", "https://github.com/rajkosto/TegraRcmSmash"),
+            E("libwdi / wdi-simple (LGPL-3.0)", "Pete Batard — one-click APX WinUSB driver installer", "https://github.com/pbatard/libwdi"),
+            E("shofel2 RCM jig photo", "fail0verflow — RCM jig reference photo", "https://github.com/fail0verflow/shofel2/tree/master/rcm-jig"),
+        };
+
         static CreditsEntryV1436 E(string n, string a, string u) { return new CreditsEntryV1436 { Name = n, Author = a, Url = u }; }
 
         readonly List<string> openedUrls = new List<string>();
@@ -179,6 +186,7 @@ namespace SwitchAutoUpdater
             content.Children.Add(BuildCreatorCard());
             content.Children.Add(BuildSection("Switch CFW, Sysmodules & Overlays", SwitchCreditsV1436));
             content.Children.Add(BuildSection("Super Smash Bros. Ultimate Modding & Ecosystem", SmashCreditsV1436));
+            content.Children.Add(BuildSection("RCM Payload Injection & Driver (Start from Unmodded)", RcmCreditsV150));
 
             ScrollForTest = new ScrollViewer
             {

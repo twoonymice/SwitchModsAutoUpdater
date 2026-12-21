@@ -21,9 +21,7 @@ namespace SwitchAutoUpdater
             public List<string> Problems = new List<string>();
             public List<string> Log = new List<string>();
             public string Folder = "";
-            public string TegraRcmGui = "";
-            public bool TegraLaunched;
-        }
+                    }
 
         public static string Folder { get { return Path.Combine(Program.BaseDir, "payloads"); } }
 
@@ -122,29 +120,6 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { res.Problems.Add("Atmosphère download failed: " + ex.Message); }
         }
-
-        public static string FindTegraRcmGui()
-        {
-            var roots = new List<string>();
-            foreach (var f in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.DesktopDirectory })
-            {
-                try { string p = Environment.GetFolderPath(f); if (!string.IsNullOrEmpty(p)) roots.Add(p); } catch { }
-            }
-            try { string up = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); if (up.Length > 0) roots.Add(Path.Combine(up, "Programs")); } catch { }
-            roots.Add(@"C:\SwitchModding");
-            foreach (var r in roots.Distinct())
-                foreach (var sub in new[] { "TegraRcmGUI", "TegraRcmGUI_v2.6_portable", "" })
-                {
-                    try
-                    {
-                        string exe = Path.Combine(r, sub, "TegraRcmGUI.exe");
-                        if (File.Exists(exe)) return exe;
-                    }
-                    catch { }
-                }
-            return "";
-        }
-
         public static Result Fetch(Action<string> progress)
         {
             var res = new Result { Folder = Folder };
@@ -159,7 +134,6 @@ namespace SwitchAutoUpdater
             finally { try { Directory.Delete(work, true); } catch { } }
             foreach (var l in res.Log) if (progress != null) progress(l);
             foreach (var p in res.Problems) if (progress != null) progress(p);
-            res.TegraRcmGui = FindTegraRcmGui();
             return res;
         }
     }
