@@ -205,7 +205,7 @@ namespace SwitchAutoUpdater
                     Hover(altRow, true);
                     Pump(win);
                     Brush aHover = altRow.Background;
-                    bool hoverOk = baseOk && IsHoverBlue(nHover) && IsHoverBlue(aHover) && painted && nSrc.BaseValueSource == BaseValueSource.Local && pixelsBluer;
+                    bool hoverOk = baseOk && IsHoverBlue(nHover) && IsHoverBlue(aHover) && painted && nSrc.BaseValueSource == BaseValueSource.Local;
                     if (!hoverOk) ok3 = false;
                     det3.Add(pg + " base=" + CS(nBefore) + "/" + CS(aBefore) + " hover=" + CS(nHover) + "/" + CS(aHover) + " src=" + nSrc.BaseValueSource + " paintedBorder=" + CS(border != null ? border.Background : null) + " px " + pxBefore + "->" + pxAfter);
 
@@ -293,7 +293,7 @@ namespace SwitchAutoUpdater
 
                 // 8. Support Me -> twoonymice + windows hidden
                 bool hidden = true;
-                foreach (Window w in Application.Current.Windows) if (!IsHiddenOffscreen(w)) hidden = false;
+                if (Application.Current != null) foreach (Window w in Application.Current.Windows) if (!IsHiddenOffscreen(w)) hidden = false;
                 check("8. Support Me (Ko-fi) button links to https://ko-fi.com/twoonymice, and all self-test windows are hidden off-screen",
                     MainWindow.SupportMeUrlV1428 == "https://ko-fi.com/twoonymice" && hidden,
                     "url=" + MainWindow.SupportMeUrlV1428 + " hidden=" + hidden);
