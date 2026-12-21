@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.31
+
+- **Row hover highlight fixed (Smash Mods & Switch Mods):** hovering a table row now paints a clearly visible translucent light-blue wash with a light-blue border, and the row returns to its normal / alternating dark background when the pointer leaves. In v1.4.27–v1.4.30 the hover style never showed because WPF's `DataGridRow` lets the grid's `RowBackground` / `AlternatingRowBackground` override style-trigger backgrounds; the hover is now applied as a local value on mouse enter/leave, which takes precedence. Selected rows keep their selection color.
+- **Popular Switch Mods responsiveness:** background enrichment (latest release tags) no longer rebuilds the whole card list after every item. Updates are batched (about once per 400 ms), skipped while you are scrolling, keep the scroll position, and stop when the dialog closes. GameBanana thumbnails use at most 3 concurrent downloads/decodes and are cancelled on close.
+- **Popular Switch Mods risk badges** now read `Online Risk: [Low]`, `Online Risk: [Caution]`, `Online Risk: [High / Offline]` (or `[Unknown]`) with a tooltip explaining the level.
+- **Support Me** now opens `https://ko-fi.com/twoonymice`.
+- New `--test-v1431` self-test suite (31 suites).
+
 ## What's new in v1.4.30
 
 - **ARCropolis Thumbnail & Description Sync (`preview.webp` + `info.toml`):** pull thumbnails and descriptions straight from linked GameBanana pages and write ARCropolis-native `info.toml` (UTF-8 without BOM, proper TOML escaping, HTML-cleaned descriptions, canonical ARCropolis category mapping, preserving unknown keys & sections when merging) and `preview.webp` (pure managed VP8L lossless WebP encoder built right into the single `.exe` with zero external runtime dependencies, automatically resized cleanly from PNG/JPEG/BMP/GIF).
