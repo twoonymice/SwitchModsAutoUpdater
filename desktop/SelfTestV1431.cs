@@ -1,5 +1,5 @@
 // v1.4.31 self-test suite: live DataGridRow hover highlight (Smash + Switch), Popular Switch Mods non-blocking load &
-// batched enrichment, "Online Risk:" badge labels, Support Me -> https://ko-fi.com/twoonymice. Hidden off-screen windows.
+// batched enrichment, "Online Risk:" badge labels, Support Me -> https://ko-fi.com/moonytwice. Hidden off-screen windows.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -156,7 +156,7 @@ namespace SwitchAutoUpdater
                 GbThumbnails.DisableLoading = true;
 
                 check("1. App version is 1.4.31 (1.4.31.0)",
-                    RemoteSources.AppVersion == "1.4.31" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.31.0",
+                    RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 win = new MainWindow(true);
@@ -294,8 +294,8 @@ namespace SwitchAutoUpdater
                 // 8. Support Me -> twoonymice + windows hidden
                 bool hidden = true;
                 if (Application.Current != null) foreach (Window w in Application.Current.Windows) if (!IsHiddenOffscreen(w)) hidden = false;
-                check("8. Support Me (Ko-fi) button links to https://ko-fi.com/twoonymice, and all self-test windows are hidden off-screen",
-                    MainWindow.SupportMeUrlV1428 == "https://ko-fi.com/twoonymice" && hidden,
+                check("8. Support Me (Ko-fi) button links to https://ko-fi.com/moonytwice, and all self-test windows are hidden off-screen",
+                    MainWindow.SupportMeUrlV1428 == "https://ko-fi.com/moonytwice" && hidden,
                     "url=" + MainWindow.SupportMeUrlV1428 + " hidden=" + hidden);
             }
             catch (Exception ex) { check("exception", false, ex.ToString()); }

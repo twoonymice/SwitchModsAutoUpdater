@@ -112,7 +112,7 @@ namespace SwitchAutoUpdater
             {
                 // 1. Version check
                 check("1. App version is 1.4.28 (1.4.28.0)",
-                    RemoteSources.AppVersion == "1.4.31" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.31.0",
+                    RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // Mock SD card + ARCropolis workspace
@@ -290,7 +290,7 @@ namespace SwitchAutoUpdater
                 check("9. Light-blue Install from File/Folder… button sits right before Install Mod from Link… (Smash) and Install from Link… (Switch) and fits at 1366px",
                     btnOrderOk, string.Join(" | ", btnNotes.ToArray()));
 
-                // 10. Support Me (Ko-fi) button in top-right corner of top header on both pages -> https://ko-fi.com/twoonymice
+                // 10. Support Me (Ko-fi) button in top-right corner of top header on both pages -> https://ko-fi.com/moonytwice
                 string openedUrl = "";
                 BrowserLinks.OpenHookForTest = u => { openedUrl = u; return true; };
                 bool supportOk = true;
@@ -308,8 +308,8 @@ namespace SwitchAutoUpdater
                 }
                 if (win.SupportMeButtonForTestV1428 != null)
                     win.SupportMeButtonForTestV1428.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                bool urlOk = openedUrl == "https://ko-fi.com/twoonymice";
-                check("10. Support Me (Ko-fi) button sits in top-right header corner on both pages with vector icon and opens https://ko-fi.com/twoonymice",
+                bool urlOk = openedUrl == "https://ko-fi.com/moonytwice";
+                check("10. Support Me (Ko-fi) button sits in top-right header corner on both pages with vector icon and opens https://ko-fi.com/moonytwice",
                     supportOk && urlOk, string.Join(" | ", supNotes.ToArray()) + " url=" + openedUrl);
 
                 // 11. Pairwise Enable All conflict check when ALL mods in a category start disabled

@@ -9,7 +9,7 @@ namespace SwitchAutoUpdater
 {
     public partial class MainWindow
     {
-        public const string SupportMeUrlV1428 = "https://ko-fi.com/twoonymice";
+        public const string SupportMeUrlV1428 = "https://ko-fi.com/moonytwice";
         Button supportMeBtnV1428;
 
         public Button SupportMeButtonForTestV1428 { get { return supportMeBtnV1428; } }

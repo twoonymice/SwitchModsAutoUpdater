@@ -64,7 +64,7 @@ namespace SwitchAutoUpdater
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
-            check("1. App version is 1.4.13", RemoteSources.AppVersion == "1.4.31" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.31.0",
+            check("1. App version is 1.4.13", RemoteSources.AppVersion == "1.4.32" && typeof(Program).Assembly.GetName().Version.ToString() == "1.4.32.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2. symbol fingerprint

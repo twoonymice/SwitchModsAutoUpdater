@@ -9,12 +9,20 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.4.32
+
+- **Discord badge under `Support Me`:** a circular profile picture of the animated MoonySB Discord avatar sits directly under the `Support Me` (Ko-fi) button in the top-right header on both the Smash Mods and Switch Mods pages, with the label `Discord: MoonySB` next to it. The avatar GIF is embedded in the `.exe` (80x80, all 104 frames, original 30 ms frame delays), so it works fully offline.
+- At rest the badge shows the static first frame with no timer running. When the pointer hovers over the badge, the GIF animates with its real frame delays using a lightweight timer over pre-decoded, frozen frames (decoded once on a background thread). When the pointer leaves, the animation stops and the badge returns to the first frame.
+- Clicking the badge copies `MoonySB` to the clipboard and briefly shows `Copied!`.
+- **Support Me** now opens `https://ko-fi.com/moonytwice` (the renamed Ko-fi page).
+- New `--test-v1432` self-test suite; all 32 suites pass.
+
 ## What's new in v1.4.31
 
 - **Row hover highlight fixed (Smash Mods & Switch Mods):** hovering a table row now paints a clearly visible translucent light-blue wash with a light-blue border, and the row returns to its normal / alternating dark background when the pointer leaves. In v1.4.27–v1.4.30 the hover style never showed because WPF's `DataGridRow` lets the grid's `RowBackground` / `AlternatingRowBackground` override style-trigger backgrounds; the hover is now applied as a local value on mouse enter/leave, which takes precedence. Selected rows keep their selection color.
 - **Popular Switch Mods responsiveness:** background enrichment (latest release tags) no longer rebuilds the whole card list after every item. Updates are batched (about once per 400 ms), skipped while you are scrolling, keep the scroll position, and stop when the dialog closes. GameBanana thumbnails use at most 3 concurrent downloads/decodes and are cancelled on close.
 - **Popular Switch Mods risk badges** now read `Online Risk: [Low]`, `Online Risk: [Caution]`, `Online Risk: [High / Offline]` (or `[Unknown]`) with a tooltip explaining the level.
-- **Support Me** now opens `https://ko-fi.com/twoonymice`.
+- **Support Me** now opens `https://ko-fi.com/moonytwice`.
 - New `--test-v1431` self-test suite (31 suites).
 
 ## What's new in v1.4.30
@@ -36,7 +44,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Google Drive–style full-window Drag-and-Drop Mod Installer (both pages):** dragging any file or folder over the window shows a full-window translucent blue glass overlay with a glowing blue perimeter border, centered upload icon, and drop prompt. Dropping auto-detects ARCropolis Smash mod folders/archives (`.zip`/`.7z`/`.rar`), Skyline `.nro` plugins, Tesla `.ovl` overlays, Switch homebrew `.nro` apps, and SD-root `.zip` packages (`atmosphere/`, `switch/`, `ultimate/`, `bootloader/`).
 - **Pre-install conflict check & dark Confirmation Preview Dialog:** checks conflicts and overwrites before copying anything, displays the detected mod name, type, target destination, any conflicts/warnings, and (for ARCropolis mods) an optional checkbox to enable the mod in the active ARCropolis profile right away. Cancel aborts with zero changes; Install copies/extracts, updates the active preset if checked, and refreshes the mod list in place.
 - **Light-blue `Install from File/Folder…` toolbar button:** placed right before `Install Mod from Link…` on Smash Mods and right before `Install from Link…` on Switch Mods, feeding into the exact same auto-detect, conflict-check, and confirmation-preview installer flow.
-- **`Support Me` (Ko-fi) button:** compact button with a Ko-fi heart/coffee icon and rose/coral accent in the top-right corner of the top header section on both pages, opening `https://ko-fi.com/twoonymice`.
+- **`Support Me` (Ko-fi) button:** compact button with a Ko-fi heart/coffee icon and rose/coral accent in the top-right corner of the top header section on both pages, opening `https://ko-fi.com/moonytwice`.
 - **Pairwise `Enable All` conflict check:** `Enable All` now also detects conflicts among disabled mods being enabled together, even when all mods in the category start disabled.
 - New `--test-v1428` self-test suite; all 28 suites pass.
 
@@ -441,7 +449,7 @@ The overlay still makes no network calls: it only reads and writes small files o
 ## Building from source
 
 - **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
-  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg desktop\*.cs` (the `/resource` options embed the page background artwork)
+  `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg /resource:desktop\assets\moonysb_avatar.gif,moonysb_avatar.gif desktop\*.cs` (the `/resource` options embed the page background artwork and the MoonySB Discord avatar; keep the output name `SwitchModsAutoUpdater.exe`)
 - **Overlay** (`overlay/src`): devkitPro devkitA64 + libnx and `ppkantorski/libultrahand`; run `make` in `overlay/src` (see `overlay/src/BUILD_NOTES.md`).
 
 ## Artwork & Attribution
