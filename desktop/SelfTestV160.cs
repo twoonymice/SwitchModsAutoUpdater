@@ -66,6 +66,8 @@ namespace SwitchAutoUpdater
                 TestV162DongleSlots(Path.Combine(tmp, "v162_dongle_slots"));
                 TestV162AutoInjectPayloadPicker(Path.Combine(tmp, "v162_autoinject"));
                 TestV163AutoInjectRowAboveHint(Path.Combine(tmp, "v163_layout"));
+                TestV164ThreeGiantButtons(Path.Combine(tmp, "v164_buttons"), outDir);
+                TestV164HeaderStatusNotClipped(outDir);
             }
             catch (Exception ex) { check("v1.6.0 self-test crashed", false, ex.ToString()); }
             finally
@@ -84,8 +86,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.3 (1.6.3.0)",
-                RemoteSources.AppVersion == "1.6.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.3.0",
+            check("1. App version is 1.6.4 (1.6.4.0)",
+                RemoteSources.AppVersion == "1.6.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.4.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -1421,7 +1423,7 @@ namespace SwitchAutoUpdater
                 var cb = win.AutoInjectCheckForTestV159;
                 var lbl = win.AutoInjectPayloadLabelForTestV162;
                 var btn = win.AutoInjectChooseButtonForTestV162;
-                bool ui = cb != null && lbl != null && btn != null && Convert.ToString(btn.Content) == "Choose Payload\u2026"
+                bool ui = cb != null && lbl != null && btn != null && Convert.ToString(btn.Content) == "Choose Auto-Inject Payload\u2026"
                     && lbl.Parent != null && ReferenceEquals(lbl.Parent, cb.Parent) && ReferenceEquals(btn.Parent, cb.Parent);
                 bool defaultLabel = lbl != null && lbl.Text.StartsWith("Payload: Hekate") && AutoInjectSettingV159.LoadMode() == "usb_tools";
                 bool cbDefaultOff = cb != null && cb.IsChecked != true;
@@ -1471,7 +1473,7 @@ namespace SwitchAutoUpdater
                 // back to USB Tools
                 win.SetAutoInjectPayloadV162(AutoInjectPayloadV162.UsbTools, null);
                 bool backUsb = AutoInjectSettingV159.LoadMode() == "usb_tools" && lbl2.Text.StartsWith("Payload: Hekate");
-                bool quickLocked = win.EmptyRcmQuickButtonForTestV158 != null && Convert.ToString(win.EmptyRcmQuickButtonForTestV158.Content).StartsWith("Inject Hekate");
+                bool quickLocked = win.EmptyRcmQuickButtonForTestV158 != null && MainWindow.GiantButtonTitleV164(win.EmptyRcmQuickButtonForTestV158) == "Inject Hekate USB SD Tool";
 
                 check("26. v1.6.2 Offline RCM auto-inject payload picker: payload name + 'Choose Payload\u2026' next to 'Auto-inject when RCM is detected'; menu Hekate USB Tools / Hekate (Standard) / Custom .bin; choice + custom path persisted in auto_inject_rcm.json across restarts and checkbox toggles; custom .bin never UMS-patched; missing custom .bin gives a clear message",
                     ui && defaultLabel && cbDefaultOff && menuOk && hekateSaved && hekateKept && customSaved && jsonHasPath && restart && planOk && missingMsg && missingLabel && backUsb && quickLocked,
@@ -1587,7 +1589,7 @@ namespace SwitchAutoUpdater
             }
         }
 
-        // v1.6.3: offline RCM panel order: giant buttons -> Auto-inject row (checkbox + payload name + Choose Payload…) -> Hekate USB Tools instructions.
+        // v1.6.4: offline RCM panel order: giant buttons -> Auto-inject row (checkbox + payload name + Choose Payload…) -> Hekate USB Tools instructions.
         static void TestV163AutoInjectRowAboveHint(string tmp)
         {
             MainWindow win = null;
@@ -1616,7 +1618,7 @@ namespace SwitchAutoUpdater
 
                 bool sameGrid = grid != null && row != null && ReferenceEquals(VisualTreeHelper.GetParent(row), grid) && btnRow != null && ReferenceEquals(VisualTreeHelper.GetParent(btnRow), grid);
                 bool together = row != null && lbl != null && btn != null && ReferenceEquals(lbl.Parent, row) && ReferenceEquals(btn.Parent, row)
-                    && Convert.ToString(cb.Content) == "Auto-inject when RCM is detected" && Convert.ToString(btn.Content) == "Choose Payload\u2026";
+                    && Convert.ToString(cb.Content) == "Auto-inject when RCM is detected" && Convert.ToString(btn.Content) == "Choose Auto-Inject Payload\u2026";
                 int rBtn = btnRow != null ? Grid.GetRow(btnRow) : -1;
                 int rRow = row != null ? Grid.GetRow(row) : -1;
                 int rHint = hint != null ? Grid.GetRow(hint) : -1;
@@ -1634,20 +1636,343 @@ namespace SwitchAutoUpdater
                 bool visual = row != null && row.ActualHeight > 0 && hint != null && hint.ActualHeight > 0
                     && rowTop >= btnBottom - 0.5 && rowTop >= injectBottom - 0.5 && hintTop >= rowBottom - 0.5;
                 bool hintText = hint != null && hint.Text == MainWindow.EmptyRcmSdHintTextV159 && hint.Text.Contains("Hekate USB Tools");
-                bool buttons = quick != null && Convert.ToString(quick.Content).StartsWith("Inject Hekate") && inject != null && Convert.ToString(inject.Content) == "Inject Payload";
+                bool buttons = quick != null && MainWindow.GiantButtonTitleV164(quick) == "Inject Hekate USB SD Tool" && inject != null && Convert.ToString(inject.Content) == "Inject Custom Payload";
                 bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
                 bool panelVisible = hint != null && hint.IsVisible && row != null && row.IsVisible;
 
-                check("27. v1.6.3 Offline RCM panel layout: the 'Auto-inject when RCM is detected' row (checkbox + saved payload name + 'Choose Payload\u2026') sits directly below the two giant green buttons and visually above the Hekate USB Tools instructions text; hidden off-screen",
+                check("27. v1.6.4 Offline RCM panel layout: the 'Auto-inject when RCM is detected' row (checkbox + saved payload name + 'Choose Payload\u2026') sits directly below the two giant green buttons and visually above the Hekate USB Tools instructions text; hidden off-screen",
                     sameGrid && together && rowOrder && visual && hintText && buttons && hidden && panelVisible,
                     "panelVisible=" + panelVisible + " sameGrid=" + sameGrid + " together=" + together + " rows(btn/auto/hint)=" + rBtn + "/" + rRow + "/" + rHint + " rowOrder=" + rowOrder + " y(btnBottom/injectBottom/rowTop/rowBottom/hintTop)=" + btnBottom.ToString("0.0") + "/" + injectBottom.ToString("0.0") + "/" + rowTop.ToString("0.0") + "/" + rowBottom.ToString("0.0") + "/" + hintTop.ToString("0.0") + " visual=" + visual + " hintText=" + hintText + " buttons=" + buttons + " hidden=" + hidden);
             }
-            catch (Exception ex) { check("27. v1.6.3 offline RCM panel layout", false, ex.ToString()); }
+            catch (Exception ex) { check("27. v1.6.4 offline RCM panel layout", false, ex.ToString()); }
             finally
             {
                 AutoInjectSettingV159.OverridePathForTest = prevPath;
                 if (win != null) try { win.Close(); } catch { }
             }
+        }
+
+        // v1.6.4 helpers
+        static Rect RectIn164(FrameworkElement e, Visual root)
+        {
+            try { return e.TransformToAncestor(root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
+            catch { return Rect.Empty; }
+        }
+        static bool IsGreen164(System.Windows.Media.Brush b) { var s = b as SolidColorBrush; return s != null && s.Color.G > s.Color.R + 0x30 && s.Color.G > s.Color.B + 0x20; }
+        static bool IsGray164(System.Windows.Media.Brush b) { var s = b as SolidColorBrush; return s != null && Math.Abs(s.Color.R - s.Color.G) < 0x18 && Math.Abs(s.Color.G - s.Color.B) < 0x18 && s.Color.R < 0x60; }
+        static void SavePng164(FrameworkElement e, string path)
+        {
+            try
+            {
+                int w = (int)Math.Ceiling(e.ActualWidth), h = (int)Math.Ceiling(e.ActualHeight);
+                if (w <= 0 || h <= 0) return;
+                var dv = new System.Windows.Media.DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                {
+                    dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x16, 0x1C)), null, new Rect(0, 0, w, h));
+                    dc.DrawRectangle(new VisualBrush(e), null, new Rect(0, 0, w, h));
+                }
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(dv);
+                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                using (var fs = File.Create(path)) enc.Save(fs);
+            }
+            catch { }
+        }
+
+        // v1.6.4: three giant buttons side by side (Inject Hekate (Standard) | Inject Hekate USB SD Tool | Inject Custom Payload)
+        static void TestV164ThreeGiantButtons(string tmp, string outDir)
+        {
+            MainWindow win = null;
+            var prevPath = AutoInjectSettingV159.OverridePathForTest;
+            var prevHook = RcmDetector.DetectHookForTest;
+            var prevSd = PostHekateSd.SdRootHookForTest;
+            var prevFresh = HekateFreshnessV158.EnsureHookForTest;
+            var prevProv = AutoInjectPayloadV162.HekateProviderForTest;
+            var prevFactory = PayloadInjector.TransportFactoryForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string settings = Path.Combine(tmp, "auto_inject_rcm.json");
+                try { File.Delete(settings); } catch { }
+                AutoInjectSettingV159.OverridePathForTest = settings;
+                PostHekateSd.SdRootHookForTest = () => "";
+                string hk = Path.Combine(tmp, "hekate_ctcaer_9.9.9.bin");
+                var hb = new byte[0x4000]; for (int i = 0; i < hb.Length; i++) hb[i] = (byte)(i % 251);
+                File.WriteAllBytes(hk, hb);
+                HekateFreshnessV158.EnsureHookForTest = () => hk;
+                AutoInjectPayloadV162.HekateProviderForTest = () => hk;
+                PayloadInjector.TransportFactoryForTest = d => new FakeRcmTransportStartUnmodded();
+                RcmDeviceInfo dev = null;
+                RcmDetector.DetectHookForTest = () => dev;
+
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                win.EnterDisconnectedListStateV152(); Pump(win);
+                Action poll = () => { for (int k = 0; k < 2; k++) { win.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win); Thread.Sleep(30); } Pump(win); win.UpdateLayout(); } };
+
+                var std = win.EmptyRcmStandardButtonForTestV164;
+                var usb = win.EmptyRcmQuickButtonForTestV158;
+                var cus = win.EmptyRcmInjectButtonForTestV157;
+                var panel = win.EmptyRcmPanelForTestV157;
+                var cb = win.AutoInjectCheckForTestV159;
+                var choose = win.AutoInjectChooseButtonForTestV162;
+                var hint = win.EmptyRcmSdHintForTestV159;
+                var row = cb != null ? cb.Parent as FrameworkElement : null;
+                var btnRow = usb != null ? usb.Parent as StackPanel : null;
+
+                dev = null; poll();
+                Func<Button, bool> gray = b => b != null && b.IsVisible && !b.IsEnabled && IsGray164(b.Background);
+                Func<Button, bool> green = b => b != null && b.IsVisible && b.IsEnabled && IsGreen164(b.Background);
+                bool grayAll = gray(std) && gray(usb) && gray(cus);
+                var subU0 = MainWindow.GiantButtonSubtitleBlockV164(usb); var subS0 = MainWindow.GiantButtonSubtitleBlockV164(std);
+                bool graySub = subU0 != null && subS0 != null && ((SolidColorBrush)subU0.Foreground).Color.R < 0xA0;
+                SavePng164(panel, Path.Combine(outDir, "v164_panel_gray_1366.png"));
+
+                dev = new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
+                for (int t = 0; t < 6 && !(cus != null && cus.IsEnabled); t++) poll();
+                bool greenAll = green(std) && green(usb) && green(cus);
+                bool greenSub = subU0 != null && subS0 != null && ((SolidColorBrush)subU0.Foreground).Color.R >= 0xC0 && ((SolidColorBrush)subS0.Foreground).Color.R >= 0xC0
+                    && Math.Abs(((SolidColorBrush)subU0.Foreground).Color.R - ((SolidColorBrush)subU0.Foreground).Color.B) < 0x30;
+                SavePng164(panel, Path.Combine(outDir, "v164_panel_green_1366.png"));
+
+                dev = null; poll();
+                bool grayBack = gray(std) && gray(usb) && gray(cus);
+                dev = new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
+                for (int t = 0; t < 6 && !(cus != null && cus.IsEnabled); t++) poll();
+
+                bool labels = std != null && usb != null && cus != null
+                    && MainWindow.GiantButtonTitleV164(std) == "Inject Hekate" && MainWindow.GiantButtonSubtitleV164(std) == "(Standard)"
+                    && MainWindow.GiantButtonTitleV164(usb) == "Inject Hekate USB SD Tool" && MainWindow.GiantButtonSubtitleV164(usb) == "(Recommended. Access SD card via USB for fastest app connection)"
+                    && Convert.ToString(cus.Content) == "Inject Custom Payload";
+                bool sameParent = btnRow != null && std != null && cus != null && ReferenceEquals(std.Parent, btnRow) && ReferenceEquals(cus.Parent, btnRow) && btnRow.Orientation == Orientation.Horizontal;
+                bool giant = std != null && usb != null && cus != null && std.FontSize >= 17 && usb.FontSize >= 17 && cus.FontSize >= 17
+                    && std.ActualHeight >= 52 && Math.Abs(std.ActualHeight - usb.ActualHeight) < 1.0 && Math.Abs(cus.ActualHeight - usb.ActualHeight) < 1.0;
+
+                Func<string, string> layout = tag =>
+                {
+                    win.UpdateLayout(); Pump(win); win.UpdateLayout();
+                    var rs = RectIn164(std, panel); var ru = RectIn164(usb, panel); var rc = RectIn164(cus, panel);
+                    bool order = rs.Right <= ru.Left + 0.5 && ru.Right <= rc.Left + 0.5 && !rs.IntersectsWith(ru) && !ru.IntersectsWith(rc) && !rs.IntersectsWith(rc);
+                    bool sameRow = Math.Abs(rs.Top - ru.Top) < 1.5 && Math.Abs(ru.Top - rc.Top) < 1.5 && Math.Abs(rs.Bottom - rc.Bottom) < 1.5;
+                    bool inside = rs.Left >= -0.5 && rc.Right <= panel.ActualWidth + 0.5 && rc.Bottom <= panel.ActualHeight + 0.5;
+                    // subtitle fully visible inside its button (no clipping), wrapped centered
+                    bool subFit = true; string sd = "";
+                    foreach (var b in new[] { std, usb })
+                    {
+                        var sb = MainWindow.GiantButtonSubtitleBlockV164(b);
+                        if (sb == null) { subFit = false; continue; }
+                        var rb = RectIn164(sb, b);
+                        bool fit = rb.Left >= -0.5 && rb.Right <= b.ActualWidth + 0.5 && rb.Bottom <= b.ActualHeight + 0.5 && sb.TextWrapping == TextWrapping.Wrap && sb.TextAlignment == TextAlignment.Center && sb.ActualHeight + sb.Margin.Top + sb.Margin.Bottom + 0.5 >= sb.DesiredSize.Height;
+                        var ft = new FormattedText(sb.Text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(sb.FontFamily, sb.FontStyle, sb.FontWeight, sb.FontStretch), sb.FontSize, System.Windows.Media.Brushes.White);
+                        ft.MaxTextWidth = Math.Max(1, sb.ActualWidth);
+                        if (ft.Height > sb.ActualHeight + 1.0) fit = false;
+                        if (!fit) subFit = false;
+                        sd += " rb=" + rb + " btn=" + b.ActualWidth.ToString("0.#") + "x" + b.ActualHeight.ToString("0.#") + " des=" + sb.DesiredSize.Height.ToString("0.#") + " wrap=" + sb.TextWrapping + " en=" + b.IsEnabled;
+                        sd += " [" + sb.Text + " w=" + sb.ActualWidth.ToString("0.#") + " h=" + sb.ActualHeight.ToString("0.#") + " need=" + ft.Height.ToString("0.#") + " fit=" + fit + "]";
+                    }
+                    bool ok = order && sameRow && inside && subFit;
+                    return (ok ? "OK " : "BAD ") + tag + ": order=" + order + " sameRow=" + sameRow + " inside=" + inside + " subFit=" + subFit + " panel=" + panel.ActualWidth.ToString("0.#") + "x" + panel.ActualHeight.ToString("0.#")
+                        + " std=" + rs + " usb=" + ru + " cus=" + rc + " h=" + usb.ActualHeight.ToString("0.#") + sd;
+                };
+                string lay1366 = layout("1366");
+                win.Width = 1093; Pump(win); win.UpdateLayout();   // ~1366 physical px at 125% DPI
+                string lay125 = layout("1093(125%DPI)");
+                SavePng164(panel, Path.Combine(outDir, "v164_panel_green_1093.png"));
+                win.Width = 1366; Pump(win); win.UpdateLayout();
+                bool layoutOk = lay1366.StartsWith("OK") && lay125.StartsWith("OK");
+
+                // Auto-inject row
+                string chooseText = choose != null ? Convert.ToString(choose.Content) : "";
+                bool chooseOk = chooseText.StartsWith("Choose Auto-Inject Payload");
+                var grid = hint != null ? VisualTreeHelper.GetParent(hint) as Grid : null;
+                bool rowPos = false; string rowDet = "";
+                if (grid != null && row != null && btnRow != null)
+                {
+                    double btnBottom = Math.Max(RectIn164(btnRow, grid).Bottom, Math.Max(RectIn164(std, grid).Bottom, RectIn164(cus, grid).Bottom));
+                    double rowTop = RectIn164(row, grid).Top, rowBottom = RectIn164(row, grid).Bottom, hintTop = RectIn164(hint, grid).Top;
+                    rowPos = ReferenceEquals(row.Parent, grid) && rowTop >= btnBottom - 0.5 && hintTop >= rowBottom - 0.5 && choose != null && ReferenceEquals(choose.Parent, row);
+                    rowDet = "btnBottom=" + btnBottom.ToString("0.#") + " row=" + rowTop.ToString("0.#") + "-" + rowBottom.ToString("0.#") + " hintTop=" + hintTop.ToString("0.#");
+                }
+
+                // Injection payloads: USB SD Tool -> UMS patched; Standard -> unpatched
+                var diskBefore = File.ReadAllBytes(hk);
+                PayloadInjector.LastSentPayloadForTestV1512 = null;
+                var rUsb = win.QuickInjectSyncForTestV158(); Pump(win);
+                var sUsb = PayloadInjector.LastSentPayloadForTestV1512;
+                bool usbPatched = rUsb != null && rUsb.Ok && sUsb != null && sUsb.Length == hb.Length && !sUsb.SequenceEqual(hb) && sUsb[0x94] == 0x01 && sUsb[0x95] == 0x00 && sUsb[0x96] == 0x00 && sUsb[0x97] == 0x20 && sUsb[0x98] == 0x00;
+                for (int t = 0; t < 6 && !(std != null && std.IsEnabled); t++) poll();
+                PayloadInjector.LastSentPayloadForTestV1512 = null;
+                bool stdEnabledBefore = std.IsEnabled;
+                var dlw = DateTime.Now.AddSeconds(10);
+                int clickTries = 0;
+                while (PayloadInjector.LastSentPayloadForTestV1512 == null && DateTime.Now < dlw)
+                {
+                    if (std.IsEnabled && clickTries < 3) { clickTries++; std.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                    var dlc = DateTime.Now.AddSeconds(2.5);
+                    while (DateTime.Now < dlc && PayloadInjector.LastSentPayloadForTestV1512 == null) { Pump(win); Thread.Sleep(30); }
+                    Pump(win);
+                }
+                Pump(win); Thread.Sleep(300); Pump(win);
+                var sStd = PayloadInjector.LastSentPayloadForTestV1512;
+                bool stdUnpatched = sStd != null && sStd.SequenceEqual(hb);
+                bool distinct = sStd != null && sUsb != null && !sStd.SequenceEqual(sUsb);
+                bool diskSame = File.ReadAllBytes(hk).SequenceEqual(diskBefore);
+                string detailAfter = win.EmptyRcmDetailForTestV157;
+                bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
+
+                check("28. v1.6.4 Offline RCM panel: three giant buttons side by side in order 'Inject Hekate' / '(Standard)' (left), 'Inject Hekate USB SD Tool' / '(Recommended. Access SD card via USB for fastest app connection)' (middle), 'Inject Custom Payload' (right); non-overlapping, same height, all green when RCM+libusbK ready and gray/disabled otherwise, gray subtitles; subtitles wrap centered without clipping at 1366 and 125% DPI; clicking 'Inject Hekate (Standard)' sends standard unpatched Hekate, distinct from the UMS-patched Hekate sent by 'Inject Hekate USB SD Tool'; Auto-inject row button reads 'Choose Auto-Inject Payload' and the row stays below the 3 buttons and above the instructions; hidden off-screen",
+                    labels && sameParent && giant && layoutOk && grayAll && greenAll && grayBack && graySub && greenSub && chooseOk && rowPos && usbPatched && stdUnpatched && distinct && diskSame && hidden,
+                    "labels=" + labels + " sameParent=" + sameParent + " giant=" + giant + " | " + lay1366 + " | " + lay125 + " | grayAll=" + grayAll + " greenAll=" + greenAll + " grayBack=" + grayBack + " graySub=" + graySub + " greenSub=" + greenSub + " choose='" + chooseText + "' rowPos=" + rowPos + " " + rowDet + " usbPatched=" + usbPatched + " stdUnpatched=" + stdUnpatched + " distinct=" + distinct + " diskSame=" + diskSame + " detail='" + detailAfter + "' stdEnabledBefore=" + stdEnabledBefore + " clickTries=" + clickTries + " hidden=" + hidden);
+            }
+            catch (Exception ex) { check("28. v1.6.4 three giant buttons", false, ex.ToString()); }
+            finally
+            {
+                AutoInjectSettingV159.OverridePathForTest = prevPath;
+                RcmDetector.DetectHookForTest = prevHook;
+                PostHekateSd.SdRootHookForTest = prevSd;
+                HekateFreshnessV158.EnsureHookForTest = prevFresh;
+                AutoInjectPayloadV162.HekateProviderForTest = prevProv;
+                PayloadInjector.TransportFactoryForTest = prevFactory;
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // Renders the header and checks that no status-text ink (red/gray glyphs) is cut at the label's right edge: compares the
+        // rightmost ink pixel inside the label rows with the label bounds, and checks the ink is not cut mid-glyph by looking for
+        // ink in the 1px column just right of the label.
+        static string PixelRightClip164(FrameworkElement hdr, TextBlock lt, FrameworkElement rightCol)
+        {
+            try
+            {
+                int w = (int)Math.Ceiling(hdr.ActualWidth), h = (int)Math.Ceiling(hdr.ActualHeight);
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                var dv = new System.Windows.Media.DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                {
+                    dc.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x16, 0x1C)), null, new Rect(0, 0, w, h));
+                    dc.DrawRectangle(new VisualBrush(hdr), null, new Rect(0, 0, w, h));
+                }
+                rtb.Render(dv);
+                int stride = w * 4; var buf = new byte[stride * h];
+                rtb.CopyPixels(buf, stride, 0);
+                var rl = RectIn164(lt, hdr);
+                int y0 = Math.Max(0, (int)Math.Floor(rl.Top)), y1 = Math.Min(h - 1, (int)Math.Ceiling(rl.Bottom) - 1);
+                int xr = (int)Math.Floor(rl.Right);
+                int inkRight = -1; int inkBeyond = 0;
+                int limit = rightCol != null ? (int)Math.Floor(RectIn164(rightCol, hdr).Left) : w;
+                for (int y = y0; y <= y1; y++)
+                    for (int x = Math.Max(0, (int)Math.Floor(rl.Left)); x < Math.Min(w, limit); x++)
+                    {
+                        int o = y * stride + x * 4;
+                        int bb = buf[o], gg = buf[o + 1], rr = buf[o + 2];
+                        bool ink = (rr > 120 && rr > gg + 40) || (rr > 110 && Math.Abs(rr - bb) < 40 && Math.Abs(rr - gg) < 40);
+                        if (!ink) continue;
+                        if (x > inkRight) inkRight = x;
+                        if (x >= xr - 0) inkBeyond++;
+                    }
+                bool clip = inkBeyond > 0;
+                return (clip ? "CLIP" : "ok") + "(inkRight=" + inkRight + " labelRight=" + rl.Right.ToString("0.#") + " beyond=" + inkBeyond + ")";
+            }
+            catch (Exception ex) { return "err " + ex.Message; }
+        }
+
+        // v1.6.4: top header connection status text must never be clipped on the right at 1366x768 (100% / 125% DPI).
+        static void TestV164HeaderStatusNotClipped(string outDir)
+        {
+            MainWindow win = null;
+            try
+            {
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                win.EnterDisconnectedListStateV152(); Pump(win); win.UpdateLayout(); Pump(win);
+                var lt = win.LinkTextForTestV1438;
+                var hdr = win.HeaderBorderForTestV1437;
+                string[] msgs = new[] {
+                    null,
+                    "\u25cf Not connected \u2014 make sure your PC and Switch are on the same Wi-Fi (or hotspot) and ftpsrv is running",
+                    "\u25cf SD card F:\\ \u2014 connected (FAT32, atmosphere + bootloader found)",
+                    "\u25cf Switch Wi-Fi 192.168.1.42:5000 \u2014 connected at 192.168.1.42:5000",
+                    MainWindow.UnsafeSdRemovalTipV154
+                };
+                bool allOk = true; var notes = new List<string>();
+                foreach (bool smash in new[] { false, true })
+                {
+                    win.SwitchPageForTest(smash);
+                    foreach (double wdt in new[] { 1366.0, 1093.0 })
+                    {
+                        win.Width = wdt;
+                        foreach (var m in msgs)
+                        {
+                            if (m != null) lt.Text = m;
+                            for (int k = 0; k < 3; k++) { Pump(win); win.UpdateLayout(); }
+                            // Rendered glyph extent: find rightmost non-background pixel of the text inside its own bounds vs. the
+                            // width the full text needs when wrapped to ActualWidth.
+                            var ft = new FormattedText(lt.Text ?? "", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(lt.FontFamily, lt.FontStyle, lt.FontWeight, lt.FontStretch), lt.FontSize, System.Windows.Media.Brushes.White);
+                            double full = ft.WidthIncludingTrailingWhitespace;
+                            ft.MaxTextWidth = Math.Max(1, lt.ActualWidth);
+                            double needH = ft.Height;
+                            bool heightOk = needH <= lt.ActualHeight + 1.0;
+                            bool widthOk = lt.ActualWidth + 1.0 >= Math.Min(full, double.IsNaN(lt.MaxWidth) ? full : lt.MaxWidth) || needH > lt.FontSize * 1.6;
+                            var rl = RectIn164(lt, hdr);
+                            // ancestors clip?
+                            bool clipOk = true; string clipDet = "";
+                            DependencyObject d = lt;
+                            while (d != null)
+                            {
+                                var fe = d as FrameworkElement;
+                                if (fe != null && !ReferenceEquals(fe, lt))
+                                {
+                                    var rb = RectIn164(lt, fe);
+                                    bool clips = fe.ClipToBounds || (fe as Border) != null && false;
+                                    if (rb.Right > fe.ActualWidth + 0.5 || rb.Left < -0.5) { clipDet += " " + fe.GetType().Name + "[L" + rb.Left.ToString("0.#") + " R" + rb.Right.ToString("0.#") + " W" + fe.ActualWidth.ToString("0.#") + " clip=" + fe.ClipToBounds + "]"; if (clips || rb.Right > fe.ActualWidth + 0.5) clipOk = false; }
+                                }
+                                if (ReferenceEquals(fe, hdr)) break;
+                                d = VisualTreeHelper.GetParent(d);
+                            }
+                            bool inHeader = rl.Right <= hdr.ActualWidth + 0.5 && rl.Left >= -0.5;
+                            // overlap with right column controls (Support / GitHub / Discord) and other header controls
+                            bool noOv = true;
+                            var rcl = FindByTag(hdr, "HeaderRightColumnV1432") as FrameworkElement;
+                            if (rcl != null && rcl.IsVisible) { var ir = Rect.Intersect(RectIn164(rcl, hdr), rl); if (!ir.IsEmpty && ir.Width > 0.5 && ir.Height > 0.5) noOv = false; }
+                            foreach (var other in new FrameworkElement[] { win.EjectSdButtonForTestV154, win.OfflinePushButtonForTest, win.StartFromUnmoddedButtonForTest, win.PushUpdatesButtonForTest, win.TargetSwitchButtonForTestV151 })
+                            {
+                                if (other == null || !other.IsVisible) continue;
+                                var inter = Rect.Intersect(RectIn164(other, hdr), rl);
+                                if (!inter.IsEmpty && inter.Width > 0.5 && inter.Height > 0.5) noOv = false;
+                            }
+                            double hh = hdr.ActualHeight;
+                            bool hdrOk = wdt < 1300 || hh <= 112.5;   // compact header requirement applies at 1366px
+                            string pix = PixelRightClip164(hdr, lt, rcl);
+                            bool pixOk = !pix.StartsWith("CLIP");
+                            bool ok = heightOk && widthOk && inHeader && noOv && hdrOk && clipOk && pixOk && lt.TextWrapping == TextWrapping.Wrap;
+                            if (!ok) allOk = false;
+                            notes.Add((smash ? "Smash" : "Switch") + "@" + wdt + " '" + ((lt.Text ?? "").Length > 40 ? lt.Text.Substring(0, 40) + "\u2026" : lt.Text) + "': ok=" + ok + " w=" + lt.ActualWidth.ToString("0.#") + " max=" + lt.MaxWidth.ToString("0.#") + " full=" + full.ToString("0.#") + " h=" + lt.ActualHeight.ToString("0.#") + " needH=" + needH.ToString("0.#") + " rl=" + rl + " hdrW=" + hdr.ActualWidth.ToString("0.#") + " hdrH=" + hh.ToString("0.#") + " inHeader=" + inHeader + " noOv=" + noOv + " clip=" + clipDet + " pix=" + pix + " font=" + lt.FontSize);
+                            {
+                                var sb2 = new StringBuilder();
+                                DependencyObject dd = lt; int depth = 0;
+                                while (dd != null && depth < 8)
+                                {
+                                    var f2 = dd as FrameworkElement;
+                                    if (f2 != null) { var rr2 = RectIn164(f2, hdr); sb2.Append(" <" + f2.GetType().Name + (f2.Tag != null ? "#" + f2.Tag : "") + " col=" + Grid.GetColumn(f2) + " span=" + Grid.GetColumnSpan(f2) + " L=" + rr2.Left.ToString("0.#") + " R=" + rr2.Right.ToString("0.#") + " W=" + f2.ActualWidth.ToString("0.#") + " max=" + f2.MaxWidth.ToString("0.#") + " ha=" + f2.HorizontalAlignment + ">"); }
+                                    if (ReferenceEquals(f2, hdr)) break;
+                                    dd = VisualTreeHelper.GetParent(dd); depth++;
+                                }
+                                var rc2 = FindByTag(hdr, "HeaderRightColumnV1432") as FrameworkElement;
+                                if (rc2 != null) sb2.Append(" rightCol=" + RectIn164(rc2, hdr));
+                                notes.Add("   tree: " + sb2);
+                            }
+                            if (m != null && m.Contains("hotspot")) SavePng164(hdr, Path.Combine(outDir, "v164_header_" + (smash ? "smash" : "switch") + "_" + wdt.ToString("0") + ".png"));
+                        }
+                    }
+                }
+                bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
+                check("29. v1.6.4 Top header connection status text (incl. the long 'Not connected \u2026 (or hotspot) and ftpsrv is running' message) is never clipped on the right at 1366x768 (100% and 125% DPI widths) on Switch + Smash pages: full text fits/wraps inside the label, stays inside the header and never overlaps adjacent header controls; header stays compact (<= 112px); hidden off-screen",
+                    allOk && hidden, "hidden=" + hidden + " | " + string.Join(" | ", notes.ToArray()));
+            }
+            catch (Exception ex) { check("29. v1.6.4 header connection status clipping", false, ex.ToString()); }
+            finally { if (win != null) try { win.Close(); } catch { } }
         }
 
         static DependencyObject FindByTag(DependencyObject root, string tag)

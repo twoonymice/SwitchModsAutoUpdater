@@ -724,8 +724,8 @@ namespace SwitchAutoUpdater
                 p.Path = custom ?? "";
                 p.Patch = false;
                 p.Label = string.IsNullOrEmpty(custom) ? "Custom .bin" : System.IO.Path.GetFileName(custom);
-                if (string.IsNullOrEmpty(custom)) p.Error = "Auto-inject skipped: no custom .bin payload is chosen. Click Choose Payload\u2026 to pick one.";
-                else if (!System.IO.File.Exists(custom)) p.Error = "Auto-inject skipped: the saved custom payload " + custom + " no longer exists. Click Choose Payload\u2026 to pick another .bin.";
+                if (string.IsNullOrEmpty(custom)) p.Error = "Auto-inject skipped: no custom .bin payload is chosen. Click Choose Auto-Inject Payload\u2026 to pick one.";
+                else if (!System.IO.File.Exists(custom)) p.Error = "Auto-inject skipped: the saved custom payload " + custom + " no longer exists. Click Choose Auto-Inject Payload\u2026 to pick another .bin.";
                 return p;
             }
             p.Path = hekatePath ?? "";
@@ -765,7 +765,7 @@ namespace SwitchAutoUpdater
         {
             var menu = new ContextMenu { PlacementTarget = autoInjectChooseBtnV162, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             string cur = AutoInjectSettingV159.LoadMode();
-            var a = new MenuItem { Header = "Hekate USB Tools", IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.UsbTools, ToolTip = "Latest Hekate with the Hekate UMS SD-Card patch (same as Inject Hekate USB Tools)." };
+            var a = new MenuItem { Header = "Hekate USB Tools", IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.UsbTools, ToolTip = "Latest Hekate with the Hekate UMS SD-Card patch (same as Inject Hekate USB SD Tool)." };
             a.Click += (s, e) => SetAutoInjectPayloadV162(AutoInjectPayloadV162.UsbTools, null);
             var b = new MenuItem { Header = "Hekate (Standard)", IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.Hekate, ToolTip = "Latest Hekate, unpatched." };
             b.Click += (s, e) => SetAutoInjectPayloadV162(AutoInjectPayloadV162.Hekate, null);

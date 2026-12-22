@@ -105,13 +105,16 @@ namespace SwitchAutoUpdater
 
         void AddQuickInjectButtonV158(StackPanel btnRow)
         {
-            emptyRcmQuickBtnV158 = MakeEmptyRcmButtonV157("Inject Hekate USB Tools", Color.FromRgb(0x2E, 0xB8, 0x6B));
-            emptyRcmQuickBtnV158.MinWidth = 300;   // fits the locked "Inject Hekate USB Tools" label
+            emptyRcmQuickBtnV158 = MakeEmptyRcmButtonV157("", Color.FromRgb(0x2E, 0xB8, 0x6B));
+            emptyRcmQuickBtnV158.Content = MakeGiantTwoLineContentV164(UsbSdToolLabelV164, UsbSdToolSubtitleV164, out usbSdTitleV164, out usbSdSubV164);   // v1.6.4
+            emptyRcmQuickBtnV158.MinWidth = 200;   // v1.6.4: fits "Inject Hekate USB SD Tool" + subtitle
+            emptyRcmQuickBtnV158.Padding = new Thickness(8, 8, 8, 8);
             emptyRcmQuickBtnV158.Margin = new Thickness(0, 0, 12, 0);   // v1.5.14: side by side with the restored giant Inject Payload
             emptyRcmQuickBtnV158.Template = MakeEjectTemplateSharedV155();
             ToolTipService.SetShowOnDisabled(emptyRcmQuickBtnV158, true);
             emptyRcmQuickBtnV158.Click += (s, e) => StartQuickInjectV158();
             btnRow.Children.Insert(0, emptyRcmQuickBtnV158);
+            AddStandardInjectButtonV164(btnRow);   // v1.6.4: middle giant "Inject Hekate (Standard)" button
             LastPayloadV158.Changed += () => { try { Dispatcher.BeginInvoke(new Action(() => RefreshQuickInjectLabelV158())); } catch { } };
             RefreshQuickInjectLabelV158();
         }
@@ -121,8 +124,11 @@ namespace SwitchAutoUpdater
         {
             if (emptyRcmQuickBtnV158 == null || emptyRcmQuickBusyV158) return;
             bool usbV1512 = PayloadInjector.UseUsbToolsModeV1512();
-            emptyRcmQuickBtnV158.Content = PayloadInjector.HekateUsbToolsLabelV1512(usbV1512);
-            emptyRcmQuickBtnV158.ToolTip = "One-click inject the latest Hekate payload (downloaded automatically if needed) and boot straight into Hekate USB Tools \u2192 SD Card.";
+            // v1.6.4: locked two-line label "Inject Hekate USB SD Tool" / "(Access SD card via USB)" (nyx.bin fallback only changes what is sent).
+            if (usbSdTitleV164 != null) usbSdTitleV164.Text = UsbSdToolLabelV164;
+            emptyRcmQuickBtnV158.ToolTip = usbV1512
+                ? "One-click inject the latest Hekate payload (downloaded automatically if needed) and boot straight into Hekate USB Tools \u2192 SD Card (access the SD card via USB)."
+                : "One-click inject the latest Hekate payload (downloaded automatically if needed). The mounted SD card has no bootloader/sys/nyx.bin, so standard unpatched Hekate is sent.";
         }
 
         void SetQuickInjectEnabledV158(bool ready)
@@ -134,6 +140,7 @@ namespace SwitchAutoUpdater
             emptyRcmQuickBtnV158.Background = on ? EmptyRcmGreenV157 : EmptyRcmGrayBgV157;
             emptyRcmQuickBtnV158.Foreground = on ? Brushes.White : EmptyRcmGrayFgV157;
             emptyRcmQuickBtnV158.Cursor = on ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+            SetGiantSubtitleColorV164(usbSdSubV164, on);   // v1.6.4
         }
 
         void StartQuickInjectV158()
@@ -146,6 +153,7 @@ namespace SwitchAutoUpdater
             emptyRcmQuickBusyV158 = true;
             SetQuickInjectEnabledV158(false);
             emptyRcmInjectBtnV157.IsEnabled = false;
+            if (emptyRcmStandardBtnV164 != null) emptyRcmStandardBtnV164.IsEnabled = false;   // v1.6.4
             emptyRcmDetailV157.Text = "Checking for updates\u2026";
             emptyRcmDetailV157.Foreground = new SolidColorBrush(Color.FromRgb(0xA4, 0xAC, 0xBE));
             Task.Factory.StartNew(() =>
@@ -240,5 +248,146 @@ namespace SwitchAutoUpdater
             return latest.Length > 0 ? latest : cached;
         }
 
+    }
+}
+
+namespace SwitchAutoUpdater
+{
+    // v1.6.4: offline RCM panel - three giant green buttons side by side:
+    //   [Inject Hekate USB SD Tool / (Recommended. Access SD card via USB for fastest app connection)]
+    //   [Inject Hekate / (Standard)]  [Inject Custom Payload]
+    public partial class MainWindow
+    {
+        public const string UsbSdToolLabelV164 = "Inject Hekate USB SD Tool";
+        public const string UsbSdToolSubtitleV164 = "(Recommended. Access SD card via USB for fastest app connection)";
+        public const string StandardHekateLabelV164 = "Inject Hekate";
+        public const string StandardHekateSubtitleV164 = "(Standard)";
+        public const string CustomPayloadLabelV164 = "Inject Custom Payload";
+
+        Button emptyRcmStandardBtnV164;
+        TextBlock usbSdTitleV164, usbSdSubV164, stdTitleV164, stdSubV164;
+        public Button EmptyRcmStandardButtonForTestV164 { get { return emptyRcmStandardBtnV164; } }
+
+        static readonly Brush GiantSubOnV164 = new SolidColorBrush(Color.FromRgb(0xDC, 0xE3, 0xEE));    // soft light gray on green
+        static readonly Brush GiantSubOffV164 = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80));   // muted gray when disabled
+
+        // Title line of a giant offline button (handles the v1.6.4 two-line content and plain string content).
+        public static string GiantButtonTitleV164(Button b)
+        {
+            if (b == null || b.Content == null) return "";
+            var s = b.Content as string;
+            if (s != null) return s;
+            var p = b.Content as Panel;
+            if (p != null)
+                foreach (UIElement c in p.Children) { var tb = c as TextBlock; if (tb != null && Convert.ToString(tb.Tag) != "GiantSubtitleV164") return tb.Text ?? ""; }
+            return Convert.ToString(b.Content) ?? "";
+        }
+
+        public static TextBlock GiantButtonSubtitleBlockV164(Button b)
+        {
+            var p = b != null ? b.Content as Panel : null;
+            if (p != null)
+                foreach (UIElement c in p.Children) { var tb = c as TextBlock; if (tb != null && Convert.ToString(tb.Tag) == "GiantSubtitleV164") return tb; }
+            return null;
+        }
+
+        public static string GiantButtonSubtitleV164(Button b) { var tb = GiantButtonSubtitleBlockV164(b); return tb != null ? tb.Text ?? "" : ""; }
+
+        static StackPanel MakeGiantTwoLineContentV164(string title, string sub, out TextBlock titleTb, out TextBlock subTb)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch };
+            titleTb = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Tag = "GiantTitleV164" };
+            subTb = new TextBlock { Text = sub, FontSize = 12, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), Foreground = GiantSubOffV164, Tag = "GiantSubtitleV164" };
+            sp.Children.Add(titleTb);
+            sp.Children.Add(subTb);
+            return sp;
+        }
+
+        static void SetGiantSubtitleColorV164(TextBlock sub, bool on)
+        {
+            if (sub != null) sub.Foreground = on ? GiantSubOnV164 : GiantSubOffV164;
+        }
+
+        void AddStandardInjectButtonV164(StackPanel btnRow)
+        {
+            emptyRcmStandardBtnV164 = MakeEmptyRcmButtonV157("", Color.FromRgb(0x2E, 0xB8, 0x6B));
+            emptyRcmStandardBtnV164.Content = MakeGiantTwoLineContentV164(StandardHekateLabelV164, StandardHekateSubtitleV164, out stdTitleV164, out stdSubV164);
+            emptyRcmStandardBtnV164.MinWidth = 140;
+            emptyRcmStandardBtnV164.Padding = new Thickness(8, 8, 8, 8);
+            emptyRcmStandardBtnV164.Margin = new Thickness(0, 0, 12, 0);
+            emptyRcmStandardBtnV164.Template = MakeEjectTemplateSharedV155();
+            emptyRcmStandardBtnV164.Tag = "StandardHekateBtnV164";
+            ToolTipService.SetShowOnDisabled(emptyRcmStandardBtnV164, true);
+            emptyRcmStandardBtnV164.ToolTip = "One-click inject the latest official Hekate payload (downloaded automatically if needed), unpatched: boots the normal Hekate menu (Standard), not Hekate USB Tools.";
+            emptyRcmStandardBtnV164.Click += (s, e) => StartStandardHekateInjectV164();
+            emptyRcmQuickBtnV158.Margin = new Thickness(0, 0, 12, 0);
+            emptyRcmInjectBtnV157.Margin = new Thickness(0);
+            // v1.6.4 order (Eric): left "Inject Hekate (Standard)", middle "Inject Hekate USB SD Tool", right "Inject Custom Payload".
+            int i = btnRow.Children.IndexOf(emptyRcmQuickBtnV158);
+            btnRow.Children.Insert(i, emptyRcmStandardBtnV164);
+            // v1.6.4: give button 1 room for its longer wrapped subtitle; all three share the row height.
+            emptyRcmQuickBtnV158.Width = 276;   // middle column a bit wider for the long subtitle
+            foreach (var b in new[] { emptyRcmQuickBtnV158, emptyRcmStandardBtnV164, emptyRcmInjectBtnV157 })
+            {
+                b.MinHeight = 64;
+                b.VerticalAlignment = VerticalAlignment.Stretch;
+            }
+            emptyRcmStandardBtnV164.Width = 150;
+            emptyRcmInjectBtnV157.Width = 196;
+            emptyRcmInjectBtnV157.MinWidth = 160;
+            emptyRcmInjectBtnV157.Padding = new Thickness(8, 8, 8, 8);
+            emptyRcmStandardBtnV164.Margin = new Thickness(0, 0, 8, 0);
+            emptyRcmQuickBtnV158.Margin = new Thickness(0, 0, 8, 0);
+        }
+
+        void SetStandardInjectEnabledV164(bool ready)
+        {
+            if (emptyRcmStandardBtnV164 == null) return;
+            bool on = ready && !emptyRcmQuickBusyV158;
+            emptyRcmStandardBtnV164.Visibility = Visibility.Visible;
+            emptyRcmStandardBtnV164.IsEnabled = on;
+            emptyRcmStandardBtnV164.Background = on ? EmptyRcmGreenV157 : EmptyRcmGrayBgV157;
+            emptyRcmStandardBtnV164.Foreground = on ? Brushes.White : EmptyRcmGrayFgV157;
+            emptyRcmStandardBtnV164.Cursor = on ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+            SetGiantSubtitleColorV164(stdSubV164, on);
+        }
+
+        // Same path as the "Hekate (Standard)" auto-inject option: latest/cached official Hekate, injected raw (never UMS-patched).
+        void StartStandardHekateInjectV164()
+        {
+            if (emptyRcmQuickBusyV158) return;
+            var dev = emptyRcmDeviceV157;
+            if (dev == null || !RcmDriverStates.IsReady(dev.Driver)) return;
+            emptyRcmQuickBusyV158 = true;
+            SetQuickInjectEnabledV158(false);
+            SetStandardInjectEnabledV164(false);
+            emptyRcmInjectBtnV157.IsEnabled = false;
+            emptyRcmDetailV157.Text = "Checking for updates\u2026";
+            emptyRcmDetailV157.Foreground = new SolidColorBrush(Color.FromRgb(0xA4, 0xAC, 0xBE));
+            Task.Factory.StartNew(() =>
+            {
+                string path = "";
+                try { path = AutoInjectPayloadV162.HekateProviderForTest != null ? AutoInjectPayloadV162.HekateProviderForTest() : HekateFreshnessV158.EnsureLatestOrCached(null); } catch { }
+                path = path ?? "";
+                InjectResult res;
+                if (path.Length == 0 || !System.IO.File.Exists(path))
+                    res = new InjectResult { Ok = false, Message = "Could not download a Hekate .bin payload. Check your internet connection or use Inject Custom Payload to browse for a .bin." };
+                else
+                    res = PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { emptyRcmDetailV157.Text = msg; })));   // raw, never UMS-patched
+                var rr = res ?? new InjectResult { Ok = false, Message = "Injection failed." };
+                string p = path;
+                Dispatcher.BeginInvoke(new Action(() => FinishQuickInjectV158(rr, "hekate", p, "Hekate (Standard)")));
+            });
+        }
+
+        public InjectResult StandardHekateInjectSyncForTestV164()
+        {
+            string path = "";
+            try { path = AutoInjectPayloadV162.HekateProviderForTest != null ? AutoInjectPayloadV162.HekateProviderForTest() : HekateFreshnessV158.EnsureLatestOrCached(null); } catch { }
+            path = path ?? "";
+            InjectResult res = (path.Length == 0 || !System.IO.File.Exists(path)) ? new InjectResult { Ok = false, Message = "No payload." } : PayloadInjector.Inject(path, null);
+            FinishQuickInjectV158(res, "hekate", path, "Hekate (Standard)");
+            return res;
+        }
     }
 }

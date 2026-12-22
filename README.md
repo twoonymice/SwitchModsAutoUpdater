@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.4
+
+- **Offline RCM panel: three giant green buttons side by side**, left to right: **Inject Hekate** with the muted gray subtitle **(Standard)** (new: ensures/downloads the latest official Hekate and injects it unpatched, so the Switch boots the normal Hekate menu, the same way as the **Hekate (Standard)** auto-inject option), **Inject Hekate USB SD Tool** with the muted gray subtitle **(Recommended. Access SD card via USB for fastest app connection)** (renamed from *Inject Hekate USB Tools*; same behavior as before, boots straight into Hekate USB Tools → SD Card), and **Inject Custom Payload** (renamed from *Inject Payload*; opens the same payload picker / Inject Payload dialog). All three share the same height and styling, turn green when RCM + libusbK are ready and gray/disabled otherwise, and the subtitles wrap centered without clipping at 1366×768 (100% and 125% DPI). The middle button is a little wider so its longer subtitle fits.
+- **Auto-inject row:** the picker button now reads **Choose Auto-Inject Payload…**. The **Auto-inject when RCM is detected** row stays directly below the three giant buttons and above the Hekate USB Tools instructions (the 1.6.3 layout). Hints/tooltips that named *Inject Hekate USB Tools* now say *Inject Hekate USB SD Tool*.
+- **Top header connection status no longer cut off on the right:** on narrow logical widths, such as a 1366×768 screen at 125% DPI, the connection status line (for example "● Not connected — make sure your PC and Switch are on the same Wi-Fi (or hotspot) and ftpsrv is running") could be wrapped for a wider space than the connection group actually had, so the ends of its lines were clipped mid-letter. The label now wraps to the width the group really has, so the full message is shown without overlapping the Credits / Support Me column, and the header stays compact (≤ 112px at 1366px).
+- Self-tests: `SelfTestV160` checks 28 (three giant buttons, order, subtitles, standard vs USB-Tools payload, auto-inject row) and 29 (header connection status not clipped at 1366 and 125% DPI) added; older label assertions updated.
+
 ## What's new in v1.6.3
 
 - **Offline RCM panel layout:** the **Auto-inject when RCM is detected** row (checkbox, saved payload name and **Choose Payload…** button) now sits directly below the two giant green buttons (**Inject Hekate USB Tools** and **Inject Payload**), above the Hekate USB Tools instructions text. Behavior, saved payload choice (`auto_inject_rcm.json`) and the locked **Inject Hekate USB Tools** label are unchanged.

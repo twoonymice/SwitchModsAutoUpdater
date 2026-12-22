@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.6.3 (1.6.3.0)",
-                RemoteSources.AppVersion == "1.6.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.3.0",
+            check("1. App version is 1.6.4 (1.6.4.0)",
+                RemoteSources.AppVersion == "1.6.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.4.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -1160,7 +1160,7 @@ namespace SwitchAutoUpdater
                 };
                 Func<bool> ipGray27 = () => oldIb27 != null && oldIb27.Visibility == Visibility.Visible && oldIb27.IsVisible && !oldIb27.IsEnabled && IsGrayV155(oldIb27.Background);
                 Func<bool> ipGreen27 = () => oldIb27 != null && oldIb27.Visibility == Visibility.Visible && oldIb27.IsVisible && oldIb27.IsEnabled && IsGreenV155(oldIb27.Background) && IsWhiteV155(oldIb27.Foreground);
-                bool label = ib != null && Convert.ToString(ib.Content) == "Inject Hekate USB Tools" && oldIb27 != null && Convert.ToString(oldIb27.Content) == "Inject Payload";
+                bool label = ib != null && MainWindow.GiantButtonTitleV164(ib) == "Inject Hekate USB SD Tool" && oldIb27 != null && Convert.ToString(oldIb27.Content) == "Inject Custom Payload";
                 bool ipGray1 = ipGray27();
                 bool sbs1 = sbs27();
                 bool giant = ib != null && ib.FontSize >= 17 && ib.ActualHeight >= 48;
@@ -1279,7 +1279,7 @@ namespace SwitchAutoUpdater
                         && rq.Left >= -0.5 && ri.Right <= panel28.ActualWidth + 0.5;
                 };
                 bool qVisible = qb != null && qb.IsVisible;
-                bool qDefault = qb != null && Convert.ToString(qb.Content) == "Inject Hekate USB Tools";
+                bool qDefault = qb != null && MainWindow.GiantButtonTitleV164(qb) == "Inject Hekate USB SD Tool";
                 bool qSameSize = qb != null && qb.ActualHeight >= 48;
                 bool qGreen = qb != null && qb.IsEnabled && IsGreenV155(qb.Background);
                 bool sbs1366 = sideBySide();
@@ -1288,15 +1288,15 @@ namespace SwitchAutoUpdater
                 RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK }; poll28();
                 LastPayloadV158.RecordSuccess("custom", fusee28);
                 win28.RefreshQuickInjectLabelForTestV158(); Pump(win28); win28.UpdateLayout();
-                bool qCustom = qb != null && Convert.ToString(qb.Content) == "Inject Hekate USB Tools";   // v1.5.12: locked label
+                bool qCustom = qb != null && MainWindow.GiantButtonTitleV164(qb) == "Inject Hekate USB SD Tool";   // v1.5.12: locked label
                 bool persisted = File.Exists(LastPayloadV158.OverridePathForTest) && LastPayloadV158.Load() != null && LastPayloadV158.Load().Kind == "custom";
                 File.Delete(fusee28);
                 win28.RefreshQuickInjectLabelForTestV158(); Pump(win28);
-                bool qMissingFallback = qb != null && Convert.ToString(qb.Content) == "Inject Hekate USB Tools";
+                bool qMissingFallback = qb != null && MainWindow.GiantButtonTitleV164(qb) == "Inject Hekate USB SD Tool";
                 File.WriteAllBytes(fusee28, new byte[2048]);
                 LastPayloadV158.RecordSuccess("hekate", hekate28);
                 win28.RefreshQuickInjectLabelForTestV158(); Pump(win28);
-                bool qHekateAgain = qb != null && Convert.ToString(qb.Content) == "Inject Hekate USB Tools";
+                bool qHekateAgain = qb != null && MainWindow.GiantButtonTitleV164(qb) == "Inject Hekate USB SD Tool";
                 win28.Width = 1040; Pump(win28); win28.UpdateLayout();
                 bool sbs1040 = sideBySide();
                 win28.Width = 1366; Pump(win28); win28.UpdateLayout();
@@ -1981,8 +1981,8 @@ namespace SwitchAutoUpdater
                 poll50();
                 var qb50 = win50.EmptyRcmQuickButtonForTestV158;
                 var ib50 = win50.EmptyRcmInjectButtonForTestV157;
-                string off50 = qb50 != null ? Convert.ToString(qb50.Content) : "-";
-                bool labels = ban50 == "Inject Hekate" && body50 == "Inject Hekate" && off50 == "Inject Hekate USB Tools";
+                string off50 = qb50 != null ? MainWindow.GiantButtonTitleV164(qb50) : "-";
+                bool labels = ban50 == "Inject Hekate" && body50 == "Inject Hekate" && off50 == "Inject Hekate USB SD Tool";
                 check("50. v1.5.12 Start from Unmodded keeps unpatched 'Inject Hekate' (pinned RCM banner on Steps 2 & 3 and Step 3 body button); the offline RCM detector panel button reads 'Inject Hekate USB Tools'",
                     labels, "banner=" + ban50 + " body=" + body50 + " offline=" + off50);
 
@@ -1994,7 +1994,7 @@ namespace SwitchAutoUpdater
                     return rq.Right <= ri.Left + 0.5 && Math.Abs(rq.Top - ri.Top) < 2 && !rq.IntersectsWith(ri) && ri.Right <= pnl.ActualWidth + 0.5;
                 };
                 // v1.5.14: both giant buttons side by side (Inject Hekate USB Tools + restored Inject Payload)
-                bool sole = qb50 != null && qb50.IsVisible && ib50 != null && ib50.IsVisible && Convert.ToString(ib50.Content) == "Inject Payload" && qb50.ActualHeight >= 48 && qb50.FontSize >= 17 && ib50.ActualHeight >= 48 && ib50.FontSize >= 17 && bothSbs50();
+                bool sole = qb50 != null && qb50.IsVisible && ib50 != null && ib50.IsVisible && Convert.ToString(ib50.Content) == "Inject Custom Payload" && qb50.ActualHeight >= 48 && qb50.FontSize >= 17 && ib50.ActualHeight >= 48 && ib50.FontSize >= 17 && bothSbs50();
                 for (int tries50 = 0; tries50 < 6 && !(ib50 != null && ib50.IsEnabled && IsGreenV155(ib50.Background)); tries50++) { poll50(); }   // settle: a timer poll already in flight can delay the forced refresh
                 bool ipGreen50 = ib50 != null && ib50.IsEnabled && IsGreenV155(ib50.Background);
                 string ipSnap50 = "t=" + win50.EmptyRcmTitleForTestV157 + " " + (ib50 != null ? ib50.Background.ToString() + "/en=" + ib50.IsEnabled + "/vis=" + ib50.IsVisible + "/op=" + ib50.Opacity : "-") + "";
@@ -2006,9 +2006,9 @@ namespace SwitchAutoUpdater
                 bool ipGreenBack50 = ib50 != null && ib50.IsEnabled && IsGreenV155(ib50.Background);
                 LastPayloadV158.RecordSuccess("custom", fusee50);
                 win50.RefreshQuickInjectLabelForTestV158(); poll50();
-                string afterCustom = qb50 != null ? Convert.ToString(qb50.Content) : "-";
+                string afterCustom = qb50 != null ? MainWindow.GiantButtonTitleV164(qb50) : "-";
                 bool persistedCustom = LastPayloadV158.Load() != null && LastPayloadV158.Load().Kind == "custom";
-                bool stillSole = ib50 != null && ib50.IsVisible && Convert.ToString(ib50.Content) == "Inject Payload" && bothSbs50();   // v1.5.14: Inject Payload stays beside the locked USB Tools button
+                bool stillSole = ib50 != null && ib50.IsVisible && Convert.ToString(ib50.Content) == "Inject Custom Payload" && bothSbs50();   // v1.5.14: Inject Payload stays beside the locked USB Tools button
                 string hint50 = win50.EmptyRcmSdHintForTestV159 != null ? win50.EmptyRcmSdHintForTestV159.Text : "";
                 bool hintOk = hint50.StartsWith("Boots straight into Hekate USB Tools");
                 string autoTip = win50.AutoInjectCheckForTestV159 != null ? Convert.ToString(win50.AutoInjectCheckForTestV159.ToolTip) : "";
@@ -2041,7 +2041,7 @@ namespace SwitchAutoUpdater
                 }
                 Pump(win50);
                 check("51. v1.5.14 offline RCM detector panel: giant 'Inject Hekate USB Tools' and giant 'Inject Payload' side by side; Inject Payload gray/disabled when RCM not detected and green/enabled when RCM detected; 'Inject Hekate USB Tools' stays 'Inject Hekate USB Tools' after saving another .bin in last_payload.json, hint explains the direct USB Tools behavior; the offline quick/auto inject sends Hekate with the UMS SD-Card patch without modifying the cached .bin; a custom .bin from the Inject Payload dialog is sent unpatched",
-                    sole && ipGreen50 && ipGray50 && usbGray50 && ipGreenBack50 && afterCustom == "Inject Hekate USB Tools" && persistedCustom && stillSole && hintOk && sentPatched && diskSame && dlgUnpatched && offlineDlgUnpatched,
+                    sole && ipGreen50 && ipGray50 && usbGray50 && ipGreenBack50 && afterCustom == "Inject Hekate USB SD Tool" && persistedCustom && stillSole && hintOk && sentPatched && diskSame && dlgUnpatched && offlineDlgUnpatched,
                     "ipSnap=" + ipSnap50 + " ipBg=" + (ib50 != null ? ib50.Background.ToString() + "/en=" + ib50.IsEnabled + "/vis=" + ib50.IsVisible : "-") + " title=" + (win50.EmptyRcmTitleForTestV157 != null ? win50.EmptyRcmTitleForTestV157 : "-") + " " + "sole=" + sole + " ipGreen=" + ipGreen50 + " ipGray=" + ipGray50 + " usbGray=" + usbGray50 + " ipGreenBack=" + ipGreenBack50 + " offlineDlgUnpatched=" + offlineDlgUnpatched + " h=" + (qb50 != null ? qb50.ActualHeight.ToString("0.#") : "-") + " afterCustom=" + afterCustom + " persistedCustom=" + persistedCustom + " hintOk=" + hintOk + " sentPatched=" + sentPatched + " diskSame=" + diskSame + " dlgUnpatched=" + dlgUnpatched + " autoTip='" + autoTip + "' qr=" + (qr50 != null ? qr50.Ok + " " + qr50.Message : "-"));
             }
             catch (Exception ex) { check("50-51. v1.5.12 Hekate USB Tools", false, ex.ToString()); }
@@ -2083,7 +2083,7 @@ namespace SwitchAutoUpdater
                 Action poll52 = () => { win52.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win52); Thread.Sleep(30); } Pump(win52); win52.UpdateLayout(); };
                 RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
                 var qb52 = win52.EmptyRcmQuickButtonForTestV158;
-                Func<string> lab = () => qb52 != null ? Convert.ToString(qb52.Content) : "-";
+                Func<string> lab = () => qb52 != null ? MainWindow.GiantButtonTitleV164(qb52) : "-";
                 Func<bool> patched = () => { var b = PayloadInjector.LastSentPayloadForTestV1512; return b != null && b.Length == hb52.Length && b[0x94] == 0x01 && b[0x95] == 0x00 && b[0x96] == 0x00 && b[0x97] == 0x20 && b[0x98] == 0x00; };
                 Func<bool> unpatched = () => { var b = PayloadInjector.LastSentPayloadForTestV1512; return b != null && b.SequenceEqual(hb52); };
 
@@ -2097,7 +2097,7 @@ namespace SwitchAutoUpdater
                 PostHekateSd.SdRootHookForTest = () => ""; poll52();
                 string lBack = lab();
                 check("52. v1.5.12 nyx.bin fallback: no SD mounted or nyx.bin present -> offline button 'Inject Hekate USB Tools' sending the 4-byte UMS patch; a mounted SD confirmed missing bootloader/sys/nyx.bin -> falls back to unpatched 'Inject Hekate' (normal menu); cached .bin untouched",
-                    hNoSd && hMissing && hPresent && lNoSd == "Inject Hekate USB Tools" && pNoSd && lYes == "Inject Hekate USB Tools" && pYes && lNo == "Inject Hekate" && pNo && diskSame && lBack == "Inject Hekate USB Tools",
+                    hNoSd && hMissing && hPresent && lNoSd == "Inject Hekate USB SD Tool" && pNoSd && lYes == "Inject Hekate USB SD Tool" && pYes && lNo == "Inject Hekate USB SD Tool" && pNo && diskSame && lBack == "Inject Hekate USB SD Tool",
                     "helperNoSd=" + hNoSd + " helperMissing=" + hMissing + " helperPresent=" + hPresent + " noSd=" + lNoSd + "/" + pNoSd + " nyx=" + lYes + "/" + pYes + " missing=" + lNo + "/" + pNo + " diskSame=" + diskSame + " back=" + lBack);
             }
             catch (Exception ex) { check("52. v1.5.12 nyx.bin fallback", false, ex.ToString()); }

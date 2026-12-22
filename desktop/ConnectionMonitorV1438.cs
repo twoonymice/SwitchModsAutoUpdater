@@ -357,6 +357,27 @@ namespace SwitchAutoUpdater
                 if (ft.WidthIncludingTrailingWhitespace > avail - reserve - 8 && avail - reserve > 200) avail = avail - reserve;
             }
             double w = avail - linkText.Margin.Left - linkText.Margin.Right;
+            // v1.6.4: the label lives in the right-aligned connection group (horizontal StackPanel). On narrow windows the group's
+            // MaxWidth can be smaller than the details width used above, so the label was arranged narrower than the width it
+            // wrapped for and its right edge (ends of lines) was clipped, e.g. 1366x768 at 125% DPI. Never wrap wider than the
+            // group (minus siblings such as Change Target) or the label's own arranged width.
+            if (grp != null && grp != linkInfoPanelV1438)
+            {
+                // Only the group's MaxWidth (set from the header layout, not from its children) is used: the group's ActualWidth
+                // follows the label width and would feed back into itself, shrinking the label on every layout pass.
+                double gw = (!double.IsNaN(grp.MaxWidth) && !double.IsInfinity(grp.MaxWidth)) ? grp.MaxWidth : 0;
+                if (gw > 0)
+                {
+                    foreach (UIElement c in grp.Children)
+                    {
+                        var fe = c as FrameworkElement;
+                        if (fe == null || fe == linkText || fe.Visibility == Visibility.Collapsed) continue;
+                        gw -= fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
+                    }
+                    gw -= linkText.Margin.Left + linkText.Margin.Right;
+                    if (gw > 40 && gw < w) w = gw;
+                }
+            }
             if (w <= 40) return;
             if (double.IsNaN(linkText.MaxWidth) || Math.Abs(linkText.MaxWidth - w) > 0.5) linkText.MaxWidth = Math.Floor(w);
         }

@@ -339,19 +339,19 @@ namespace SwitchAutoUpdater
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 8, 0, 0),
                 Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = "When enabled, the quick-inject payload (Inject Hekate USB Tools) is sent once each time a Switch freshly enters RCM with libusbK ready."
+                ToolTip = "When enabled, the configured auto-inject payload (Hekate USB Tools by default, same as Inject Hekate USB SD Tool) is sent once each time a Switch freshly enters RCM with libusbK ready."
             };
             autoInjectCheckV159.Checked += (s, e) => { autoInjectEnabledV159 = true; AutoInjectSettingV159.Save(true); };
             autoInjectCheckV159.Unchecked += (s, e) => { autoInjectEnabledV159 = false; AutoInjectSettingV159.Save(false); };
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            // v1.6.2: checkbox + configured auto-inject payload name + "Choose Payload…" picker on one row.
+            // v1.6.2: checkbox + configured auto-inject payload name + "Choose Payload…" picker on one row (v1.6.4: "Choose Auto-Inject Payload…").
             var rowV162 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
             autoInjectCheckV159.Margin = new Thickness(0);
             autoInjectCheckV159.VerticalAlignment = VerticalAlignment.Center;
             rowV162.Children.Add(autoInjectCheckV159);
             autoInjectPayloadLabelV162 = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0), Tag = "AutoInjectPayloadLabelV162" };
             rowV162.Children.Add(autoInjectPayloadLabelV162);
-            autoInjectChooseBtnV162 = new Button { Content = "Choose Payload\u2026", FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Tag = "AutoInjectChoosePayloadV162", ToolTip = "Pick which payload is auto-injected when RCM is detected: Hekate USB Tools, Hekate (Standard) or a custom .bin." };
+            autoInjectChooseBtnV162 = new Button { Content = "Choose Auto-Inject Payload\u2026", FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Tag = "AutoInjectChoosePayloadV162", ToolTip = "Pick which payload is auto-injected when RCM is detected: Hekate USB Tools, Hekate (Standard) or a custom .bin." };
             autoInjectChooseBtnV162.Click += (s, e) => ShowAutoInjectPayloadMenuV162();
             rowV162.Children.Add(autoInjectChooseBtnV162);
             Grid.SetRow(rowV162, grid.RowDefinitions.Count - 1);
