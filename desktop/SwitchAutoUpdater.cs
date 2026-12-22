@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.2.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -220,6 +220,10 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
+            if (args.Length >= 2 && args[0] == "--test-v152")
+            {
+                return SelfTestV152.Run(Path.GetFullPath(args[1]));
+            }
             if (args.Length >= 2 && args[0] == "--test-v151")
             {
                 return SelfTestV151.Run(Path.GetFullPath(args[1]));
@@ -813,7 +817,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.1";
+        public const string AppVersion = "1.5.2";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1200,7 +1204,7 @@ namespace SwitchAutoUpdater
         public void FitColumnsForTest() { FitColumnsToWidth(); }
         public Dock ProgressStripDockForTest { get { return DockPanel.GetDock(progressStrip); } }
         public DataGrid GridForTest { get { return grid; } }
-        public FrameworkElement TableBorderForTest { get { return (FrameworkElement)grid.Parent; } }
+        public FrameworkElement TableBorderForTest { get { return (FrameworkElement)(tableBorderV152 ?? grid.Parent); } }
         public FrameworkElement ProgressStripForTest { get { return progressStrip; } }
 
         // v1.3.6 test hooks
@@ -1984,8 +1988,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(sb12, Dock.Top);
             root.Children.Add(sb12);
             SetCompactMode(LoadCompactPref(), false);
-            var tableBorder = new Border { Background = TableBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(6), Child = grid, HorizontalAlignment = HorizontalAlignment.Stretch };
-            root.Children.Add(tableBorder);
+            root.Children.Add(WrapTableWithDisconnectedOverlayV152(grid));   // v1.5.2: disconnected / null state overlay for both pages
 
             var bgRoot = new Grid();
             bgRoot.Children.Add(bgBase);
@@ -2534,6 +2537,7 @@ namespace SwitchAutoUpdater
                         StopProgress(null);
                         scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
                         NoteConnOfflineV1438();   // v1.4.38
+                        EnterDisconnectedListStateV152();   // v1.5.2
                         SetBusy(false, null);
                         if (targetPage == AppPage.Switch && File.Exists(Program.ScriptPath)) RunScript(label + " (backend fallback)", fallbackArgs, true);
                         else { SetLink(false, null); AppendLog(NotConnectedMsg + ", or insert the Switch SD card into this PC."); }
@@ -2553,7 +2557,7 @@ namespace SwitchAutoUpdater
                     if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
                     scanText.Text = "Scanned: " + scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
-                    else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
+                    else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ApplyStarterCta(missingRef, targetPage);
                 }));
@@ -3042,12 +3046,13 @@ namespace SwitchAutoUpdater
             RebuildStatusFilterItemsV1419();   // v1.4.19: page-specific compatibility / risk / Wi-Fi filter options
             var cached = isSmash ? smashRows : switchRows;
             bool hasScanned = isSmash ? smashScanned : switchScanned;
-            if (!hasScanned && cached.Count == 0 && !isTestMode && !Program.SelfTestRunV1422)
+            if (!hasScanned && cached.Count == 0 && !isSwitchDisconnectedV152 && !isTestMode && !Program.SelfTestRunV1422)
             {
                 var diskCached = ModListCacheV1423.Load(target == AppPage.Smash);
                 if (diskCached.Count > 0) { ModListCacheV1423.MarkRowsLoading(diskCached); cached.AddRange(diskCached); }
             }
             ShowRows(cached);
+            UpdateDisconnectedListUiV152();
             FitColumnsToWidth();
             if (scanLoading && target != scanPage)
             {
@@ -3847,9 +3852,11 @@ namespace SwitchAutoUpdater
         {
             allRows.Clear();
             if (rows != null) allRows.AddRange(rows);
+            if (allRows.Count > 0) isSwitchDisconnectedV152 = false;
             UpdatePushButton();
             BuildFilterPills();
             RefreshGridView();
+            UpdateDisconnectedListUiV152();
         }
 
         void ShowRows(List<ComponentRow> rows)
@@ -3950,11 +3957,13 @@ namespace SwitchAutoUpdater
                 linkText.Foreground = Green;
                 var m = Regex.Match(ipPort, @"^([0-9.]+)");
                 if (m.Success) lastKnownIp = m.Groups[1].Value;
+                ExitDisconnectedListStateV152(false);
             }
             else
             {
                 linkText.Text = "● " + NotConnectedMsg;
                 linkText.Foreground = Red;
+                EnterDisconnectedListStateV152();
             }
         }
 

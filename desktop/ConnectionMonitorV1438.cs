@@ -336,15 +336,18 @@ namespace SwitchAutoUpdater
                 linkOnline = false;
                 if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
                 if (!string.IsNullOrEmpty(root)) { connSdRootV1438 = root; connSdDescV1438 = desc; }
+                ExitDisconnectedListStateV152(true);   // v1.5.2: hide disconnected list state & repopulate on reconnect
             }
             else if (st == ConnKindV1438.Ftp)
             {
                 string ep = !string.IsNullOrEmpty(connCoreV1438.FtpEndpoint) ? connCoreV1438.FtpEndpoint : (r != null ? r.FtpEndpoint : "");
                 SetLink(true, ep);
+                ExitDisconnectedListStateV152(true);   // v1.5.2: hide disconnected list state & repopulate on reconnect
             }
             else if (st == ConnKindV1438.Offline)
             {
                 SetLink(false, null);
+                EnterDisconnectedListStateV152();   // v1.5.2: clear stale rows on both pages & show red disconnected state
                 linkText.ToolTip = "Switch offline — last checked " + DateTime.Now.ToString("h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + " by the background connection monitor";
                 if (hbText != null) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Muted; }
             }

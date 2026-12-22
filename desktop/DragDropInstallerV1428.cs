@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace SwitchAutoUpdater
@@ -45,6 +46,8 @@ namespace SwitchAutoUpdater
         public SwitchPackageAnalysis SwitchAnalysis = null;
         public bool CanEnableInArcPreset = false;
         public bool DefaultEnableInArcPreset = false;
+        public bool IsMultiArcPackV152 = false;
+        public List<string> MultiArcModNamesV152 = new List<string>();
         public string Error = "";
 
         public bool HasConflicts { get { return ConflictsByMod != null && ConflictsByMod.Count > 0; } }
@@ -59,7 +62,7 @@ namespace SwitchAutoUpdater
 
     public static class LocalModDetectorV1428
     {
-        static readonly string[] SdRootDirs = { "atmosphere", "switch", "ultimate", "bootloader" };
+        static readonly string[] SdRootDirs = { "atmosphere", "switch", "ultimate", "bootloader", "config", "sept" };
         static readonly string[] ArcMarkerDirs = { "fighter", "stage", "ui", "sound", "effect", "camera", "param", "assist", "item", "pokemon", "append", "stream;", "prebuilt:" };
 
         static bool IsJunkName(string name)
@@ -229,7 +232,34 @@ namespace SwitchAutoUpdater
                 inspectDir = path;
             }
 
-            string root = UnwrapRoot(inspectDir);
+            // v1.5.2: smart unwrapping & multi-mod / nested ultimate/mods/<Mod> normalization
+            var normV152 = LocalModNormalizerV152.AnalyzeArcOrMultiPackV152(inspectDir, rawName);
+            if (!normV152.Valid)
+            {
+                prev.Error = normV152.Error;
+                return prev;
+            }
+
+            if (normV152.IsMultiArcPack)
+            {
+                prev.Kind = DetectedLocalModKindV1428.SdRootPackage;
+                prev.KindLabel = "ARCropolis Multi-Mod Pack (" + normV152.MultiArcModNames.Count + " mods)";
+                prev.DisplayName = rawName;
+                prev.DestFolderName = ModLinkEngine.SanitizeFat32FolderName(rawName, null);
+                prev.ModRoot = normV152.NormalizedRoot;
+                prev.IsMultiArcPackV152 = true;
+                prev.MultiArcModNamesV152 = new List<string>(normV152.MultiArcModNames);
+                prev.Plan = normV152.MultiArcPlan;
+                prev.FileCount = prev.Plan.Count;
+                prev.DestinationPreview = "sd:/ultimate/mods/ (" + string.Join(", ", normV152.MultiArcModNames.ToArray()) + ")";
+                prev.SwitchAnalysis = new SwitchPackageAnalysis { Kind = SwitchPackageKind.SdRootPack, Root = prev.ModRoot, SuggestedName = rawName, Files = prev.Plan.Select(p => p.RemoteRel).ToList() };
+                CheckOverwriteWarnings(prev, fs);
+                string multiValErr;
+                if (!LocalModNormalizerV152.ValidatePreInstallV152(prev, out multiValErr)) prev.Error = multiValErr;
+                return prev;
+            }
+
+            string root = normV152.NormalizedRoot;
             prev.ModRoot = root;
             var allRels = ListRelativeFiles(root);
             prev.FileCount = allRels.Count;
@@ -239,7 +269,7 @@ namespace SwitchAutoUpdater
                 return prev;
             }
 
-            // 1. SD-root package (atmosphere/, switch/, ultimate/, bootloader/)
+            // 1. SD-root package (atmosphere/, switch/, ultimate/, bootloader/, config/, sept/)
             var sdDirs = PresentSdRootDirs(root);
             if (sdDirs.Count > 0)
             {
@@ -251,30 +281,33 @@ namespace SwitchAutoUpdater
                 foreach (var rel in allRels)
                 {
                     string low = rel.ToLowerInvariant();
-                    if (low.StartsWith("atmosphere/") || low.StartsWith("switch/") || low.StartsWith("ultimate/") || low.StartsWith("bootloader/") || low.StartsWith("config/") || low.StartsWith("sept/"))
+                    if (low.StartsWith("atmosphere/") || low.StartsWith("switch/") || low.StartsWith("ultimate/") || low.StartsWith("bootloader/") || low.StartsWith("config/") || low.StartsWith("sept/") || low == "hbmenu.nro")
                         prev.Plan.Add(new LinkInstallPlanItem { LocalRel = rel, RemoteRel = rel });
                 }
                 if (prev.Plan.Count == 0)
                 {
-                    foreach (var rel in allRels) prev.Plan.Add(new LinkInstallPlanItem { LocalRel = rel, RemoteRel = rel });
+                    prev.Error = "No recognized Switch CFW or SD-root files were found under atmosphere/, bootloader/, switch/, ultimate/, or config/ inside \"" + rawName + "\".";
+                    return prev;
                 }
                 prev.FileCount = prev.Plan.Count;
                 prev.SwitchAnalysis = new SwitchPackageAnalysis { Kind = SwitchPackageKind.SdRootPack, Root = root, SuggestedName = rawName, Files = allRels };
                 CheckOverwriteWarnings(prev, fs);
+                string sdValErr;
+                if (!LocalModNormalizerV152.ValidatePreInstallV152(prev, out sdValErr)) prev.Error = sdValErr;
                 return prev;
             }
 
             // 2. ARCropolis Smash mod (fighter/, stage/, ui/, sound/, effect/, camera/, config.json, info.toml, etc.)
-            if (HasArcMarker(root))
+            if (LocalModNormalizerV152.HasArcMarkerV152(root))
             {
                 var analysis = ModLinkEngine.AnalyzeMod(root);
                 prev.ArcAnalysis = analysis;
                 prev.Kind = DetectedLocalModKindV1428.ArcropolisMod;
                 prev.KindLabel = "ARCropolis Smash Mod";
-                string inferredName = rawName;
+                string inferredName = !string.IsNullOrEmpty(normV152.InferredSingleArcName) ? normV152.InferredSingleArcName : rawName;
                 if (analysis != null && analysis.InfoToml != null && !string.IsNullOrEmpty(analysis.InfoToml.DisplayName))
                     inferredName = analysis.InfoToml.DisplayName;
-                else if (root != inspectDir && !string.IsNullOrEmpty(new DirectoryInfo(root).Name))
+                else if (string.IsNullOrEmpty(normV152.InferredSingleArcName) && root != inspectDir && !string.IsNullOrEmpty(new DirectoryInfo(root).Name))
                     inferredName = new DirectoryInfo(root).Name;
                 prev.DisplayName = inferredName;
                 prev.DestFolderName = ModLinkEngine.SanitizeFat32FolderName(inferredName, null);
@@ -303,6 +336,8 @@ namespace SwitchAutoUpdater
                     }
                     catch { }
                 }
+                string arcValErr;
+                if (!LocalModNormalizerV152.ValidatePreInstallV152(prev, out arcValErr)) prev.Error = arcValErr;
                 return prev;
             }
 
@@ -398,6 +433,9 @@ namespace SwitchAutoUpdater
         {
             if (preview == null || target == null)
                 return new ModInstallResult { Ok = false, Message = "No Switch or SD card target is connected." };
+            string valErr;
+            if (!LocalModNormalizerV152.ValidatePreInstallV152(preview, out valErr))
+                return new ModInstallResult { Ok = false, Message = valErr };
 
             ModInstallResult res;
             if (preview.Kind == DetectedLocalModKindV1428.ArcropolisMod)
@@ -757,10 +795,14 @@ namespace SwitchAutoUpdater
     {
         Button installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428;
         Border dragDropOverlayV1428;
+        Button dragDropOverlayCloseBtnV152;
+        DateTime lastDragOverUtcV152 = DateTime.MinValue;
+        DispatcherTimer dragOverlayWatchdogV152;
 
         public Button InstallFromFileSmashButtonForTestV1428 { get { return installFromFileSmashBtnV1428; } }
         public Button InstallFromFileSwitchButtonForTestV1428 { get { return installFromFileSwitchBtnV1428; } }
         public Border DragDropOverlayForTestV1428 { get { return dragDropOverlayV1428; } }
+        public Button DragDropOverlayCloseBtnForTestV152 { get { return dragDropOverlayCloseBtnV152; } }
         public WrapPanel ToolbarBarForTestV1428 { get { return toolbarBarV1424; } }
         public bool DragDropOverlayVisibleForTestV1428 { get { return dragDropOverlayV1428 != null && dragDropOverlayV1428.Visibility == Visibility.Visible; } }
 
@@ -860,12 +902,35 @@ namespace SwitchAutoUpdater
             });
             centerStack.Children.Add(new TextBlock
             {
-                Text = "ARCropolis Smash mod · Skyline .nro · Tesla .ovl · Homebrew .nro · SD-root .zip",
+                Text = "ARCropolis Smash mod · Skyline .nro · Tesla .ovl · Homebrew .nro · SD-root .zip/.rar/.7z",
                 FontSize = 12.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xBA, 0xE6, 0xFD)),
                 HorizontalAlignment = HorizontalAlignment.Center
             });
-            centerCard.Child = centerStack;
+            // v1.5.2: visible × close button in top-right of the overlay card so the user can never be trapped.
+            dragDropOverlayCloseBtnV152 = new Button
+            {
+                Tag = "DragDropOverlayCloseBtnV152",
+                Content = "×",
+                Width = 28,
+                Height = 28,
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                Background = new SolidColorBrush(Color.FromArgb(0x99, 0x1E, 0x3A, 0x5F)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x6D, 0xC4, 0xFF)),
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, -14, -22, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = "Dismiss drop overlay (Esc)"
+            };
+            dragDropOverlayCloseBtnV152.Click += (s, e) => { SetDragDropOverlayVisibleV1428(false); e.Handled = true; };
+            var cardHost = new Grid();
+            cardHost.Children.Add(centerStack);
+            cardHost.Children.Add(dragDropOverlayCloseBtnV152);
+            centerCard.Child = cardHost;
             glowFrame.Child = centerCard;
 
             dragDropOverlayV1428 = new Border
@@ -873,11 +938,28 @@ namespace SwitchAutoUpdater
                 Tag = "DragDropOverlayV1428",
                 Background = overlayBg,
                 Visibility = Visibility.Collapsed,
-                IsHitTestVisible = false,
+                IsHitTestVisible = true,
+                AllowDrop = true,
                 Child = glowFrame
+            };
+            dragDropOverlayV1428.MouseLeftButtonDown += (s, e) =>
+            {
+                if (ReferenceEquals(e.OriginalSource, dragDropOverlayV1428) || ReferenceEquals(e.OriginalSource, glowFrame))
+                {
+                    SetDragDropOverlayVisibleV1428(false);
+                    e.Handled = true;
+                }
             };
             System.Windows.Controls.Panel.SetZIndex(dragDropOverlayV1428, 999);
             bgRoot.Children.Add(dragDropOverlayV1428);
+
+            dragOverlayWatchdogV152 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            dragOverlayWatchdogV152.Tick += (s, e) =>
+            {
+                if (!DragDropOverlayVisibleForTestV1428) { dragOverlayWatchdogV152.Stop(); return; }
+                if (lastDragOverUtcV152 != DateTime.MinValue && (DateTime.UtcNow - lastDragOverUtcV152).TotalMilliseconds > 850)
+                    SetDragDropOverlayVisibleV1428(false);
+            };
 
             PreviewDragEnter += (s, e) =>
             {
@@ -885,7 +967,9 @@ namespace SwitchAutoUpdater
                 {
                     e.Effects = DragDropEffects.Copy;
                     e.Handled = true;
+                    lastDragOverUtcV152 = DateTime.UtcNow;
                     SetDragDropOverlayVisibleV1428(true);
+                    if (!dragOverlayWatchdogV152.IsEnabled) dragOverlayWatchdogV152.Start();
                 }
             };
             PreviewDragOver += (s, e) =>
@@ -894,7 +978,9 @@ namespace SwitchAutoUpdater
                 {
                     e.Effects = DragDropEffects.Copy;
                     e.Handled = true;
+                    lastDragOverUtcV152 = DateTime.UtcNow;
                     SetDragDropOverlayVisibleV1428(true);
+                    if (!dragOverlayWatchdogV152.IsEnabled) dragOverlayWatchdogV152.Start();
                 }
                 else
                 {
@@ -905,8 +991,13 @@ namespace SwitchAutoUpdater
             PreviewDragLeave += (s, e) =>
             {
                 Point p = e.GetPosition(this);
-                if (p.X <= 2 || p.Y <= 2 || p.X >= ActualWidth - 2 || p.Y >= ActualHeight - 2)
+                if (p.X <= 12 || p.Y <= 12 || p.X >= ActualWidth - 12 || p.Y >= ActualHeight - 12)
                     SetDragDropOverlayVisibleV1428(false);
+                else if (DragDropOverlayVisibleForTestV1428 && !dragOverlayWatchdogV152.IsEnabled)
+                {
+                    lastDragOverUtcV152 = DateTime.UtcNow;
+                    dragOverlayWatchdogV152.Start();
+                }
             };
             PreviewDrop += (s, e) =>
             {
@@ -917,12 +1008,40 @@ namespace SwitchAutoUpdater
                 e.Handled = true;
                 HandleLocalModPathV1428(paths[0]);
             };
+            Deactivated += (s, e) =>
+            {
+                if (DragDropOverlayVisibleForTestV1428 && (lastDragOverUtcV152 == DateTime.MinValue || (DateTime.UtcNow - lastDragOverUtcV152).TotalMilliseconds > 250))
+                    SetDragDropOverlayVisibleV1428(false);
+            };
+            Activated += (s, e) =>
+            {
+                if (DragDropOverlayVisibleForTestV1428 && (lastDragOverUtcV152 == DateTime.MinValue || (DateTime.UtcNow - lastDragOverUtcV152).TotalMilliseconds > 250))
+                    SetDragDropOverlayVisibleV1428(false);
+            };
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape && DragDropOverlayVisibleForTestV1428)
+                {
+                    SetDragDropOverlayVisibleV1428(false);
+                    e.Handled = true;
+                }
+            };
+            PreviewMouseMove += (s, e) =>
+            {
+                if (DragDropOverlayVisibleForTestV1428 && e.LeftButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released)
+                    SetDragDropOverlayVisibleV1428(false);
+            };
         }
 
         public void SetDragDropOverlayVisibleV1428(bool visible)
         {
             if (dragDropOverlayV1428 != null)
                 dragDropOverlayV1428.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (!visible)
+            {
+                lastDragOverUtcV152 = DateTime.MinValue;
+                if (dragOverlayWatchdogV152 != null) dragOverlayWatchdogV152.Stop();
+            }
         }
 
         void OpenInstallFromFilePickerV1428()

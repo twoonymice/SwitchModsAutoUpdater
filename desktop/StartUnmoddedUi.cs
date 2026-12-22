@@ -236,9 +236,15 @@ namespace SwitchAutoUpdater
         CheckBox skipSerialCheckV151;         // v1.5.1: skip serial check
         public CheckBox SkipSerialCheckForTestV151 { get { return skipSerialCheckV151; } }
         Border unpatchedWarnV151;
+        TextBlock unpatchedWarnTextV152;      // v1.5.2: collapsed when skip is checked
+        DockPanel serialRowV152;              // v1.5.2: collapsed when skip is checked
+        TextBlock skipSerialStatusV152;       // v1.5.2: green skipped status shown when checked
         TextBox serialBoxV151;
         Border serialBadgeV151;
         TextBlock serialBadgeTextV151;
+        public FrameworkElement SerialRowForTestV152 { get { return serialRowV152; } }
+        public TextBlock SkipSerialStatusForTestV152 { get { return skipSerialStatusV152; } }
+        public TextBlock UnpatchedWarnTextForTestV152 { get { return unpatchedWarnTextV152; } }
         SerialCheckResultV151 lastSerialV151;
         // Pinned RCM banner + Step 2
         RcmIndicator rcmIndicator;
@@ -418,14 +424,15 @@ namespace SwitchAutoUpdater
                 Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 7)
             };
             var wsp = new StackPanel();
-            wsp.Children.Add(new TextBlock
+            unpatchedWarnTextV152 = new TextBlock
             {
                 Text = "⚠ Only unpatched V1 Switch models can be modded through RCM. Patched V1, V2, Switch Lite and OLED models cannot — they need a modchip.",
                 Foreground = Amber, FontWeight = FontWeights.SemiBold, FontSize = 12, TextWrapping = TextWrapping.Wrap
-            });
+            };
+            wsp.Children.Add(unpatchedWarnTextV152);
             // v1.5.1: built-in offline serial checker (no web request) + live badge.
-            var serialRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0), LastChildFill = true };
-            serialRow.Children.Add(new TextBlock { Text = "Serial (bottom of Switch):", Foreground = Fg, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            serialRowV152 = new DockPanel { Margin = new Thickness(0, 5, 0, 0), LastChildFill = true };
+            serialRowV152.Children.Add(new TextBlock { Text = "Serial (bottom of Switch):", Foreground = Fg, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
             serialBoxV151 = new TextBox
             {
                 Width = 170, MaxLength = 20, FontFamily = new FontFamily("Consolas"), FontSize = 12.5,
@@ -436,7 +443,7 @@ namespace SwitchAutoUpdater
                 ToolTip = "Type the serial number from the sticker on the bottom of the Switch, e.g. XAW1004500…  Only the prefix and first 6 digits are used. Checked offline.",
                 CharacterCasing = CharacterCasing.Upper
             };
-            serialRow.Children.Add(serialBoxV151);
+            serialRowV152.Children.Add(serialBoxV151);
             serialBadgeV151 = new Border
             {
                 CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 2, 8, 2),
@@ -445,16 +452,42 @@ namespace SwitchAutoUpdater
             };
             serialBadgeTextV151 = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             serialBadgeV151.Child = serialBadgeTextV151;
-            serialRow.Children.Add(serialBadgeV151);
-            wsp.Children.Add(serialRow);
-            // v1.5.1: experienced / returning users can skip typing the serial.
+            serialRowV152.Children.Add(serialBadgeV151);
+            wsp.Children.Add(serialRowV152);
+            // v1.5.2: green compact skipped status shown when skipSerialCheckV151 is checked.
+            skipSerialStatusV152 = new TextBlock
+            {
+                Text = "✓ Serial check skipped — confirmed unpatched / modded",
+                Foreground = Green, FontWeight = FontWeights.SemiBold, FontSize = 12,
+                TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed
+            };
+            wsp.Children.Add(skipSerialStatusV152);
+            // v1.5.1/v1.5.2: experienced / returning users can skip typing the serial (collapses serial input & turns panel green).
             skipSerialCheckV151 = new CheckBox
             {
                 Content = "I already know my Switch is unpatched / modded (skip serial check)",
                 Foreground = Fg, FontSize = 11.5, Margin = new Thickness(0, 5, 0, 0)
             };
-            skipSerialCheckV151.Checked += (s, e) => { if (unpatchedCheckV151 != null) unpatchedCheckV151.IsChecked = true; RefreshNav(); };
-            skipSerialCheckV151.Unchecked += (s, e) => RefreshNav();
+            Action applySkipCollapseV152 = () =>
+            {
+                bool skipped = skipSerialCheckV151 != null && skipSerialCheckV151.IsChecked == true;
+                if (unpatchedWarnTextV152 != null) unpatchedWarnTextV152.Visibility = skipped ? Visibility.Collapsed : Visibility.Visible;
+                if (serialRowV152 != null) serialRowV152.Visibility = skipped ? Visibility.Collapsed : Visibility.Visible;
+                if (skipSerialStatusV152 != null) skipSerialStatusV152.Visibility = skipped ? Visibility.Visible : Visibility.Collapsed;
+                if (unpatchedWarnV151 != null)
+                {
+                    unpatchedWarnV151.Background = skipped
+                        ? new SolidColorBrush(Color.FromRgb(0x13, 0x2A, 0x1E))
+                        : new SolidColorBrush(Color.FromRgb(0x2B, 0x24, 0x18));
+                    unpatchedWarnV151.BorderBrush = skipped
+                        ? new SolidColorBrush(Color.FromRgb(0x2E, 0x9B, 0x5E))
+                        : new SolidColorBrush(Color.FromRgb(0xB8, 0x82, 0x2E));
+                }
+                if (skipSerialCheckV151 != null)
+                    skipSerialCheckV151.Margin = skipped ? new Thickness(0, 3, 0, 0) : new Thickness(0, 5, 0, 0);
+            };
+            skipSerialCheckV151.Checked += (s, e) => { if (unpatchedCheckV151 != null) unpatchedCheckV151.IsChecked = true; applySkipCollapseV152(); RefreshNav(); };
+            skipSerialCheckV151.Unchecked += (s, e) => { applySkipCollapseV152(); RefreshNav(); };
             wsp.Children.Add(skipSerialCheckV151);
             serialBoxV151.TextChanged += (s, e) => ApplySerialCheckV151(serialBoxV151.Text);
             unpatchedWarnV151.Child = wsp;
@@ -537,8 +570,8 @@ namespace SwitchAutoUpdater
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(3),
-                Margin = new Thickness(0, 0, 0, 6),
-                Height = 112,
+                Margin = new Thickness(0, 0, 0, 3),
+                Height = 104,
                 ClipToBounds = true
             };
             var player = new AnimatedGifPlayerV151(jig ? StartUnmoddedAssets.JigAnimResource : StartUnmoddedAssets.PaperclipAnimResource);
@@ -546,6 +579,31 @@ namespace SwitchAutoUpdater
             if (jig) { jigPhotoImg = img; jigGifV151 = player; } else { paperclipPhotoImg = img; paperclipGifV151 = player; }
             photoFrame.Child = img;
             sp.Children.Add(photoFrame);
+
+            // v1.5.2: dual-use credit & video guide link directly under each Step 2 GIF.
+            var guideRow = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 5) };
+            var linkBrush = new SolidColorBrush(Color.FromRgb(0x7B, 0xAA, 0xFF));
+            if (jig)
+            {
+                guideRow.Inlines.Add(new Run("Clip & guide: ") { Foreground = Muted });
+                var h = new Hyperlink(new Run("Lotus Tech (YouTube)")) { NavigateUri = new Uri(RcmJigGuideUrlV152), Foreground = linkBrush, ToolTip = RcmJigGuideUrlV152 };
+                h.Click += (s, e) => { try { BrowserLinks.Open(RcmJigGuideUrlV152); } catch { } };
+                guideRow.Inlines.Add(h);
+                methodAGuideLinkV152 = guideRow;
+            }
+            else
+            {
+                guideRow.Inlines.Add(new Run("Clip & guide: ") { Foreground = Muted });
+                var h1 = new Hyperlink(new Run("MajorKooper (YouTube)")) { NavigateUri = new Uri(RcmPaperclipGuideUrlV152), Foreground = linkBrush, ToolTip = RcmPaperclipGuideUrlV152 };
+                h1.Click += (s, e) => { try { BrowserLinks.Open(RcmPaperclipGuideUrlV152); } catch { } };
+                guideRow.Inlines.Add(h1);
+                guideRow.Inlines.Add(new Run("  ·  button clip: ") { Foreground = Muted });
+                var h2 = new Hyperlink(new Run("Lotus Tech")) { NavigateUri = new Uri(RcmJigGuideUrlV152), Foreground = linkBrush, ToolTip = RcmJigGuideUrlV152 };
+                h2.Click += (s, e) => { try { BrowserLinks.Open(RcmJigGuideUrlV152); } catch { } };
+                guideRow.Inlines.Add(h2);
+                methodBGuideLinkV152 = guideRow;
+            }
+            sp.Children.Add(guideRow);
 
             if (jig)
             {
@@ -581,12 +639,17 @@ namespace SwitchAutoUpdater
         }
 
         public const string RcmJigBuyUrlV151 = "https://www.amazon.com/s?k=nintendo+switch+rcm+jig";
+        public const string RcmJigGuideUrlV152 = "https://www.youtube.com/watch?v=EYlAqWJyw0E";
+        public const string RcmPaperclipGuideUrlV152 = "https://www.youtube.com/watch?v=4uJjEf2oBAM";
         AnimatedGifPlayerV151 jigGifV151, paperclipGifV151;
         TextBlock methodABuyLinkV151;
+        TextBlock methodAGuideLinkV152, methodBGuideLinkV152;
         Border methodAPanelV151;
         public AnimatedGifPlayerV151 JigGifForTestV151 { get { return jigGifV151; } }
         public AnimatedGifPlayerV151 PaperclipGifForTestV151 { get { return paperclipGifV151; } }
         public TextBlock MethodABuyLinkForTestV151 { get { return methodABuyLinkV151; } }
+        public TextBlock MethodAGuideLinkForTestV152 { get { return methodAGuideLinkV152; } }
+        public TextBlock MethodBGuideLinkForTestV152 { get { return methodBGuideLinkV152; } }
         public Border MethodAPanelForTestV151 { get { return methodAPanelV151; } }
 
         FrameworkElement BuildStepInject()
@@ -1390,6 +1453,7 @@ namespace SwitchAutoUpdater
         public int FrameIndex { get { return index; } }
         public bool IsRunning { get { return timer != null && timer.IsEnabled; } }
         public BitmapSource[] Frames { get { return frames; } }
+        public int[] FrameDelaysMsForTestV152 { get { return delays; } }
 
         public void Start()
         {
