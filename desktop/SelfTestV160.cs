@@ -65,6 +65,7 @@ namespace SwitchAutoUpdater
                 TestV162DongleAutoSync(Path.Combine(tmp, "v162_dongle"));
                 TestV162DongleSlots(Path.Combine(tmp, "v162_dongle_slots"));
                 TestV162AutoInjectPayloadPicker(Path.Combine(tmp, "v162_autoinject"));
+                TestV163AutoInjectRowAboveHint(Path.Combine(tmp, "v163_layout"));
             }
             catch (Exception ex) { check("v1.6.0 self-test crashed", false, ex.ToString()); }
             finally
@@ -83,8 +84,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.2 (1.6.2.0)",
-                RemoteSources.AppVersion == "1.6.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.2.0",
+            check("1. App version is 1.6.3 (1.6.3.0)",
+                RemoteSources.AppVersion == "1.6.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.3.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -1582,6 +1583,69 @@ namespace SwitchAutoUpdater
                 MainWindow.DongleExplorerHookForTestV162 = prevExplorer;
                 MainWindow.ConfirmHookForTestV1514 = prevConfirm;
                 if (dd != null) try { dd.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // v1.6.3: offline RCM panel order: giant buttons -> Auto-inject row (checkbox + payload name + Choose Payload…) -> Hekate USB Tools instructions.
+        static void TestV163AutoInjectRowAboveHint(string tmp)
+        {
+            MainWindow win = null;
+            var prevPath = AutoInjectSettingV159.OverridePathForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string settings = Path.Combine(tmp, "auto_inject_rcm.json");
+                try { File.Delete(settings); } catch { }
+                AutoInjectSettingV159.OverridePathForTest = settings;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                win.UpdateLayout(); Pump(win);
+                win.EnterDisconnectedListStateV152(); Pump(win);   // offline panel (where the RCM detector lives) must be visible so it is laid out
+                win.UpdateLayout(); Pump(win);
+
+                var cb = win.AutoInjectCheckForTestV159;
+                var lbl = win.AutoInjectPayloadLabelForTestV162;
+                var btn = win.AutoInjectChooseButtonForTestV162;
+                var hint = win.EmptyRcmSdHintForTestV159;
+                var quick = win.EmptyRcmQuickButtonForTestV158;
+                var inject = win.EmptyRcmInjectButtonForTestV157;
+                var row = cb != null ? cb.Parent as FrameworkElement : null;
+                var grid = hint != null ? VisualTreeHelper.GetParent(hint) as Grid : null;
+                var btnRow = quick != null ? VisualTreeHelper.GetParent(quick) as FrameworkElement : null;
+
+                bool sameGrid = grid != null && row != null && ReferenceEquals(VisualTreeHelper.GetParent(row), grid) && btnRow != null && ReferenceEquals(VisualTreeHelper.GetParent(btnRow), grid);
+                bool together = row != null && lbl != null && btn != null && ReferenceEquals(lbl.Parent, row) && ReferenceEquals(btn.Parent, row)
+                    && Convert.ToString(cb.Content) == "Auto-inject when RCM is detected" && Convert.ToString(btn.Content) == "Choose Payload\u2026";
+                int rBtn = btnRow != null ? Grid.GetRow(btnRow) : -1;
+                int rRow = row != null ? Grid.GetRow(row) : -1;
+                int rHint = hint != null ? Grid.GetRow(hint) : -1;
+                bool rowOrder = sameGrid && rBtn >= 0 && rRow == rBtn + 1 && rHint == rRow + 1;
+
+                double btnBottom = -1, rowTop = -1, rowBottom = -1, hintTop = -1, injectBottom = -1;
+                if (sameGrid && inject != null)
+                {
+                    btnBottom = btnRow.TranslatePoint(new System.Windows.Point(0, btnRow.ActualHeight), grid).Y;
+                    injectBottom = inject.TranslatePoint(new System.Windows.Point(0, inject.ActualHeight), grid).Y;
+                    rowTop = row.TranslatePoint(new System.Windows.Point(0, 0), grid).Y;
+                    rowBottom = row.TranslatePoint(new System.Windows.Point(0, row.ActualHeight), grid).Y;
+                    hintTop = hint.TranslatePoint(new System.Windows.Point(0, 0), grid).Y;
+                }
+                bool visual = row != null && row.ActualHeight > 0 && hint != null && hint.ActualHeight > 0
+                    && rowTop >= btnBottom - 0.5 && rowTop >= injectBottom - 0.5 && hintTop >= rowBottom - 0.5;
+                bool hintText = hint != null && hint.Text == MainWindow.EmptyRcmSdHintTextV159 && hint.Text.Contains("Hekate USB Tools");
+                bool buttons = quick != null && Convert.ToString(quick.Content).StartsWith("Inject Hekate") && inject != null && Convert.ToString(inject.Content) == "Inject Payload";
+                bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
+                bool panelVisible = hint != null && hint.IsVisible && row != null && row.IsVisible;
+
+                check("27. v1.6.3 Offline RCM panel layout: the 'Auto-inject when RCM is detected' row (checkbox + saved payload name + 'Choose Payload\u2026') sits directly below the two giant green buttons and visually above the Hekate USB Tools instructions text; hidden off-screen",
+                    sameGrid && together && rowOrder && visual && hintText && buttons && hidden && panelVisible,
+                    "panelVisible=" + panelVisible + " sameGrid=" + sameGrid + " together=" + together + " rows(btn/auto/hint)=" + rBtn + "/" + rRow + "/" + rHint + " rowOrder=" + rowOrder + " y(btnBottom/injectBottom/rowTop/rowBottom/hintTop)=" + btnBottom.ToString("0.0") + "/" + injectBottom.ToString("0.0") + "/" + rowTop.ToString("0.0") + "/" + rowBottom.ToString("0.0") + "/" + hintTop.ToString("0.0") + " visual=" + visual + " hintText=" + hintText + " buttons=" + buttons + " hidden=" + hidden);
+            }
+            catch (Exception ex) { check("27. v1.6.3 offline RCM panel layout", false, ex.ToString()); }
+            finally
+            {
+                AutoInjectSettingV159.OverridePathForTest = prevPath;
                 if (win != null) try { win.Close(); } catch { }
             }
         }

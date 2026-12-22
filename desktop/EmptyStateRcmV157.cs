@@ -98,7 +98,9 @@ namespace SwitchAutoUpdater
             Grid.SetColumnSpan(btnRow, 2);
             grid.Children.Add(btnRow);
 
-            // v1.5.9: always-visible Hekate SD-card instructions directly under the inject buttons.
+            AddAutoInjectCheckV159(grid);   // v1.5.9; v1.6.3: Auto-inject row moved directly under the two giant inject buttons, above the Hekate USB Tools instructions.
+
+            // v1.5.9: always-visible Hekate SD-card instructions (v1.6.3: below the Auto-inject row).
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             emptyRcmSdHintV159 = new TextBlock
             {
@@ -111,11 +113,10 @@ namespace SwitchAutoUpdater
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 10, 0, 0)
             };
-            Grid.SetRow(emptyRcmSdHintV159, 2);
+            Grid.SetRow(emptyRcmSdHintV159, grid.RowDefinitions.Count - 1);
             Grid.SetColumn(emptyRcmSdHintV159, 0);
             Grid.SetColumnSpan(emptyRcmSdHintV159, 2);
             grid.Children.Add(emptyRcmSdHintV159);
-            AddAutoInjectCheckV159(grid);   // v1.5.9
 
             emptyRcmPanelV157 = new Border
             {

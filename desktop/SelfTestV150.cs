@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version
             check("1. App version is 1.5.1 (1.5.1.0)",
-                RemoteSources.AppVersion == "1.6.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.2.0",
+                RemoteSources.AppVersion == "1.6.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.3.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2. Embedded real RCM jig & paperclip photos

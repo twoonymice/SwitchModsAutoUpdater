@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.3
+
+- **Offline RCM panel layout:** the **Auto-inject when RCM is detected** row (checkbox, saved payload name and **Choose Payload…** button) now sits directly below the two giant green buttons (**Inject Hekate USB Tools** and **Inject Payload**), above the Hekate USB Tools instructions text. Behavior, saved payload choice (`auto_inject_rcm.json`) and the locked **Inject Hekate USB Tools** label are unchanged.
+- Self-tests: `SelfTestV160` adds check 27 (Auto-inject row visually above the Hekate USB Tools instructions).
+
 ## What's new in v1.6.2
 
 - **Tools menu dialogs open instantly:** no tool window does blocking SD or disk work while it opens. Check / scan tools (SD Health Check, SD Storage & Cleanup, Crash Logs, emuMMC Safety Auditor, Screenshot & Clip Album Importer, JKSV & Checkpoint Save-Backup Sync, Hekate NAND Backup Archiver) open in a ready state with a prompt such as "Click 'Run Health Check' to scan your SD card." and a prominent **Run Health Check** / **Run Scan** button; the scan runs only when you click it, on a background thread. Browsing tools (Fighter Slot Grid, Smash Music Track Manager, Smash Stage Mod Manager, Sysmodule RAM Budget and others) show "Loading…" and fill in asynchronously after the window is rendered.
