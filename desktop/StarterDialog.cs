@@ -162,7 +162,7 @@ namespace SwitchAutoUpdater
                     {
                         if (smash && e.Core && !coreHeader) { coreHeader = true; listPanel.Children.Add(new TextBlock { Text = "Core Smash Essentials", FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 2, 0, 2) }); }
                         if (smash && !e.Core && !optHeader) { optHeader = true; listPanel.Children.Add(new TextBlock { Text = "Optional Smash Add-ons (unchecked — opt in if you want them)", FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 8, 0, 2) }); }
-                        var cb = new CheckBox { IsChecked = e.PreChecked, Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+                        var cb = new CheckBox { IsChecked = e.PreChecked && (e.Id != "switchupdater-ovl" || OverlayInstallOptionV1511.Include), Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
                         var row = new DockPanel();
                         DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb);
                         var st = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };

@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.10 (1.5.10.0)",
-                RemoteSources.AppVersion == "1.5.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.10.0",
+            check("1. App version is 1.5.11 (1.5.11.0)",
+                RemoteSources.AppVersion == "1.5.11" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.11.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -1713,6 +1713,132 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("41. v1.5.10 offline list stays hidden", false, ex.ToString()); }
             finally { if (win41 != null) try { win41.Close(); } catch { } }
+
+
+            // ---------- 42-46. v1.5.11 post-connect Switch overlay install prompt + Step 4 overlay option ----------
+            MainWindow win42 = null;
+            string dismissPath42 = OverlayPromptDismissedV1511.FilePath;
+            string dismissBackup42 = null; bool hadDismiss42 = false;
+            try { hadDismiss42 = File.Exists(dismissPath42); if (hadDismiss42) dismissBackup42 = File.ReadAllText(dismissPath42); } catch { }
+            try
+            {
+                OverlayPromptDismissedV1511.Save(false);
+                try { File.Delete(dismissPath42); } catch { }
+                win42 = new MainWindow(true);
+                Hide(win42);
+                win42.Show();
+                Pump(win42);
+                win42.ReloadOverlayPromptDismissalForTestV1511();
+
+                win42.SetOverlayPromptStateForTestV1511(false, false);
+                Pump(win42);
+                bool hiddenOfflineMissing = !win42.OverlayPromptVisibleForTest;
+                win42.SetOverlayPromptStateForTestV1511(false, null);
+                Pump(win42);
+                bool hiddenOfflineUnknown = !win42.OverlayPromptVisibleForTest;
+                check("42. v1.5.11 post-connect overlay prompt stays hidden while offline / disconnected, even if SwitchUpdater.ovl is reported missing",
+                    hiddenOfflineMissing && hiddenOfflineUnknown, "missingOffline=" + hiddenOfflineMissing + " unknownOffline=" + hiddenOfflineUnknown);
+
+                win42.SetOverlayPromptStateForTestV1511(true, null);
+                Pump(win42);
+                bool hiddenUnknown = !win42.OverlayPromptVisibleForTest;
+                win42.SetOverlayPromptStateForTestV1511(true, false);
+                Pump(win42);
+                bool shownMissing = win42.OverlayPromptVisibleForTest;
+                string btns = string.Join("|", new[] { win42.overlayPromptInstallBtnV1511.Content as string, win42.overlayPromptNotNowBtnV1511.Content as string, win42.overlayPromptNeverBtnV1511.Content as string });
+                bool textOk = (win42.overlayPromptTextV1511.Text ?? "").Contains("SwitchUpdater.ovl");
+                check("43. v1.5.11 overlay prompt shows when a Switch connects and SwitchUpdater.ovl is not installed, with Install Overlay / Not now / Don't ask again; stays hidden while presence is still unknown",
+                    shownMissing && hiddenUnknown && btns == "Install Overlay|Not now|Don't ask again" && textOk,
+                    "shown=" + shownMissing + " hiddenUnknown=" + hiddenUnknown + " buttons=" + btns + " textOk=" + textOk);
+
+                win42.SetOverlayPromptStateForTestV1511(true, true);
+                Pump(win42);
+                bool hiddenInstalled = !win42.OverlayPromptVisibleForTest;
+                win42.SetOverlayPromptStateForTestV1511(true, false);
+                Pump(win42);
+                bool shownAgain = win42.OverlayPromptVisibleForTest;
+                win42.SetOverlayPromptStateForTestV1511(false, false);
+                Pump(win42);
+                bool hiddenDisconnect = !win42.OverlayPromptVisibleForTest;
+                check("44. v1.5.11 overlay prompt hides automatically once SwitchUpdater.ovl is installed and when the Switch disconnects",
+                    hiddenInstalled && shownAgain && hiddenDisconnect, "installed=" + hiddenInstalled + " shownMissing=" + shownAgain + " disconnect=" + hiddenDisconnect);
+
+                win42.SetOverlayPromptStateForTestV1511(true, false);
+                Pump(win42);
+                bool beforeNotNow = win42.OverlayPromptVisibleForTest;
+                win42.ClickOverlayPromptNotNowForTestV1511();
+                Pump(win42);
+                bool afterNotNow = !win42.OverlayPromptVisibleForTest;
+                bool notPersisted = !File.Exists(dismissPath42) || !OverlayPromptDismissedV1511.Load();
+                check("45. v1.5.11 'Not now' hides the overlay prompt for this session without writing the persisted dismissal",
+                    beforeNotNow && afterNotNow && notPersisted, "before=" + beforeNotNow + " hiddenAfter=" + afterNotNow + " notPersisted=" + notPersisted);
+            }
+            catch (Exception ex) { check("42-45. v1.5.11 overlay prompt", false, ex.ToString()); }
+            finally { if (win42 != null) try { win42.Close(); } catch { } }
+
+            MainWindow win46 = null;
+            try
+            {
+                OverlayPromptDismissedV1511.Save(true);
+                bool persisted = OverlayPromptDismissedV1511.Load();
+                win46 = new MainWindow(true);
+                Hide(win46);
+                win46.Show();
+                Pump(win46);
+                win46.ReloadOverlayPromptDismissalForTestV1511();
+                win46.SetOverlayPromptStateForTestV1511(true, false);
+                Pump(win46);
+                bool hiddenAfterRestart = !win46.OverlayPromptVisibleForTest;
+                OverlayPromptDismissedV1511.Save(false);
+                win46.ReloadOverlayPromptDismissalForTestV1511();
+                win46.SetOverlayPromptStateForTestV1511(true, false);
+                Pump(win46);
+                bool shownWhenNotDismissed = win46.OverlayPromptVisibleForTest;
+                win46.ClickOverlayPromptNeverForTestV1511();
+                Pump(win46);
+                bool hiddenNever = !win46.OverlayPromptVisibleForTest;
+                bool wroteFile = File.Exists(dismissPath42) && OverlayPromptDismissedV1511.Load();
+                win46.ReloadOverlayPromptDismissalForTestV1511();
+                win46.SetOverlayPromptStateForTestV1511(true, false);
+                Pump(win46);
+                bool stillHidden = !win46.OverlayPromptVisibleForTest;
+                check("46. v1.5.11 'Don't ask again' persists to overlay_prompt_dismissed.json and keeps the overlay prompt hidden across restarts / re-checks",
+                    persisted && hiddenAfterRestart && shownWhenNotDismissed && hiddenNever && wroteFile && stillHidden,
+                    "persisted=" + persisted + " hiddenAfterRestart=" + hiddenAfterRestart + " shownWhenNotDismissed=" + shownWhenNotDismissed + " hiddenNever=" + hiddenNever + " wroteFile=" + wroteFile + " stillHidden=" + stillHidden);
+            }
+            catch (Exception ex) { check("46. v1.5.11 Don't ask again", false, ex.ToString()); }
+            finally
+            {
+                if (win46 != null) try { win46.Close(); } catch { }
+                try { if (hadDismiss42) File.WriteAllText(dismissPath42, dismissBackup42); else File.Delete(dismissPath42); } catch { }
+            }
+
+            StartUnmoddedWizard wiz47 = null;
+            try
+            {
+                OverlayInstallOptionV1511.Include = true;
+                wiz47 = new StartUnmoddedWizard(null);
+                Hide(wiz47);
+                wiz47.Show();
+                Pump(wiz47);
+                wiz47.GoToStepForTest(3);
+                Pump(wiz47);
+                var cb47 = wiz47.OverlayInstallCheckForTestV1511;
+                bool exists = cb47 != null;
+                string label = exists ? (cb47.Content as string ?? "") : "";
+                bool defaultChecked = exists && cb47.IsChecked == true;
+                bool visible = exists && cb47.IsVisible;
+                if (exists) { cb47.IsChecked = false; Pump(wiz47); }
+                bool uncheckWorks = !OverlayInstallOptionV1511.Include;
+                if (exists) { cb47.IsChecked = true; Pump(wiz47); }
+                bool recheckWorks = OverlayInstallOptionV1511.Include;
+                var ovlDef = StarterEssentials.Definitions().Find(x => x.Id == "switchupdater-ovl");
+                check("47. v1.5.11 Start from Unmodded Step 4 shows a visible, checked-by-default 'Install Switch Auto-Updater Overlay (SwitchUpdater.ovl)' option that controls whether Starter Essentials installs the overlay",
+                    exists && visible && defaultChecked && label == "Install Switch Auto-Updater Overlay (SwitchUpdater.ovl)" && uncheckWorks && recheckWorks && ovlDef != null,
+                    "exists=" + exists + " visible=" + visible + " checked=" + defaultChecked + " label=" + label + " uncheck=" + uncheckWorks + " recheck=" + recheckWorks);
+            }
+            catch (Exception ex) { check("47. v1.5.11 Step 4 overlay option", false, ex.ToString()); }
+            finally { if (wiz47 != null) try { wiz47.Close(); } catch { } OverlayInstallOptionV1511.Include = true; }
 
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");

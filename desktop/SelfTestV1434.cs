@@ -122,7 +122,7 @@ namespace SwitchAutoUpdater
                 GbThumbnails.DisableLoading = true;
 
                 check("1. App version is 1.4.34 (1.4.34.0)",
-                    RemoteSources.AppVersion == "1.5.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.10.0",
+                    RemoteSources.AppVersion == "1.5.11" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.11.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // Parser checks against live-shaped GameBanana JSON

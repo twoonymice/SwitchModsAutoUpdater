@@ -211,7 +211,8 @@ namespace SwitchAutoUpdater
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
             UpdateOfflineDisabledControlsV1510();   // v1.5.10
-            if (compactToggle != null) compactToggle.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;   // v1.5.10: hide Compact while not connected
+            if (compactToggle != null) compactToggle.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;
+            UpdateOverlayPromptV1511();   // v1.5.11   // v1.5.10: hide Compact while not connected
         }
     }
 }

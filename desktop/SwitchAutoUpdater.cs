@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.10.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.10.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.11.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.11.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -817,7 +817,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.10";
+        public const string AppVersion = "1.5.11";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1723,6 +1723,10 @@ namespace SwitchAutoUpdater
             overlayBanner.Child = obRow;
             DockPanel.SetDock(overlayBanner, Dock.Top);
             root.Children.Add(overlayBanner);
+            // v1.5.11: post-connect prompt to install SwitchUpdater.ovl when it is missing on the connected Switch.
+            var ovlPromptV1511 = BuildOverlayPromptV1511();
+            DockPanel.SetDock(ovlPromptV1511, Dock.Top);
+            root.Children.Add(ovlPromptV1511);
 
             // Buttons + section filter tabs share one compact row (buttons left, tabs right; wraps on narrow windows).
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -2630,6 +2634,7 @@ namespace SwitchAutoUpdater
                         UpdatePushButton();
                     }
                     UpdateOverlayBanner(true);
+                    RecheckOverlayPresenceV1511();   // v1.5.11
                     checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
                     double secs = scanWatch.Elapsed.TotalSeconds;
                     SetBusy(false, null);

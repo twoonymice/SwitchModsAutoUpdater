@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.11
+
+- **Start from Unmodded, Step 4:** new **Install Switch Auto-Updater Overlay (SwitchUpdater.ovl)** checkbox, checked by default. When checked, Starter Essentials installs `SwitchUpdater.ovl` to `sd:/switch/.overlays/`; uncheck it to skip the overlay.
+- **Post-connect overlay prompt:** when a Switch connects over SD or Wi-Fi FTP and `switch/.overlays/SwitchUpdater.ovl` is missing, a compact teal banner appears above the mod list offering to install the overlay. **Install Overlay** downloads and deploys it to the connected Switch (Safely Eject turns red while it writes), **Not now** hides it for this session, and **Don't ask again** remembers the choice in `overlay_prompt_dismissed.json`. The banner never appears while offline and hides automatically when the Switch disconnects or once the overlay is installed.
+
 ## What's new in v1.5.10
 
 - **Offline panel no longer clipped in windowed mode.** The offline "Not connected" panel (title, onboarding buttons, RCM detector, SD-card steps and auto-inject checkbox) now has slightly tighter vertical spacing. It stays centered when there is room, and when the window is too short it lines up at the top inside a scroll area instead of being pushed past the top edge. The "Not connected" title always keeps at least 8px of space above it, for example at 1040×640, 1180×680 and 1366×768.

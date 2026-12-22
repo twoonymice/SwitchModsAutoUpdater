@@ -359,6 +359,8 @@ namespace SwitchAutoUpdater
         // Step 4
         TextBlock sdStatusText, sdDetailsText;
         Button launchStarterBtn, finishBtn;
+        internal CheckBox overlayInstallCheckV1511;   // v1.5.11
+        public CheckBox OverlayInstallCheckForTestV1511 { get { return overlayInstallCheckV1511; } }
 
         int stepIndex;
         // v1.5.4: Step 1 checkbox sync state
@@ -893,6 +895,18 @@ namespace SwitchAutoUpdater
             leftRowV155.Children.Add(finishBtn);
             row.Children.Add(leftRowV155);
             csp.Children.Add(row);
+            // v1.5.11: explicit option to install the Switch Auto-Updater overlay during Step 4 setup (checked by default).
+            overlayInstallCheckV1511 = new CheckBox
+            {
+                Content = "Install Switch Auto-Updater Overlay (SwitchUpdater.ovl)",
+                IsChecked = OverlayInstallOptionV1511.Include,
+                Foreground = Fg,
+                Margin = new Thickness(0, 8, 0, 0),
+                ToolTip = "When checked, Starter Essentials installs SwitchUpdater.ovl to sd:/switch/.overlays/ so you can check mod updates from Tesla / Ultrahand."
+            };
+            overlayInstallCheckV1511.Checked += (s2, e2) => OverlayInstallOptionV1511.Include = true;
+            overlayInstallCheckV1511.Unchecked += (s2, e2) => OverlayInstallOptionV1511.Include = false;
+            csp.Children.Add(overlayInstallCheckV1511);
             ejectStatusTextV155 = new TextBlock { Text = "", Foreground = Muted, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
             csp.Children.Add(ejectStatusTextV155);
             card.Child = csp;
