@@ -5,7 +5,7 @@ Switch Mods Auto-Updater — Start from Unmodded Third-Party Attributions & Lice
    - Derived from TegraRcmSmash / fusée-gelée (https://github.com/rajkosto/TegraRcmSmash)
    - License: GNU General Public License v3.0 (GPL-3.0)
 
-2. One-click APX WinUSB Driver Installer (wdi-simple.exe, downloaded on demand with SHA-256 verification)
+2. One-click APX libusbK Driver Installer (wdi-simple.exe, downloaded on demand with SHA-256 verification)
    - Upstream project: libwdi by Pete Batard (https://github.com/pbatard/libwdi)
    - Binary redistributed by Raspberry Pi Ltd (https://github.com/raspberrypi/usbboot)
    - License: GNU Lesser General Public License v3.0 (LGPL-3.0)

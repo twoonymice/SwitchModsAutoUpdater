@@ -160,7 +160,7 @@ namespace SwitchAutoUpdater
                 FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Visibility = Visibility.Collapsed,
-                ToolTip = "One-click WinUSB driver installer for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
+                ToolTip = "One-click libusbK driver installer (TegraRcmGUI-compatible) for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
             };
             var bst = new Style(typeof(Border));
             bst.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(5)));
@@ -187,14 +187,14 @@ namespace SwitchAutoUpdater
                 title.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A));
                 detail.Text = "No Switch in RCM detected on USB yet. Turns green automatically once Windows sees APX (VID 0955, PID 7321).";
             }
-            else if (device.Driver == RcmDriverKind.WinUsbReady)
+            else if (RcmDriverStates.IsReady(device.Driver))
             {
                 Background = new SolidColorBrush(Color.FromRgb(0x17, 0x29, 0x22));
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x8F, 0x62));
                 dot.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
                 title.Text = "RCM Detected — Ready to Inject";
                 title.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
-                detail.Text = device.Description + " · WinUSB driver is ready.";
+                detail.Text = device.Description + " · libusbK driver (TegraRcmGUI-compatible) is ready.";
             }
             else
             {
@@ -203,7 +203,7 @@ namespace SwitchAutoUpdater
                 dot.Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
                 title.Text = "APX Connected — Driver Needed";
                 title.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
-                detail.Text = device.Description + " · Click \"Install APX Driver\" to bind WinUSB in one click.";
+                detail.Text = device.Description + " · Click \"Install APX Driver\" to bind libusbK (TegraRcmGUI-compatible) in one click.";
                 installBtn.Visibility = Visibility.Visible;
             }
         }
@@ -345,7 +345,7 @@ namespace SwitchAutoUpdater
         public void ForceRcmDetectedForTest()
         {
             rcmSeen = true;
-            var dev = new RcmDeviceInfo { Description = "Nintendo APX (RCM) device (VID 0955, PID 7321)", ViaInterface = true, Driver = RcmDriverKind.WinUsbReady };
+            var dev = new RcmDeviceInfo { Description = "Nintendo APX (RCM) device (VID 0955, PID 7321)", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
             if (rcmIndicator != null) rcmIndicator.SetDetected(dev);
             UpdateDriverPanels(dev);
             RefreshNav();
@@ -887,13 +887,13 @@ namespace SwitchAutoUpdater
             if (driverPanelStep3 != null && driverPanelStep3.InstallBusyForTest) return;
             bannerInstallRunning = true;
             SyncBannerInstallState();
-            if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallProgress("Starting one-click WinUSB APX driver install…");
+            if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallProgress("Starting one-click libusbK APX driver install…");
             Task.Factory.StartNew(() =>
             {
                 ApxDriverInstallResult res;
                 try
                 {
-                    res = ApxDriverInstaller.InstallWinUsb(msg =>
+                    res = ApxDriverInstaller.InstallLibusbK(msg =>
                     {
                         Dispatcher.BeginInvoke(new Action(() => { if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallProgress(msg); }));
                     });
@@ -905,7 +905,7 @@ namespace SwitchAutoUpdater
                     bannerInstallRunning = false;
                     LastBannerInstallResultForTest = r;
                     if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallResult(r);
-                    PollDevices();   // live update: banner turns green when WinUSB is now bound
+                    PollDevices();   // live update: banner turns green when libusbK is now bound
                     SyncBannerInstallState();
                 }));
             });
@@ -1300,7 +1300,7 @@ namespace SwitchAutoUpdater
             var sp = new StackPanel();
             stateText = new TextBlock
             {
-                Text = "Windows needs the WinUSB driver for Nintendo APX once per PC (no Zadig required).",
+                Text = "Windows needs the libusbK driver (TegraRcmGUI-compatible) for Nintendo APX once per PC (no Zadig required).",
                 Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2)),
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.Wrap
@@ -1319,7 +1319,7 @@ namespace SwitchAutoUpdater
                 Cursor = System.Windows.Input.Cursors.Hand,
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                ToolTip = "One-click WinUSB driver installer for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
+                ToolTip = "One-click libusbK driver installer (TegraRcmGUI-compatible) for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
             };
             var st = new Style(typeof(Border));
             st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(5)));
@@ -1355,11 +1355,11 @@ namespace SwitchAutoUpdater
             installBusy = true;
             installDriverBtn.IsEnabled = false;
             installDriverBtn.Content = "Installing APX Driver…";
-            stateText.Text = "Starting one-click WinUSB APX driver install…";
+            stateText.Text = "Starting one-click libusbK APX driver install…";
             stateText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
             Task.Factory.StartNew(() =>
             {
-                var res = ApxDriverInstaller.InstallWinUsb(msg =>
+                var res = ApxDriverInstaller.InstallLibusbK(msg =>
                 {
                     Dispatcher.BeginInvoke(new Action(() => { stateText.Text = msg; }));
                 });
@@ -1402,14 +1402,14 @@ namespace SwitchAutoUpdater
             if (installBusy) return;
             if (k == RcmDriverKind.Disconnected)
             {
-                stateText.Text = "First time on this PC? Click Install APX Driver (one-click WinUSB, no Zadig needed) once the Switch is in RCM.";
+                stateText.Text = "First time on this PC? Click Install APX Driver (one-click libusbK, no Zadig needed) once the Switch is in RCM.";
                 stateText.Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
                 installDriverBtn.Visibility = Visibility.Visible;
                 zadigLink.Visibility = Visibility.Collapsed;
                 return;
             }
             stateText.Text = RcmDriverStates.Describe(k);
-            if (k == RcmDriverKind.WinUsbReady)
+            if (RcmDriverStates.IsReady(k))
             {
                 stateText.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
                 installDriverBtn.Visibility = Visibility.Collapsed;

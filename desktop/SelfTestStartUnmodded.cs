@@ -283,9 +283,12 @@ namespace SwitchAutoUpdater
                     && RcmDriverStates.Classify(true, "", 28) == RcmDriverKind.NoDriver
                     && RcmDriverStates.Classify(true, null, 28) == RcmDriverKind.NoDriver
                     && RcmDriverStates.Classify(true, "WUDFRd", 0) == RcmDriverKind.OtherDriver;
-                bool zadigNeeded = RcmDriverStates.NeedsZadig(RcmDriverKind.LibusbK) && RcmDriverStates.NeedsZadig(RcmDriverKind.NoDriver)
-                    && !RcmDriverStates.NeedsZadig(RcmDriverKind.WinUsbReady) && !RcmDriverStates.NeedsZadig(RcmDriverKind.Disconnected);
-                bool zadigText = RcmDriverStates.Describe(RcmDriverKind.LibusbK).IndexOf("Zadig", StringComparison.Ordinal) >= 0
+                // v1.5.3: libusbK is the ready driver; WinUSB / none / other need the one-click libusbK install.
+                bool zadigNeeded = RcmDriverStates.NeedsZadig(RcmDriverKind.WinUsbReady) && RcmDriverStates.NeedsZadig(RcmDriverKind.NoDriver)
+                    && RcmDriverStates.NeedsZadig(RcmDriverKind.OtherDriver)
+                    && !RcmDriverStates.NeedsZadig(RcmDriverKind.LibusbK) && !RcmDriverStates.NeedsZadig(RcmDriverKind.Disconnected)
+                    && RcmDriverStates.IsReady(RcmDriverKind.LibusbK) && !RcmDriverStates.IsReady(RcmDriverKind.WinUsbReady);
+                bool zadigText = RcmDriverStates.Describe(RcmDriverKind.WinUsbReady).IndexOf("libusbK", StringComparison.Ordinal) >= 0
                     && RcmDriverStates.Describe(RcmDriverKind.NoDriver).IndexOf("Zadig", StringComparison.Ordinal) >= 0
                     && RcmDriverStates.ZadigUrl == "https://zadig.akeo.ie/";
                 // Live detection must not use a stale registry fallback: source check of the merged core.
@@ -308,11 +311,15 @@ namespace SwitchAutoUpdater
                 if (dp != null)
                 {
                     dp.Update(new RcmDeviceInfo { Driver = RcmDriverKind.LibusbK });
-                    panelLib = dp.KindForTest == RcmDriverKind.LibusbK && dp.LinkVisibleForTest && dp.StateTextForTest.IndexOf("libusbK", StringComparison.Ordinal) >= 0;
+                    panelLib = dp.KindForTest == RcmDriverKind.LibusbK && !dp.LinkVisibleForTest && dp.StateTextForTest.IndexOf("libusbK", StringComparison.Ordinal) >= 0
+                        && dp.StateTextForTest.IndexOf("ready", StringComparison.Ordinal) >= 0
+                        && dp.InstallDriverButtonForTest.Visibility != Visibility.Visible;
                     dp.Update(new RcmDeviceInfo { Driver = RcmDriverKind.NoDriver });
                     panelNone = dp.LinkVisibleForTest && dp.StateTextForTest.IndexOf("none bound", StringComparison.Ordinal) >= 0;
                     dp.Update(new RcmDeviceInfo { Driver = RcmDriverKind.WinUsbReady });
-                    panelWin = !dp.LinkVisibleForTest && dp.StateTextForTest.IndexOf("WinUSB ready", StringComparison.Ordinal) >= 0;
+                    panelWin = dp.LinkVisibleForTest && dp.StateTextForTest.IndexOf("WinUSB", StringComparison.Ordinal) >= 0
+                        && dp.StateTextForTest.IndexOf("libusbK", StringComparison.Ordinal) >= 0
+                        && dp.InstallDriverButtonForTest.Visibility == Visibility.Visible;
                     dp.Update(null);
                     panelOff = !dp.LinkVisibleForTest;
                 }

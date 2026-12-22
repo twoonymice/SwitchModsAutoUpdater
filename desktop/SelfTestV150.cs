@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version
             check("1. App version is 1.5.1 (1.5.1.0)",
-                RemoteSources.AppVersion == "1.5.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.2.0",
+                RemoteSources.AppVersion == "1.5.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.3.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2. Embedded real RCM jig & paperclip photos
@@ -73,8 +73,8 @@ namespace SwitchAutoUpdater
 
             // 3. One-click APX driver CLI arguments
             string wdiArgs = ApxDriverInstaller.BuildArguments(@"C:\Temp\apx");
-            check("3. ApxDriverInstaller targets Nintendo APX VID 0x0955 PID 0x7321 with WinUSB (-t 0)",
-                wdiArgs.Contains("0x0955") && wdiArgs.Contains("0x7321") && wdiArgs.Contains("-t 0") && wdiArgs.Contains("APX"),
+            check("3. ApxDriverInstaller targets Nintendo APX VID 0x0955 PID 0x7321 with libusbK (-t 2)",
+                wdiArgs.Contains("0x0955") && wdiArgs.Contains("0x7321") && wdiArgs.Contains("-t 2") && !wdiArgs.Contains("-t 0") && wdiArgs.Contains("APX"),
                 "args=" + wdiArgs);
 
             // 4. MainWindow compact header & exact button placement at 1366px and 1040px on both Switch and Smash pages
@@ -152,7 +152,7 @@ namespace SwitchAutoUpdater
                 fakeDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.NoDriver };
                 banner.SetDetected(fakeDev);
                 string sNeed = banner.StatusTitleForTest;
-                fakeDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.WinUsbReady };
+                fakeDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.LibusbK };
                 banner.SetDetected(fakeDev);
                 string sReady = banner.StatusTitleForTest;
                 check("7. Pinned RCM banner renders all 3 states (Waiting, Driver Needed, Ready)",
@@ -184,7 +184,7 @@ namespace SwitchAutoUpdater
                 {
                     hookCalled = true;
                     if (prog != null) prog("Installing WinUSB (mock)...");
-                    fakeDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.WinUsbReady };
+                    fakeDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.LibusbK };
                     return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = "WinUSB APX driver installed!" };
                 };
                 if (instBtn != null) instBtn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

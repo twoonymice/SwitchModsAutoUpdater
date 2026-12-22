@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.3
+
+- **Step 2 RCM GIF colors fixed.** In 1.5.2 the looping RCM jig and paperclip animations showed a rainbow / neon color cast because the GIF files themselves carried a corrupted 64-color palette. Both GIFs were re-encoded from the clean lossless source clips with a 256-color ffmpeg palette, keeping the same 340x192 size, frame timing and the doubled 2.8 s insertion and 3.0 s button-press holds.
+- **APX driver and payload injection moved from WinUSB to libusbK.** Microsoft WinUSB rejects control transfers larger than 4,096 bytes, so the final 0x7000-byte trigger transfer failed with "the payload was sent but the final trigger transfer failed". The one-click **Install APX Driver** now installs libusbK (libwdi -t 2, the same driver TegraRcmGUI uses), and injection goes through libusbK.dll, which supports the full 0x7000-byte trigger. The pinned RCM banner is green (**RCM Detected — Ready to Inject**) only when libusbK is bound; if WinUSB, no driver, or another driver is bound it turns orange and offers **Install APX Driver**. If libusbK.dll is missing, injection says to click **Install APX Driver**.
+
 ## What's new in v1.5.2
 
 - **RCM injection fix (WinUSB device lookup).** 1.5.0 enumerated USB device interfaces with a NULL interface-class GUID, which Windows SetupAPI always rejects (`ERROR_INVALID_PARAMETER`), so injection failed with "Windows offers no USB device interface for it that this app can open" even when WinUSB was bound. 1.5.2 reads the interface GUIDs Windows registered for the APX device (`DeviceInterfaceGUIDs` / `DeviceInterfaceGUID` under `HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_0955&PID_7321\<instance>\Device Parameters`), adds the standard USB device interface GUID, and enumerates each with its real GUID.

@@ -7,8 +7,10 @@
 //  - Payload buffer: TegraRcmSmash-compatible layout (length prefix 0x30298, 680-byte header, stack-smash fill of
 //    0x4001F000, the 92-byte intermezzo stub at 0xF2A8, user payload at 0x102A8, padded to whole 0x1000 packets,
 //    plus one extra zero parity packet when the packet count is even).
-//  - Transport: in-box WinUSB (winusb.dll). The device is opened with FILE_FLAG_OVERLAPPED and every read, write and
-//    control transfer uses a real OVERLAPPED with an event, a timeout and WinUsb_GetOverlappedResult.
+//  - Transport (v1.5.3): libusbK (libusbK.dll, bound by the one-click libwdi installer with -t 2). Microsoft WinUSB
+//    rejects control transfers larger than 4,096 bytes (ERROR_INVALID_PARAMETER), so the 0x7000-byte Fusée Gelée
+//    trigger failed; libusbK supports the full 0x7000-byte control transfer and is what TegraRcmGUI uses.
+//    The older overlapped WinUSB transport is kept in the source for reference only.
 //  - Device interface: any present device interface whose path contains vid_0955&pid_7321 (SetupAPI, all interface
 //    classes), so a WinUSB binding made with Zadig or any other tool works, not only one custom GUID.
 //
@@ -37,8 +39,8 @@ namespace SwitchAutoUpdater
     public enum RcmDriverKind
     {
         Disconnected,   // no RCM device present right now
-        WinUsbReady,    // WinUSB bound (Zadig, this app's guidance, or another tool)
-        LibusbK,        // libusbK bound (what TegraRcmGUI installs) — WinUSB calls cannot use it
+        WinUsbReady,    // WinUSB bound — v1.5.3: NOT usable (WinUSB caps control transfers at 4,096 bytes); offer libusbK install
+        LibusbK,        // libusbK bound (what TegraRcmGUI installs) — v1.5.3: the Ready / green state
         NoDriver,       // present but no driver bound (Device Manager code 28)
         OtherDriver,    // present with some other driver
         Unknown         // WMI unavailable
@@ -66,7 +68,8 @@ namespace SwitchAutoUpdater
             if (!present) return RcmDriverKind.Disconnected;
             string s = (service ?? "").Trim().ToLowerInvariant();
             if (s == "winusb") return RcmDriverKind.WinUsbReady;
-            if (s.StartsWith("libusbk", StringComparison.Ordinal) || s.StartsWith("libusb0", StringComparison.Ordinal)) return RcmDriverKind.LibusbK;
+            if (s.StartsWith("libusbk", StringComparison.Ordinal)) return RcmDriverKind.LibusbK;
+            if (s.StartsWith("libusb0", StringComparison.Ordinal)) return RcmDriverKind.OtherDriver;   // v1.5.3: libusb-win32 is not libusbK
             if (s.Length == 0 || configManagerErrorCode == 28) return RcmDriverKind.NoDriver;
             return RcmDriverKind.OtherDriver;
         }
@@ -76,8 +79,8 @@ namespace SwitchAutoUpdater
             switch (k)
             {
                 case RcmDriverKind.Disconnected: return "Disconnected";
-                case RcmDriverKind.WinUsbReady: return "WinUSB ready";
-                case RcmDriverKind.LibusbK: return "libusbK (TegraRcmGUI)";
+                case RcmDriverKind.WinUsbReady: return "WinUSB bound (needs libusbK)";
+                case RcmDriverKind.LibusbK: return "libusbK ready (TegraRcmGUI-compatible)";
                 case RcmDriverKind.NoDriver: return "No driver bound";
                 case RcmDriverKind.OtherDriver: return "Other driver bound";
                 default: return "Unknown";
@@ -92,22 +95,27 @@ namespace SwitchAutoUpdater
                 case RcmDriverKind.Disconnected:
                     return "No Switch in RCM mode is connected right now.";
                 case RcmDriverKind.WinUsbReady:
-                    return "Driver: WinUSB ready — this app can inject payloads.";
+                    return "Driver: WinUSB is bound, but WinUSB cannot send the 0x7000-byte trigger — click Install APX Driver below to switch to libusbK (TegraRcmGUI-compatible, one-time, no Zadig needed).";
                 case RcmDriverKind.LibusbK:
-                    return "Driver: libusbK (TegraRcmGUI) — click Install APX Driver below to switch to WinUSB (one-time, no Zadig needed).";
+                    return "Driver: libusbK (TegraRcmGUI-compatible) ready — this app can inject payloads.";
                 case RcmDriverKind.NoDriver:
-                    return "Driver: none bound yet — click Install APX Driver below to install WinUSB for APX (VID 0955, PID 7321) in one click (or use Zadig).";
+                    return "Driver: none bound yet — click Install APX Driver below to install libusbK (TegraRcmGUI-compatible) for APX (VID 0955, PID 7321) in one click (or use Zadig with libusbK).";
                 case RcmDriverKind.OtherDriver:
-                    return "Driver: another driver is bound — click Install APX Driver below to replace it with WinUSB (or use Zadig).";
+                    return "Driver: another driver is bound — click Install APX Driver below to replace it with libusbK (TegraRcmGUI-compatible, or use Zadig).";
                 default:
                     return "Driver: could not be checked (Windows WMI unavailable).";
             }
         }
 
+        // v1.5.3: true when the bound driver is not libusbK (WinUSB, none, other) — the driver panel then offers
+        // the one-click libusbK install and the manual Zadig fallback link.
         public static bool NeedsZadig(RcmDriverKind k)
         {
-            return k == RcmDriverKind.LibusbK || k == RcmDriverKind.NoDriver || k == RcmDriverKind.OtherDriver;
+            return k == RcmDriverKind.WinUsbReady || k == RcmDriverKind.NoDriver || k == RcmDriverKind.OtherDriver;
         }
+
+        // v1.5.3: libusbK is the only driver this app injects through.
+        public static bool IsReady(RcmDriverKind k) { return k == RcmDriverKind.LibusbK; }
     }
 
     public static class RcmDetector
@@ -516,7 +524,7 @@ namespace SwitchAutoUpdater
 
     public static class PayloadInjector
     {
-        // Self-tests substitute a fake transport; production uses WinUSB.
+        // Self-tests substitute a fake transport; production uses libusbK (v1.5.3).
         public static Func<RcmDeviceInfo, IRcmTransport> TransportFactoryForTest = null;
 
         public static InjectResult Inject(string payloadPath, Action<string> progress)
@@ -549,14 +557,14 @@ namespace SwitchAutoUpdater
                 res.Driver = device.Driver;
                 log("RCM device detected: " + device.Description + " — " + RcmDriverStates.ShortName(device.Driver));
 
-                if (TransportFactoryForTest == null && device.Driver != RcmDriverKind.WinUsbReady && device.Driver != RcmDriverKind.Unknown)
+                if (TransportFactoryForTest == null && device.Driver != RcmDriverKind.LibusbK && device.Driver != RcmDriverKind.Unknown)
                 {
                     res.Message = "The Switch is in RCM, but no payload was sent. " + RcmDriverStates.Describe(device.Driver);
                     log(res.Message);
                     return res;
                 }
 
-                IRcmTransport transport = TransportFactoryForTest != null ? TransportFactoryForTest(device) : WinUsbRcmTransport.OpenBest(device);
+                IRcmTransport transport = TransportFactoryForTest != null ? TransportFactoryForTest(device) : LibUsbKRcmTransport.OpenBest(device);
                 using (transport)
                 {
                     if (!string.IsNullOrEmpty(transport.OpenError))
@@ -614,6 +622,201 @@ namespace SwitchAutoUpdater
                 log(res.Message);
                 return res;
             }
+        }
+    }
+
+    // v1.5.3: libusbK transport (libusbK.dll). libusbK passes the full 0x7000-byte control transfer that triggers
+    // Fusée Gelée; Microsoft WinUSB rejects anything over 4,096 bytes with ERROR_INVALID_PARAMETER (87).
+    // Calls are synchronous; timeouts come from the PIPE_TRANSFER_TIMEOUT pipe policy.
+    public class LibUsbKRcmTransport : IRcmTransport
+    {
+        public const int IoTimeoutMs = 5000;
+        public const int TriggerTimeoutMs = 3000;
+        public const int TriggerLength = 0x7000;
+        const uint PIPE_TRANSFER_TIMEOUT = 0x03;
+        const byte BulkIn = 0x81;
+        const byte BulkOut = 0x01;
+        const byte ControlPipe = 0x00;
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct WINUSB_SETUP_PACKET
+        {
+            public byte RequestType;
+            public byte Request;
+            public ushort Value;
+            public ushort Index;
+            public ushort Length;
+        }
+
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool LstK_Init(out IntPtr deviceList, uint flags);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool LstK_FindByVidPid(IntPtr deviceList, int vid, int pid, out IntPtr devInfo);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool LstK_Free(IntPtr deviceList);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool UsbK_Init(out IntPtr usbHandle, IntPtr devInfo);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool UsbK_Free(IntPtr usbHandle);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool UsbK_SetPipePolicy(IntPtr usbHandle, byte pipeId, uint policyType, uint valueLength, ref uint value);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool UsbK_ReadPipe(IntPtr usbHandle, byte pipeId, byte[] buffer, uint bufferLength, out uint lengthTransferred, IntPtr overlapped);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool UsbK_WritePipe(IntPtr usbHandle, byte pipeId, byte[] buffer, uint bufferLength, out uint lengthTransferred, IntPtr overlapped);
+        [DllImport("libusbK.dll", CallingConvention = CallingConvention.StdCall, SetLastError = true)]
+        static extern bool UsbK_ControlTransfer(IntPtr usbHandle, WINUSB_SETUP_PACKET setupPacket, byte[] buffer, uint bufferLength, out uint lengthTransferred, IntPtr overlapped);
+
+        IntPtr handle = IntPtr.Zero;
+        bool disposed;
+        public string OpenError { get; private set; }
+        public int LastTriggerError { get; private set; }
+        public bool LastTriggerReturned { get; private set; }
+        public uint LastTriggerTransferred { get; private set; }
+
+        LibUsbKRcmTransport() { OpenError = ""; }
+
+        // Locates libusbK.dll the way the loader does (exe folder, then System32 / SysWOW64 for this process bitness).
+        public static string FindLibUsbKDll()
+        {
+            try
+            {
+                string local = Path.Combine(Program.BaseDir ?? ".", "libusbK.dll");
+                if (File.Exists(local)) return local;
+            }
+            catch { }
+            try
+            {
+                string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                string p = Path.Combine(sys, "libusbK.dll");
+                if (File.Exists(p)) return p;
+            }
+            catch { }
+            return null;
+        }
+
+        public static LibUsbKRcmTransport OpenBest(RcmDeviceInfo device)
+        {
+            var t = new LibUsbKRcmTransport();
+            IntPtr list = IntPtr.Zero;
+            try
+            {
+                if (!LstK_Init(out list, 0) || list == IntPtr.Zero)
+                {
+                    int e = Marshal.GetLastWin32Error();
+                    t.OpenError = "libusbK could not list USB devices (Windows error " + e + "). Unplug the Switch, re-enter RCM, and try again.";
+                    return t;
+                }
+                IntPtr devInfo;
+                if (!LstK_FindByVidPid(list, 0x0955, 0x7321, out devInfo) || devInfo == IntPtr.Zero)
+                {
+                    int e = Marshal.GetLastWin32Error();
+                    t.OpenError = "The Switch is in RCM, but libusbK does not see a libusbK-bound APX device (VID 0955, PID 7321; Windows error " + e + "). " +
+                        "Click Install APX Driver to bind libusbK (TegraRcmGUI-compatible), then unplug the Switch, re-enter RCM, and inject again.";
+                    return t;
+                }
+                IntPtr h;
+                if (!UsbK_Init(out h, devInfo) || h == IntPtr.Zero)
+                {
+                    int e = Marshal.GetLastWin32Error();
+                    t.OpenError = "The Switch is in RCM, but libusbK could not open it (Windows error " + e + "). Unplug the Switch, re-enter RCM, and try again.";
+                    return t;
+                }
+                t.handle = h;
+                uint io = IoTimeoutMs, trig = TriggerTimeoutMs;
+                UsbK_SetPipePolicy(h, BulkIn, PIPE_TRANSFER_TIMEOUT, 4, ref io);
+                UsbK_SetPipePolicy(h, BulkOut, PIPE_TRANSFER_TIMEOUT, 4, ref io);
+                UsbK_SetPipePolicy(h, ControlPipe, PIPE_TRANSFER_TIMEOUT, 4, ref trig);
+                return t;
+            }
+            catch (DllNotFoundException)
+            {
+                t.OpenError = "libusbK.dll is not installed on this PC yet. Click Install APX Driver to install the libusbK driver (TegraRcmGUI-compatible) for APX, then try again.";
+                return t;
+            }
+            catch (BadImageFormatException)
+            {
+                t.OpenError = "libusbK.dll on this PC does not match this app's " + (Environment.Is64BitProcess ? "64-bit" : "32-bit") + " build. Click Install APX Driver to reinstall the libusbK driver (TegraRcmGUI-compatible), then try again.";
+                return t;
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                t.OpenError = "The installed libusbK.dll is too old or incomplete (" + ex.Message + "). Click Install APX Driver to reinstall libusbK, then try again.";
+                return t;
+            }
+            finally
+            {
+                try { if (list != IntPtr.Zero) LstK_Free(list); } catch { }
+            }
+        }
+
+        public bool ReadDeviceId(byte[] buffer16, Action<string> progress)
+        {
+            if (handle == IntPtr.Zero || buffer16 == null || buffer16.Length < 16) return false;
+            var buf = new byte[16];
+            uint got;
+            bool ok = UsbK_ReadPipe(handle, BulkIn, buf, (uint)buf.Length, out got, IntPtr.Zero);
+            int err = ok ? 0 : Marshal.GetLastWin32Error();
+            if (!ok || got == 0)
+            {
+                if (progress != null) progress("Device-ID read failed (Windows error " + err + ").");
+                return false;
+            }
+            Buffer.BlockCopy(buf, 0, buffer16, 0, (int)Math.Min(16, got));
+            return true;
+        }
+
+        public bool WriteChunk(byte[] chunk, Action<string> progress)
+        {
+            if (handle == IntPtr.Zero || chunk == null) return false;
+            uint sent;
+            bool ok = UsbK_WritePipe(handle, BulkOut, chunk, (uint)chunk.Length, out sent, IntPtr.Zero);
+            int err = ok ? 0 : Marshal.GetLastWin32Error();
+            if (!ok || sent != chunk.Length)
+            {
+                if (progress != null) progress("Packet write failed (" + sent + " of " + chunk.Length + " bytes, Windows error " + err + ").");
+                return false;
+            }
+            return true;
+        }
+
+        // Errors that mean the trigger fired and the device reset / disconnected right afterwards.
+        public static bool IsExpectedTriggerError(int err)
+        {
+            return WinUsbRcmTransport.IsExpectedTriggerError(err);
+        }
+
+        public bool TriggerExploit(Action<string> progress)
+        {
+            if (handle == IntPtr.Zero) return false;
+            var pkt = new WINUSB_SETUP_PACKET { RequestType = 0x82, Request = 0x00, Value = 0, Index = 0, Length = 0x7000 };
+            var buf = new byte[TriggerLength];
+            uint got = 0;
+            bool ok = UsbK_ControlTransfer(handle, pkt, buf, (uint)buf.Length, out got, IntPtr.Zero);
+            int err = ok ? 0 : Marshal.GetLastWin32Error();
+            LastTriggerReturned = ok;
+            LastTriggerError = err;
+            LastTriggerTransferred = got;
+            if (ok)
+            {
+                if (progress != null) progress("Trigger transfer completed (" + got + " bytes, libusbK).");
+                return true;
+            }
+            if (IsExpectedTriggerError(err))
+            {
+                if (progress != null) progress("Trigger fired (device reset / stopped answering, Windows code " + err + ").");
+                return true;
+            }
+            if (progress != null) progress("Trigger transfer failed with Windows error " + err + " (libusbK, " + got + " bytes transferred).");
+            return false;
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            try { if (handle != IntPtr.Zero) UsbK_Free(handle); } catch { }
+            handle = IntPtr.Zero;
         }
     }
 
@@ -963,7 +1166,7 @@ namespace SwitchAutoUpdater
         public string Message = "";
     }
 
-    // v1.5.0: One-click WinUSB driver installer for Nintendo Switch APX (VID 0955, PID 7321)
+    // v1.5.0: One-click driver installer (v1.5.3: installs libusbK, -t 2) for Nintendo Switch APX (VID 0955, PID 7321)
     // powered by official libwdi wdi-simple.exe (LGPL-3.0, redistributed by Raspberry Pi Ltd).
     public static class ApxDriverInstaller
     {
@@ -979,7 +1182,7 @@ namespace SwitchAutoUpdater
         public static string BuildArguments(string destDir)
         {
             string d = string.IsNullOrEmpty(destDir) ? Path.Combine(Path.GetTempPath(), "SwitchAutoUpdater_apx_driver") : destDir;
-            return "-n \"APX\" -m \"Nintendo\" -v 0x0955 -p 0x7321 -t 0 -d \"" + d + "\" -s";
+            return "-n \"APX\" -m \"Nintendo\" -v 0x0955 -p 0x7321 -t 2 -d \"" + d + "\" -s";   // v1.5.3: -t 2 = libusbK
         }
 
         static string ComputeSha256(string path)
@@ -1030,7 +1233,7 @@ namespace SwitchAutoUpdater
             return exe;
         }
 
-        public static ApxDriverInstallResult InstallWinUsb(Action<string> progress)
+        public static ApxDriverInstallResult InstallLibusbK(Action<string> progress)
         {
             if (InstallHookForTest != null) return InstallHookForTest(progress) ?? new ApxDriverInstallResult { Ok = false, Message = "Hook returned null." };
             string workDir = Path.Combine(Path.GetTempPath(), "SwitchAutoUpdater_apx_" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -1038,7 +1241,7 @@ namespace SwitchAutoUpdater
             {
                 string exe = EnsureWdiSimple(progress);
                 Directory.CreateDirectory(workDir);
-                if (progress != null) progress("Waiting for Windows administrator prompt to install WinUSB for APX…");
+                if (progress != null) progress("Waiting for Windows administrator prompt to install libusbK for APX…");
                 var psi = new ProcessStartInfo
                 {
                     FileName = exe,
@@ -1051,7 +1254,7 @@ namespace SwitchAutoUpdater
                 {
                     if (proc == null)
                         return new ApxDriverInstallResult { Ok = false, ExitCode = -1, Message = "Could not launch the APX driver installer." };
-                    if (progress != null) progress("Installing WinUSB driver for Nintendo APX (VID 0955, PID 7321)…");
+                    if (progress != null) progress("Installing libusbK driver (TegraRcmGUI-compatible) for Nintendo APX (VID 0955, PID 7321)…");
                     if (!proc.WaitForExit(90000))
                     {
                         try { proc.Kill(); } catch { }
@@ -1059,7 +1262,7 @@ namespace SwitchAutoUpdater
                     }
                     int code = proc.ExitCode;
                     if (code == 0)
-                        return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = "WinUSB APX driver installed! Re-checking RCM connection…" };
+                        return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = "libusbK APX driver installed! Re-checking RCM connection…" };
                     return new ApxDriverInstallResult { Ok = false, ExitCode = code, Message = "Driver installer returned code " + code + ". Make sure the Switch is in RCM, or use Zadig (manual fallback)." };
                 }
             }
