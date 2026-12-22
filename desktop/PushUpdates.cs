@@ -240,6 +240,20 @@ namespace SwitchAutoUpdater
             res.Target = target.Describe();
             res.StageDir = stageRoot;
             Directory.CreateDirectory(stageRoot);
+            if (items != null)   // v1.5.13: Switch system firmware is NEVER included in any automatic push kit
+            {
+                var fwBlocked = items.Where(x => FirmwareExclusionGuardV1513.IsSwitchFirmware(x)).ToList();
+                if (fwBlocked.Count > 0)
+                {
+                    items = items.Where(x => !fwBlocked.Contains(x)).ToList();
+                    foreach (var fwItem in fwBlocked)
+                    {
+                        res.Items.Add(new PushItemResult { Name = fwItem.Name, State = "skipped", Detail = FirmwareExclusionGuardV1513.ManualLocalSuggestion(fwItem.Latest) });
+                        log("Firmware exclusion guard: skipped " + fwItem.Name + " — " + FirmwareExclusionGuardV1513.ManualLocalSuggestion(fwItem.Latest));
+                    }
+                    if (items.Count == 0) { res.Message = "Switch system firmware is excluded from automatic push kits (manual local Daybreak install only)."; return res; }
+                }
+            }
             if (target is FtpPushTarget && items != null)   // v1.5.11: ftpsrv can never be written over live Wi-Fi FTP
             {
                 var ftpBlocked = items.Where(x => LiveFtpGuardV1511.IsFtpsrv(x.CatalogId, x.Name)).ToList();

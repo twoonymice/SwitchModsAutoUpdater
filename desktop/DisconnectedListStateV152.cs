@@ -135,7 +135,7 @@ namespace SwitchAutoUpdater
             disconnectedListOverlayV152 = new Border
             {
                 Tag = "DisconnectedListOverlayV152",
-                Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x12, 0x1C)),   // v1.5.10: opaque so the mod list can never show through the offline panel
+                Background = new SolidColorBrush(Color.FromArgb(0x80, 0x0D, 0x12, 0x1C)),   // v1.5.13: 50% transparent dark glass so custom background artwork shows through while mod list stays Collapsed
                 Visibility = Visibility.Collapsed,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
@@ -185,6 +185,13 @@ namespace SwitchAutoUpdater
 
         public void ExitDisconnectedListStateV152(bool triggerRescan)
         {
+            // v1.5.13: never hide or flicker the offline panel while the connection monitor still reports Offline.
+            if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline)
+            {
+                isSwitchDisconnectedV152 = true;
+                UpdateDisconnectedListUiV152();
+                return;
+            }
             bool wasDisconnected = isSwitchDisconnectedV152;
             isSwitchDisconnectedV152 = false;
             UpdateDisconnectedListUiV152();
@@ -209,6 +216,12 @@ namespace SwitchAutoUpdater
             }
             disconnectedListOverlayV152.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            if (show)
+            {
+                if (emptyStartBtnV155 != null) { emptyStartBtnV155.Visibility = Visibility.Visible; emptyStartBtnV155.IsEnabled = true; }
+                if (emptyHowToBtnV155 != null) { emptyHowToBtnV155.Visibility = Visibility.Visible; emptyHowToBtnV155.IsEnabled = true; }
+                if (emptyRcmPanelV157 != null) emptyRcmPanelV157.Visibility = Visibility.Visible;
+            }
             UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
             UpdateOfflineDisabledControlsV1510();   // v1.5.10
             if (compactToggle != null) compactToggle.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;

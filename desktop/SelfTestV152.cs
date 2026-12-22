@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.12 (1.5.12.0)",
-                RemoteSources.AppVersion == "1.5.12" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.12.0",
+            check("1. App version is 1.5.13 (1.5.13.0)",
+                RemoteSources.AppVersion == "1.5.13" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.13.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -1706,13 +1706,13 @@ namespace SwitchAutoUpdater
                     bool afterPoll = win41.IsDisconnectedListShownForTestV152 && !win41.ModGridVisibleForTestV1510;
                     var ov41 = win41.DisconnectedListOverlayForTestV152;
                     var ob = ov41.Background as SolidColorBrush;
-                    bool opaque = ob != null && ob.Color.A == 255;
-                    bool ok = afterCache && duringScan && afterPageSwitch && afterPoll && opaque;
+                    bool semiTransparent = ob != null && ob.Color.A == 0x80;
+                    bool ok = afterCache && duringScan && afterPageSwitch && afterPoll && semiTransparent;
                     all41 = all41 && ok;
-                    notes41.Add((smash ? "Smash" : "Switch") + ": afterCache=" + afterCache + " duringScan=" + duringScan + " afterPageSwitch=" + afterPageSwitch + " afterPoll=" + afterPoll + " opaque=" + opaque);
+                    notes41.Add((smash ? "Smash" : "Switch") + ": afterCache=" + afterCache + " duringScan=" + duringScan + " afterPageSwitch=" + afterPageSwitch + " afterPoll=" + afterPoll + " alpha=" + (ob != null ? ob.Color.A.ToString() : "null"));
                     core41.NoteSd("F:\\"); win41.ApplyConnMonitorUiForTestV1438(); Pump(win41);
                 }
-                check("41. v1.5.10 while disconnected, a background refresh, cache load, scan state, page switch or connection poll never pops the cached mod list back into view or hides the offline 'Not connected' panel (Switch Mods + Smash Mods pages); the offline panel is opaque",
+                check("41. v1.5.13 while disconnected, a background refresh, cache load, scan state, page switch or connection poll never pops the cached mod list back into view or hides the offline 'Not connected' panel (Switch Mods + Smash Mods pages); offline panel restored to 50% transparency (#800D121C)",
                     all41, string.Join(" | ", notes41.ToArray()));
             }
             catch (Exception ex) { check("41. v1.5.10 offline list stays hidden", false, ex.ToString()); }
@@ -2024,10 +2024,415 @@ namespace SwitchAutoUpdater
                 try { Directory.Delete(tmp52, true); } catch { }
             }
 
+
+            // ---------- 53-61. v1.5.13 Overlay non-core mod install flow + UI fixes + Firmware exclusion & Daybreak ----------
+            try
+            {
+                // 53. install_request.txt parsing & Home Menu validation
+                string validReqTxt = "version=1\nrequest_id=1766380000_ab12\ntimestamp=1766380000\nmode=non_core_only\nhome_menu_verified=1\nscope=all_non_core\nitems=MoonyDetect, JKSV\nsource=SwitchUpdater v1.5.13\n";
+                var rOk = OverlayInstallRequestV1513.Parse(validReqTxt);
+                string eOk, eNoHome, eGame, eBadMode;
+                bool vOk = rOk.Validate(false, out eOk) && rOk.EffectiveId == "1766380000_ab12" && rOk.Items.Count == 2;
+                var rNoHome = OverlayInstallRequestV1513.Parse("version=1\nrequest_id=2\nmode=non_core_only\nhome_menu_verified=0\n");
+                bool vNoHome = !rNoHome.Validate(false, out eNoHome);
+                bool vGame = !rOk.Validate(true, out eGame);
+                var rBadMode = OverlayInstallRequestV1513.Parse("version=1\nrequest_id=3\nmode=all_core\nhome_menu_verified=1\n");
+                bool vBadMode = !rBadMode.Validate(false, out eBadMode);
+                check("53. v1.5.13 install_request.txt parsing & Home Menu validation: valid non_core_only + home_menu_verified=1 passes; missing home_menu_verified, active game heartbeat, or non-allowed mode are refused",
+                    vOk && vNoHome && vGame && vBadMode,
+                    "vOk=" + vOk + " vNoHome=" + vNoHome + " vGame=" + vGame + " vBadMode=" + vBadMode);
+            }
+            catch (Exception ex) { check("53. v1.5.13 install_request.txt validation", false, ex.ToString()); }
+
+            try
+            {
+                // 54. Strict non-core allowlist & core/self-overlay/firmware hard-refusal
+                var allowPlugin = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "MoonyDetect", Category = "Smash Plugin", SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libmoony_detect.nro" }, 2 * 1024 * 1024);
+                var allowMod = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Custom Stage Skin", Category = "Smash Mod", SwitchPath = "ultimate/mods/CustomStage" }, 15 * 1024 * 1024);
+                var allowHb = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "JKSV", Category = "Homebrew App", SwitchPath = "switch/JKSV.nro" }, 4 * 1024 * 1024);
+                var allowOvl = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "ovlSysmodules", Category = "Overlay", SwitchPath = "switch/.overlays/ovlSysmodules.ovl" }, 512 * 1024);
+
+                var refAms = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Atmosphère", CatalogId = "atmosphere", Category = "CFW" }, 10 * 1024 * 1024);
+                var refHek = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Hekate", CatalogId = "hekate", Category = "CFW" }, 5 * 1024 * 1024);
+                var refFtp = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "ftpsrv", CatalogId = "ftpsrv", Category = "Sysmodule" }, 256 * 1024);
+                var refPatch = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "sys-patch", CatalogId = "sys-patch", Category = "Patches" }, 256 * 1024);
+                var refSig = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Sigpatches", CatalogId = "sigpatches", Category = "Patches" }, 128 * 1024);
+                var refSys = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "MissionControl", Category = "Sysmodule" }, 512 * 1024);
+                var refSelf = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "SwitchUpdater Overlay", CatalogId = "switchupdater", Category = "Overlay", SwitchPath = "switch/.overlays/SwitchUpdater.ovl" }, 1290296);
+                var refFw = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Switch Firmware", Category = "Firmware", Latest = "21.0.0" }, 50 * 1024 * 1024);
+
+                bool ok54 = allowPlugin.Decision == OverlayInstallDecisionV1513.Allow &&
+                            allowMod.Decision == OverlayInstallDecisionV1513.Allow &&
+                            allowHb.Decision == OverlayInstallDecisionV1513.Allow &&
+                            allowOvl.Decision == OverlayInstallDecisionV1513.Allow &&
+                            refAms.Decision == OverlayInstallDecisionV1513.RefuseCore &&
+                            refHek.Decision == OverlayInstallDecisionV1513.RefuseCore &&
+                            refFtp.Decision == OverlayInstallDecisionV1513.RefuseCore &&
+                            refPatch.Decision == OverlayInstallDecisionV1513.RefuseCore &&
+                            refSig.Decision == OverlayInstallDecisionV1513.RefuseCore &&
+                            refSys.Decision == OverlayInstallDecisionV1513.RefuseCore &&
+                            refSelf.Decision == OverlayInstallDecisionV1513.RefuseSelfOverlay &&
+                            refFw.Decision == OverlayInstallDecisionV1513.RefuseFirmware;
+                check("54. v1.5.13 strict non-core allowlist: allows Smash mods, Skyline plugins, homebrew apps, and non-self overlays; hard-refuses Atmosphère, Hekate, ftpsrv, sys-patch, sigpatches, sysmodules, SwitchUpdater.ovl self-overwrite, and Switch firmware",
+                    ok54,
+                    "allow=" + allowPlugin.Decision + "/" + allowMod.Decision + "/" + allowHb.Decision + "/" + allowOvl.Decision + " ref=" + refAms.Decision + "/" + refFtp.Decision + "/" + refSelf.Decision + "/" + refFw.Decision);
+            }
+            catch (Exception ex) { check("54. v1.5.13 strict non-core allowlist", false, ex.ToString()); }
+
+            try
+            {
+                // 55. Large-pack threshold guard (>= 200 MB)
+                var smallPack = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Skin Pack", Category = "Smash Mod" }, 50L * 1024 * 1024);
+                var largePack = OverlayInstallPolicyV1513.Classify(new PushItem { Name = "Mega ARCropolis Pack", Category = "Smash Mod" }, 1500L * 1024 * 1024);
+                bool ok55 = smallPack.Decision == OverlayInstallDecisionV1513.Allow &&
+                            largePack.Decision == OverlayInstallDecisionV1513.RefuseLargePack &&
+                            largePack.Reason.IndexOf("Hekate USB", StringComparison.OrdinalIgnoreCase) >= 0;
+                check("55. v1.5.13 large-pack guard: 50 MB Smash mod allowed over Wi-Fi FTP; 1.5 GB ARCropolis pack (>= 200 MB) refused and routed to Hekate USB Tools",
+                    ok55, "small=" + smallPack.Decision + " large=" + largePack.Decision);
+            }
+            catch (Exception ex) { check("55. v1.5.13 large-pack guard", false, ex.ToString()); }
+
+            string tmp56 = Path.Combine(outDir, "tmp56_atomic");
+            try
+            {
+                // 56. Temp-file upload + atomic rename & .tmp_autoupdater cleanup on failure
+                Directory.CreateDirectory(tmp56);
+                string localGood = Path.Combine(tmp56, "plugin.nro");
+                File.WriteAllText(localGood, "NRO0_VALID_PAYLOAD_V1513", new UTF8Encoding(false));
+
+                var mockTgt = new MockAtomicFtpTargetV1513();
+                var logs56 = new List<string>();
+                // (a) fresh atomic upload via .tmp_autoupdater -> RNFR/RNTO rename
+                AtomicFtpUploadV1513.UploadAtomic(mockTgt, "switch/plugin.nro", localGood, l => logs56.Add(l));
+                bool freshOk = mockTgt.Exists("switch/plugin.nro") && !mockTgt.Exists("switch/plugin.nro.tmp_autoupdater") &&
+                               mockTgt.PutPaths.Contains("switch/plugin.nro.tmp_autoupdater") &&
+                               mockTgt.Renames.Any(r => r == "switch/plugin.nro.tmp_autoupdater->switch/plugin.nro");
+
+                // (b) overwrite when FTP server rejects RNTO onto existing target -> deletes target only after .tmp verified, then renames
+                mockTgt.FailRenameOverExisting = true;
+                File.WriteAllText(localGood, "NRO0_UPDATED_V2", new UTF8Encoding(false));
+                AtomicFtpUploadV1513.UploadAtomic(mockTgt, "switch/plugin.nro", localGood, l => logs56.Add(l));
+                bool overwriteOk = mockTgt.ReadText("switch/plugin.nro") == "NRO0_UPDATED_V2" && !mockTgt.Exists("switch/plugin.nro.tmp_autoupdater");
+
+                // (c) mid-transfer failure deletes .tmp_autoupdater and preserves previous intact file
+                mockTgt.SimulateSizeMismatch = true;
+                bool threw = false;
+                try { AtomicFtpUploadV1513.UploadAtomic(mockTgt, "switch/plugin.nro", localGood, l => logs56.Add(l)); }
+                catch { threw = true; }
+                bool cleanupOk = threw && !mockTgt.Exists("switch/plugin.nro.tmp_autoupdater") && mockTgt.ReadText("switch/plugin.nro") == "NRO0_UPDATED_V2";
+
+                check("56. v1.5.13 atomic FTP temp-file upload: uploads to .tmp_autoupdater, verifies size, renames via RNFR/RNTO (with safe existing-target fallback), and cleans up .tmp_autoupdater on failure without corrupting the existing file",
+                    freshOk && overwriteOk && cleanupOk,
+                    "fresh=" + freshOk + " overwrite=" + overwriteOk + " cleanup=" + cleanupOk);
+            }
+            catch (Exception ex) { check("56. v1.5.13 atomic FTP temp-file upload", false, ex.ToString()); }
+            finally { try { if (Directory.Exists(tmp56)) Directory.Delete(tmp56, true); } catch { } }
+
+            MainWindow win57 = null;
+            string tmp57 = Path.Combine(outDir, "tmp57_poll");
+            try
+            {
+                // 57. install_status.txt formatting & read-only polling never sets write-busy
+                var stProg = new OverlayInstallStatusV1513
+                {
+                    State = "in_progress", RequestId = "req_57", CurrentItem = "MoonyDetect",
+                    Completed = 1, Total = 3, Percent = 33, Message = "Uploading over Wi-Fi FTP...",
+                    SkippedCore = new List<string> { "Atmosphère", "ftpsrv" },
+                    SkippedLarge = new List<string> { "MegaPack" }
+                };
+                string fmt = stProg.Format();
+                bool fmtOk = fmt.Contains("state=in_progress") && fmt.Contains("current_item=MoonyDetect") &&
+                             fmt.Contains("completed=1") && fmt.Contains("total=3") && fmt.Contains("percent=33") &&
+                             fmt.Contains("skipped_core=Atmosphère, ftpsrv") && fmt.Contains("skipped_large=MegaPack");
+
+                Directory.CreateDirectory(Path.Combine(tmp57, "ultimate", "autoupdater"));
+                var sdFs = new LocalSdFs(tmp57);
+                win57 = new MainWindow(true);
+                win57.ShowInTaskbar = false; win57.Opacity = 0; win57.Left = -32000; win57.Show(); Pump(win57);
+                bool beforeBusy = win57.IsSdWriteBusyForTestV1510;
+                var pollNone = MainWindow.TakeOverlayInstallRequestV1513(sdFs, new List<string>());
+                bool afterBusy = win57.IsSdWriteBusyForTestV1510;
+                check("57. v1.5.13 install_status.txt formatting & read-only polling: status file formats progress + skipped_core/skipped_large cleanly, and read-only install_request.txt polling never triggers Safely Eject write-busy state",
+                    fmtOk && pollNone == null && !beforeBusy && !afterBusy,
+                    "fmtOk=" + fmtOk + " pollNone=" + (pollNone == null) + " beforeBusy=" + beforeBusy + " afterBusy=" + afterBusy);
+            }
+            catch (Exception ex) { check("57. v1.5.13 install_status.txt & polling", false, ex.ToString()); }
+            finally { if (win57 != null) try { win57.Close(); } catch { } try { if (Directory.Exists(tmp57)) Directory.Delete(tmp57, true); } catch { } }
+
+            MainWindow win58 = null;
+            try
+            {
+                // 58. Switch Mods page icon matches embedded .exe icon (Smash cross-circle untouched)
+                win58 = new MainWindow(true);
+                win58.ShowInTaskbar = false; win58.Opacity = 0; win58.Left = -32000; win58.Show(); Pump(win58);
+                var exeBmp = MainWindow.GetSwitchExeIconSourceForTestV1513();
+                win58.SwitchPageForTest(false); Pump(win58);
+                var swHost = win58.TitleIconHostForTestV1429;
+                var swVb = swHost != null && swHost.Children.Count == 1 ? swHost.Children[0] as Viewbox : null;
+                var swImg = swVb != null ? swVb.Child as System.Windows.Controls.Image : null;
+                bool switchIconOk = exeBmp != null && swImg != null && ReferenceEquals(swImg.Source, exeBmp);
+
+                win58.SwitchPageForTest(true); Pump(win58);
+                var smHost = win58.TitleIconHostForTestV1429;
+                var smVb = smHost != null && smHost.Children.Count == 1 ? smHost.Children[0] as Viewbox : null;
+                bool smashUntouched = smVb != null && smVb.Child is System.Windows.Shapes.Path;
+                check("58. v1.5.13 Switch Mods page icon matches embedded SwitchModsAutoUpdater.exe icon (non-null BitmapSource); Smash Mods flat white cross-circle vector logo untouched",
+                    switchIconOk && smashUntouched,
+                    "exeBmp=" + (exeBmp != null) + " switchIconOk=" + switchIconOk + " smashUntouched=" + smashUntouched);
+            }
+            catch (Exception ex) { check("58. v1.5.13 Switch Mods exe icon", false, ex.ToString()); }
+            finally { if (win58 != null) try { win58.Close(); } catch { } }
+
+            string tmp59 = Path.Combine(outDir, "tmp59_fw_excl");
+            try
+            {
+                // 59. Switch system firmware hard-excluded from Push Updates, Starter Essentials, and overlay installs (zero web URLs)
+                Directory.CreateDirectory(tmp59);
+                var sdTgt59 = new SdPushTarget(tmp59);
+                var fwOnly = new List<PushItem> { new PushItem { Name = "Switch Firmware", Category = "Firmware", Latest = "21.0.0", Repo = "example/fake-fw" } };
+                var pr59 = PushEngine.Run(fwOnly, sdTgt59, Path.Combine(tmp59, "_stage"), null, null, false);
+                bool pushSkipped = pr59.Ok == 0 && pr59.Items.Count == 1 && pr59.Items[0].State == "skipped";
+                bool starterClean = !StarterEssentials.Definitions().Any(x => FirmwareExclusionGuardV1513.IsSwitchFirmware(x));
+                string sug = FirmwareExclusionGuardV1513.ManualLocalSuggestion("21.0.0");
+                bool noUrls = sug.IndexOf("http://", StringComparison.OrdinalIgnoreCase) < 0 &&
+                              sug.IndexOf("https://", StringComparison.OrdinalIgnoreCase) < 0;
+                check("59. v1.5.13 Switch system firmware hard-excluded from Push Updates, Starter Essentials, and overlay installs, with zero web download URLs",
+                    pushSkipped && starterClean && noUrls,
+                    "pushSkipped=" + pushSkipped + " starterClean=" + starterClean + " noUrls=" + noUrls);
+            }
+            catch (Exception ex) { check("59. v1.5.13 firmware exclusion", false, ex.ToString()); }
+            finally { try { if (Directory.Exists(tmp59)) Directory.Delete(tmp59, true); } catch { } }
+
+            MainWindow win60 = null;
+            try
+            {
+                // 60. Upgrade Firmware (Daybreak)... button & compatibility dialog (Compatible + Incompatible verdicts, zero web URLs)
+                win60 = new MainWindow(true);
+                win60.ShowInTaskbar = false; win60.Opacity = 0; win60.Left = -32000; win60.Show(); Pump(win60);
+                var btn60 = win60.FwUpgradeDaybreakBtnForTestV1513;
+                bool btnOk = btn60 != null && (btn60.Content ?? "").ToString().Contains("Upgrade Firmware (Daybreak)");
+
+                var mapIncompat = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Atmosphère", "20.5.0" }, { "Hekate", "21.0.0" }, { "sys-patch", "20.5.0" }, { "sigpatches", "20.5.0" }, { "nx-ovlloader", "21.0.0" }
+                };
+                var vIncompat = FirmwareCompatEvaluatorV1513.Evaluate("21.0.0", mapIncompat, null);
+                var dlgIncompat = win60.BuildDaybreakUpgradeDialogV1513("21.0.0", vIncompat, true);
+                string txtIncompat = CollectTextV1513(dlgIncompat.Content as DependencyObject);
+
+                var mapCompat = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Atmosphère", "21.0.0" }, { "Hekate", "21.0.0" }, { "sys-patch", "21.0.0" }, { "sigpatches", "21.0.0" }, { "nx-ovlloader", "21.0.0" }
+                };
+                var vCompat = FirmwareCompatEvaluatorV1513.Evaluate("21.0.0", mapCompat, null);
+                var dlgCompat = win60.BuildDaybreakUpgradeDialogV1513("21.0.0", vCompat, true);
+                string txtCompat = CollectTextV1513(dlgCompat.Content as DependencyObject);
+
+                bool incompatOk = !vIncompat.IsCompatible && txtIncompat.Contains("Incompatible — Do Not Update Yet") && txtIncompat.Contains("Daybreak") && txtIncompat.Contains("Preserve settings");
+                bool compatOk = vCompat.IsCompatible && txtCompat.Contains("Compatible — All core system mods support") && txtCompat.Contains("Daybreak");
+                bool zeroUrls60 = !txtIncompat.Contains("http://") && !txtIncompat.Contains("https://") && !txtCompat.Contains("http://") && !txtCompat.Contains("https://");
+
+                check("60. v1.5.13 Upgrade Firmware (Daybreak)... button & dialog: evaluates Atmosphère/Hekate/sys-patch/sigpatches/nx-ovlloader compatibility, shows both Incompatible (Do Not Update Yet) and Compatible verdicts + local Daybreak steps with zero web download URLs",
+                    btnOk && incompatOk && compatOk && zeroUrls60,
+                    "btnOk=" + btnOk + " incompatOk=" + incompatOk + " compatOk=" + compatOk + " zeroUrls=" + zeroUrls60);
+            }
+            catch (Exception ex) { check("60. v1.5.13 Daybreak compatibility dialog", false, ex.ToString()); }
+            finally { if (win60 != null) try { win60.Close(); } catch { } }
+
+            MainWindow win61 = null;
+            string tmp61 = Path.Combine(outDir, "tmp61_daybreak");
+            var prevZipHook61 = DaybreakInstallerV1513.AtmosphereZipPathHookForTest;
+            try
+            {
+                // 61. Missing switch/daybreak.nro detection + one-click Install Daybreak (extracts ONLY switch/daybreak.nro)
+                Directory.CreateDirectory(tmp61);
+                string sdRoot61 = Path.Combine(tmp61, "sd");
+                Directory.CreateDirectory(sdRoot61);
+                string mockZip61 = Path.Combine(tmp61, "atmosphere-1.10.0-mock.zip");
+                using (var za = System.IO.Compression.ZipFile.Open(mockZip61, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var e1 = za.CreateEntry("switch/daybreak.nro");
+                    using (var sw = new StreamWriter(e1.Open())) sw.Write("NRO0_DAYBREAK_MOCK");
+                    var e2 = za.CreateEntry("atmosphere/package3");
+                    using (var sw = new StreamWriter(e2.Open())) sw.Write("SHOULD_NOT_BE_EXTRACTED");
+                }
+                DaybreakInstallerV1513.AtmosphereZipPathHookForTest = () => mockZip61;
+
+                var sdTgt61 = new SdPushTarget(sdRoot61);
+                bool missingBefore = !DaybreakInstallerV1513.IsPresent(sdTgt61);
+                win61 = new MainWindow(true);
+                win61.ShowInTaskbar = false; win61.Opacity = 0; win61.Left = -32000; win61.Show(); Pump(win61);
+                var dlgMissing = win61.BuildDaybreakUpgradeDialogV1513("21.0.0", null, true, sdTgt61);
+                string txtMissing = CollectTextV1513(dlgMissing.Content as DependencyObject);
+                bool showsMissing = txtMissing.Contains("missing") && FindButtonByTagV1513(dlgMissing.Content as DependencyObject, "InstallDaybreakBtnV1513") != null;
+
+                string dbMsg;
+                bool installedOk = DaybreakInstallerV1513.InstallDaybreakOnly(sdTgt61, null, out dbMsg);
+                bool onlyDaybreakWritten = DaybreakInstallerV1513.IsPresent(sdTgt61) && !sdTgt61.Exists("atmosphere/package3");
+
+                var dlgPresent = win61.BuildDaybreakUpgradeDialogV1513("21.0.0", null, true, sdTgt61);
+                string txtPresent = CollectTextV1513(dlgPresent.Content as DependencyObject);
+                bool showsPresent = txtPresent.Contains("Daybreak detected (switch/daybreak.nro)") && FindButtonByTagV1513(dlgPresent.Content as DependencyObject, "InstallDaybreakBtnV1513") == null;
+
+                check("61. v1.5.13 Daybreak detection & one-click Install Daybreak: detects missing switch/daybreak.nro, shows Install Daybreak button, extracts ONLY switch/daybreak.nro from Atmosphere release zip (never writing atmosphere/package3), and reports 'Daybreak detected (switch/daybreak.nro)' once present",
+                    missingBefore && showsMissing && installedOk && onlyDaybreakWritten && showsPresent,
+                    "missing=" + missingBefore + " showsMissing=" + showsMissing + " installed=" + installedOk + " onlyDb=" + onlyDaybreakWritten + " showsPresent=" + showsPresent);
+            }
+            catch (Exception ex) { check("61. v1.5.13 Daybreak detection & install", false, ex.ToString()); }
+            finally
+            {
+                DaybreakInstallerV1513.AtmosphereZipPathHookForTest = prevZipHook61;
+                if (win61 != null) try { win61.Close(); } catch { }
+                try { if (Directory.Exists(tmp61)) Directory.Delete(tmp61, true); } catch { }
+            }
+
+
+            try
+            {
+                // 62. Blank self_update_repo defaults to SelfUpdater.DefaultRepo (twoonymice/SwitchModsAutoUpdater)
+                string rBlank = RemoteSources.ResolveSelfUpdateRepoV1513("");
+                string rWs = RemoteSources.ResolveSelfUpdateRepoV1513("   ");
+                string rCustom = RemoteSources.ResolveSelfUpdateRepoV1513("custom/fork");
+                bool ok62 = rBlank == "twoonymice/SwitchModsAutoUpdater" &&
+                            rWs == "twoonymice/SwitchModsAutoUpdater" &&
+                            rCustom == "custom/fork";
+                check("62. v1.5.13 blank self_update_repo automatically defaults to twoonymice/SwitchModsAutoUpdater (never showing 'self-update not configured')",
+                    ok62, "blank=" + rBlank + " ws=" + rWs + " custom=" + rCustom);
+            }
+            catch (Exception ex) { check("62. v1.5.13 default self_update_repo", false, ex.ToString()); }
+
+
+            MainWindow win63 = null;
+            try
+            {
+                // 63. Offline panel & its buttons stay continuously visible (never collapsed/flickered) during background refresh / connection checks while offline
+                win63 = new MainWindow(true);
+                win63.ShowInTaskbar = false; win63.Opacity = 0; win63.Left = -32000; win63.Show(); Pump(win63);
+                var core63 = win63.ConnCoreForTestV1438;
+                core63.NoteOffline(); win63.ApplyConnMonitorUiForTestV1438(); win63.EnterDisconnectedListStateV152(); Pump(win63);
+
+                bool everHidden = false;
+                var ov63 = win63.DisconnectedListOverlayForTestV152;
+                DependencyPropertyChangedEventHandler visWatcher = (s, e) => { if (ov63.Visibility != Visibility.Visible) everHidden = true; };
+                ov63.IsVisibleChanged += visWatcher;
+                try
+                {
+                    // Simulate background refresh, scan state, cache rows, connection poll, and spurious Exit call while still Offline
+                    win63.BeginScanStateForTestV1425(false); Pump(win63);
+                    win63.ShowRowsForTestV1510(new List<ComponentRow> { new ComponentRow { Component = "Atmosphère", Category = "CFW", Installed = "1.9.5" } }); Pump(win63);
+                    win63.ApplyConnMonitorUiForTestV1438(); Pump(win63);
+                    win63.ExitDisconnectedListStateV152(false); Pump(win63);
+                    win63.EndScanStateForTestV1510(); Pump(win63);
+                    win63.ApplyConnMonitorUiForTestV1438(); Pump(win63);
+                }
+                finally { ov63.IsVisibleChanged -= visWatcher; }
+
+                bool stillVis = win63.IsDisconnectedListShownForTestV152 && !win63.ModGridVisibleForTestV1510;
+                bool btnsVis = win63.EmptyStartButtonForTestV155 != null && win63.EmptyStartButtonForTestV155.Visibility == Visibility.Visible && win63.EmptyStartButtonForTestV155.IsEnabled &&
+                               win63.EmptyHowToButtonForTestV155 != null && win63.EmptyHowToButtonForTestV155.Visibility == Visibility.Visible && win63.EmptyHowToButtonForTestV155.IsEnabled &&
+                               win63.EmptyRcmPanelForTestV157 != null && win63.EmptyRcmPanelForTestV157.Visibility == Visibility.Visible &&
+                               win63.EmptyRcmQuickButtonForTestV158 != null && win63.EmptyRcmQuickButtonForTestV158.Visibility == Visibility.Visible;
+
+                // Now connect a real SD card and confirm the offline panel hides cleanly
+                core63.NoteSd("F:\\"); win63.ApplyConnMonitorUiForTestV1438(); Pump(win63);
+                bool hidesOnRealConnect = !win63.IsDisconnectedListShownForTestV152 && win63.ModGridVisibleForTestV1510;
+
+                check("63. v1.5.13 offline panel & buttons (Get Started, How to Connect, RCM detector / Inject Hekate USB Tools) stay continuously visible without flickering during background refreshes & connection checks while offline, and hide only when a real Switch connects",
+                    !everHidden && stillVis && btnsVis && hidesOnRealConnect,
+                    "everHidden=" + everHidden + " stillVis=" + stillVis + " btnsVis=" + btnsVis + " hidesOnRealConnect=" + hidesOnRealConnect);
+            }
+            catch (Exception ex) { check("63. v1.5.13 persistent offline panel", false, ex.ToString()); }
+            finally { if (win63 != null) try { win63.Close(); } catch { } }
+
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");
             File.WriteAllLines(Path.Combine(outDir, "selftest_v152.log"), log.ToArray(), Encoding.UTF8);
             return fail == 0 ? 0 : 1;
+        }
+
+        static string CollectTextV1513(DependencyObject root)
+        {
+            if (root == null) return "";
+            var sb = new StringBuilder();
+            Action<DependencyObject> walk = null;
+            walk = d =>
+            {
+                if (d == null) return;
+                var tb = d as TextBlock;
+                if (tb != null && !string.IsNullOrEmpty(tb.Text)) sb.AppendLine(tb.Text);
+                var cc = d as ContentControl;
+                if (cc != null && cc.Content is string) sb.AppendLine((string)cc.Content);
+                if (cc != null && cc.Content is DependencyObject) walk((DependencyObject)cc.Content);
+                var bdr = d as Decorator;
+                if (bdr != null && bdr.Child != null) walk(bdr.Child);
+                var pnl = d as Panel;
+                if (pnl != null) foreach (UIElement ch in pnl.Children) walk(ch);
+            };
+            walk(root);
+            return sb.ToString();
+        }
+
+        static Button FindButtonByTagV1513(DependencyObject root, string tag)
+        {
+            if (root == null) return null;
+            Button found = null;
+            Action<DependencyObject> walk = null;
+            walk = d =>
+            {
+                if (d == null || found != null) return;
+                var b = d as Button;
+                if (b != null && Equals(b.Tag, tag)) { found = b; return; }
+                var cc = d as ContentControl;
+                if (cc != null && cc.Content is DependencyObject) walk((DependencyObject)cc.Content);
+                var bdr = d as Decorator;
+                if (bdr != null && bdr.Child != null) walk(bdr.Child);
+                var pnl = d as Panel;
+                if (pnl != null) foreach (UIElement ch in pnl.Children) walk(ch);
+            };
+            walk(root);
+            return found;
+        }
+
+        class MockAtomicFtpTargetV1513 : IPushTarget, IRenameTarget
+        {
+            readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            public List<string> PutPaths = new List<string>();
+            public List<string> Renames = new List<string>();
+            public bool FailRenameOverExisting = false;
+            public bool SimulateSizeMismatch = false;
+
+            static string Norm(string rel) { return (rel ?? "").Trim('/'); }
+            public string Describe() { return "Mock Atomic FTP"; }
+            public void MakeDir(string rel) { }
+            public void Put(string rel, string localFile)
+            {
+                string k = Norm(rel);
+                PutPaths.Add(k);
+                files[k] = File.ReadAllBytes(localFile);
+            }
+            public long Size(string rel)
+            {
+                string k = Norm(rel);
+                byte[] b;
+                if (!files.TryGetValue(k, out b)) return -1;
+                return SimulateSizeMismatch ? Math.Max(0, b.Length - 1) : b.Length;
+            }
+            public string ReadText(string rel) { byte[] b; return files.TryGetValue(Norm(rel), out b) ? Encoding.UTF8.GetString(b) : null; }
+            public bool Exists(string rel) { return files.ContainsKey(Norm(rel)); }
+            public bool IsDir(string rel) { return false; }
+            public bool Get(string rel, string localFile) { byte[] b; if (!files.TryGetValue(Norm(rel), out b)) return false; File.WriteAllBytes(localFile, b); return true; }
+            public List<FsEntry> List(string rel) { return new List<FsEntry>(); }
+            public void DeleteFile(string rel) { files.Remove(Norm(rel)); }
+            public void DeleteDir(string rel) { }
+            public void Rename(string from, string to)
+            {
+                string f = Norm(from), t = Norm(to);
+                if (!files.ContainsKey(f)) throw new IOException("Source not found: " + f);
+                if (FailRenameOverExisting && files.ContainsKey(t)) throw new IOException("550 Target exists");
+                files[t] = files[f];
+                files.Remove(f);
+                Renames.Add(f + "->" + t);
+            }
         }
     }
 }

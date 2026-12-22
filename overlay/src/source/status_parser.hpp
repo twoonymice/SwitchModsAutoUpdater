@@ -563,4 +563,88 @@ inline std::vector<std::string> wrapText(const std::string& text, size_t maxChar
     return lines;
 }
 
+
+static constexpr const char* INSTALL_REQUEST_PATH = "sdmc:/ultimate/autoupdater/install_request.txt";
+static constexpr const char* INSTALL_STATUS_PATH  = "sdmc:/ultimate/autoupdater/install_status.txt";
+
+struct InstallStatus {
+    bool present = false;
+    std::string state;         // pending | in_progress | downloading | uploading | done | error
+    std::string requestId;
+    std::string currentItem;
+    int completed = 0;
+    int total = 0;
+    int percent = -1;
+    std::string message;
+    std::string skippedCore;
+    std::string skippedLarge;
+    std::string updatedUtc;
+
+    bool isActive() const {
+        return state == "in_progress" || state == "downloading" || state == "uploading";
+    }
+    bool isPending() const {
+        return state == "pending";
+    }
+    std::string signature() const {
+        return state + "|" + requestId + "|" + currentItem + "|" +
+               std::to_string(completed) + "/" + std::to_string(total) + "|" +
+               std::to_string(percent) + "|" + message + "|" + skippedCore + "|" + skippedLarge;
+    }
+};
+
+inline bool isCoreUpdateItem(const std::string& name, const std::string& updateType = "") {
+    const std::string n = toLower(name);
+    const std::string u = toLower(updateType);
+    if (n.find("atmosphere") != std::string::npos ||
+        n.find("atmosph\xc3\xa8re") != std::string::npos ||
+        n.find("hekate") != std::string::npos ||
+        n.find("ftpsrv") != std::string::npos ||
+        n.find("sys-patch") != std::string::npos ||
+        n.find("sigpatch") != std::string::npos ||
+        n.find("sysmodule") != std::string::npos ||
+        n.find("missioncontrol") != std::string::npos ||
+        n.find("ldn_mitm") != std::string::npos ||
+        n.find("sys-clk") != std::string::npos ||
+        n.find("sys-con") != std::string::npos ||
+        n.find("emuiibo") != std::string::npos ||
+        n.find("switchupdater") != std::string::npos ||
+        n.find("switch auto-updater") != std::string::npos) {
+        return true;
+    }
+    if (u.find("hekate") != std::string::npos ||
+        u.find("cfw") != std::string::npos ||
+        u.find("sysmodule") != std::string::npos ||
+        u.find("patch") != std::string::npos) {
+        return true;
+    }
+    return false;
+}
+
+inline InstallStatus readInstallStatus(const char* path = INSTALL_STATUS_PATH) {
+    InstallStatus st;
+    std::ifstream in(path);
+    if (!in.is_open()) return st;
+    st.present = true;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string k = toLower(trim(line.substr(0, eq)));
+        const std::string v = trim(line.substr(eq + 1));
+        if (k == "state") st.state = toLower(v);
+        else if (k == "request_id") st.requestId = v;
+        else if (k == "current_item") st.currentItem = v;
+        else if (k == "completed") st.completed = std::atoi(v.c_str());
+        else if (k == "total") st.total = std::atoi(v.c_str());
+        else if (k == "percent") st.percent = std::atoi(v.c_str());
+        else if (k == "message") st.message = v;
+        else if (k == "skipped_core") st.skippedCore = v;
+        else if (k == "skipped_large") st.skippedLarge = v;
+        else if (k == "updated_utc") st.updatedUtc = v;
+    }
+    return st;
+}
+
 } // namespace updater

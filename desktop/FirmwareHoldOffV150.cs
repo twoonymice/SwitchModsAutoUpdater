@@ -77,8 +77,12 @@ namespace SwitchAutoUpdater
         Border fwHoldOffBannerV150;
         TextBlock fwHoldOffTextV150;
 
+        Button fwUpgradeDaybreakBtnV1513;
+        FirmwareHoldOffResult lastFwHoldOffResultV1513;
+        Dictionary<string, string> lastFwSupportedMapV1513 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public Border FwHoldOffBannerForTestV150 { get { return fwHoldOffBannerV150; } }
         public string FwHoldOffTextForTestV150 { get { return fwHoldOffTextV150 != null ? fwHoldOffTextV150.Text : ""; } }
+        public Button FwUpgradeDaybreakBtnForTestV1513 { get { return fwUpgradeDaybreakBtnV1513; } }
 
         internal Border BuildFirmwareHoldOffBannerV150()
         {
@@ -95,6 +99,7 @@ namespace SwitchAutoUpdater
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var icon = new TextBlock
@@ -121,6 +126,31 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(fwHoldOffTextV150, 1);
             grid.Children.Add(fwHoldOffTextV150);
 
+            fwUpgradeDaybreakBtnV1513 = new Button
+            {
+                Content = "Upgrade Firmware (Daybreak)…",
+                FontSize = 11.8,
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(9, 3, 9, 3),
+                Margin = new Thickness(10, 0, 4, 0),
+                Background = new SolidColorBrush(Color.FromRgb(0x4A, 0x33, 0x14)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0x8A, 0x2B)),
+                BorderThickness = new Thickness(1),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xE6, 0xB8)),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Check core mod compatibility and view local Daybreak firmware upgrade instructions (no firmware downloads)."
+            };
+            fwUpgradeDaybreakBtnV1513.Click += (s, e) =>
+            {
+                string tfw = lastFwHoldOffResultV1513 != null ? lastFwHoldOffResultV1513.LatestFirmware : "";
+                var verdict = FirmwareCompatEvaluatorV1513.Evaluate(tfw, lastFwSupportedMapV1513, CollectInstalledSysmoduleNamesV1513());
+                var dlg = BuildDaybreakUpgradeDialogV1513(tfw, verdict, false);
+                dlg.ShowDialog();
+            };
+            Grid.SetColumn(fwUpgradeDaybreakBtnV1513, 2);
+            grid.Children.Add(fwUpgradeDaybreakBtnV1513);
+
             var closeBtn = new Button
             {
                 Content = "×",
@@ -136,7 +166,7 @@ namespace SwitchAutoUpdater
                 ToolTip = "Dismiss warning for this session"
             };
             closeBtn.Click += (s, e) => { fwHoldOffBannerV150.Visibility = Visibility.Collapsed; };
-            Grid.SetColumn(closeBtn, 2);
+            Grid.SetColumn(closeBtn, 3);
             grid.Children.Add(closeBtn);
 
             fwHoldOffBannerV150.Child = grid;
@@ -145,6 +175,7 @@ namespace SwitchAutoUpdater
 
         internal void ApplyFirmwareHoldOffV150(FirmwareHoldOffResult res)
         {
+            lastFwHoldOffResultV1513 = res;
             if (fwHoldOffBannerV150 == null || fwHoldOffTextV150 == null) return;
             if (res != null && res.ShouldHoldOff && !string.IsNullOrEmpty(res.Message))
             {
@@ -160,6 +191,7 @@ namespace SwitchAutoUpdater
 
         public FirmwareHoldOffResult ApplyFirmwareHoldOffForTestV150(string latestFw, Dictionary<string, string> supported)
         {
+            lastFwSupportedMapV1513 = supported != null ? new Dictionary<string, string>(supported, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var res = FirmwareHoldOffEvaluator.Evaluate(latestFw, supported);
             ApplyFirmwareHoldOffV150(res);
             return res;

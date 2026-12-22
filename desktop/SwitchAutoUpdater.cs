@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.12.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.12.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.13.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.13.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -817,7 +817,11 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.12";
+        public const string AppVersion = "1.5.13";
+        public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
+        {
+            return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
+        }
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1090,14 +1094,9 @@ namespace SwitchAutoUpdater
                 }
             }
 
-            if (cfg.SelfUpdateRepo.Length == 0)
+            string effectiveSelfRepo = ResolveSelfUpdateRepoV1513(cfg.SelfUpdateRepo);
             {
-                res.Log.Add("App self-update: not configured (self_update_repo is blank in updater_config.json).");
-                res.AppText = "App v" + AppVersion + " (self-update not configured)";
-            }
-            else
-            {
-                string repo = RepoFromValue(cfg.SelfUpdateRepo);
+                string repo = RepoFromValue(effectiveSelfRepo);
                 if (!IsRepoSlug(repo))
                 {
                     res.Log.Add("App self-update: '" + cfg.SelfUpdateRepo + "' is not a GitHub owner/repo — skipped.");
@@ -1318,7 +1317,7 @@ namespace SwitchAutoUpdater
             hbTimer.Start();
             // v1.2.0: watch for the overlay's "Request PC Check" flag every 10 s while idle.
             checkRequestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-            checkRequestTimer.Tick += (s, e) => PollCheckRequestAsync();
+            checkRequestTimer.Tick += (s, e) => { PollCheckRequestAsync(); PollOverlayInstallRequestAsyncV1513(); };
             checkRequestTimer.Start();
             InitConnMonitorV1438();   // v1.4.38: live background Switch connection / offline monitor
             InitEjectSdV154();        // v1.5.4: "Eject SD" button next to the connection label
@@ -1412,9 +1411,65 @@ namespace SwitchAutoUpdater
             return p;
         }
 
-        // Minimal handheld gamepad: cyan-blue left grip, dark centre screen, coral-red right grip.
+        // v1.5.13: Switch Mods page icon matches the embedded SwitchModsAutoUpdater.exe icon.
+        static System.Windows.Media.Imaging.BitmapSource cachedSwitchExeIconV1513;
+
+        public static System.Windows.Media.Imaging.BitmapSource GetSwitchExeIconSourceForTestV1513()
+        {
+            return GetSwitchExeIconSourceV1513();
+        }
+
+        static System.Windows.Media.Imaging.BitmapSource GetSwitchExeIconSourceV1513()
+        {
+            if (cachedSwitchExeIconV1513 != null) return cachedSwitchExeIconV1513;
+            try
+            {
+                string exePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                {
+                    using (var ico = System.Drawing.Icon.ExtractAssociatedIcon(exePath))
+                    {
+                        if (ico != null)
+                        {
+                            var bmp = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(
+                                ico.Handle,
+                                Int32Rect.Empty,
+                                System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                            bmp.Freeze();
+                            cachedSwitchExeIconV1513 = bmp;
+                            return cachedSwitchExeIconV1513;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         static FrameworkElement MakeHandheldIcon(double size = 16)
         {
+            var src = GetSwitchExeIconSourceV1513();
+            if (src != null)
+            {
+                var img = new System.Windows.Controls.Image
+                {
+                    Source = src,
+                    Width = size,
+                    Height = size,
+                    Stretch = Stretch.Uniform,
+                    SnapsToDevicePixels = true
+                };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                return new Viewbox
+                {
+                    Width = size,
+                    Height = size,
+                    Child = img,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    SnapsToDevicePixels = true
+                };
+            }
             var c = new Canvas { Width = 16, Height = 16 };
             c.Children.Add(IconPath("M2.5,2 L5,2 L5,14 L2.5,14 Q1,14 1,12.5 L1,3.5 Q1,2 2.5,2 Z", "#2FB6F0"));
             c.Children.Add(IconPath("M11,2 L13.5,2 Q15,2 15,3.5 L15,12.5 Q15,14 13.5,14 L11,14 Z", "#FF6B6B"));
@@ -1422,8 +1477,7 @@ namespace SwitchAutoUpdater
             c.Children.Add(IconPath("M6,3.8 L10,3.8 L10,12.2 L6,12.2 Z", "#1E2A3F"));
             c.Children.Add(new System.Windows.Shapes.Ellipse { Width = 1.8, Height = 1.8, Fill = (Brush)new BrushConverter().ConvertFromString("#D6F3FF"), Margin = new Thickness(1.9, 5, 0, 0) });
             c.Children.Add(new System.Windows.Shapes.Ellipse { Width = 1.8, Height = 1.8, Fill = (Brush)new BrushConverter().ConvertFromString("#FFE1E1"), Margin = new Thickness(12.3, 8.6, 0, 0) });
-            var vb = new Viewbox { Width = size, Height = size, Child = c, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
-            return vb;
+            return new Viewbox { Width = size, Height = size, Child = c, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
         }
 
         // v1.4.7: flat Smash cross-circle logo — white circle cut by an off-center thick vertical bar on the left
@@ -2495,6 +2549,7 @@ namespace SwitchAutoUpdater
             else ModListCacheV1423.MarkRowsLoading(pageRows);
             bool hadCachedRows = pageRows.Count > 0;
             if (!hadCachedRows && targetPage == activePage) { allRows.Clear(); ResetLiveView(); UpdateSummary(); }
+            if (isSwitchDisconnectedV152) UpdateDisconnectedListUiV152();   // v1.5.13: offline panel stays continuously visible during background refresh
 
             Task.Factory.StartNew(() =>
             {
@@ -4518,13 +4573,14 @@ namespace SwitchAutoUpdater
                 return new BundleItem { Name = r.Component, Category = (r.Category ?? "").Length > 0 ? r.Category : (e != null ? e.Category : ""), Repo = e != null ? e.Repo : "", Status = r.Status ?? "", Latest = r.Latest ?? "", Asset = e != null ? e.Asset : "", TargetPath = e != null ? e.TargetPath : "" };
             };
             var rows = allRows.Where(r => !(r.Component ?? "").Contains("(Custom / Local)")).ToList();
-            var updates = rows.Where(r => (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)).Select(mk).ToList();
-            var selected = grid.SelectedItems.OfType<ComponentRow>().Where(r => !(r.Component ?? "").Contains("(Custom / Local)")).Select(mk).ToList();
+            var updates = rows.Where(r => (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)).Select(mk).Where(b => !FirmwareExclusionGuardV1513.IsSwitchFirmware(b)).ToList();
+            var selected = grid.SelectedItems.OfType<ComponentRow>().Where(r => !(r.Component ?? "").Contains("(Custom / Local)")).Select(mk).Where(b => !FirmwareExclusionGuardV1513.IsSwitchFirmware(b)).ToList();
             List<BundleItem> everything;
             if (rows.Count > 0)
                 everything = rows.Where(r => { var b = mk(r); return b.Repo.Length > 0 || r.OnSwitch == "yes"; }).Select(mk).GroupBy(b => b.Name).Select(g => g.First()).ToList();
             else
                 everything = cat.Where(c => c.Enabled && c.Repo.Length > 0 && !CompanionBundling.IsCompanion(c)).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
+            everything = everything.Where(b => !FirmwareExclusionGuardV1513.IsSwitchFirmware(b)).ToList();
             var dlg = new BundleDialog(this, updates, selected, everything);
             dlg.ShowDialog();
         }

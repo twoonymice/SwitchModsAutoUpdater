@@ -9,6 +9,19 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.13
+
+- **Overlay-side non-core mod installs (`SwitchUpdater.ovl` 1.5.13 + PC app 1.5.13.0):**
+  - **Home Menu safety gate:** `SwitchUpdater.ovl` queries Horizon OS via `pmdmntGetApplicationProcessId` and only allows requesting live Wi-Fi installs on the Home Menu with Smash and all games closed.
+  - **Zero-network file-drop protocol:** Confirming `Install Non-Core Updates (PC Wi-Fi)` writes `sd:/ultimate/autoupdater/install_request.txt`. The PC app polls it read-only over live Wi-Fi FTP (never turning `Safely Eject SD Card` red while polling) and streams live progress back to `install_status.txt`.
+  - **Strict non-core allowlist & core refusal:** Only Smash mods, Skyline `.nro` plugins, homebrew `.nro` apps, and overlays other than `SwitchUpdater.ovl` itself are permitted over Wi-Fi FTP. Atmosphère, Hekate, `ftpsrv`, `sys-patch`, sigpatches, sysmodules, `SwitchUpdater.ovl` self-overwrites, and large packs (>= 200 MB) are routed to **Reboot to Hekate Tools** (USB SD Card mode).
+  - **Atomic temp-file FTP uploads + Do-Not-Sleep banner:** Every file uploads to `<target>.tmp_autoupdater`, verifies size, and atomically renames (`RNFR`/`RNTO`), cleaning up `.tmp_autoupdater` on disconnect. The overlay displays an **INSTALLING MODS — DO NOT SLEEP OR LAUNCH A GAME** warning banner during active transfers.
+- **Firmware exclusion & Daybreak Compatibility Guide:** Switch system firmware is hard-excluded from all automatic push/update kits (`Push Updates to Switch`, `Offline Push`, `Starter Essentials`, and overlay installs) with zero firmware download URLs. The firmware hold-off banner adds **Upgrade Firmware (Daybreak)…**, which automatically evaluates core mod compatibility (**Atmosphère**, **Hekate**, **sys-patch**, **sigpatches**, **nx-ovlloader**, and installed sysmodules), shows a color-coded **Compatible** or **Incompatible — Do Not Update Yet** verdict, lists local Daybreak steps, automatically checks for `switch/daybreak.nro`, and offers a one-click **Install Daybreak** button that extracts only `switch/daybreak.nro` from the official `Atmosphere-NX/Atmosphere` release if missing.
+- **Persistent offline panel during background refreshes:** While disconnected, background auto-refreshes, startup refreshes, and periodic connection checks never hide, collapse, or flicker the offline panel or its buttons (`Get Started / Start from Unmodded Switch`, `How to Connect?`, and the RCM detector / `Inject Hekate USB Tools` panel); it hides only when a real Switch (Wi-Fi FTP or SD card) connects.
+- **50% transparent offline panel:** Restored 50% dark-glass transparency (`#800D121C`) on the offline "Not connected" panel on both Switch Mods and Smash Mods pages so custom background artwork shows through while keeping the mod list collapsed.
+- **Automatic self-update repo default:** When `self_update_repo` is blank in `updater_config.json`, `RemoteSources.Run()` now defaults to `twoonymice/SwitchModsAutoUpdater` instead of showing `(self-update not configured)`.
+- **Switch Mods page icon matches `.exe` icon:** The Switch Mods Auto-Updater page header icon and page-switcher icon now render the exact embedded `SwitchModsAutoUpdater.exe` icon (keeping the flat white Smash cross-circle logo on Smash Mods untouched).
+
 ## What's new in v1.5.12
 
 - **Inject Hekate USB Tools:** outside Start from Unmodded, Hekate injection boots straight into Hekate USB Tools → SD Card (UMS). Before sending, the app copies the Hekate payload in memory and sets CTCaer's official payload storage bytes (`0x94=0x01`, `0x95=0x00`, `0x96=0x00`, `0x97=0x20`, `0x98=0x00`). The cached `hekate_ctcaer_*.bin` on disk is not changed. Custom `.bin` payloads sent from the toolbar **Inject Payload** dialog are never patched.
