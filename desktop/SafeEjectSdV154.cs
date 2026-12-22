@@ -3,6 +3,7 @@
 // disconnects without having been safely ejected. Windows-safe: refuses C:\ / the Windows drive / non-removable / non-root paths,
 // runs on a background thread, tries Win32 lock + dismount + eject first and falls back to the Shell "Eject" verb.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -179,6 +180,14 @@ namespace SwitchAutoUpdater
         public const string UnsafeSdRemovalTipV154 = "SD card disconnected — tip: use ⏏ Safely Eject SD Card (or Windows Safely Remove) before unplugging to help prevent Switch SD card corruption.";
 
         DockPanel connRowV156;
+        Grid connTopRowV1514;
+        internal Grid ConnTopRowForTestV1514 { get { return connTopRowV1514; } }
+        Grid connTopWrapV1514;
+        internal Grid ConnTopWrapForTestV1514 { get { return connTopWrapV1514; } }
+        Panel connDetailsStackV1514;   // v1.5.14: right header status details stack holding the connection status on top
+        internal Panel ConnDetailsStackForTestV1514 { get { return connDetailsStackV1514; } }
+        internal string TitleRowWidthForTestV1514() { try { var t = headerTitleRowV1437; double cw = 0; foreach (UIElement c in (t as Panel).Children) { var f = c as FrameworkElement; cw += f.DesiredSize.Width + f.Margin.Left + f.Margin.Right; } var lc = VisualTreeHelper.GetParent(t) as FrameworkElement; return t.ActualWidth.ToString("0.#") + "/content=" + cw.ToString("0.#") + "/left=" + (lc != null ? lc.ActualWidth.ToString("0.#") : "-"); } catch (Exception ex) { return ex.Message; } }
+        internal FrameworkElement ConnGroupForTestV1514 { get { return ejectGroupV154; } }
         internal FrameworkElement ConnRowForTestV156 { get { return connRowV156; } }
 
         // v1.5.6: the connection status label (+ Change Target) moves to a bottom row that spans the left + middle header columns,
@@ -203,22 +212,74 @@ namespace SwitchAutoUpdater
                 if (rightCol == null || leftSp == null || !leftSp.Children.Contains(busyText)) return hsGrid;
                 var parent = ejectGroupV154.Parent as Panel;
                 if (parent != null) parent.Children.Remove(ejectGroupV154);
+                // v1.5.14: the SD card / connection status group (label + Change Target) sits at the TOP of the right header
+                // status details, above Smash heartbeat, firmware, SSBU and app version. It is overlaid in the header grid
+                // (columns 0-1, top-right) instead of being a child of the narrow details column, so on narrow windows it can
+                // extend left into the free space beside the title and wrap onto fewer lines. The details get a top margin
+                // equal to the group's height so nothing overlaps.
+                var infoWrapV1514 = parent as WrapPanel;
+                if (infoWrapV1514 != null)
+                {
+                    connDetailsStackV1514 = infoWrapV1514;
+                    ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Right;
+                    ejectGroupV154.VerticalAlignment = VerticalAlignment.Top;
+                    ejectGroupV154.Margin = new Thickness(0, 2, 16, 0);
+                    Grid.SetRow(ejectGroupV154, 0);
+                    Grid.SetColumn(ejectGroupV154, 0);
+                    Grid.SetColumnSpan(ejectGroupV154, 2);
+                    System.Windows.Controls.Panel.SetZIndex(ejectGroupV154, 5);
+                    hs.Children.Add(ejectGroupV154);
+                    hs.LayoutUpdated += delegate
+                    {
+                        try
+                        {
+                            double detailsW = infoWrapV1514.ActualWidth;
+                            double ext = 0;
+                            var lc = leftCol as FrameworkElement;
+                            if (lc != null && headerTitleRowV1437 != null)
+                            {
+                                double titleContentW = 0;
+                                var trp = headerTitleRowV1437 as Panel;
+                                if (trp != null) foreach (UIElement tc in trp.Children) { var tf = tc as FrameworkElement; if (tf != null && tf.Visibility != Visibility.Collapsed) titleContentW += tf.DesiredSize.Width + tf.Margin.Left + tf.Margin.Right; }
+                                else titleContentW = headerTitleRowV1437.DesiredSize.Width;
+                                titleContentW += headerTitleRowV1437.Margin.Left + headerTitleRowV1437.Margin.Right;
+                                ext = lc.ActualWidth - titleContentW - 24;
+                                if (ext < 0) ext = 0;
+                            }
+                            double w = detailsW + ext - 16;
+                            if (w > 40 && (double.IsNaN(ejectGroupV154.MaxWidth) || Math.Abs(ejectGroupV154.MaxWidth - w) > 0.5)) ejectGroupV154.MaxWidth = w;
+                            // narrow details column: smaller connection text so the full message wraps onto fewer, shorter lines
+                            double wantFont = w < 300 ? 9.5 : 13;
+                            if (linkText != null && Math.Abs(linkText.FontSize - wantFont) > 0.1) linkText.FontSize = wantFont;
+                            double gh = ejectGroupV154.ActualHeight + ejectGroupV154.Margin.Top + 2;
+                            var m = infoWrapV1514.Margin;
+                            if (gh > 4 && Math.Abs(m.Top - gh) > 0.5) infoWrapV1514.Margin = new Thickness(m.Left, gh, m.Right, m.Bottom);
+                        }
+                        catch { }
+                    };
+                }
+                if (connDetailsStackV1514 == null)
+                {
                 hs.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 hs.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 Grid.SetRowSpan(rightCol, 2);
-                leftSp.Children.Remove(busyText);
+                }
+                if (connDetailsStackV1514 == null) leftSp.Children.Remove(busyText);   // v1.5.14: busy/status text stays below Push Updates
                 busyText.VerticalAlignment = VerticalAlignment.Center;
-                ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Right;
-                ejectGroupV154.VerticalAlignment = VerticalAlignment.Center;
-                ejectGroupV154.Margin = new Thickness(12, 0, 16, 0);
                 connRowV156 = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 1, 0, 0) };
-                DockPanel.SetDock(ejectGroupV154, Dock.Right);
-                connRowV156.Children.Add(ejectGroupV154);
-                connRowV156.Children.Add(busyText);
-                Grid.SetRow(connRowV156, 1);
+                if (connDetailsStackV1514 == null)
+                {
+                    ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Right;
+                    ejectGroupV154.VerticalAlignment = VerticalAlignment.Center;
+                    ejectGroupV154.Margin = new Thickness(12, 0, 16, 0);
+                    DockPanel.SetDock(ejectGroupV154, Dock.Right);
+                    connRowV156.Children.Add(ejectGroupV154);
+                }
+                if (connDetailsStackV1514 == null) connRowV156.Children.Add(busyText);
+                if (connDetailsStackV1514 == null) Grid.SetRow(connRowV156, 1);
                 Grid.SetColumn(connRowV156, 0);
                 Grid.SetColumnSpan(connRowV156, 2);
-                hs.Children.Add(connRowV156);
+                if (connDetailsStackV1514 == null) hs.Children.Add(connRowV156);
                 return hs;
             }
             catch { return hsGrid; }

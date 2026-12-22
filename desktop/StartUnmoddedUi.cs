@@ -1524,6 +1524,7 @@ namespace SwitchAutoUpdater
             RefreshInjectEnabled();
         }
 
+        public void AddCustomPayloadForTestV1514(string path) { AddCustomPayload(path); }   // v1.5.14 self-test hook (same as Browse .bin…)
         void AddCustomPayload(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;

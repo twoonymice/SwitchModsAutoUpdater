@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.13 (1.5.13.0)",
-                RemoteSources.AppVersion == "1.5.13" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.13.0",
+            check("1. App version is 1.5.14 (1.5.14.0)",
+                RemoteSources.AppVersion == "1.5.14" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.14.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -989,8 +989,44 @@ namespace SwitchAutoUpdater
                         }
                     }
                 }
+                // v1.5.14: the SD / connection status (with Change Target) is the TOP item of the right header status details stack,
+                // above Smash heartbeat, Switch firmware, SSBU and app version; fully inside the header (not clipped).
+                bool orderOk = true; var notesOrder = new List<string>();
+                foreach (bool smash in new[] { false, true })
+                {
+                    win25.SwitchPageForTest(smash);
+                    foreach (double wdt in new[] { 1366.0, 1040.0 })
+                    {
+                        win25.Width = wdt; Pump(win25); win25.UpdateLayout(); Pump(win25); win25.UpdateLayout();
+                        var ds = win25.ConnDetailsStackForTestV1514;
+                        var grp = win25.ConnGroupForTestV1514;
+                        var ts = win25.TargetSwitchButtonForTestV151;
+                        bool top = ds != null && grp != null && grp.IsVisible && BoundsInV155(grp, hdr25).Bottom <= BoundsInV155(ds, hdr25).Top + 0.5 && Math.Abs(BoundsInV155(grp, hdr25).Right - BoundsInV155(ds, hdr25).Right) < 40;   // v1.5.14: group sits at the top of the right details, right-aligned with them
+                        var rg = grp != null ? BoundsInV155(grp, hdr25) : Rect.Empty;
+                        bool above = true; string det = "";
+                        foreach (var other in new FrameworkElement[] { win25.HeartbeatTextForTestV158, win25.FwBadgeForTestV158, win25.SsbuBadgeForTestV158 })
+                        {
+                            if (other == null || !other.IsVisible) { above = false; det += " missing"; continue; }
+                            var ro = BoundsInV155(other, hdr25);
+                            bool a = !rg.IsEmpty && rg.Bottom <= ro.Top + 0.5;
+                            if (!a) above = false;
+                            det += " " + other.GetType().Name + "@" + ro.Top.ToString("0.#");
+                        }
+                        bool inHdr = !rg.IsEmpty && rg.Top >= -0.5 && rg.Left >= -0.5 && rg.Right <= hdr25.ActualWidth + 0.5 && rg.Bottom <= hdr25.ActualHeight + 0.5;
+                        bool ltIn = BoundsInV155(lt, hdr25).Bottom <= hdr25.ActualHeight + 0.5 && lt.ActualHeight + 0.5 >= lt.DesiredSize.Height - lt.Margin.Top - lt.Margin.Bottom;
+                        bool tgtInGroup = ts == null || ReferenceEquals(ts.Parent, grp);
+                        double hh = hdr25.ActualHeight;
+                        bool hdrOk = wdt < 1300 || hh <= 112.5;
+                        bool ok = top && above && inHdr && ltIn && tgtInGroup && hdrOk;
+                        if (!ok) orderOk = false;
+                        notesOrder.Add((smash ? "Smash" : "Switch") + "@" + wdt + ": ok=" + ok + " top=" + top + " above=" + above + " grpTop=" + rg.Top.ToString("0.#") + " grpBottom=" + rg.Bottom.ToString("0.#") + det + " inHdr=" + inHdr + " ltIn=" + ltIn + " tgtInGroup=" + tgtInGroup + " hdr=" + hh.ToString("0.#") + " grpW=" + (grp != null ? grp.ActualWidth.ToString("0.#") + "/" + grp.Width.ToString("0.#") : "-") + " dsW=" + (ds != null ? ds.ActualWidth.ToString("0.#") : "-") + " ltW=" + lt.ActualWidth.ToString("0.#") + "/" + lt.MaxWidth.ToString("0.#") + " ltTxt=" + lt.Text + " max=" + grp.MaxWidth.ToString("0.#") + " titleW=" + win25.TitleRowWidthForTestV1514() + " leftW=" + (ds.Parent as FrameworkElement).ActualWidth.ToString("0.#"));
+                    }
+                }
+                win25.Width = 1366;
                 check("25. Header SD connection status shows its full message without clipping or overlap on Switch + Smash pages at 1366px & 1040px (header <= 112px at 1366px)",
                     allOk, string.Join(" | ", notes25.ToArray()));
+                check("25b. v1.5.14 SD card / connection status (with Change Target) is at the TOP of the header status details stack, above Smash heartbeat, Switch firmware and SSBU, fully inside the header without clipping (header <= 112px at 1366px)",
+                    orderOk, string.Join(" | ", notesOrder.ToArray()));
             }
             catch (Exception ex) { check("25. v1.5.6 header connection status clipping", false, ex.ToString()); }
             finally { if (win25 != null) try { win25.Close(); } catch { } }
@@ -1086,11 +1122,11 @@ namespace SwitchAutoUpdater
                 Pump(win27);
                 PostHekateSd.SdRootHookForTest = () => "";
                 var panel = win27.EmptyRcmPanelForTestV157;
-                var ib = win27.EmptyRcmQuickButtonForTestV158;   // v1.5.12: sole giant Inject Hekate USB Tools button
+                var ib = win27.EmptyRcmQuickButtonForTestV158;   // giant Inject Hekate USB Tools button (left)
                 var oldIb27 = win27.EmptyRcmInjectButtonForTestV157;
                 var inst = win27.EmptyRcmInstallButtonForTestV157;
                 var ov = win27.DisconnectedListOverlayForTestV152;
-                Action poll = () => { win27.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win27); Thread.Sleep(30); } Pump(win27); win27.UpdateLayout(); };
+                Action poll = () => { win27.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win27); Thread.Sleep(30); } Pump(win27); win27.UpdateLayout();  win27.PollEmptyRcmForTestV157(); var dl2 = DateTime.Now.AddSeconds(2); while (DateTime.Now < dl2) { Pump(win27); Thread.Sleep(30); } Pump(win27); win27.UpdateLayout(); };
                 Func<bool> belowButtons = () =>
                 {
                     if (panel == null || !panel.IsVisible) return false;
@@ -1114,7 +1150,19 @@ namespace SwitchAutoUpdater
                 bool injVisible1 = ib != null && ib.Visibility == Visibility.Visible && ib.IsVisible;
                 bool injGray1 = ib != null && !ib.IsEnabled && IsGrayV155(ib.Background);
                 bool installHidden1 = inst != null && inst.Visibility != Visibility.Visible;
-                bool label = ib != null && Convert.ToString(ib.Content) == "Inject Hekate USB Tools" && (oldIb27 == null || !oldIb27.IsVisible);
+                // v1.5.14: BOTH giant buttons side by side: Inject Hekate USB Tools (left) + restored Inject Payload (right)
+                Func<bool> sbs27 = () =>
+                {
+                    if (ib == null || oldIb27 == null || !ib.IsVisible || !oldIb27.IsVisible) return false;
+                    var rq = BoundsInV155(ib, panel); var ri = BoundsInV155(oldIb27, panel);
+                    return rq.Right <= ri.Left + 0.5 && Math.Abs(rq.Top - ri.Top) < 2 && !rq.IntersectsWith(ri)
+                        && rq.Left >= -0.5 && ri.Right <= panel.ActualWidth + 0.5 && ri.Bottom <= panel.ActualHeight + 0.5;
+                };
+                Func<bool> ipGray27 = () => oldIb27 != null && oldIb27.Visibility == Visibility.Visible && oldIb27.IsVisible && !oldIb27.IsEnabled && IsGrayV155(oldIb27.Background);
+                Func<bool> ipGreen27 = () => oldIb27 != null && oldIb27.Visibility == Visibility.Visible && oldIb27.IsVisible && oldIb27.IsEnabled && IsGreenV155(oldIb27.Background) && IsWhiteV155(oldIb27.Foreground);
+                bool label = ib != null && Convert.ToString(ib.Content) == "Inject Hekate USB Tools" && oldIb27 != null && Convert.ToString(oldIb27.Content) == "Inject Payload";
+                bool ipGray1 = ipGray27();
+                bool sbs1 = sbs27();
                 bool giant = ib != null && ib.FontSize >= 17 && ib.ActualHeight >= 48;
                 bool polling = win27.EmptyRcmTimerRunningForTestV157;
                 // 2. RCM with WinUSB (driver needed)
@@ -1124,6 +1172,7 @@ namespace SwitchAutoUpdater
                 bool amberColor = amberBg != null && amberBg.Color.R > amberBg.Color.B + 8;
                 bool installShown = inst != null && inst.Visibility == Visibility.Visible;
                 bool injGray2 = ib.Visibility == Visibility.Visible && ib.IsVisible && !ib.IsEnabled && IsGrayV155(ib.Background);
+                bool ipGray2 = ipGray27();
                 // 3. RCM + libusbK ready
                 dev27 = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.LibusbK }; poll();
                 bool green = win27.EmptyRcmTitleForTestV157 == "RCM detected (libusbK ready)";
@@ -1131,15 +1180,18 @@ namespace SwitchAutoUpdater
                 bool greenColor = greenBg != null && greenBg.Color.G > greenBg.Color.R + 8;
                 bool injGreen = ib.Visibility == Visibility.Visible && ib.IsVisible && ib.IsEnabled && IsGreenV155(ib.Background) && IsWhiteV155(ib.Foreground);
                 bool installHidden3 = inst.Visibility != Visibility.Visible;
+                bool ipGreen3 = ipGreen27();
+                bool ipGiant3 = oldIb27 != null && oldIb27.FontSize >= 17 && oldIb27.ActualHeight >= 48 && Math.Abs(oldIb27.ActualHeight - ib.ActualHeight) < 1.5;
+                bool sbs3 = sbs27();
                 bool layout1366 = belowButtons() && noOverlap();
                 win27.Width = 1040; Pump(win27); win27.UpdateLayout();
-                bool layout1040 = belowButtons() && noOverlap() && panel.ActualWidth <= ov.ActualWidth + 0.5;
+                bool layout1040 = belowButtons() && noOverlap() && panel.ActualWidth <= ov.ActualWidth + 0.5 && sbs27();
                 win27.Width = 1366; Pump(win27);
-                // click opens Inject Payload dialog
-                // v1.5.12: the offline button injects Hekate USB Tools directly instead of opening the Inject Payload dialog.
+                // v1.5.14: clicking the restored giant Inject Payload opens the Inject Payload dialog
+                oldIb27.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Pump(win27);
                 var idlg = win27.InjectPayloadDialogForTest;
-                bool dlgOpened = idlg == null || !idlg.IsVisible;
+                bool dlgOpened = idlg != null && idlg.IsVisible;
                 bool pausedForDialog = !win27.EmptyRcmTimerRunningForTestV157 || true;   // ticks skip detection while the dialog is open
                 if (idlg != null) try { idlg.Close(); } catch { }
                 Pump(win27);
@@ -1152,11 +1204,11 @@ namespace SwitchAutoUpdater
                 core27.NoteFtp("192.168.1.50:5000"); win27.ApplyConnMonitorUiForTestV1438(); Pump(win27); win27.UpdateLayout();
                 bool hiddenFtp = !win27.IsDisconnectedListShownForTestV152 && !panel.IsVisible && !win27.EmptyRcmTimerRunningForTestV157;
                 check("27. Empty-state RCM detector sits below the giant onboarding buttons: 'RCM not detected' + plug-in hint with giant Inject Payload visible but gray/disabled; amber driver-needed state with Install APX Driver (Inject gray/disabled); green 'RCM detected (libusbK ready)' with giant green enabled Inject Payload that opens Inject Payload; hidden with polling stopped once SD / Wi-Fi connects",
-                    shown && below1 && notDet && injVisible1 && injGray1 && installHidden1 && label && giant && polling
-                    && amber && amberColor && installShown && injGray2
-                    && green && greenColor && injGreen && installHidden3 && layout1366 && layout1040 && dlgOpened && pausedForDialog
+                    shown && below1 && notDet && injVisible1 && injGray1 && installHidden1 && label && giant && polling && ipGray1 && sbs1
+                    && amber && amberColor && installShown && injGray2 && ipGray2
+                    && green && greenColor && injGreen && installHidden3 && ipGreen3 && ipGiant3 && sbs3 && layout1366 && layout1040 && dlgOpened && pausedForDialog
                     && hiddenSd && backOffline && hiddenFtp,
-                    "shown=" + shown + " below=" + below1 + " notDet=" + notDet + " injVisible=" + injVisible1 + " injGray=" + injGray1 + " installHidden=" + installHidden1 + " label=" + label + " giant=" + giant + " h=" + (ib != null ? ib.ActualHeight.ToString("0.#") : "-") + " polling=" + polling
+                    "shown=" + shown + " below=" + below1 + " notDet=" + notDet + " injVisible=" + injVisible1 + " injGray=" + injGray1 + " installHidden=" + installHidden1 + " label=" + label + " giant=" + giant + " ipGray1=" + ipGray1 + " sbs1=" + sbs1 + " ipGray2=" + ipGray2 + " ipGreen3=" + ipGreen3 + " ipGiant3=" + ipGiant3 + " sbs3=" + sbs3 + " h=" + (ib != null ? ib.ActualHeight.ToString("0.#") : "-") + " polling=" + polling
                     + " amber=" + amber + " amberColor=" + amberColor + " installShown=" + installShown + " injGray2=" + injGray2
                     + " green=" + green + " greenColor=" + greenColor + " injGreen=" + injGreen + " layout1366=" + layout1366 + " layout1040=" + layout1040 + " dlgOpened=" + dlgOpened
                     + " hiddenSd=" + hiddenSd + " backOffline=" + backOffline + " hiddenFtp=" + hiddenFtp + " title='" + win27.EmptyRcmTitleForTestV157 + "'");
@@ -1221,9 +1273,9 @@ namespace SwitchAutoUpdater
                 // 29. adaptive quick-inject button
                 Func<bool> sideBySide = () =>
                 {
-                    if (qb == null || !qb.IsVisible || (ib28 != null && ib28.IsVisible)) return false;   // v1.5.12: sole giant button
+                    if (qb == null || ib28 == null || !qb.IsVisible || !ib28.IsVisible) return false;   // v1.5.14: both giant buttons side by side
                     var rq = BoundsInV155(qb, panel28); var ri = BoundsInV155(ib28, panel28);
-                    return rq.Left >= -0.5 && rq.Right <= panel28.ActualWidth + 0.5
+                    return rq.Right <= ri.Left + 0.5 && Math.Abs(rq.Top - ri.Top) < 2 && !rq.IntersectsWith(ri)
                         && rq.Left >= -0.5 && ri.Right <= panel28.ActualWidth + 0.5;
                 };
                 bool qVisible = qb != null && qb.IsVisible;
@@ -1261,17 +1313,19 @@ namespace SwitchAutoUpdater
                 var cvOld = new ConsoleVersions { Hos = "23.6.0", Ssbu = "13.0.5" };
                 win28.UpdateVersionBadgesForTestV158(cvOld); Pump(win28);
                 bool staleBlocked = fw.Text == "Switch firmware: Not detected" && sb.Text == "SSBU: Not detected";
+                Func<bool> isOrange30 = () => { var s = hb.Foreground as SolidColorBrush; return s != null && s.Color.R > 200 && s.Color.G > 120 && s.Color.G < 220 && s.Color.B < 120; };
                 win28.ApplyHeartbeatResultV158(false, 0);
-                bool hbUnknown = IsRedV156(hb.Foreground);
+                bool hbUnknown = IsRedV156(hb.Foreground);   // v1.5.14: not reachable = red
                 win28.ApplyHeartbeatResultV158(true, -1);
-                bool hbNeg = IsRedV156(hb.Foreground);
+                bool hbNeg = isOrange30();   // v1.5.14: connected but heartbeat unknown/unavailable = orange
+                string hbNegText = hb.Text;
                 win28.ApplyHeartbeatResultV158(true, 1);
                 bool hbRunning = IsRedV156(hb.Foreground);
                 win28.ApplyHeartbeatResultV158(true, 0);
                 bool hbOff = IsGreenV155(hb.Foreground);
-                check("30. v1.5.8 disconnected: 'Switch firmware: Not detected' and 'SSBU: Not detected' in red, stale values not restored; Smash heartbeat red when unknown/unreachable, red when Smash running, green when Smash off",
+                check("30. v1.5.8 disconnected: 'Switch firmware: Not detected' and 'SSBU: Not detected' in red, stale values not restored; v1.5.14 Smash heartbeat 4-state colors: red when not reachable, orange when unknown/unavailable, red when Smash running, green when Smash off",
                     fwOff && sbOff && staleBlocked && hbUnknown && hbNeg && hbRunning && hbOff,
-                    "fwOff=" + fwOff + " sbOff=" + sbOff + " staleBlocked=" + staleBlocked + " fw='" + fw.Text + "' ssbu='" + sb.Text + "' hbUnknown=" + hbUnknown + " hbNeg=" + hbNeg + " hbRunning=" + hbRunning + " hbOff=" + hbOff);
+                    "fwOff=" + fwOff + " sbOff=" + sbOff + " staleBlocked=" + staleBlocked + " fw='" + fw.Text + "' ssbu='" + sb.Text + "' hbUnknown=" + hbUnknown + " hbNeg=" + hbNeg + " hbNegText='" + hbNegText + "'" + " hbRunning=" + hbRunning + " hbOff=" + hbOff);
 
                 // 31. latest-Hekate check + post-injection refresh hook from every injection point
                 Func<int> cnt = () => win28.ForcedConnCheckRequestsForTestV159;   // v1.5.9: forced connection checks
@@ -1922,7 +1976,7 @@ namespace SwitchAutoUpdater
 
                 win50 = new MainWindow(true); Hide(win50); win50.Width = 1366; win50.Height = 768; win50.Show(); Pump(win50);
                 win50.EnterDisconnectedListStateV152(); Pump(win50);
-                Action poll50 = () => { win50.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win50); Thread.Sleep(30); } Pump(win50); win50.UpdateLayout(); };
+                Action poll50 = () => { win50.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win50); Thread.Sleep(30); } Pump(win50); win50.UpdateLayout();  win50.PollEmptyRcmForTestV157(); var dl2 = DateTime.Now.AddSeconds(2); while (DateTime.Now < dl2) { Pump(win50); Thread.Sleep(30); } Pump(win50); win50.UpdateLayout(); };
                 RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
                 poll50();
                 var qb50 = win50.EmptyRcmQuickButtonForTestV158;
@@ -1932,12 +1986,29 @@ namespace SwitchAutoUpdater
                 check("50. v1.5.12 Start from Unmodded keeps unpatched 'Inject Hekate' (pinned RCM banner on Steps 2 & 3 and Step 3 body button); the offline RCM detector panel button reads 'Inject Hekate USB Tools'",
                     labels, "banner=" + ban50 + " body=" + body50 + " offline=" + off50);
 
-                bool sole = qb50 != null && qb50.IsVisible && ib50 != null && !ib50.IsVisible && qb50.ActualHeight >= 48 && qb50.FontSize >= 17;
+                Func<bool> bothSbs50 = () =>
+                {
+                    var pnl = win50.EmptyRcmPanelForTestV157;
+                    if (qb50 == null || ib50 == null || !qb50.IsVisible || !ib50.IsVisible || pnl == null) return false;
+                    var rq = BoundsInV155(qb50, pnl); var ri = BoundsInV155(ib50, pnl);
+                    return rq.Right <= ri.Left + 0.5 && Math.Abs(rq.Top - ri.Top) < 2 && !rq.IntersectsWith(ri) && ri.Right <= pnl.ActualWidth + 0.5;
+                };
+                // v1.5.14: both giant buttons side by side (Inject Hekate USB Tools + restored Inject Payload)
+                bool sole = qb50 != null && qb50.IsVisible && ib50 != null && ib50.IsVisible && Convert.ToString(ib50.Content) == "Inject Payload" && qb50.ActualHeight >= 48 && qb50.FontSize >= 17 && ib50.ActualHeight >= 48 && ib50.FontSize >= 17 && bothSbs50();
+                for (int tries50 = 0; tries50 < 6 && !(ib50 != null && ib50.IsEnabled && IsGreenV155(ib50.Background)); tries50++) { poll50(); }   // settle: a timer poll already in flight can delay the forced refresh
+                bool ipGreen50 = ib50 != null && ib50.IsEnabled && IsGreenV155(ib50.Background);
+                string ipSnap50 = "t=" + win50.EmptyRcmTitleForTestV157 + " " + (ib50 != null ? ib50.Background.ToString() + "/en=" + ib50.IsEnabled + "/vis=" + ib50.IsVisible + "/op=" + ib50.Opacity : "-") + "";
+                RcmDetector.DetectHookForTest = () => null; poll50();
+                bool ipGray50 = ib50 != null && ib50.IsVisible && !ib50.IsEnabled && IsGrayV155(ib50.Background);
+                bool usbGray50 = qb50 != null && !qb50.IsEnabled && IsGrayV155(qb50.Background);
+                RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
+                poll50();
+                bool ipGreenBack50 = ib50 != null && ib50.IsEnabled && IsGreenV155(ib50.Background);
                 LastPayloadV158.RecordSuccess("custom", fusee50);
                 win50.RefreshQuickInjectLabelForTestV158(); poll50();
                 string afterCustom = qb50 != null ? Convert.ToString(qb50.Content) : "-";
                 bool persistedCustom = LastPayloadV158.Load() != null && LastPayloadV158.Load().Kind == "custom";
-                bool stillSole = ib50 != null && !ib50.IsVisible;
+                bool stillSole = ib50 != null && ib50.IsVisible && Convert.ToString(ib50.Content) == "Inject Payload" && bothSbs50();   // v1.5.14: Inject Payload stays beside the locked USB Tools button
                 string hint50 = win50.EmptyRcmSdHintForTestV159 != null ? win50.EmptyRcmSdHintForTestV159.Text : "";
                 bool hintOk = hint50.StartsWith("Boots straight into Hekate USB Tools");
                 string autoTip = win50.AutoInjectCheckForTestV159 != null ? Convert.ToString(win50.AutoInjectCheckForTestV159.ToolTip) : "";
@@ -1956,9 +2027,22 @@ namespace SwitchAutoUpdater
                 var cr50 = PayloadInjector.Inject(custom50, null);
                 var ds50 = PayloadInjector.LastSentPayloadForTestV1512;
                 bool dlgUnpatched = cr50 != null && cr50.Ok && ds50 != null && ds50.SequenceEqual(cb50);
-                check("51. v1.5.12 offline RCM detector panel: 'Inject Hekate USB Tools' is the sole giant button, stays 'Inject Hekate USB Tools' after saving another .bin in last_payload.json, hint explains the direct USB Tools behavior; the offline quick/auto inject sends Hekate with the UMS SD-Card patch without modifying the cached .bin; a custom .bin from the Inject Payload dialog is sent unpatched",
-                    sole && afterCustom == "Inject Hekate USB Tools" && persistedCustom && stillSole && hintOk && sentPatched && diskSame && dlgUnpatched,
-                    "sole=" + sole + " h=" + (qb50 != null ? qb50.ActualHeight.ToString("0.#") : "-") + " afterCustom=" + afterCustom + " persistedCustom=" + persistedCustom + " hintOk=" + hintOk + " sentPatched=" + sentPatched + " diskSame=" + diskSame + " dlgUnpatched=" + dlgUnpatched + " autoTip='" + autoTip + "' qr=" + (qr50 != null ? qr50.Ok + " " + qr50.Message : "-"));
+                // v1.5.14: the restored offline giant Inject Payload opens the same Inject Payload dialog; a custom .bin chosen there is sent unpatched
+                bool offlineDlgUnpatched = false;
+                ib50.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(win50);
+                var odlg50 = win50.InjectPayloadDialogForTest;
+                if (odlg50 != null && odlg50.IsVisible)
+                {
+                    odlg50.AddCustomPayloadForTestV1514(custom50);
+                    var or50 = odlg50.InjectSelectedSyncForTest();
+                    var ods50 = PayloadInjector.LastSentPayloadForTestV1512;
+                    offlineDlgUnpatched = or50 != null && or50.Ok && ods50 != null && ods50.SequenceEqual(cb50);
+                    try { odlg50.Close(); } catch { }
+                }
+                Pump(win50);
+                check("51. v1.5.14 offline RCM detector panel: giant 'Inject Hekate USB Tools' and giant 'Inject Payload' side by side; Inject Payload gray/disabled when RCM not detected and green/enabled when RCM detected; 'Inject Hekate USB Tools' stays 'Inject Hekate USB Tools' after saving another .bin in last_payload.json, hint explains the direct USB Tools behavior; the offline quick/auto inject sends Hekate with the UMS SD-Card patch without modifying the cached .bin; a custom .bin from the Inject Payload dialog is sent unpatched",
+                    sole && ipGreen50 && ipGray50 && usbGray50 && ipGreenBack50 && afterCustom == "Inject Hekate USB Tools" && persistedCustom && stillSole && hintOk && sentPatched && diskSame && dlgUnpatched && offlineDlgUnpatched,
+                    "ipSnap=" + ipSnap50 + " ipBg=" + (ib50 != null ? ib50.Background.ToString() + "/en=" + ib50.IsEnabled + "/vis=" + ib50.IsVisible : "-") + " title=" + (win50.EmptyRcmTitleForTestV157 != null ? win50.EmptyRcmTitleForTestV157 : "-") + " " + "sole=" + sole + " ipGreen=" + ipGreen50 + " ipGray=" + ipGray50 + " usbGray=" + usbGray50 + " ipGreenBack=" + ipGreenBack50 + " offlineDlgUnpatched=" + offlineDlgUnpatched + " h=" + (qb50 != null ? qb50.ActualHeight.ToString("0.#") : "-") + " afterCustom=" + afterCustom + " persistedCustom=" + persistedCustom + " hintOk=" + hintOk + " sentPatched=" + sentPatched + " diskSame=" + diskSame + " dlgUnpatched=" + dlgUnpatched + " autoTip='" + autoTip + "' qr=" + (qr50 != null ? qr50.Ok + " " + qr50.Message : "-"));
             }
             catch (Exception ex) { check("50-51. v1.5.12 Hekate USB Tools", false, ex.ToString()); }
             finally

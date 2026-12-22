@@ -320,7 +320,10 @@ namespace SwitchAutoUpdater
             // v1.5.6: measure against the WrapPanel that holds the connection label, NOT the label's direct parent. Since v1.5.4 the
             // label sits in a horizontal StackPanel that sizes itself to its children, so capping to that parent's width fed back
             // into itself and shrank the label on every layout pass (down to ~38px, showing only "● S…").
-            if (connRowV156 != null) linkInfoPanelV1438 = connRowV156;   // v1.5.6: full-width connection row
+            if (connTopRowV1514 != null) linkInfoPanelV1438 = connTopRowV1514;   // v1.5.14: top header row spanning left + middle columns
+            else if (connTopWrapV1514 != null) linkInfoPanelV1438 = connTopWrapV1514;   // v1.5.14: full-width top header row (left + middle columns)
+            else if (connDetailsStackV1514 != null) linkInfoPanelV1438 = connDetailsStackV1514;   // v1.5.14: top of the right header details stack
+            else if (connRowV156 != null) linkInfoPanelV1438 = connRowV156;   // v1.5.6: full-width connection row
             else if (linkInfoPanelV1438 == null || !(linkInfoPanelV1438 is WrapPanel))
             {
                 DependencyObject d = linkText;

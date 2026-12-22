@@ -106,8 +106,8 @@ namespace SwitchAutoUpdater
         void AddQuickInjectButtonV158(StackPanel btnRow)
         {
             emptyRcmQuickBtnV158 = MakeEmptyRcmButtonV157("Inject Hekate USB Tools", Color.FromRgb(0x2E, 0xB8, 0x6B));
-            emptyRcmQuickBtnV158.MinWidth = 300;   // v1.5.12: single giant button
-            emptyRcmQuickBtnV158.Margin = new Thickness(0);
+            emptyRcmQuickBtnV158.MinWidth = 300;   // fits the locked "Inject Hekate USB Tools" label
+            emptyRcmQuickBtnV158.Margin = new Thickness(0, 0, 12, 0);   // v1.5.14: side by side with the restored giant Inject Payload
             emptyRcmQuickBtnV158.Template = MakeEjectTemplateSharedV155();
             ToolTipService.SetShowOnDisabled(emptyRcmQuickBtnV158, true);
             emptyRcmQuickBtnV158.Click += (s, e) => StartQuickInjectV158();
@@ -201,9 +201,11 @@ namespace SwitchAutoUpdater
         public TextBlock HeartbeatTextForTestV158 { get { return hbText; } }
         public void UpdateVersionBadgesForTestV158(ConsoleVersions cv) { UpdateVersionBadges(cv); }
         // Applies the same heartbeat result mapping as RefreshHeartbeatAsync (r: 1 = Smash running, 0 = off, <0 = unknown).
+        // v1.5.14 colors: green = Smash off (safe), orange = unknown / heartbeat unavailable, red = not reachable or Smash running.
         internal void ApplyHeartbeatResultV158(bool online, int r)
         {
-            if (!online || r < 0) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Red; }
+            if (!online) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Red; }
+            else if (r < 0) { hbText.Text = "Smash Heartbeat: unknown (heartbeat unavailable)"; hbText.Foreground = Amber; }
             else if (r == 1) { hbText.Text = "Smash Heartbeat: Smash Running — plugin push paused"; hbText.Foreground = Red; }
             else { hbText.Text = "Smash Heartbeat: Home Menu / Safe to push"; hbText.Foreground = Green; }
         }

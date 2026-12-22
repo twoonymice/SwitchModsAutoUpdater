@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.13.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.13.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.14.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.14.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -220,6 +220,10 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
+            if (args.Length >= 2 && args[0] == "--test-v1514")
+            {
+                return SelfTestV1514.Run(Path.GetFullPath(args[1]));
+            }
             if (args.Length >= 2 && args[0] == "--test-v152")
             {
                 return SelfTestV152.Run(Path.GetFullPath(args[1]));
@@ -817,7 +821,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.13";
+        public const string AppVersion = "1.5.14";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1300,6 +1304,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => StartupAfterRender()));
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => CheckMultiSourceTargetsV151(true)));   // v1.5.1
             };
+            Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };   // v1.5.14: optional tray mode
 
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
@@ -1698,14 +1703,14 @@ namespace SwitchAutoUpdater
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
             var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
-            hbText = MakeText("Smash Heartbeat: checking…", 12, Red);   // v1.5.8: unknown = red until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
+            hbText = MakeText("Smash Heartbeat: checking…", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
             checkedText = MakeText("Last Checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
             pingedText = MakeText("Last Pinged: —", 12, Muted); pingedText.Margin = new Thickness(0, 0, 16, 0);
             sourcesText = MakeText("Sources: local list", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
             appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 12, Muted); appUpdateText.Margin = new Thickness(0, 0, 16, 0);
             fwBadgeText = MakeBadge("Switch FW: checking…");
             ssbuBadgeText = MakeBadge("SSBU: checking…");
-            linkText.Margin = new Thickness(0, 2, 16, 2);   // v1.5.10: small vertical breathing room around the connection status line
+            linkText.Margin = new Thickness(0, 0, 16, 0);   // v1.5.14: connection status is the top line of the right details stack; keep header compact
             info.Children.Add(linkText);
             info.Children.Add(hbText); info.Children.Add(badgeBorders[0]); info.Children.Add(badgeBorders[1]); info.Children.Add(checkedText); info.Children.Add(pingedText);
             info.Children.Add(sourcesText); info.Children.Add(appUpdateText);
@@ -1842,6 +1847,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(starterBtn);
             bar.Children.Add(MakeButton("Backups…", false, (s, e) => OpenBackups()));
             AddFixArchiveButtonV159(bar);   // v1.5.9
+            AddToolsMenuV1514(bar);   // v1.5.14: Tools menu (crash logs, fighter slots, loadouts, SD storage, SD health, RCM dongle)
             bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
             {
                 try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }

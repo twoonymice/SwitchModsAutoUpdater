@@ -91,7 +91,7 @@ namespace SwitchAutoUpdater
             emptyRcmInjectBtnV157.ToolTip = "Open Inject Payload to send Hekate (or a custom .bin payload) to the Switch in RCM.";
             emptyRcmInjectBtnV157.Click += (s, e) => { try { OpenInjectPayloadDialog(); } catch { } };
             btnRow.Children.Add(emptyRcmInstallBtnV157);
-            emptyRcmInjectBtnV157.Visibility = Visibility.Collapsed;   // v1.5.12: removed from the offline panel (Inject Payload stays in the toolbar)
+            btnRow.Children.Add(emptyRcmInjectBtnV157);   // v1.5.14: giant Inject Payload restored beside Inject Hekate USB Tools
             AddQuickInjectButtonV158(btnRow);   // v1.5.8: adaptive quick-inject button to the left of Inject Payload
             Grid.SetRow(btnRow, 1);
             Grid.SetColumn(btnRow, 0);
@@ -197,7 +197,7 @@ namespace SwitchAutoUpdater
         // v1.5.7: the giant Inject Payload button is always visible; green + enabled only when RCM + libusbK are ready.
         void SetEmptyRcmInjectEnabledV157(bool ready)
         {
-            emptyRcmInjectBtnV157.Visibility = Visibility.Collapsed;   // v1.5.12
+            emptyRcmInjectBtnV157.Visibility = Visibility.Visible;   // v1.5.14: restored
             emptyRcmInjectBtnV157.IsEnabled = ready;
             emptyRcmInjectBtnV157.Background = ready ? EmptyRcmGreenV157 : EmptyRcmGrayBgV157;
             emptyRcmInjectBtnV157.Foreground = ready ? Brushes.White : EmptyRcmGrayFgV157;
@@ -228,7 +228,7 @@ namespace SwitchAutoUpdater
                 emptyRcmDotV157.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
                 emptyRcmTitleV157.Text = EmptyRcmReadyV157;
                 emptyRcmTitleV157.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
-                emptyRcmDetailV157.Text = "Your Switch is in RCM and the libusbK driver is ready. Click Inject Hekate USB Tools to boot straight into Hekate USB Tools \u2192 SD Card.";
+                emptyRcmDetailV157.Text = "Your Switch is in RCM and the libusbK driver is ready. Click Inject Hekate USB Tools to boot straight into Hekate USB Tools \u2192 SD Card, or Inject Payload to send Hekate or a custom payload.";
                 emptyRcmInstallBtnV157.Visibility = Visibility.Collapsed;
                 SetEmptyRcmInjectEnabledV157(true);
                 emptyRcmInjectBtnV157.ToolTip = "Open Inject Payload to send Hekate (or a custom .bin payload) to the Switch in RCM.";
