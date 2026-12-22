@@ -21,6 +21,32 @@ namespace SwitchAutoUpdater
 
         public Border DisconnectedListOverlayForTestV152 { get { return disconnectedListOverlayV152; } }
         public TextBlock DisconnectedListTextForTestV152 { get { return disconnectedListTitleV152; } }
+        Button emptyStartBtnV155, emptyHowToBtnV155;
+        public const string EmptyStartButtonTextV155 = "Get Started / Start from Unmodded Switch";
+        public Button EmptyStartButtonForTestV155 { get { return emptyStartBtnV155; } }
+        public Button EmptyHowToButtonForTestV155 { get { return emptyHowToBtnV155; } }
+
+        Button MakeEmptyStateButtonV155(string label, bool primary)
+        {
+            var b = new Button
+            {
+                Content = label,
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(26, 12, 26, 12),
+                MinHeight = 52,
+                Foreground = Brushes.White,
+                Background = primary ? Accent : new SolidColorBrush(Color.FromRgb(0x2F, 0x6F, 0xD6)),
+                BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Stretch
+            };
+            var st = new Style(typeof(Border));
+            st.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(8)));
+            b.Resources.Add(typeof(Border), st);
+            return b;
+        }
+
         public bool IsDisconnectedListShownForTestV152 { get { return disconnectedListOverlayV152 != null && disconnectedListOverlayV152.Visibility == Visibility.Visible; } }
 
         UIElement WrapTableWithDisconnectedOverlayV152(DataGrid dg)
@@ -59,6 +85,20 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 8, 0, 0)
             };
             stack.Children.Add(disconnectedListSubV152);
+
+            // v1.5.5: two large side-by-side onboarding buttons for new users, only in the no-connection empty state.
+            var emptyBtnsV155 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
+            emptyStartBtnV155 = MakeEmptyStateButtonV155("Get Started / Start from Unmodded Switch", true);
+            emptyStartBtnV155.Margin = new Thickness(0, 0, 12, 0);
+            emptyStartBtnV155.ToolTip = "Start from a completely unmodded Switch: guided walkthrough for RCM, one-click APX driver install, injecting Hekate, and installing Starter Essentials.";
+            emptyStartBtnV155.Click += (s, e) => { try { OpenStartUnmoddedWizard(0); } catch { } };
+            emptyHowToBtnV155 = MakeEmptyStateButtonV155("How to Connect?", false);
+            emptyHowToBtnV155.MinWidth = 220;
+            emptyHowToBtnV155.ToolTip = "How to connect your Switch over Wi-Fi FTP (ftpsrv) or via SD card.";
+            emptyHowToBtnV155.Click += (s, e) => { try { OpenConnectGuide(); } catch { } };
+            emptyBtnsV155.Children.Add(emptyStartBtnV155);
+            emptyBtnsV155.Children.Add(emptyHowToBtnV155);
+            stack.Children.Add(emptyBtnsV155);
 
             disconnectedListOverlayV152 = new Border
             {

@@ -9,6 +9,18 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.5
+
+- **Big Inject Hekate button on the pinned RCM detector panel.** The Start from Unmodded wizard's pinned RCM bar now has a large green **Inject Hekate** button on its right side. It shows on Step 2 and Step 3, and is hidden on Step 1 and on Step 4 (where the whole bar is hidden). It is enabled only when the Switch is detected in RCM with the libusbK driver ready; otherwise it is disabled with a tooltip explaining what is missing.
+- **Inject from Step 2.** Clicking the banner's **Inject Hekate** on Step 2 or Step 3 runs the same Hekate injection as before (cached or freshly downloaded Hekate .bin through libusbK), shows progress and the result in the banner, and on success goes straight to Step 4.
+- **Cleaner pinned RCM bar.** The smaller **Install APX Driver** button and its **✓ Already installed (libusbK)** label were removed from the pinned bar to make room for the big Inject Hekate button. Both remain in the Step 2 and Step 3 driver panels and in the standalone Inject Payload dialog.
+- **Blue Step 4 Wi-Fi button.** **Set Up Wi-Fi (How to Connect?)** on Step 4 now uses the blue primary button style with white text so it stands out.
+- **Step 4 "⏏ Safely Eject" button.** Inside the "Switch SD card detected" panel on Step 4, a green **⏏ Safely Eject** button now sits on the far right of the action row next to **Open Starter Essentials…**. It appears only while a Switch SD card is detected, runs the same safe-eject helper and safety checks (never C:\, fixed drives or sub-folders) as the main window, counts as a safe eject so the unexpected-disconnect reminder does not appear, and shows the confirmation or error right on the Step 4 panel.
+- **Main window "⏏ Safely Eject SD Card" button.** The old small **⏏ Eject SD** button is now a big, tall green **⏏ Safely Eject SD Card** button placed to the right of the **Offline Push** / **Start from Unmodded** stack, spanning the combined height of both. It stays in its header slot at all times: green and enabled while a Switch SD card is connected, and grayed out and disabled on Wi-Fi, Offline, or while a scan or push is running.
+
+- **Big 'Get Started / Start from Unmodded Switch' and 'How to Connect?' buttons when no Switch is connected.** The empty mod list's "Not connected" message now has two large side-by-side buttons underneath it: **Get Started / Start from Unmodded Switch** opens the Start from Unmodded wizard, and a matching-size **How to Connect?** right beside it opens the How to Connect? guide. Both disappear once a Switch SD card or Wi-Fi connection is detected and the list fills in.
+- **How to Connect? "Not modded yet?" text moved inline.** At the bottom of the How to Connect? dialog's Wi-Fi tab, the **Not modded yet?** question now sits on the same row, immediately to the left of the **Open Start from Unmodded…** button, vertically centered beside it.
+
 ## What's new in v1.5.4
 
 - **Step 4 of the Start from Unmodded wizard no longer shows the pinned RCM status bar.** By Step 4 the Hekate payload has already been sent and the Switch is in Hekate, so the RCM bar was redundant. It is hidden on Step 4 and comes back when you step Back to Step 3 (it stays visible on Steps 1-3).

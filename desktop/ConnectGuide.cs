@@ -169,16 +169,25 @@ namespace SwitchAutoUpdater
             toSd.Click += (s, e) => SelectPath(2);
             row.Children.Add(toUsb);
             row.Children.Add(toSd);
-            row.Children.Add(new TextBlock { Text = "Not modded yet? ", FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center });
+            // v1.5.5: keep "Not modded yet?" inline immediately to the left of the Open Start from Unmodded button (never wraps apart).
+            var notModdedPairV155 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 2) };
+            notModdedTextV155 = new TextBlock { Text = "Not modded yet?", FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            notModdedPairV155.Children.Add(notModdedTextV155);
             openStartFromUnmoddedWifiBtn = MakeCompactBtn("Open Start from Unmodded…", true);
-            openStartFromUnmoddedWifiBtn.Margin = new Thickness(4, 2, 0, 2);
+            openStartFromUnmoddedWifiBtn.Margin = new Thickness(0);
+            openStartFromUnmoddedWifiBtn.VerticalAlignment = VerticalAlignment.Center;
             openStartFromUnmoddedWifiBtn.Click += (s, e) => { Close(); if (openStartFromUnmoddedAction != null) openStartFromUnmoddedAction(); };
-            row.Children.Add(openStartFromUnmoddedWifiBtn);
+            notModdedPairV155.Children.Add(openStartFromUnmoddedWifiBtn);
+            row.Children.Add(notModdedPairV155);
             hsp.Children.Add(row);
             helpCard.Child = hsp;
             sp.Children.Add(helpCard);
             return sp;
         }
+
+        TextBlock notModdedTextV155;
+        public TextBlock NotModdedTextForTestV155 { get { return notModdedTextV155; } }
+        public Button OpenStartFromUnmoddedWifiButtonForTestV155 { get { return openStartFromUnmoddedWifiBtn; } }
 
         FrameworkElement BuildUsbHekatePath()
         {

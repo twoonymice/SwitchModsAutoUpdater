@@ -176,42 +176,55 @@ namespace SwitchAutoUpdater
         public bool LastSdEjectedSafelyForTestV154 { get { return lastSdEjectedSafelyV154; } }
         public SafeEjectResultV154 LastEjectResultForTestV154 { get; private set; }
         public string StatusLineForTestV154 { get { return busyText != null ? busyText.Text : ""; } }
-        public const string UnsafeSdRemovalTipV154 = "SD card disconnected — tip: use ⏏ Eject SD (or Windows Safely Remove) before unplugging to help prevent Switch SD card corruption.";
+        public const string UnsafeSdRemovalTipV154 = "SD card disconnected — tip: use ⏏ Safely Eject SD Card (or Windows Safely Remove) before unplugging to help prevent Switch SD card corruption.";
 
         internal void InitEjectSdV154()
         {
             try
             {
                 if (linkText == null || ejectSdBtnV154 != null) return;
+                if (startUnmoddedBtn == null) return;   // v1.5.5: the button lives to the right of the Offline Push / Start from Unmodded stack
                 var panel = linkText.Parent as Panel;
                 if (panel == null) return;
                 ejectSdBtnV154 = new Button
                 {
-                    Content = "⏏ Eject SD",
-                    FontSize = 10.5,
-                    Padding = new Thickness(6, 0, 6, 0),
-                    Margin = new Thickness(0, 0, 8, 0),
-                    Height = 18,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE)),
-                    Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33)),
+                    // v1.5.5: big, tall "⏏ Safely Eject SD Card" button to the right of the Offline Push / Start from Unmodded stack.
+                    Content = "⏏ Safely Eject SD Card",
+                    FontSize = 13,
+                    FontWeight = FontWeights.Bold,
+                    Padding = new Thickness(18, 4, 18, 4),
+                    MinWidth = 150,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Foreground = Brushes.White,
+                    Background = EjectGreenV155,
                     BorderThickness = new Thickness(0),
                     Cursor = System.Windows.Input.Cursors.Hand,
-                    Visibility = Visibility.Collapsed,
+                    Visibility = Visibility.Visible,   // v1.5.5: always visible; grayed out + disabled when no SD card / busy
                     ToolTip = "Safely eject the Switch SD card (Windows safe removal) before unplugging it or closing USB Tools in Hekate."
                 };
+                ejectSdBtnV154.Template = MakeEjectTemplateV155();
+                ToolTipService.SetShowOnDisabled(ejectSdBtnV154, true);
                 ejectSdBtnV154.Click += (s, e) => StartEjectSdV154();
                 // Group the label and the button in one horizontal, right-aligned row so the WrapPanel never wraps the
                 // button onto its own line (which would grow the header at narrow widths such as 1040px).
                 int idx = panel.Children.IndexOf(linkText);
                 panel.Children.RemoveAt(idx);
                 linkText.Margin = new Thickness(0);
-                ejectSdBtnV154.Margin = new Thickness(6, 0, 0, 0);
                 var group = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0) };
                 group.Children.Add(linkText);
-                group.Children.Add(ejectSdBtnV154);
                 panel.Children.Insert(idx, group);
                 ejectGroupV154 = group;
+                // v1.5.5: place the tall button directly to the right of the Offline Push (top) / Start from Unmodded (bottom) stack.
+                var sideCol = startUnmoddedBtn.Parent as StackPanel;
+                var pushRowP = sideCol != null ? sideCol.Parent as StackPanel : null;
+                if (pushRowP == null) return;
+                int si = pushRowP.Children.IndexOf(sideCol);
+                pushRowP.Children.Insert(si + 1, ejectSdBtnV154);
+                ejectPlacedV155 = true;
                 UpdateEjectSdButtonV154();
             }
             catch { }
@@ -224,6 +237,30 @@ namespace SwitchAutoUpdater
             return root ?? "";
         }
 
+        bool ejectPlacedV155;
+        static readonly Brush EjectGreenV155 = new SolidColorBrush(Color.FromRgb(0x2E, 0xB8, 0x6B));
+        static readonly Brush EjectGrayBgV155 = new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x38));
+        static readonly Brush EjectGrayFgV155 = new SolidColorBrush(Color.FromRgb(0x7A, 0x80, 0x8C));
+        public bool EjectButtonPlacedForTestV155 { get { return ejectPlacedV155; } }
+
+        // Custom template so a disabled button shows the muted grey background we set (the default Windows template ignores it).
+        static ControlTemplate MakeEjectTemplateV155()
+        {
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = bd };
+            t.Seal();
+            return t;
+        }
+
+        internal static ControlTemplate MakeEjectTemplateSharedV155() { return MakeEjectTemplateV155(); }
+
         internal void UpdateEjectSdButtonV154()
         {
             if (ejectSdBtnV154 == null) InitEjectSdV154();   // header is built after the constructor calls Init
@@ -235,8 +272,13 @@ namespace SwitchAutoUpdater
                 if (tp != null) tp.Children.Remove(targetSwitchBtnV151);
                 ejectGroupV154.Children.Add(targetSwitchBtnV151);
             }
-            ejectSdBtnV154.Visibility = sd ? Visibility.Visible : Visibility.Collapsed;
-            ejectSdBtnV154.IsEnabled = sd && !busy && !scanLoading && !externalWriteV1435 && !ejectBusyV154;
+            // v1.5.5: always visible in its header slot; green + enabled only while an SD card is connected and nothing is running.
+            ejectSdBtnV154.Visibility = Visibility.Visible;
+            bool active = sd && !busy && !scanLoading && !externalWriteV1435 && !ejectBusyV154;
+            ejectSdBtnV154.IsEnabled = active;
+            ejectSdBtnV154.Background = active ? EjectGreenV155 : EjectGrayBgV155;
+            ejectSdBtnV154.Foreground = active ? Brushes.White : EjectGrayFgV155;
+            ejectSdBtnV154.Cursor = active ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
         }
 
         // Called whenever the connection monitor updates the header: tracks SD -> Offline / Wi-Fi transitions.
@@ -271,6 +313,15 @@ namespace SwitchAutoUpdater
                 UpdateEjectSdButtonV154();
             }
             catch { }
+        }
+
+        // v1.5.5: the wizard's Step 4 Safely Eject succeeded; treat the coming SD disconnect as a safe eject.
+        internal void MarkSdEjectedSafelyV155(string root)
+        {
+            lastSdEjectedSafelyV154 = true;
+            if (!string.IsNullOrEmpty(root)) lastSdRootSeenV154 = root;
+            if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd) lastSeenConnKindV154 = ConnKindV1438.Sd;
+            try { RequestConnCheckV1438(true); } catch { }
         }
 
         internal void StartEjectSdV154()

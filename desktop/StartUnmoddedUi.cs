@@ -116,25 +116,81 @@ namespace SwitchAutoUpdater
         readonly Ellipse dot;
         readonly TextBlock title;
         readonly TextBlock detail;
-        readonly Button installBtn;   // v1.5.1: "Install APX Driver" right inside the pinned orange banner (every step)
-        readonly TextBlock installedBadgeV154;   // v1.5.4: green "already installed (libusbK)" beside the banner's Install APX Driver
-        public bool InstalledBadgeVisibleForTestV154 { get { return installedBadgeV154 != null && installedBadgeV154.Visibility == Visibility.Visible; } }
-        public string InstalledBadgeTextForTestV154 { get { return installedBadgeV154 != null ? installedBadgeV154.Text : ""; } }
-        public TextBlock InstalledBadgeForTestV154 { get { return installedBadgeV154; } }
+        readonly Button injectBannerBtnV155;   // v1.5.5: large primary Inject Hekate button on the pinned banner (Step 2 & Step 3)
+        public Button InjectHekateButtonForTestV155 { get { return injectBannerBtnV155; } }
+        public event Action InjectHekateRequestedV155;
+        RcmDeviceInfo lastDeviceV155;
+        bool bannerInjectBusyV155;
+        bool bannerInjectStepAllowedV155;
+        public bool BannerHasDriverControlsForTestV155
+        {
+            get
+            {
+                foreach (var d in DescendantsV155(this))
+                {
+                    var b = d as Button;
+                    if (b != null && Convert.ToString(b.Content) == "Install APX Driver") return true;
+                    var t = d as TextBlock;
+                    if (t != null && (t.Text ?? "").IndexOf("Already installed", StringComparison.Ordinal) >= 0) return true;
+                }
+                return false;
+            }
+        }
+        static IEnumerable<DependencyObject> DescendantsV155(DependencyObject root)
+        {
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                yield return c;
+                foreach (var g in DescendantsV155(c)) yield return g;
+            }
+        }
 
         public bool IsDetected { get; private set; }
-        public Button InstallDriverButtonForTest { get { return installBtn; } }
-        public bool InstallButtonVisibleForTest { get { return installBtn.Visibility == Visibility.Visible; } }
+        public Button InstallDriverButtonForTest { get { return null; } }   // v1.5.5: removed from the pinned banner
+        public bool InstallButtonVisibleForTest { get { return false; } }
         public bool IsDriverNeededStateForTest { get { return title.Text == "APX Connected — Driver Needed"; } }
-        public event Action InstallDriverRequested;
         bool bannerInstallBusy;
         public bool BannerInstallBusyForTest { get { return bannerInstallBusy; } }
 
         public void SetInstallBusy(bool busy)
         {
             bannerInstallBusy = busy;
-            installBtn.IsEnabled = !busy;
-            installBtn.Content = busy ? "Installing APX Driver…" : "Install APX Driver";
+            UpdateInjectButtonV155();
+        }
+
+        // v1.5.5: show the big Inject Hekate button only on Step 2 / Step 3; enable it only when the Switch is in RCM
+        // with libusbK ready and no injection / driver install is running.
+        public void SetInjectStepAllowedV155(bool allowed)
+        {
+            bannerInjectStepAllowedV155 = allowed;
+            UpdateInjectButtonV155();
+        }
+        public void SetInjectBusyV155(bool busy)
+        {
+            bannerInjectBusyV155 = busy;
+            injectBannerBtnV155.Content = busy ? "Injecting…" : "Inject Hekate";
+            UpdateInjectButtonV155();
+        }
+        public bool InjectReadyV155
+        {
+            get { return lastDeviceV155 != null && RcmDriverStates.IsReady(lastDeviceV155.Driver); }
+        }
+        void UpdateInjectButtonV155()
+        {
+            if (injectBannerBtnV155 == null) return;
+            injectBannerBtnV155.Visibility = bannerInjectStepAllowedV155 ? Visibility.Visible : Visibility.Collapsed;
+            bool ready = InjectReadyV155 && !bannerInjectBusyV155 && !bannerInstallBusy;
+            injectBannerBtnV155.IsEnabled = ready;
+            if (bannerInjectBusyV155) injectBannerBtnV155.ToolTip = "Injecting the Hekate payload…";
+            else if (lastDeviceV155 == null) injectBannerBtnV155.ToolTip = "Waiting for the Switch in RCM. Put the Switch into RCM and plug it into this PC over USB-C.";
+            else if (!RcmDriverStates.IsReady(lastDeviceV155.Driver)) injectBannerBtnV155.ToolTip = "The libusbK APX driver is not ready yet. Click Install APX Driver in the driver panel below first.";
+            else injectBannerBtnV155.ToolTip = "Inject the Hekate payload into the Switch in RCM.";
+        }
+        public void SetBannerDetailV155(string text)
+        {
+            if (!string.IsNullOrEmpty(text)) detail.Text = text;
         }
         public RcmDriverKind LastDriverKind { get; private set; }
         public string StatusTitleForTest { get { return title.Text; } }
@@ -167,63 +223,43 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(textCol, 1);
             row.Children.Add(textCol);
 
-            // v1.5.1: clickable one-click driver install inside the pinned banner, visible on Step 1 and every other step.
-            installBtn = new Button
+            // v1.5.5: the pinned banner no longer carries Install APX Driver / the libusbK badge (those stay in the
+            // Step 2 / Step 3 driver panels and the Inject Payload dialog). Its right side holds one large primary
+            // Inject Hekate button, shown on Step 2 and Step 3 only.
+            injectBannerBtnV155 = new Button
             {
-                Content = "Install APX Driver",
-                Padding = new Thickness(12, 5, 12, 5),
+                Content = "Inject Hekate",
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(26, 10, 26, 10),
+                MinHeight = 44,
+                MinWidth = 170,
                 Margin = new Thickness(12, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x1A, 0x14, 0x08)),
-                Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D)),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+                Background = new SolidColorBrush(Color.FromRgb(0x2E, 0xB8, 0x6B)),
                 BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand,
-                FontSize = 12,
-                FontWeight = FontWeights.Bold,
                 Visibility = Visibility.Collapsed,
-                ToolTip = "One-click libusbK driver installer (TegraRcmGUI-compatible) for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
+                ToolTip = "Inject the Hekate payload into the Switch in RCM."
             };
+            System.Windows.Controls.ToolTipService.SetShowOnDisabled(injectBannerBtnV155, true);
             var bst = new Style(typeof(Border));
-            bst.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(5)));
-            installBtn.Resources.Add(typeof(Border), bst);
-            installBtn.Click += (s, e) => { var h = InstallDriverRequested; if (h != null) h(); };
-            installedBadgeV154 = new TextBlock
-            {
-                Text = DriverStatusPanel.InstalledBadgeTextV154,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)),
-                FontSize = 11.5,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(12, 0, 0, 0),
-                Visibility = Visibility.Collapsed,
-                ToolTip = "The libusbK APX driver (TegraRcmGUI-compatible) is installed on this PC. Install APX Driver stays available to reinstall or repair it."
-            };
-            var btnColV154 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            btnColV154.Children.Add(installedBadgeV154);
-            btnColV154.Children.Add(installBtn);
-            Grid.SetColumn(btnColV154, 2);
-            row.Children.Add(btnColV154);
+            bst.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(8)));
+            injectBannerBtnV155.Resources.Add(typeof(Border), bst);
+            injectBannerBtnV155.Click += (s, e) => { var h = InjectHekateRequestedV155; if (h != null) h(); };
+            Grid.SetColumn(injectBannerBtnV155, 2);
+            row.Children.Add(injectBannerBtnV155);
 
             Child = row;
             SetDetected(null);
-        }
-
-        // v1.5.4: same rule as the Inject Payload dialog (ApxLibusbKInstalledV154): connected libusbK device, or
-        // disconnected PC whose previously seen APX device uses the libusbK service and libusbK.dll is present.
-        public void RefreshInstalledBadgeV154(RcmDeviceInfo dev)
-        {
-            if (installedBadgeV154 == null) return;
-            bool installed = ApxLibusbKInstalledV154.IsInstalled(dev);
-            installedBadgeV154.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-            // Keep the banner's Install APX Driver available for reinstall / repair when libusbK is already installed.
-            if (installed && !bannerInstallBusy) installBtn.Visibility = Visibility.Visible;
         }
 
         public void SetDetected(RcmDeviceInfo device)
         {
             IsDetected = device != null;
             LastDriverKind = device != null ? device.Driver : RcmDriverKind.Disconnected;
-            installBtn.Visibility = Visibility.Collapsed;
+            lastDeviceV155 = device;
             if (device == null)
             {
                 Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C));
@@ -250,8 +286,8 @@ namespace SwitchAutoUpdater
                 title.Text = "APX Connected — Driver Needed";
                 title.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
                 detail.Text = device.Description + " · Click \"Install APX Driver\" to bind libusbK (TegraRcmGUI-compatible) in one click.";
-                installBtn.Visibility = Visibility.Visible;
             }
+            UpdateInjectButtonV155();
         }
     }
 
@@ -482,7 +518,7 @@ namespace SwitchAutoUpdater
 
             // Pinned prominent RCM status banner — OUTSIDE the ScrollViewer so it is always visible without scrolling!
             rcmIndicator = new RcmIndicator();
-            rcmIndicator.InstallDriverRequested += () => StartBannerDriverInstall();
+            rcmIndicator.InjectHekateRequestedV155 += () => StartHekateInjection();
             DockPanel.SetDock(rcmIndicator, Dock.Top);
             root.Children.Add(rcmIndicator);
 
@@ -827,7 +863,22 @@ namespace SwitchAutoUpdater
             csp.Children.Add(sdStatusText);
             csp.Children.Add(sdDetailsText);
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var row = new DockPanel { LastChildFill = true };
+            // v1.5.5: Safely Eject on the far right of the SD panel's action row (same helper as the main window's Eject SD).
+            safeEjectBtnV155 = MakeBtn("\u23cf Safely Eject", false);
+            safeEjectBtnV155.Margin = new Thickness(8, 0, 0, 0);
+            safeEjectBtnV155.Visibility = Visibility.Collapsed;
+            // v1.5.5: green with white text, matching the main window's Safely Eject SD Card button.
+            safeEjectBtnV155.Background = new SolidColorBrush(Color.FromRgb(0x2E, 0xB8, 0x6B));
+            safeEjectBtnV155.Foreground = Brushes.White;
+            safeEjectBtnV155.FontWeight = FontWeights.SemiBold;
+            safeEjectBtnV155.Template = MainWindow.MakeEjectTemplateSharedV155();
+            safeEjectBtnV155.IsEnabled = false;
+            safeEjectBtnV155.ToolTip = "Safely eject the Switch SD card (Windows safe removal) before unplugging it or closing USB Tools in Hekate.";
+            safeEjectBtnV155.Click += (s, e) => StartStep4SafeEjectV155();
+            DockPanel.SetDock(safeEjectBtnV155, Dock.Right);
+            row.Children.Add(safeEjectBtnV155);
+            var leftRowV155 = new StackPanel { Orientation = Orientation.Horizontal };
             launchStarterBtn = MakeBtn("Open Starter Essentials…", true);
             launchStarterBtn.Margin = new Thickness(0, 0, 8, 0);
             launchStarterBtn.IsEnabled = false;
@@ -837,10 +888,13 @@ namespace SwitchAutoUpdater
             rescanBtn.Click += (s, e) => InspectSd(PostHekateSd.FindSdRoot());
             finishBtn = MakeBtn("Finish", false);
             finishBtn.Click += (s, e) => Close();
-            row.Children.Add(launchStarterBtn);
-            row.Children.Add(rescanBtn);
-            row.Children.Add(finishBtn);
+            leftRowV155.Children.Add(launchStarterBtn);
+            leftRowV155.Children.Add(rescanBtn);
+            leftRowV155.Children.Add(finishBtn);
+            row.Children.Add(leftRowV155);
             csp.Children.Add(row);
+            ejectStatusTextV155 = new TextBlock { Text = "", Foreground = Muted, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            csp.Children.Add(ejectStatusTextV155);
             card.Child = csp;
             sp.Children.Add(card);
 
@@ -859,7 +913,8 @@ namespace SwitchAutoUpdater
                 Text = "Want to manage mods wirelessly over Wi-Fi next?", Foreground = Fg, FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0)
             });
-            setupWifiBtnV154 = MakeBtn("Set Up Wi-Fi (How to Connect?)", false);
+            setupWifiBtnV154 = MakeBtn("Set Up Wi-Fi (How to Connect?)", true);   // v1.5.5: blue primary style with white text
+            setupWifiBtnV154.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
             setupWifiBtnV154.ToolTip = "Closes this wizard and opens How to Connect? on the Wi-Fi (FTP) tab.";
             setupWifiBtnV154.Click += (s, e) =>
             {
@@ -935,6 +990,7 @@ namespace SwitchAutoUpdater
             if (stepIndex == 2) RefreshHekatePayloadText();
             if (stepIndex == 3) InspectSd(PostHekateSd.FindSdRoot());
             UpdatePinnedRcmBannerVisibilityV154();
+            if (rcmIndicator != null) rcmIndicator.SetInjectStepAllowedV155(stepIndex == 1 || stepIndex == 2);   // v1.5.5
             RefreshNav();
         }
 
@@ -960,6 +1016,7 @@ namespace SwitchAutoUpdater
             else
                 nextBtn.IsEnabled = false;
             UpdateDoneButtonV154();
+            UpdateStep4SafeEjectV155();
         }
 
         void PollDevices()
@@ -997,9 +1054,80 @@ namespace SwitchAutoUpdater
                 launchStarterBtn.IsEnabled = false;
             }
             UpdateDoneButtonV154();
+            UpdateStep4SafeEjectV155();
         }
 
         public void InspectSdForTest(string root) { InspectSd(root); }
+
+        // ---- v1.5.5: Step 4 "Safely Eject" ----
+        Button safeEjectBtnV155;
+        TextBlock ejectStatusTextV155;
+        bool step4EjectBusyV155;
+        public Button SafeEjectButtonForTestV155 { get { return safeEjectBtnV155; } }
+        public string EjectStatusTextForTestV155 { get { return ejectStatusTextV155 != null ? ejectStatusTextV155.Text : ""; } }
+        public SafeEjectResultV154 LastStep4EjectResultForTestV155 { get; private set; }
+
+        void UpdateStep4SafeEjectV155()
+        {
+            if (safeEjectBtnV155 == null) return;
+            bool found = lastSd != null && lastSd.Found && stepIndex == 3;
+            safeEjectBtnV155.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+            safeEjectBtnV155.IsEnabled = found && !step4EjectBusyV155 && !injectBusy;
+        }
+
+        void ShowStep4EjectStatusV155(string text, Brush color)
+        {
+            if (ejectStatusTextV155 == null) return;
+            ejectStatusTextV155.Text = text ?? "";
+            ejectStatusTextV155.Foreground = color;
+            ejectStatusTextV155.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        internal void StartStep4SafeEjectV155()
+        {
+            if (step4EjectBusyV155 || injectBusy) return;
+            if (lastSd == null || !lastSd.Found) return;
+            string root = lastSd.Root;
+            step4EjectBusyV155 = true;
+            UpdateStep4SafeEjectV155();
+            ShowStep4EjectStatusV155("Safely ejecting " + root + "\u2026", Amber);
+            Task.Factory.StartNew(() =>
+            {
+                SafeEjectResultV154 res;
+                try { res = SafeEjectSdV154.Eject(root); }
+                catch (Exception ex) { res = new SafeEjectResultV154 { Ok = false, Root = root, Message = "Could not safely eject " + root + " \u2014 " + ex.Message }; }
+                Dispatcher.BeginInvoke(new Action(() => FinishStep4SafeEjectV155(res)));
+            });
+        }
+
+        public SafeEjectResultV154 Step4SafeEjectSyncForTestV155()
+        {
+            string root = lastSd != null ? lastSd.Root : "";
+            SafeEjectResultV154 res;
+            try { res = SafeEjectSdV154.Eject(root); } catch (Exception ex) { res = new SafeEjectResultV154 { Ok = false, Root = root, Message = ex.Message }; }
+            FinishStep4SafeEjectV155(res);
+            return res;
+        }
+
+        void FinishStep4SafeEjectV155(SafeEjectResultV154 res)
+        {
+            step4EjectBusyV155 = false;
+            LastStep4EjectResultForTestV155 = res;
+            if (res != null && res.Ok)
+            {
+                var mw = Owner as MainWindow;
+                if (mw != null) { try { mw.MarkSdEjectedSafelyV155(res.Root); } catch { } }
+                InspectSd(PostHekateSd.FindSdRoot());
+                ShowStep4EjectStatusV155("\u2713 " + SafeEjectSdV154.SuccessMessage(res.Root), Green);
+            }
+            else
+            {
+                string msg = res != null && !string.IsNullOrEmpty(res.Message) ? res.Message : SafeEjectSdV154.FailMessage(lastSd != null ? lastSd.Root : "");
+                ShowStep4EjectStatusV155(msg, Amber);
+            }
+            UpdateStep4SafeEjectV155();
+            RefreshNav();
+        }
 
         void SetCustomPayload(string path)
         {
@@ -1071,7 +1199,6 @@ namespace SwitchAutoUpdater
 
         void RefreshInstalledBadgesV154(RcmDeviceInfo dev)
         {
-            if (rcmIndicator != null) rcmIndicator.RefreshInstalledBadgeV154(dev);
             if (driverPanelStep2 != null) driverPanelStep2.RefreshInstalledBadgeV154(dev);
             if (driverPanelStep3 != null) driverPanelStep3.RefreshInstalledBadgeV154(dev);
         }
@@ -1096,6 +1223,7 @@ namespace SwitchAutoUpdater
         {
             if (injectBusy) return;
             injectBusy = true;
+            SetBannerInjectBusyV155(true);
             injectProgress.Visibility = Visibility.Visible;
             injectHekateBtn.IsEnabled = false;
             downloadHekateBtn.IsEnabled = false;
@@ -1109,6 +1237,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     injectBusy = false;
+                    SetBannerInjectBusyV155(false);
                     injectProgress.Visibility = Visibility.Collapsed;
                     injectHekateBtn.IsEnabled = true;
                     downloadHekateBtn.IsEnabled = true;
@@ -1122,10 +1251,18 @@ namespace SwitchAutoUpdater
             });
         }
 
+        void SetBannerInjectBusyV155(bool busy)
+        {
+            if (rcmIndicator != null) rcmIndicator.SetInjectBusyV155(busy);
+        }
+
         void StartHekateInjection()
         {
             if (injectBusy) return;
+            // v1.5.5: the pinned banner's big Inject Hekate is only usable on Step 2 / Step 3 with RCM + libusbK ready.
+            if (stepIndex != 1 && stepIndex != 2) return;
             injectBusy = true;
+            SetBannerInjectBusyV155(true);
             injectProgress.Visibility = Visibility.Visible;
             injectHekateBtn.IsEnabled = false;
             downloadHekateBtn.IsEnabled = false;
@@ -1145,10 +1282,11 @@ namespace SwitchAutoUpdater
                 if (payload.Length == 0)
                     res = new InjectResult { Ok = false, Message = "Could not download a Hekate .bin payload. Check your internet connection or use Browse .bin…." };
                 else
-                    res = PayloadInjector.Inject(payload, msg => Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = msg; })));
+                    res = PayloadInjector.Inject(payload, msg => Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = msg; if (rcmIndicator != null) rcmIndicator.SetBannerDetailV155(msg); })));
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     injectBusy = false;
+                    SetBannerInjectBusyV155(false);
                     injectProgress.Visibility = Visibility.Collapsed;
                     injectHekateBtn.IsEnabled = true;
                     downloadHekateBtn.IsEnabled = true;
@@ -1156,13 +1294,17 @@ namespace SwitchAutoUpdater
                     if (res.Ok)
                     {
                         hekateInjected = true;
-                        injectStatusText.Text = res.Message + " Check the Switch screen for Hekate, then choose Next.";
+                        injectStatusText.Text = res.Message + " Check the Switch screen for Hekate.";
                         injectStatusText.Foreground = Green;
+                        if (rcmIndicator != null) rcmIndicator.SetBannerDetailV155("Hekate injected. Check the Switch screen for the Hekate menu.");
+                        // v1.5.5: a successful injection from Step 2 or Step 3 goes straight to Step 4.
+                        if (stepIndex == 1 || stepIndex == 2) ShowStep(3);
                     }
                     else
                     {
                         injectStatusText.Text = res.Message;
                         injectStatusText.Foreground = Amber;
+                        if (rcmIndicator != null) rcmIndicator.SetBannerDetailV155("Injection failed: " + res.Message);
                     }
                     RefreshNav();
                 }));

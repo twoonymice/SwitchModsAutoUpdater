@@ -37,6 +37,26 @@ namespace SwitchAutoUpdater
             return res;
         }
 
+
+        static bool IsGreenV155(Brush b) { var s = b as SolidColorBrush; return s != null && s.Color.G > s.Color.R + 40 && s.Color.G > s.Color.B + 20; }
+        static bool IsWhiteV155(Brush b) { var s = b as SolidColorBrush; return s != null && s.Color.R > 230 && s.Color.G > 230 && s.Color.B > 230; }
+        static bool IsGrayV155(Brush b) { var s = b as SolidColorBrush; if (s == null) return false; var c = s.Color; return Math.Abs(c.R - c.G) < 24 && Math.Abs(c.G - c.B) < 24 && c.R < 110; }
+        static Rect BoundsInV155(FrameworkElement e, Visual root)
+        {
+            try { return e.TransformToAncestor(root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
+            catch { return Rect.Empty; }
+        }
+        static IEnumerable<TextBlock> DescendantsTB_V155(DependencyObject root)
+        {
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                if (c is TextBlock) yield return (TextBlock)c;
+                foreach (var g in DescendantsTB_V155(c)) yield return g;
+            }
+        }
+
         public static int Run(string outDir)
         {
             var log = new List<string>();
@@ -47,8 +67,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.4 (1.5.4.0)",
-                RemoteSources.AppVersion == "1.5.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.4.0",
+            check("1. App version is 1.5.5 (1.5.5.0)",
+                RemoteSources.AppVersion == "1.5.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.5.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -271,8 +291,13 @@ namespace SwitchAutoUpdater
                 var g3 = win154.LastConnectGuideForTestV154;
                 bool reselected = g3 != null && g3 != g2 && g3.SelectedPathForTest == 0;
                 foreach (var g in new[] { guide, g2, g3 }) if (g != null) try { g.Close(); } catch { }
-                check("18. Step 4 'Set Up Wi-Fi (How to Connect?)' button is shown on Step 4, closes the wizard, and opens How to Connect? on the Wi-Fi (FTP) tab",
-                    onStep4 && btnOk && visStep4 && hiddenStep3 && visBack && closed && guideOpen && wifiTab && usbTab && reselected,
+                // v1.5.5: blue primary button with white text
+                var wbg = wifiBtn != null ? wifiBtn.Background as SolidColorBrush : null;
+                var wfg = wifiBtn != null ? wifiBtn.Foreground as SolidColorBrush : null;
+                bool wifiBlue = wbg != null && wbg.Color.B > wbg.Color.R + 40 && wbg.Color.B > wbg.Color.G + 20;
+                bool wifiWhiteText = wfg != null && wfg.Color.R >= 0xF0 && wfg.Color.G >= 0xF0 && wfg.Color.B >= 0xF0;
+                check("18. Step 4 'Set Up Wi-Fi (How to Connect?)' button is shown on Step 4, is blue with white text, closes the wizard, and opens How to Connect? on the Wi-Fi (FTP) tab",
+                    onStep4 && btnOk && visStep4 && hiddenStep3 && visBack && closed && guideOpen && wifiTab && usbTab && reselected && wifiBlue && wifiWhiteText,
                     "step4=" + onStep4 + " label=" + btnOk + " visStep4=" + visStep4 + " hiddenStep3=" + hiddenStep3 + " visBack=" + visBack + " closed=" + closed + " guideOpen=" + guideOpen + " wifiTab=" + wifiTab + " usbTabSelectable=" + usbTab + " wifiReselected=" + reselected);
             }
             catch (Exception ex) { check("18. v1.5.4 Step 4 Wi-Fi guide button", false, ex.ToString()); }
@@ -296,12 +321,12 @@ namespace SwitchAutoUpdater
                 var ban = w154b.PinnedRcmBannerForTest;
                 var p2 = w154b.DriverPanelStep2ForTest;
                 var p3 = w154b.DriverPanelStep3ForTest;
-                Func<bool> allShown = () => ban.InstalledBadgeVisibleForTestV154 && p2.InstalledBadgeVisibleForTestV154 && p3.InstalledBadgeVisibleForTestV154
-                    && ban.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154
+                // v1.5.5: the pinned banner no longer carries Install APX Driver or the libusbK badge; Step 2 / Step 3 panels keep them.
+                Func<bool> allShown = () => !ban.BannerHasDriverControlsForTestV155 && p2.InstalledBadgeVisibleForTestV154 && p3.InstalledBadgeVisibleForTestV154
                     && p2.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154
                     && p3.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154;
-                Func<bool> noneShown = () => !ban.InstalledBadgeVisibleForTestV154 && !p2.InstalledBadgeVisibleForTestV154 && !p3.InstalledBadgeVisibleForTestV154;
-                Func<bool> buttonsShown = () => ban.InstallDriverButtonForTest.Visibility == Visibility.Visible
+                Func<bool> noneShown = () => !ban.BannerHasDriverControlsForTestV155 && !p2.InstalledBadgeVisibleForTestV154 && !p3.InstalledBadgeVisibleForTestV154;
+                Func<bool> buttonsShown = () => !ban.BannerHasDriverControlsForTestV155
                     && p2.InstallDriverButtonForTest.Visibility == Visibility.Visible && p3.InstallDriverButtonForTest.Visibility == Visibility.Visible;
 
                 // Disconnected, libusbK installed on this PC (on open)
@@ -322,12 +347,12 @@ namespace SwitchAutoUpdater
                 w154b.GoToStepForTest(2);
                 liveDev = null; hookInstalled = true; w154b.PollDevicesForTestV154(); Pump(w154b);
                 bool step3 = allShown() && p3.InstalledBadgeForTestV154.IsVisible;
-                var bg = ban.InstalledBadgeForTestV154.Foreground as SolidColorBrush;
+                var bg = p2.InstalledBadgeForTestV154.Foreground as SolidColorBrush;
                 bool green = bg != null && bg.Color.G > bg.Color.R;
-                check("19. Start from Unmodded wizard shows green '\u2713 Already installed (libusbK)' beside the Install APX Driver button in the pinned banner and the Step 2 / Step 3 driver panels when libusbK is installed, hides it otherwise, and keeps the buttons available",
+                check("19. Start from Unmodded wizard shows green '\u2713 Already installed (libusbK)' beside the Install APX Driver button in the Step 2 / Step 3 driver panels when libusbK is installed and hides it otherwise; the pinned banner has no Install APX Driver button or badge (v1.5.5)",
                     discInstalled && discNot && connLib && connWin && step3 && green,
                     "discInstalled=" + discInstalled + " discNotInstalled=" + discNot + " connLibusbK=" + connLib + " connWinUsb=" + connWin + " step3=" + step3 + " green=" + green
-                    + " banner=" + ban.InstalledBadgeVisibleForTestV154 + " p2=" + p2.InstalledBadgeVisibleForTestV154 + " p3=" + p3.InstalledBadgeVisibleForTestV154);
+                    + " bannerClean=" + !ban.BannerHasDriverControlsForTestV155 + " p2=" + p2.InstalledBadgeVisibleForTestV154 + " p3=" + p3.InstalledBadgeVisibleForTestV154);
             }
             catch (Exception ex) { check("19. v1.5.4 wizard Already installed badges", false, ex.ToString()); }
             finally
@@ -362,28 +387,69 @@ namespace SwitchAutoUpdater
                 Pump(winEj);
                 var eb = winEj.EjectSdButtonForTestV154;
                 var core = winEj.ConnCoreForTestV1438;
-                bool created = eb != null && Convert.ToString(eb.Content) == "\u23cf Eject SD";
+                bool created = eb != null && Convert.ToString(eb.Content) == "\u23cf Safely Eject SD Card" && winEj.EjectButtonPlacedForTestV155;
 
                 // SD connected -> visible & enabled
                 core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
-                bool visSd = eb != null && eb.Visibility == Visibility.Visible && eb.IsEnabled;
+                bool visSd = eb != null && eb.Visibility == Visibility.Visible && eb.IsEnabled && IsGreenV155(eb.Background) && IsWhiteV155(eb.Foreground);
+                bool grayOff0 = false;
                 // Busy -> disabled
                 winEj.SetBusyForTestV1438(true); Pump(winEj);
-                bool disabledBusy = eb != null && !eb.IsEnabled;
+                bool disabledBusy = eb != null && !eb.IsEnabled && eb.Visibility == Visibility.Visible && IsGrayV155(eb.Background);
                 winEj.SetBusyForTestV1438(false); Pump(winEj);
                 bool reenabled = eb != null && eb.IsEnabled;
                 // Wi-Fi -> hidden
                 core.NoteFtp("192.168.1.50:5000"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
-                bool hiddenFtp = eb != null && eb.Visibility != Visibility.Visible;
+                bool hiddenFtp = eb != null && eb.Visibility == Visibility.Visible && !eb.IsEnabled && IsGrayV155(eb.Background);
                 // Offline -> hidden
                 core.NoteOffline(); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
-                bool hiddenOff = eb != null && eb.Visibility != Visibility.Visible;
+                bool hiddenOff = eb != null && eb.Visibility == Visibility.Visible && !eb.IsEnabled && IsGrayV155(eb.Background);
 
+
+                // v1.5.5 layout: tall green button right of the Offline Push / Start from Unmodded stack, spanning their combined height,
+                // below the top nav row, no overlap, compact header, on both pages at 1366 and 1040.
+                bool layoutOk = true; var lnotes = new List<string>();
+                var offB = winEj.OfflinePushButtonForTest; var startB = winEj.StartFromUnmoddedButtonForTest; var hdrB = winEj.HeaderBorderForTestV1437;
+                var howB = winEj.HowToConnectButtonForTest;
+                foreach (bool smash in new[] { false, true })
+                {
+                    winEj.SwitchPageForTest(smash);
+                    foreach (double wdt in new[] { 1366.0, 1040.0 })
+                    {
+                        winEj.Width = wdt;
+                        core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj); winEj.UpdateLayout();
+                        var side = offB.Parent as FrameworkElement;
+                        var re = BoundsInV155(eb, winEj);
+                        var rs = BoundsInV155(side, winEj);
+                        var ro = BoundsInV155(offB, winEj);
+                        var ru = BoundsInV155(startB, winEj);
+                        var rh = BoundsInV155(howB, winEj);
+                        bool rightOf = re.Left >= rs.Right - 0.5 && re.Left >= ro.Right - 0.5 && re.Left >= ru.Right - 0.5;
+                        bool spans = Math.Abs(re.Top - rs.Top) <= 1.5 && Math.Abs(re.Bottom - rs.Bottom) <= 1.5 && re.Height >= ro.Height + ru.Height - 1;
+                        bool tall = re.Height >= 36;
+                        bool wide = re.Width >= 150;
+                        bool belowNav = re.Top >= rh.Bottom - 0.5;
+                        bool vis = eb.Visibility == Visibility.Visible && eb.IsVisible;
+                        bool inHeader = re.Right <= BoundsInV155(hdrB, winEj).Right + 0.5;
+                        double hSd = hdrB.ActualHeight;
+                        bool hdrOk = wdt < 1300 || hSd <= 112.5;
+                        bool noOv = true;
+                        foreach (var other in new FrameworkElement[] { offB, startB, winEj.PushUpdatesButtonForTest, howB, winEj.PageSwitchButtonForTest })
+                            if (other != null && other.IsVisible && BoundsInV155(other, winEj).IntersectsWith(re)) noOv = false;
+                        // Wi-Fi: still visible but gray
+                        core.NoteFtp("192.168.1.50:5000"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj); winEj.UpdateLayout();
+                        bool stillVis = eb.Visibility == Visibility.Visible && eb.IsVisible && !eb.IsEnabled;
+                        bool ok = rightOf && spans && tall && wide && belowNav && vis && inHeader && hdrOk && noOv && stillVis;
+                        if (!ok) layoutOk = false;
+                        lnotes.Add((smash ? "Smash" : "Switch") + "@" + wdt + ": rightOf=" + rightOf + " spans=" + spans + " h=" + re.Height.ToString("0.#") + " w=" + re.Width.ToString("0.#") + " belowNav=" + belowNav + " hdr=" + hSd.ToString("0.#") + " noOv=" + noOv + " inHeader=" + inHeader + " wifiVisibleGray=" + stillVis);
+                    }
+                }
+                winEj.SwitchPageForTest(false);
                 // Unexpected SD removal (no eject) -> reminder in status line
                 core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
                 core.NoteOffline(); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
                 string tip = winEj.StatusLineForTestV154 ?? "";
-                bool reminderShown = tip.IndexOf("use \u23cf Eject SD", StringComparison.Ordinal) >= 0 && tip.IndexOf("corruption", StringComparison.Ordinal) >= 0;
+                bool reminderShown = tip.IndexOf("use \u23cf Safely Eject SD Card", StringComparison.Ordinal) >= 0 && tip.IndexOf("corruption", StringComparison.Ordinal) >= 0;
 
                 // Safe eject via the button -> helper called with F:\, UI flips to not connected, confirmation shown, reminder suppressed
                 core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
@@ -396,7 +462,7 @@ namespace SwitchAutoUpdater
                 var er = winEj.LastEjectResultForTestV154;
                 string st = winEj.StatusLineForTestV154 ?? "";
                 bool ejectInvoked = ejectCalls == before + 1 && ejectedRoot == "F:\\" && er != null && er.Ok;
-                bool flipped = core.State != ConnKindV1438.Sd && eb != null && eb.Visibility != Visibility.Visible;
+                bool flipped = core.State != ConnKindV1438.Sd && eb != null && eb.Visibility == Visibility.Visible && !eb.IsEnabled && IsGrayV155(eb.Background);   // v1.5.5: stays visible, grayed out
                 bool confirmShown = st.IndexOf("Safely ejected F:\\", StringComparison.Ordinal) >= 0 && st.IndexOf("tip:", StringComparison.Ordinal) < 0;
                 bool flagSet = winEj.LastSdEjectedSafelyForTestV154;
                 // Monitor later also notices removal -> still no reminder
@@ -410,13 +476,13 @@ namespace SwitchAutoUpdater
                 Pump(winEj);
                 bool failMsg = fres != null && !fres.Ok && (winEj.StatusLineForTestV154 ?? "").IndexOf("Could not safely eject F:\\", StringComparison.Ordinal) >= 0 && core.State == ConnKindV1438.Sd;
 
-                check("20. Eject SD button visible only while connected to an SD card (hidden on Wi-Fi / Offline, disabled while busy); refuses C: / fixed / non-root paths; click ejects via the helper and flips the UI; unexpected SD removal shows the gentle reminder, safe eject shows the confirmation instead",
+                check("20. v1.5.5 'Safely Eject SD Card' button stays visible in its header slot: green + enabled while an SD card is connected, grayed out + disabled on Wi-Fi / Offline / while busy; tall, to the right of Offline Push / Start from Unmodded, spanning their combined height, below the top nav row; refuses C: / fixed / non-root paths; click ejects via the helper and flips the UI; unexpected SD removal shows the gentle reminder, safe eject shows the confirmation instead",
                     refuseC && refuseCEject && refuseFixed && refuseSub && refuseEmpty && created && visSd && disabledBusy && reenabled && hiddenFtp && hiddenOff
-                    && reminderShown && visAgain && ejectInvoked && flipped && confirmShown && flagSet && noReminderAfterSafe && failMsg,
+                    && reminderShown && visAgain && ejectInvoked && flipped && confirmShown && flagSet && noReminderAfterSafe && failMsg && layoutOk,
                     "refuseC=" + refuseC + "/" + refuseCEject + " refuseFixed=" + refuseFixed + " refuseSub=" + refuseSub + " refuseEmpty=" + refuseEmpty + " created=" + created
                     + " visSd=" + visSd + " disabledBusy=" + disabledBusy + " reenabled=" + reenabled + " hiddenFtp=" + hiddenFtp + " hiddenOff=" + hiddenOff
                     + " reminderShown=" + reminderShown + " visAgain=" + visAgain + " ejectInvoked=" + ejectInvoked + " flipped=" + flipped + " confirmShown=" + confirmShown
-                    + " flagSet=" + flagSet + " noReminderAfterSafe=" + noReminderAfterSafe + " failMsg=" + failMsg + " status='" + st + "' tip='" + tip + "'");
+                    + " flagSet=" + flagSet + " noReminderAfterSafe=" + noReminderAfterSafe + " failMsg=" + failMsg + " layoutOk=" + layoutOk + " [" + string.Join(" | ", lnotes.ToArray()) + "] status='" + st + "' tip='" + tip + "'");
             }
             catch (Exception ex) { check("20. v1.5.4 Eject SD", false, ex.ToString()); }
             finally
@@ -426,6 +492,209 @@ namespace SwitchAutoUpdater
                 if (winEj != null) try { winEj.Close(); } catch { }
             }
 
+            // ---------- 21. v1.5.5: large primary Inject Hekate button on the pinned RCM banner (Step 2 & Step 3) ----------
+            StartUnmoddedWizard w155 = null;
+            var prevRcmHook21 = RcmDetector.DetectHookForTest;
+            var prevTransport21 = PayloadInjector.TransportFactoryForTest;
+            try
+            {
+                RcmDeviceInfo dev21 = null;
+                RcmDetector.DetectHookForTest = () => dev21;
+                w155 = new StartUnmoddedWizard(null);
+                Hide(w155);
+                w155.Width = 760; w155.Height = 680;
+                w155.Show();
+                Pump(w155);
+                var ban = w155.PinnedRcmBannerForTest;
+                var ib = ban.InjectHekateButtonForTestV155;
+                var p2 = w155.DriverPanelStep2ForTest;
+                var panelBtn = p2 != null ? p2.InstallDriverButtonForTest : null;
+
+                // Prominent: larger font, taller, more padding than the secondary driver-panel Install APX Driver
+                bool prominent = ib != null && panelBtn != null && Convert.ToString(ib.Content) == "Inject Hekate"
+                    && ib.FontSize >= panelBtn.FontSize + 3
+                    && ib.MinHeight >= 40
+                    && ib.Padding.Top > panelBtn.Padding.Top
+                    && ib.FontWeight >= FontWeights.Bold;
+
+                // Step 1: hidden
+                w155.GoToStepForTest(0); w155.PollDevicesForTestV154(); Pump(w155); w155.UpdateLayout();
+                bool hiddenStep1 = ib != null && ib.Visibility != Visibility.Visible;
+                // Step 2: visible, disabled while not in RCM
+                dev21 = null; w155.GoToStepForTest(1); w155.PollDevicesForTestV154(); Pump(w155); w155.UpdateLayout();
+                bool visStep2 = ib != null && ib.Visibility == Visibility.Visible && ib.IsVisible;
+                bool disNoRcm = ib != null && !ib.IsEnabled && Convert.ToString(ib.ToolTip).IndexOf("RCM", StringComparison.Ordinal) >= 0;
+                // Step 2: RCM detected but WinUSB -> disabled
+                dev21 = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.WinUsbReady }; w155.PollDevicesForTestV154(); Pump(w155);
+                bool disWinUsb = ib != null && !ib.IsEnabled && Convert.ToString(ib.ToolTip).IndexOf("libusbK", StringComparison.Ordinal) >= 0;
+                // Step 2: RCM + libusbK -> enabled
+                dev21 = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.LibusbK }; w155.PollDevicesForTestV154(); Pump(w155); w155.UpdateLayout();
+                bool enReady2 = ib != null && ib.IsEnabled;
+                // Layout: no overlap / clipping inside the banner at 760 (and narrower 620 ~ 1040px window budget)
+                Func<bool> layoutOk = () =>
+                {
+                    if (ib == null || !ib.IsVisible) return false;
+                    var rb = BoundsInV155(ib, ban);
+                    if (rb.IsEmpty || rb.Left < -0.5 || rb.Top < -0.5 || rb.Right > ban.ActualWidth + 0.5 || rb.Bottom > ban.ActualHeight + 0.5) return false;
+                    foreach (var tb in DescendantsTB_V155(ban))
+                    {
+                        if (!tb.IsVisible) continue;
+                        if (ib.IsAncestorOf(tb)) continue;   // the button's own label
+                        var rt = BoundsInV155(tb, ban);
+                        if (!rt.IsEmpty && rt.IntersectsWith(rb) && rt != rb) return false;
+                    }
+                    return true;
+                };
+                bool layout760 = layoutOk();
+                w155.Width = 620; Pump(w155); w155.UpdateLayout();
+                bool layout620 = layoutOk();
+                w155.Width = 760; Pump(w155); w155.UpdateLayout();
+                // Step 3: visible & enabled when ready
+                w155.GoToStepForTest(2); w155.PollDevicesForTestV154(); Pump(w155); w155.UpdateLayout();
+                bool visStep3 = ib != null && ib.Visibility == Visibility.Visible && ib.IsEnabled;
+                // Step 4: banner (and button) hidden
+                w155.GoToStepForTest(3); Pump(w155); w155.UpdateLayout();
+                bool hiddenStep4 = !ban.IsVisible;
+                bool bannerClean = !ban.BannerHasDriverControlsForTestV155;
+
+                check("21. Pinned RCM banner has a large primary Inject Hekate button (bigger than the driver-panel Install APX Driver), hidden on Step 1, visible on Steps 2 & 3, hidden with the banner on Step 4, enabled only when RCM + libusbK are ready, with no overlap/clipping at 760 / 620 widths",
+                    prominent && hiddenStep1 && visStep2 && disNoRcm && disWinUsb && enReady2 && layout760 && layout620 && visStep3 && hiddenStep4 && bannerClean,
+                    "prominent=" + prominent + " hiddenStep1=" + hiddenStep1 + " visStep2=" + visStep2 + " disNoRcm=" + disNoRcm + " disWinUsb=" + disWinUsb + " enReady2=" + enReady2
+                    + " layout760=" + layout760 + " layout620=" + layout620 + " visStep3=" + visStep3 + " hiddenStep4=" + hiddenStep4 + " bannerClean=" + bannerClean
+                    + " font=" + (ib != null ? ib.FontSize : 0) + "/" + (panelBtn != null ? panelBtn.FontSize : 0));
+            }
+            catch (Exception ex) { check("21. v1.5.5 banner Inject Hekate", false, ex.ToString()); }
+            finally
+            {
+                RcmDetector.DetectHookForTest = prevRcmHook21;
+                PayloadInjector.TransportFactoryForTest = prevTransport21;
+                if (w155 != null) try { w155.Close(); } catch { }
+            }
+
+            // ---------- 22. v1.5.5: Step 4 "Safely Eject" button on the right of the SD detected panel ----------
+            StartUnmoddedWizard w155e = null;
+            var prevSdHook22 = PostHekateSd.SdRootHookForTest;
+            var prevEjectHook22 = SafeEjectSdV154.EjectHookForTest;
+            string drive22 = "";
+                foreach (var di in DriveInfo.GetDrives()) { try { if (di.DriveType == DriveType.Removable && di.IsReady && di.Name[0] != 'C') { drive22 = di.Name; break; } } catch { } }
+            try
+            {
+                                int calls22 = 0; string root22 = null; bool ok22 = true;
+                SafeEjectSdV154.EjectHookForTest = root => { calls22++; root22 = root; return new SafeEjectResultV154 { Ok = ok22 }; };
+                                PostHekateSd.SdRootHookForTest = () => "";
+                w155e = new StartUnmoddedWizard(null);
+                Hide(w155e);
+                w155e.Width = 760; w155e.Height = 680;
+                w155e.Show();
+                Pump(w155e);
+                var ej = w155e.SafeEjectButtonForTestV155;
+                w155e.GoToStepForTest(3);
+                w155e.InspectSdForTest("");
+                Pump(w155e); w155e.UpdateLayout();
+                bool driveFound = drive22.Length > 0;
+                bool labelOk = ej != null && Convert.ToString(ej.Content) == "\u23cf Safely Eject";
+                bool hiddenNoSd = ej != null && (ej.Visibility != Visibility.Visible || !ej.IsEnabled);
+                PostHekateSd.SdRootHookForTest = () => drive22;
+                w155e.InspectSdForTest(drive22);
+                Pump(w155e); w155e.UpdateLayout();
+                bool shownSd = ej != null && ej.Visibility == Visibility.Visible && ej.IsEnabled && ej.IsVisible;
+                bool greenSd = ej != null && IsGreenV155(ej.Background) && IsWhiteV155(ej.Foreground);
+                // aligned on the right of the action row
+                var rowPanel = ej != null ? ej.Parent as FrameworkElement : null;
+                bool rightAligned = false;
+                if (shownSd && rowPanel != null)
+                {
+                    var re = BoundsInV155(ej, rowPanel);
+                    rightAligned = DockPanel.GetDock(ej) == Dock.Right && !re.IsEmpty && Math.Abs(re.Right - rowPanel.ActualWidth) <= 1.5
+                        && w155e.StarterButtonForTest != null && BoundsInV155(w155e.StarterButtonForTest, rowPanel).Right <= re.Left + 0.5;
+                }
+                // click -> helper invoked with the SD root, confirmation shown, button hides once the card is gone
+                int before22 = calls22;
+                if (ej != null) ej.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var dl22 = DateTime.Now.AddSeconds(5);
+                while (w155e.LastStep4EjectResultForTestV155 == null && DateTime.Now < dl22) { Pump(w155e); Thread.Sleep(20); }
+                Pump(w155e); Thread.Sleep(50); Pump(w155e);
+                var r22 = w155e.LastStep4EjectResultForTestV155;
+                // the hook reports success but the fake root still exists, so the poll may still see it; check the call + message
+                bool invoked = calls22 == before22 + 1 && r22 != null && r22.Ok && root22 != null && root22.Length > 0;
+                bool confirm = w155e.EjectStatusTextForTestV155.IndexOf("Safely ejected", StringComparison.Ordinal) >= 0;
+                // failure path shows the helper's error text
+                w155e.InspectSdForTest(drive22); Pump(w155e);
+                ok22 = false;
+                var fres = w155e.Step4SafeEjectSyncForTestV155();
+                bool failShown = fres != null && !fres.Ok && w155e.EjectStatusTextForTestV155.IndexOf("Could not safely eject", StringComparison.Ordinal) >= 0;
+                // removed card -> hidden
+                PostHekateSd.SdRootHookForTest = () => "";
+                w155e.InspectSdForTest("");
+                Pump(w155e);
+                bool hiddenAfterRemoval = ej != null && ej.Visibility != Visibility.Visible;
+                check("22. Step 4 'Safely Eject' button sits on the right of the SD detected panel when an SD card is detected, hides when no card is present, and runs the shared safe-eject helper with confirmation / error text",
+                    driveFound && labelOk && hiddenNoSd && shownSd && greenSd && rightAligned && invoked && confirm && failShown && hiddenAfterRemoval,
+                    "drive=" + drive22 + " label=" + labelOk + " hiddenNoSd=" + hiddenNoSd + " shownSd=" + shownSd + " green=" + greenSd + " rightAligned=" + rightAligned + " invoked=" + invoked + " root='" + root22 + "' confirm=" + confirm + " failShown=" + failShown + " hiddenAfterRemoval=" + hiddenAfterRemoval + " status='" + w155e.EjectStatusTextForTestV155 + "'");
+            }
+            catch (Exception ex) { check("22. v1.5.5 Step 4 Safely Eject", false, ex.ToString()); }
+            finally
+            {
+                PostHekateSd.SdRootHookForTest = prevSdHook22;
+                SafeEjectSdV154.EjectHookForTest = prevEjectHook22;
+                                if (w155e != null) try { w155e.Close(); } catch { }
+            }
+
+
+            // ---------- 23. v1.5.5: big "Get Started / Start from Unmodded Switch" + "How to Connect?" buttons in the no-connection empty state ----------
+            MainWindow win23 = null;
+            try
+            {
+                win23 = new MainWindow(true);
+                Hide(win23);
+                win23.Width = 1366; win23.Height = 768;
+                win23.Show();
+                Pump(win23);
+                var sb23 = win23.EmptyStartButtonForTestV155;
+                var hb23 = win23.EmptyHowToButtonForTestV155;
+                win23.SetRowsForTest(new List<ComponentRow> { new ComponentRow { Component = "Atmosphere", Category = "CFW", Installed = "1.10.2", Latest = "1.10.2", Status = "Up to date", StatusKind = "ok" } });
+                Pump(win23);
+                bool hiddenPopulated = !win23.IsDisconnectedListShownForTestV152;
+                win23.EnterDisconnectedListStateV152();
+                Pump(win23); win23.UpdateLayout();
+                bool overlay = win23.IsDisconnectedListShownForTestV152;
+                bool label = sb23 != null && Convert.ToString(sb23.Content) == "Get Started / Start from Unmodded Switch"
+                    && hb23 != null && Convert.ToString(hb23.Content) == "How to Connect?";
+                bool visible = sb23 != null && hb23 != null && sb23.IsVisible && hb23.IsVisible;
+                var hdrStart = win23.StartFromUnmoddedButtonForTest;
+                bool large = sb23 != null && hdrStart != null && sb23.FontSize >= hdrStart.FontSize + 4 && sb23.ActualHeight >= 48 && sb23.FontWeight >= FontWeights.Bold;
+                var ov = win23.DisconnectedListOverlayForTestV152;
+                var rsb = sb23 != null ? BoundsInV155(sb23, ov) : Rect.Empty;
+                var rhb = hb23 != null ? BoundsInV155(hb23, ov) : Rect.Empty;
+                bool sameSize = !rsb.IsEmpty && !rhb.IsEmpty && Math.Abs(rsb.Height - rhb.Height) <= 0.5 && Math.Abs(rsb.Top - rhb.Top) <= 0.5;
+                bool sideBySide = !rsb.IsEmpty && !rhb.IsEmpty && rhb.Left >= rsb.Right - 0.5 && rhb.Left - rsb.Right <= 20 && !rsb.IntersectsWith(rhb);
+                bool inside = !rsb.IsEmpty && rsb.Left >= -0.5 && rhb.Right <= ov.ActualWidth + 0.5;
+                // narrow window
+                win23.Width = 1040; Pump(win23); win23.UpdateLayout();
+                var rsb2 = BoundsInV155(sb23, ov); var rhb2 = BoundsInV155(hb23, ov);
+                bool narrowOk = sb23.IsVisible && hb23.IsVisible && rhb2.Left >= rsb2.Right - 0.5 && Math.Abs(rsb2.Height - rhb2.Height) <= 0.5 && rhb2.Right <= ov.ActualWidth + 0.5;
+                win23.Width = 1366; Pump(win23);
+                // clicks open the wizard / How to Connect? dialog
+                sb23.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(win23); Thread.Sleep(50); Pump(win23);
+                var wiz23 = win23.StartUnmoddedWizardForTest;
+                bool wizOpened = wiz23 != null && wiz23.IsVisible;
+                if (wiz23 != null) try { wiz23.Close(); } catch { }
+                hb23.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(win23); Thread.Sleep(50); Pump(win23);
+                var cg23 = win23.LastConnectGuideForTestV154;
+                bool guideOpened = cg23 != null && cg23.IsVisible;
+                if (cg23 != null) try { cg23.Close(); } catch { }
+                // reconnect -> empty state (and both buttons) gone
+                win23.ExitDisconnectedListStateV152(false);
+                Pump(win23); win23.UpdateLayout();
+                bool goneOnReconnect = !win23.IsDisconnectedListShownForTestV152 && !sb23.IsVisible && !hb23.IsVisible;
+                check("23. No-connection empty list state shows a large 'Get Started / Start from Unmodded Switch' button with a matching-size 'How to Connect?' button immediately to its right; both open their dialogs cleanly and disappear once connected",
+                    hiddenPopulated && overlay && label && visible && large && sameSize && sideBySide && inside && narrowOk && wizOpened && guideOpened && goneOnReconnect,
+                    "hiddenPopulated=" + hiddenPopulated + " overlay=" + overlay + " label=" + label + " visible=" + visible + " large=" + large + " h=" + rsb.Height.ToString("0.#") + " sameSize=" + sameSize + " sideBySide=" + sideBySide + " inside=" + inside + " narrowOk=" + narrowOk + " wizOpened=" + wizOpened + " guideOpened=" + guideOpened + " goneOnReconnect=" + goneOnReconnect);
+            }
+            catch (Exception ex) { check("23. v1.5.5 empty-state Get Started / How to Connect?", false, ex.ToString()); }
+            finally { if (win23 != null) try { win23.Close(); } catch { } }
 
             // ---------- 8-10. MainWindow: Disconnected null state (both pages) + Drag-and-drop overlay fixes ----------
             MainWindow win = null;
@@ -588,6 +857,37 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("10-14. Smart folder organization & validation", false, ex.ToString()); }
             finally { try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { } }
+
+            // ---------- 24. v1.5.5: How to Connect? "Not modded yet?" sits inline left of "Open Start from Unmodded" ----------
+            MainWindow win24 = null;
+            try
+            {
+                win24 = new MainWindow(true);
+                Hide(win24);
+                win24.Show();
+                Pump(win24);
+                win24.OpenConnectGuide(0);
+                Pump(win24); Thread.Sleep(50); Pump(win24);
+                var cg = win24.LastConnectGuideForTestV154;
+                bool open = cg != null && cg.IsVisible;
+                if (cg != null) { cg.UpdateLayout(); Pump(win24); }
+                var t24 = cg != null ? cg.NotModdedTextForTestV155 : null;
+                var b24 = cg != null ? cg.OpenStartFromUnmoddedWifiButtonForTestV155 : null;
+                bool labelOk = t24 != null && t24.Text.StartsWith("Not modded yet?", StringComparison.Ordinal) && b24 != null && Convert.ToString(b24.Content).StartsWith("Open Start from Unmodded", StringComparison.Ordinal);
+                bool vis = t24 != null && b24 != null && t24.IsVisible && b24.IsVisible;
+                var rt = vis ? BoundsInV155(t24, cg) : Rect.Empty;
+                var rb = vis ? BoundsInV155(b24, cg) : Rect.Empty;
+                bool leftOf = vis && rt.Right <= rb.Left + 0.5 && rb.Left - rt.Right <= 16;
+                bool sameRow = vis && Math.Abs((rt.Top + rt.Bottom) / 2 - (rb.Top + rb.Bottom) / 2) <= 2.0 && rt.Top < rb.Bottom && rb.Top < rt.Bottom;
+                bool noOverlap = vis && !rt.IntersectsWith(rb);
+                bool noClip = vis && rt.Left >= -0.5 && rb.Right <= cg.ActualWidth + 0.5 && t24.ActualWidth > 40;
+                check("24. How to Connect? dialog: 'Not modded yet?' sits inline immediately to the left of 'Open Start from Unmodded' on the same row, vertically centered, no overlap or clipping",
+                    open && labelOk && vis && leftOf && sameRow && noOverlap && noClip,
+                    "open=" + open + " labelOk=" + labelOk + " vis=" + vis + " leftOf=" + leftOf + " gap=" + (rb.Left - rt.Right).ToString("0.#") + " sameRow=" + sameRow + " noOverlap=" + noOverlap + " noClip=" + noClip);
+                if (cg != null) try { cg.Close(); } catch { }
+            }
+            catch (Exception ex) { check("24. v1.5.5 How to Connect? Not modded yet?", false, ex.ToString()); }
+            finally { if (win24 != null) try { win24.Close(); } catch { } }
 
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");

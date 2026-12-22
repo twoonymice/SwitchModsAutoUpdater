@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
             };
 
             check("1. App version is 1.5.1 (1.5.1.0)",
-                RemoteSources.AppVersion == "1.5.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.4.0",
+                RemoteSources.AppVersion == "1.5.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.5.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2. registry GUID parsing ----------
@@ -265,32 +265,31 @@ namespace SwitchAutoUpdater
                     && untickedPatched && skipLabel && blockedWithoutConfirm && skipUnlocks && wiz.UnpatchedCheckForTestV151 != null && step1Overflow <= 30,
                     "warn=" + warnOk + " noExtLink=" + noExtLink + " b1='" + badge1 + "' auto=" + autoTicked + " b2='" + badge2 + "' b3='" + badge3 + "' b4='" + badge4 + "' unticked=" + untickedPatched + " skipLabel=" + skipLabel + " blocked=" + blockedWithoutConfirm + " skipUnlocks=" + skipUnlocks);
 
-                // 8. pinned banner Install APX Driver on Step 1
+                // 8. v1.5.5: the pinned banner no longer has Install APX Driver; the Step 2 driver panel's Install APX Driver runs the one-click installer
                 var banner = wiz.PinnedRcmBannerForTest;
                 fakeDev = new RcmDeviceInfo { Description = "Nintendo APX (RCM)", Driver = RcmDriverKind.NoDriver };
-                banner.SetDetected(fakeDev);
-                wiz.GoToStepForTest(0); PumpMs(wiz, 40); wiz.UpdateLayout();
-                var bb = banner.InstallDriverButtonForTest;
-                bool visibleStep1 = banner.IsDriverNeededStateForTest && banner.InstallButtonVisibleForTest && bb.IsVisible && IsDescendantOf(bb, banner) && wiz.CurrentStepForTest == 0;
+                wiz.PollDevicesForTestV154(); wiz.GoToStepForTest(1); PumpMs(wiz, 40); wiz.UpdateLayout();
+                bool bannerClean = !banner.BannerHasDriverControlsForTestV155 && banner.IsDriverNeededStateForTest;
+                var dp8 = wiz.DriverPanelStep2ForTest;
+                var bb = dp8 != null ? dp8.InstallDriverButtonForTest : null;
+                bool visibleStep1 = bb != null && bb.Visibility == Visibility.Visible && bb.IsVisible;
                 bool hookCalled = false;
                 ApxDriverInstaller.InstallHookForTest = prog =>
                 {
                     hookCalled = true;
                     fakeDev = new RcmDeviceInfo { Description = "Nintendo APX (RCM)", Driver = RcmDriverKind.LibusbK };
-                    return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = "WinUSB APX driver installed!" };
+                    return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = "libusbK APX driver installed!" };
                 };
-                bb.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (bb != null) bb.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 var dl = DateTime.Now.AddSeconds(5);
-                while ((!hookCalled || wiz.LastBannerInstallResultForTest == null) && DateTime.Now < dl) PumpMs(wiz, 25);
-                PumpMs(wiz, 80);
+                while ((!hookCalled || (dp8 != null && dp8.LastInstallResultForTest == null)) && DateTime.Now < dl) PumpMs(wiz, 25);
+                PumpMs(wiz, 120);
                 bool turnedGreen = banner.StatusTitleForTest.Contains("RCM Detected");
-                // v1.5.4: once libusbK is installed the banner keeps Install APX Driver available for reinstall / repair.
-                bool hiddenWhenReady = banner.InstallButtonVisibleForTest && banner.InstalledBadgeVisibleForTestV154;
-                fakeDev = null; banner.SetDetected(null);
-                bool hiddenWhenWaiting = !banner.InstallButtonVisibleForTest;
-                check("8. Pinned orange 'APX Connected — Driver Needed' banner shows a clickable Install APX Driver button on Step 1, runs the one-click installer and updates live to green",
-                    visibleStep1 && hookCalled && wiz.LastBannerInstallResultForTest != null && wiz.LastBannerInstallResultForTest.Ok && turnedGreen && hiddenWhenReady && hiddenWhenWaiting,
-                    "visibleStep1=" + visibleStep1 + " hook=" + hookCalled + " green=" + turnedGreen + " repairBtnAndBadgeWhenReady=" + hiddenWhenReady + " hiddenWaiting=" + hiddenWhenWaiting);
+                bool bannerCleanAfter = !banner.BannerHasDriverControlsForTestV155;
+                fakeDev = null; wiz.PollDevicesForTestV154();
+                check("8. Pinned banner has no Install APX Driver button (v1.5.5); the Step 2 driver panel's Install APX Driver runs the one-click installer and the banner updates live to green",
+                    bannerClean && visibleStep1 && hookCalled && turnedGreen && bannerCleanAfter,
+                    "bannerClean=" + bannerClean + " panelBtnVisible=" + visibleStep1 + " hook=" + hookCalled + " green=" + turnedGreen + " bannerCleanAfter=" + bannerCleanAfter);
 
                 // 9. Step 2 GIFs + jig link
                 fakeDev = null;
