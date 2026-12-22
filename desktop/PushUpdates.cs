@@ -578,6 +578,8 @@ namespace SwitchAutoUpdater
                 + (manual > 0 ? "\n" + manual + " item(s) have no public auto-download and will be listed as manual steps." : "")
                 + "\n\nNothing is written until you click Yes.";
             if (MessageBox.Show(this, msg, "Confirm Push Updates to Switch", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Log("Push cancelled by user — nothing written."); return; }
+            var sdTgtV159 = target as SdPushTarget;   // v1.5.9: exFAT / low free-space pre-flight check
+            if (sdTgtV159 != null && !SdPreflightV159.ConfirmIfNeeded(this, sdTgtV159.LocalRoot, 0, "pushing updates")) { Log("Push cancelled at the SD card check — nothing written."); return; }
             Start(sel);
         }
 

@@ -969,6 +969,12 @@ namespace SwitchAutoUpdater
                 "Existing files at the destination will be backed up first, and every uploaded file is size-verified.",
                 "Confirm Mod Install", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes) return;
+            {   // v1.5.9: exFAT / low free-space pre-flight check for SD card installs
+                string sdRootV159 = useOfflineSd ? offlineRoot : null;
+                if (sdRootV159 == null) { try { var lfs = openSwitch != null ? openSwitch() as LocalSdFs : null; if (lfs != null) sdRootV159 = lfs.RootPath; } catch { } }
+                long estV159 = SdPreflightV159.DirectorySize(extractedModRoot);
+                if (!string.IsNullOrEmpty(sdRootV159) && !SdPreflightV159.ConfirmIfNeeded(this, sdRootV159, estV159, "installing this mod")) return;
+            }
 
             SetBusy(true, "Installing mod…");
             NotifyMainWriteV1435(true);   // v1.4.35: supersede a running page scan and mark the main window as writing

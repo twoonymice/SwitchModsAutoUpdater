@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.9.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -817,7 +817,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.8";
+        public const string AppVersion = "1.5.9";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1322,7 +1322,8 @@ namespace SwitchAutoUpdater
             checkRequestTimer.Start();
             InitConnMonitorV1438();   // v1.4.38: live background Switch connection / offline monitor
             InitEjectSdV154();        // v1.5.4: "Eject SD" button next to the connection label
-            InitAfterInjectionRefreshV158();   // v1.5.8
+            InitGuardsV159();   // v1.5.9: sleep guard + close confirmation while busy
+            InitExfatBannerV159();   // v1.5.9
         }
 
         // v1.4.23: Instant offline-first hydration from local cache (switch/smash) with "Loading…" on online columns.
@@ -1781,6 +1782,7 @@ namespace SwitchAutoUpdater
             starterEssentialsBtn = starterBtn;
             bar.Children.Add(starterBtn);
             bar.Children.Add(MakeButton("Backups…", false, (s, e) => OpenBackups()));
+            AddFixArchiveButtonV159(bar);   // v1.5.9
             bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
             {
                 try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
@@ -2422,6 +2424,8 @@ namespace SwitchAutoUpdater
             busyText.Text = on ? ("⏳ " + what + "…") : "";
             UpdateEjectSdButtonV154();   // v1.5.4: never allow ejecting mid-operation
             ApplyBusyButtonStatesV1435();   // v1.4.35: only gray out the buttons that actually conflict with the current scan / write
+            UpdateSleepGuardV159();   // v1.5.9
+            UpdateFixArchiveButtonV159();
         }
 
         // v1.4.23: Start the offline-first scan immediately without waiting on RemoteSources; run RemoteSources in parallel.

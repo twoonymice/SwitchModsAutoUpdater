@@ -164,7 +164,6 @@ namespace SwitchAutoUpdater
                 else
                     res = PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { emptyRcmDetailV157.Text = msg; })));
                 var rr = res ?? new InjectResult { Ok = false, Message = "Injection failed." };
-                HekateFreshnessV158.NotifyInjectionCompleted();
                 Dispatcher.BeginInvoke(new Action(() => FinishQuickInjectV158(rr, custom != null ? "custom" : "hekate", path, label)));
             });
         }
@@ -194,7 +193,6 @@ namespace SwitchAutoUpdater
             var custom = LastPayloadV158.CustomToOffer();
             string path = custom != null ? custom.Path : HekateFreshnessV158.EnsureLatestOrCached(null);
             InjectResult res = path.Length == 0 ? new InjectResult { Ok = false, Message = "No payload." } : PayloadInjector.Inject(path, null);
-            HekateFreshnessV158.NotifyInjectionCompleted();
             FinishQuickInjectV158(res, custom != null ? "custom" : "hekate", path, custom != null ? custom.DisplayName : "Hekate");
             return res;
         }
@@ -228,7 +226,6 @@ namespace SwitchAutoUpdater
         public const int TimeoutMs = 8000;
         public static Func<string> EnsureHookForTest;          // returns the Hekate path to use (self-tests: no network)
         public static int EnsureCallsForTest;
-        public static event Action InjectionCompleted;
 
         public static string EnsureLatestOrCached(Action<string> progress)
         {
@@ -248,46 +245,5 @@ namespace SwitchAutoUpdater
             return latest.Length > 0 ? latest : cached;
         }
 
-        public static void NotifyInjectionCompleted()
-        {
-            try { var h = InjectionCompleted; if (h != null) h(); } catch { }
-        }
-    }
-
-    public partial class MainWindow
-    {
-        internal static MainWindow InstanceV158;
-        public int AfterInjectionRefreshCountForTestV158 { get; private set; }
-
-        internal void InitAfterInjectionRefreshV158()
-        {
-            InstanceV158 = this;
-            HekateFreshnessV158.InjectionCompleted -= OnAnyInjectionCompletedV158;
-            HekateFreshnessV158.InjectionCompleted += OnAnyInjectionCompletedV158;
-            Closed += (s, e) => { HekateFreshnessV158.InjectionCompleted -= OnAnyInjectionCompletedV158; if (InstanceV158 == this) InstanceV158 = null; };
-        }
-
-        void OnAnyInjectionCompletedV158()
-        {
-            try { Dispatcher.BeginInvoke(new Action(() => RefreshAfterInjectionV158())); } catch { }
-        }
-
-        // After any payload injection: drop stale firmware / SSBU values, then re-check the connection and versions so the
-        // header shows fresh data as soon as the Switch boots and connects (staying "Not detected" in red until then).
-        internal void RefreshAfterInjectionV158()
-        {
-            AfterInjectionRefreshCountForTestV158++;
-            try
-            {
-                consoleVersions = null;
-                bool connected = connCoreV1438 != null && connCoreV1438.State != ConnKindV1438.Offline;
-                if (!connected || isSwitchDisconnectedV152) ApplyDisconnectedVersionBadgesV158();
-                else { versionsNotDetectedV158 = false; versionsAwaitFreshV158 = true; }
-            }
-            catch { }
-            try { RequestConnCheckV1438(true); } catch { }
-            try { if (!isSwitchDisconnectedV152) RefreshVersionsAsync(); } catch { }
-            try { RunCheckWithRemoteSources("Post-injection refresh", null, false); } catch { }
-        }
     }
 }

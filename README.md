@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.9
+
+- **No forced refresh after injecting.** Injecting a payload no longer starts an immediate connection, version or remote-sources refresh. The normal background connection monitor picks up the SD card once you mount it in Hekate. The check for the latest Hekate before injecting ("Checking for updates…", 8 second timeout, saved `.bin` used if offline) is unchanged, and the red **Not detected** firmware and SSBU badges while offline stay as they were.
+- **SD card instructions under the inject buttons.** The offline RCM detector panel now always shows this line directly under the **Inject Hekate** and **Inject Payload** buttons: *After injecting Hekate, connect your SD card: tap Tools → USB Tools → SD Card in Hekate.*
+
+- **Sleep and close protection while busy.** While a push, install, transfer or eject is running, Windows is kept awake. If you try to close the app during one of these operations, it asks *"An operation is still running — closing now could leave your Switch SD card half-written or corrupted. Close anyway?"*, with **No** as the default.
+- **SD card check before writing.** Before pushing updates or installing mods to an SD card, the app checks the card. If it is formatted as **exFAT**, an amber warning explains that exFAT on Nintendo Switch is prone to SD corruption and that FAT32 is strongly recommended, and you can continue or cancel. An amber banner also appears while an exFAT SD card is connected. If free space is below 512 MB, or below the estimated transfer size plus 64 MB, a low-space warning appears before writing.
+- **Optional auto-inject when RCM is detected.** The offline RCM detector panel has an **Auto-inject when RCM is detected** checkbox. It is off by default, and your choice is saved in `auto_inject_rcm.json`. When it is on, the quick-inject payload is sent once each time a Switch freshly enters RCM with libusbK ready, and only when no dialog or injection is running. It does not repeat until the Switch disconnects and reconnects.
+- **Fix SD Archive Bits.** A new **Fix SD Archive Bits** button next to **Backups…** clears the Archive attribute on `atmosphere`, `bootloader`, `switch`, `ultimate`, `config`, `sept` and root `.bin`/`.ini` files on the connected SD card. It never touches the `Nintendo` folder. It runs in the background, so the eject button shows red **Busy — Do Not Unplug** while it works, and it reports how many files and folders it repaired, or **All archive bits already clean**.
+
 ## What's new in v1.5.8
 
 - **See-through offline RCM detector.** The RCM detector panel in the "Not connected" empty list now has a 50% transparent background, while its text and buttons stay crisp.

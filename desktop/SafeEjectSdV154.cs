@@ -374,6 +374,8 @@ namespace SwitchAutoUpdater
         // Called whenever the connection monitor updates the header: tracks SD -> Offline / Wi-Fi transitions.
         internal void NoteConnUiStateForEjectV154()
         {
+            UpdateExfatBannerV159();   // v1.5.9
+            UpdateFixArchiveButtonV159();
             try
             {
                 if (connCoreV1438 == null) return;
@@ -421,6 +423,8 @@ namespace SwitchAutoUpdater
             if (busy || scanLoading || externalWriteV1435) return;
             string root = ActiveSdRootV154();
             ejectBusyV154 = true;
+            UpdateSleepGuardV159();   // v1.5.9
+            UpdateFixArchiveButtonV159();
             UpdateEjectSdButtonV154();
             if (busyText != null) { busyText.Text = "Safely ejecting " + root + "…"; busyText.Foreground = Amber; }
             Task.Factory.StartNew(() =>
@@ -445,6 +449,8 @@ namespace SwitchAutoUpdater
         void FinishEjectSdV154(SafeEjectResultV154 res)
         {
             ejectBusyV154 = false;
+            UpdateSleepGuardV159();   // v1.5.9
+            UpdateFixArchiveButtonV159();
             LastEjectResultForTestV154 = res;
             if (res != null && res.Ok)
             {

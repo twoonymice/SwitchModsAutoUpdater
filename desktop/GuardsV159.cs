@@ -1,0 +1,390 @@
+// v1.5.9: sleep/close guards, SD pre-flight checks (exFAT / low free space), opt-in auto-inject on RCM, Fix SD Archive Bits.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public static class SleepGuardV159
+    {
+        [DllImport("kernel32.dll")]
+        static extern uint SetThreadExecutionState(uint esFlags);
+        const uint ES_CONTINUOUS = 0x80000000;
+        const uint ES_SYSTEM_REQUIRED = 0x00000001;
+        public static Action<uint> HookForTest;
+        public static bool Active { get; private set; }
+        public static uint LastFlagsForTest { get; private set; }
+
+        static void Call(uint flags)
+        {
+            LastFlagsForTest = flags;
+            try { if (HookForTest != null) HookForTest(flags); else SetThreadExecutionState(flags); } catch { }
+        }
+
+        public static void Set(bool active)
+        {
+            if (active == Active) return;
+            Active = active;
+            Call(active ? (ES_CONTINUOUS | ES_SYSTEM_REQUIRED) : ES_CONTINUOUS);
+        }
+    }
+
+    public class SdDriveInfoV159
+    {
+        public string Format = "";
+        public long FreeBytes = -1;
+        public bool Ok;
+    }
+
+    public static class SdPreflightV159
+    {
+        public const long BufferBytes = 64L * 1024 * 1024;
+        public const long LowFreeBytes = 512L * 1024 * 1024;
+        public static Func<string, SdDriveInfoV159> DriveInfoProviderForTest;
+        public static Func<string, bool> ConfirmHookForTest;      // warning text -> continue?
+        public static string LastWarningForTest = "";
+
+        public static SdDriveInfoV159 Read(string root)
+        {
+            if (DriveInfoProviderForTest != null) return DriveInfoProviderForTest(root) ?? new SdDriveInfoV159();
+            var r = new SdDriveInfoV159();
+            try
+            {
+                var di = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root)));
+                if (!di.IsReady) return r;
+                r.Format = di.DriveFormat ?? "";
+                r.FreeBytes = di.AvailableFreeSpace;
+                r.Ok = true;
+            }
+            catch { }
+            return r;
+        }
+
+        public static long DirectorySize(string dir)
+        {
+            long n = 0;
+            try { if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) try { n += new FileInfo(f).Length; } catch { } } catch { }
+            return n;
+        }
+
+        public static List<string> Warnings(string root, long estimatedBytes)
+        {
+            var w = new List<string>();
+            if (string.IsNullOrEmpty(root)) return w;
+            var info = Read(root);
+            if (!info.Ok) return w;
+            if (string.Equals(info.Format, "exFAT", StringComparison.OrdinalIgnoreCase))
+                w.Add("⚠ This SD card (" + root + ") is formatted as exFAT. exFAT on Nintendo Switch is prone to SD card corruption — FAT32 is strongly recommended.");
+            if (info.FreeBytes >= 0)
+            {
+                long need = Math.Max(0, estimatedBytes) + BufferBytes;
+                if (info.FreeBytes < need || info.FreeBytes < LowFreeBytes)
+                    w.Add("⚠ Low free space on " + root + ": " + Mb(info.FreeBytes) + " free" + (estimatedBytes > 0 ? ", about " + Mb(need) + " needed (transfer + 64 MB buffer)" : "") + ". Writing may fail or leave files incomplete.");
+            }
+            return w;
+        }
+
+        static string Mb(long b) { return (b / 1024.0 / 1024.0).ToString("0.#") + " MB"; }
+
+        // Returns true to continue writing. estimatedBytes may be 0 when unknown (then the 512 MB rule applies).
+        public static bool ConfirmIfNeeded(Window owner, string root, long estimatedBytes, string action)
+        {
+            var w = Warnings(root, estimatedBytes);
+            LastWarningForTest = string.Join("\n", w.ToArray());
+            if (w.Count == 0) return true;
+            string msg = string.Join("\n\n", w.ToArray()) + "\n\nContinue with " + action + " anyway?";
+            if (ConfirmHookForTest != null) return ConfirmHookForTest(msg);
+            try { return MessageBox.Show(owner, msg, "SD Card Check", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes; }
+            catch { return MessageBox.Show(msg, "SD Card Check", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes; }
+        }
+    }
+
+    public static class AutoInjectSettingV159
+    {
+        public static string OverridePathForTest;
+        public static string FilePath { get { return System.IO.Path.Combine(Program.BaseDir ?? ".", "auto_inject_rcm.json"); } }
+        static string StorePath { get { return OverridePathForTest ?? FilePath; } }
+        public static bool Load()
+        {
+            try
+            {
+                if (!File.Exists(StorePath)) return false;
+                var m = Regex.Match(File.ReadAllText(StorePath), "\"enabled\"\\s*:\\s*(true|false)");
+                return m.Success && m.Groups[1].Value == "true";
+            }
+            catch { return false; }
+        }
+        public static void Save(bool enabled)
+        {
+            try { File.WriteAllText(StorePath, "{\n  \"enabled\": " + (enabled ? "true" : "false") + "\n}\n", new UTF8Encoding(false)); } catch { }
+        }
+    }
+
+    public class ArchiveFixResultV159
+    {
+        public int Repaired;
+        public int Scanned;
+        public List<string> Errors = new List<string>();
+        public string Message
+        {
+            get { return Repaired == 0 ? "All archive bits already clean" : "Fixed archive bits on " + Repaired + " file(s)/folder(s)"; }
+        }
+    }
+
+    public static class ArchiveBitFixerV159
+    {
+        public static readonly string[] Folders = { "atmosphere", "bootloader", "switch", "ultimate", "config", "sept" };
+
+        static void Fix(string path, ArchiveFixResultV159 r)
+        {
+            try
+            {
+                var a = File.GetAttributes(path);
+                r.Scanned++;
+                if ((a & FileAttributes.Archive) != 0)
+                {
+                    File.SetAttributes(path, a & ~FileAttributes.Archive);
+                    r.Repaired++;
+                }
+            }
+            catch (Exception ex) { r.Errors.Add(path + ": " + ex.Message); }
+        }
+
+        static void Walk(string dir, ArchiveFixResultV159 r)
+        {
+            Fix(dir, r);
+            string[] entries;
+            try { entries = Directory.GetFileSystemEntries(dir); } catch (Exception ex) { r.Errors.Add(dir + ": " + ex.Message); return; }
+            foreach (var e in entries)
+            {
+                try
+                {
+                    if ((File.GetAttributes(e) & FileAttributes.Directory) != 0)
+                    {
+                        if ((File.GetAttributes(e) & FileAttributes.ReparsePoint) != 0) continue;   // don't follow links
+                        Walk(e, r);
+                    }
+                    else Fix(e, r);
+                }
+                catch (Exception ex) { r.Errors.Add(e + ": " + ex.Message); }
+            }
+        }
+
+        // Clears FileAttributes.Archive on homebrew folders and root .bin/.ini files. Never touches Nintendo\.
+        public static ArchiveFixResultV159 Fix(string root)
+        {
+            var r = new ArchiveFixResultV159();
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) { r.Errors.Add("SD card root not found: " + root); return r; }
+            foreach (var f in Folders)
+            {
+                string d = Path.Combine(root, f);
+                if (Directory.Exists(d)) Walk(d, r);
+            }
+            try
+            {
+                foreach (var file in Directory.GetFiles(root))
+                {
+                    string ext = Path.GetExtension(file).ToLowerInvariant();
+                    if (ext == ".bin" || ext == ".ini") Fix(file, r);
+                }
+            }
+            catch (Exception ex) { r.Errors.Add(root + ": " + ex.Message); }
+            return r;
+        }
+    }
+
+    public partial class MainWindow
+    {
+        Button fixArchiveBtnV159;
+        CheckBox autoInjectCheckV159;
+        bool autoInjectEnabledV159;
+        bool autoInjectReadyLatchedV159;
+        public int AutoInjectTriggerCountForTestV159 { get; private set; }
+        public ArchiveFixResultV159 LastArchiveFixForTestV159 { get; private set; }
+        public static Func<bool> CloseConfirmHookForTestV159;    // returns true to close anyway
+        public int CloseBlockedCountForTestV159 { get; private set; }
+        public Button FixArchiveButtonForTestV159 { get { return fixArchiveBtnV159; } }
+        public CheckBox AutoInjectCheckForTestV159 { get { return autoInjectCheckV159; } }
+        public bool SleepGuardActiveForTestV159 { get { return SleepGuardV159.Active; } }
+
+        internal bool OperationActiveV159 { get { return busy || externalWriteV1435 || ejectBusyV154; } }
+
+        internal void InitGuardsV159()
+        {
+            Closing += OnClosingGuardV159;
+            Closed += (s, e) => SleepGuardV159.Set(false);
+            UpdateSleepGuardV159();
+        }
+
+        internal void UpdateSleepGuardV159()
+        {
+            try { SleepGuardV159.Set(OperationActiveV159); } catch { }
+        }
+
+        void OnClosingGuardV159(object sender, CancelEventArgs e)
+        {
+            if (!OperationActiveV159) return;
+            CloseBlockedCountForTestV159++;
+            bool closeAnyway;
+            const string msg = "An operation is still running — closing now could leave your Switch SD card half-written or corrupted. Close anyway?";
+            if (CloseConfirmHookForTestV159 != null) closeAnyway = CloseConfirmHookForTestV159();
+            else closeAnyway = MessageBox.Show(this, msg, "Operation still running", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            if (!closeAnyway) { e.Cancel = true; CloseBlockedCountForTestV159 += 0; }
+            else CloseBlockedCountForTestV159--;
+        }
+
+        // ---------- Fix SD Archive Bits ----------
+        internal void AddFixArchiveButtonV159(Panel bar)
+        {
+            fixArchiveBtnV159 = MakeButton("Fix SD Archive Bits", false, (s, e) => StartFixArchiveBitsV159());
+            fixArchiveBtnV159.ToolTip = "Clear the Archive attribute on homebrew folders (atmosphere, bootloader, switch, ultimate, config, sept) and root .bin/.ini files on the connected SD card. The Nintendo folder is never touched.";
+            int idx = -1;
+            for (int i = 0; i < bar.Children.Count; i++)
+            {
+                var b = bar.Children[i] as Button;
+                if (b != null && Convert.ToString(b.Content) == "Backups…") { idx = i; break; }
+            }
+            if (idx >= 0) bar.Children.Insert(idx + 1, fixArchiveBtnV159); else bar.Children.Add(fixArchiveBtnV159);
+            fixArchiveBtnV159.Margin = new Thickness(fixArchiveBtnV159.Margin.Left, fixArchiveBtnV159.Margin.Top, fixArchiveBtnV159.Margin.Right, ToolbarRowGapV1424);
+            UpdateFixArchiveButtonV159();
+        }
+
+        internal void UpdateFixArchiveButtonV159()
+        {
+            if (fixArchiveBtnV159 == null) return;
+            bool sd = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd && !string.IsNullOrEmpty(ActiveSdRootV154());
+            fixArchiveBtnV159.IsEnabled = sd && !busy && !scanLoading && !externalWriteV1435 && !ejectBusyV154;
+        }
+
+        void StartFixArchiveBitsV159()
+        {
+            string root = ActiveSdRootV154();
+            if (string.IsNullOrEmpty(root) || busy || externalWriteV1435) return;
+            SetBusy(true, "Fixing SD archive bits");
+            UpdateFixArchiveButtonV159();
+            Task.Factory.StartNew(() =>
+            {
+                ArchiveFixResultV159 res;
+                try { res = ArchiveBitFixerV159.Fix(root); } catch (Exception ex) { res = new ArchiveFixResultV159(); res.Errors.Add(ex.Message); }
+                Dispatcher.BeginInvoke(new Action(() => FinishFixArchiveBitsV159(res, root)));
+            });
+        }
+
+        void FinishFixArchiveBitsV159(ArchiveFixResultV159 res, string root)
+        {
+            LastArchiveFixForTestV159 = res;
+            SetBusy(false, null);
+            string msg = res.Message + " on " + root + (res.Errors.Count > 0 ? " (" + res.Errors.Count + " error(s))" : "");
+            AppendLog("Fix SD Archive Bits: " + msg + ". Nintendo folder skipped.");
+            if (busyText != null) { busyText.Text = msg; busyText.Foreground = res.Errors.Count > 0 ? Amber : Green; }
+            UpdateFixArchiveButtonV159();
+        }
+
+        public ArchiveFixResultV159 FixArchiveBitsSyncForTestV159(string root)
+        {
+            var res = ArchiveBitFixerV159.Fix(root);
+            LastArchiveFixForTestV159 = res;
+            return res;
+        }
+
+        // ---------- Auto-inject when RCM is detected ----------
+        internal void AddAutoInjectCheckV159(Grid grid)
+        {
+            autoInjectEnabledV159 = AutoInjectSettingV159.Load();
+            autoInjectCheckV159 = new CheckBox
+            {
+                Content = "Auto-inject when RCM is detected",
+                IsChecked = autoInjectEnabledV159,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xEA, 0xF2)),
+                FontSize = 12.5,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 8, 0, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "When enabled, the quick-inject payload (Inject Hekate or your last injected payload) is sent once each time a Switch freshly enters RCM with libusbK ready."
+            };
+            autoInjectCheckV159.Checked += (s, e) => { autoInjectEnabledV159 = true; AutoInjectSettingV159.Save(true); };
+            autoInjectCheckV159.Unchecked += (s, e) => { autoInjectEnabledV159 = false; AutoInjectSettingV159.Save(false); };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(autoInjectCheckV159, grid.RowDefinitions.Count - 1);
+            Grid.SetColumn(autoInjectCheckV159, 0);
+            Grid.SetColumnSpan(autoInjectCheckV159, 2);
+            grid.Children.Add(autoInjectCheckV159);
+        }
+
+        // Edge-triggered: fires only on a fresh transition into RCM + libusbK ready; re-arms when the Switch leaves RCM.
+        internal void EvaluateAutoInjectV159(RcmDeviceInfo dev)
+        {
+            bool ready = dev != null && RcmDriverStates.IsReady(dev.Driver);
+            if (!ready) { autoInjectReadyLatchedV159 = false; return; }
+            if (autoInjectReadyLatchedV159) return;
+            autoInjectReadyLatchedV159 = true;
+            if (!autoInjectEnabledV159 || emptyRcmQuickBusyV158) return;
+            try { if (ModalDialogOpenV157()) return; } catch { }
+            if (emptyRcmQuickBtnV158 == null || !emptyRcmQuickBtnV158.IsEnabled) return;
+            AutoInjectTriggerCountForTestV159++;
+            StartQuickInjectV158();
+        }
+    }
+}
+
+namespace SwitchAutoUpdater
+{
+    public partial class MainWindow
+    {
+        Border exfatBannerV159;
+        TextBlock exfatBannerTextV159;
+        string exfatCheckedRootV159 = "";
+        public Border ExfatBannerForTestV159 { get { return exfatBannerV159; } }
+        public string ExfatBannerTextForTestV159 { get { return exfatBannerTextV159 != null ? exfatBannerTextV159.Text : ""; } }
+
+        internal void InitExfatBannerV159()
+        {
+            if (connectBanner == null) return;
+            var parent = connectBanner.Parent as Panel;
+            if (parent == null) return;
+            exfatBannerTextV159 = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D)) };
+            exfatBannerV159 = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x24, 0x18)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xB8, 0x82, 0x2E)),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 6),
+                Visibility = Visibility.Collapsed,
+                Child = exfatBannerTextV159
+            };
+            DockPanel.SetDock(exfatBannerV159, Dock.Top);
+            int i = parent.Children.IndexOf(connectBanner);
+            parent.Children.Insert(i + 1, exfatBannerV159);
+        }
+
+        // Called whenever the connection state UI is applied; checks the SD format once per connected root.
+        internal void UpdateExfatBannerV159()
+        {
+            if (exfatBannerV159 == null) return;
+            try
+            {
+                bool sd = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd;
+                string root = sd ? ActiveSdRootV154() : "";
+                if (string.IsNullOrEmpty(root)) { exfatCheckedRootV159 = ""; exfatBannerV159.Visibility = Visibility.Collapsed; return; }
+                if (root == exfatCheckedRootV159) return;
+                exfatCheckedRootV159 = root;
+                var info = SdPreflightV159.Read(root);
+                bool exfat = info.Ok && string.Equals(info.Format, "exFAT", StringComparison.OrdinalIgnoreCase);
+                exfatBannerTextV159.Text = "\u26a0 SD card " + root + " is formatted as exFAT. exFAT on Nintendo Switch is prone to SD card corruption — FAT32 is strongly recommended.";
+                exfatBannerV159.Visibility = exfat ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch { }
+        }
+
+        public void ResetExfatCheckForTestV159() { exfatCheckedRootV159 = ""; UpdateExfatBannerV159(); }
+    }
+}

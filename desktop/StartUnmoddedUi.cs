@@ -1319,7 +1319,6 @@ namespace SwitchAutoUpdater
                     res = PayloadInjector.Inject(payload, msg => Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = msg; if (rcmIndicator != null) rcmIndicator.SetBannerDetailV155(msg); })));
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    HekateFreshnessV158.NotifyInjectionCompleted();   // v1.5.8
                     injectBusy = false;
                     SetBannerInjectBusyV155(false);
                     injectProgress.Visibility = Visibility.Collapsed;
@@ -1351,7 +1350,6 @@ namespace SwitchAutoUpdater
         {
             if (string.IsNullOrEmpty(customPayloadPath) && LastPayloadV158.IsHekatePath(payloadPath)) { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) payloadPath = fresh; }
             var res = PayloadInjector.Inject(payloadPath, null);
-            HekateFreshnessV158.NotifyInjectionCompleted();
             LastInjectResultForTest = res;
             if (res.Ok) { hekateInjected = true; try { LastPayloadV158.RecordSuccess(string.IsNullOrEmpty(customPayloadPath) ? "hekate" : "custom", payloadPath); } catch { } }
             injectStatusText.Text = res.Message;
@@ -1581,7 +1579,6 @@ namespace SwitchAutoUpdater
             {
                 if (isHekateChoiceV158) { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) path = fresh; }   // v1.5.8
                 var res = PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { statusText.Text = msg; })));
-                HekateFreshnessV158.NotifyInjectionCompleted();
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     busy = false;
@@ -1602,7 +1599,6 @@ namespace SwitchAutoUpdater
             string selPathV158 = payloadChoices[payloadList.SelectedIndex].Path;
             if (payloadChoices[payloadList.SelectedIndex].Kind == "hekate") { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) selPathV158 = fresh; }
             var res = PayloadInjector.Inject(selPathV158, null);
-            HekateFreshnessV158.NotifyInjectionCompleted();
             if (res.Ok) { try { LastPayloadV158.RecordSuccess(null, selPathV158); } catch { } }
             LastInjectResultForTest = res;
             statusText.Text = res.Message;

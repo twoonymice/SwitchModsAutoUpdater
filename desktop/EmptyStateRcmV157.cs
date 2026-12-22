@@ -27,6 +27,9 @@ namespace SwitchAutoUpdater
         bool emptyRcmPollingV157, emptyRcmInstallingV157;
         int emptyRcmPollCountV157;
 
+        public const string EmptyRcmSdHintTextV159 = "After injecting Hekate, connect your SD card: tap Tools \u2192 USB Tools \u2192 SD Card in Hekate.";
+        TextBlock emptyRcmSdHintV159;
+        public TextBlock EmptyRcmSdHintForTestV159 { get { return emptyRcmSdHintV159; } }
         public Border EmptyRcmPanelForTestV157 { get { return emptyRcmPanelV157; } }
         public string EmptyRcmTitleForTestV157 { get { return emptyRcmTitleV157 != null ? emptyRcmTitleV157.Text : ""; } }
         public string EmptyRcmDetailForTestV157 { get { return emptyRcmDetailV157 != null ? emptyRcmDetailV157.Text : ""; } }
@@ -94,6 +97,25 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(btnRow, 0);
             Grid.SetColumnSpan(btnRow, 2);
             grid.Children.Add(btnRow);
+
+            // v1.5.9: always-visible Hekate SD-card instructions directly under the inject buttons.
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            emptyRcmSdHintV159 = new TextBlock
+            {
+                Text = EmptyRcmSdHintTextV159,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xEA, 0xF2)),
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 10, 0, 0)
+            };
+            Grid.SetRow(emptyRcmSdHintV159, 2);
+            Grid.SetColumn(emptyRcmSdHintV159, 0);
+            Grid.SetColumnSpan(emptyRcmSdHintV159, 2);
+            grid.Children.Add(emptyRcmSdHintV159);
+            AddAutoInjectCheckV159(grid);   // v1.5.9
 
             emptyRcmPanelV157 = new Border
             {
@@ -225,6 +247,7 @@ namespace SwitchAutoUpdater
                 SetEmptyRcmInjectEnabledV157(false);
                 emptyRcmInjectBtnV157.ToolTip = "The libusbK APX driver is needed before a payload can be injected. Click Install APX Driver first.";
             }
+            EvaluateAutoInjectV159(dev);   // v1.5.9: edge-triggered opt-in auto-inject
         }
 
         void StartEmptyRcmDriverInstallV157()

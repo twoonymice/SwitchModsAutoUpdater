@@ -61,7 +61,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version
             check("1. App version is 1.4.16 (1.4.16.0)",
-                RemoteSources.AppVersion == "1.5.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.8.0",
+                RemoteSources.AppVersion == "1.5.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.9.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2 & 3. Conflicts column placement & zero clipping at 1040 / 1200 / 1366 px

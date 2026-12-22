@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.8 (1.5.8.0)",
-                RemoteSources.AppVersion == "1.5.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.8.0",
+            check("1. App version is 1.5.9 (1.5.9.0)",
+                RemoteSources.AppVersion == "1.5.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.9.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -1270,19 +1270,19 @@ namespace SwitchAutoUpdater
                     "fwOff=" + fwOff + " sbOff=" + sbOff + " staleBlocked=" + staleBlocked + " fw='" + fw.Text + "' ssbu='" + sb.Text + "' hbUnknown=" + hbUnknown + " hbNeg=" + hbNeg + " hbRunning=" + hbRunning + " hbOff=" + hbOff);
 
                 // 31. latest-Hekate check + post-injection refresh hook from every injection point
-                Func<int> cnt = () => win28.AfterInjectionRefreshCountForTestV158;
+                Func<int> cnt = () => win28.ForcedConnCheckRequestsForTestV159;   // v1.5.9: forced connection checks
                 Action settle = () => { Pump(win28); Thread.Sleep(40); Pump(win28); };
                 int c0 = cnt(); int e0 = ensureCalls28;
                 win28.EnterDisconnectedListStateV152(); Pump(win28);
                 var qr = win28.QuickInjectSyncForTestV158(); settle();
-                bool quickFired = cnt() > c0 && qr != null && qr.Ok;
+                bool quickFired = cnt() == c0 && qr != null && qr.Ok;   // v1.5.9: no forced post-injection refresh
                 bool quickLatest = ensureCalls28 > e0;
                 bool quickBadges = fw.Text == "Switch firmware: Not detected" && IsRedV156(fw.Foreground) && sb.Text == "SSBU: Not detected" && IsRedV156(sb.Foreground);
                 c0 = cnt(); e0 = ensureCalls28;
                 var idlg28 = win28.OpenInjectPayloadDialog();
                 if (idlg28 != null) { Hide(idlg28); Pump(win28); idlg28.RefreshPayloadList(); idlg28.PayloadListForTest.SelectedItem = idlg28.PayloadListForTest.Items.Cast<PayloadChoice>().FirstOrDefault(c => c.Kind == "hekate"); }
                 var dr = idlg28 != null ? idlg28.InjectSelectedSyncForTest() : null; settle();
-                bool dlgFired = cnt() > c0 && dr != null && dr.Ok;
+                bool dlgFired = cnt() == c0 && dr != null && dr.Ok;
                 bool dlgLatest = ensureCalls28 > e0;
                 if (idlg28 != null) try { idlg28.Close(); } catch { }
                 c0 = cnt(); e0 = ensureCalls28;
@@ -1290,7 +1290,7 @@ namespace SwitchAutoUpdater
                 if (wiz28 != null) Hide(wiz28);
                 Pump(win28);
                 var wr = wiz28 != null ? wiz28.InjectHekateSyncForTest(hekate28) : null; settle();
-                bool wizFired = cnt() > c0 && wr != null && wr.Ok;
+                bool wizFired = cnt() == c0 && wr != null && wr.Ok;
                 bool wizLatest = ensureCalls28 > e0;
                 if (wiz28 != null) try { wiz28.Close(); } catch { }
                 // real (non-mocked) freshness helper with no network: falls back to the cached Hekate .bin
@@ -1299,12 +1299,12 @@ namespace SwitchAutoUpdater
                 try { cachedFallback = HekateFreshnessV158.EnsureLatestOrCached(null); } catch (Exception ex) { cachedFallback = "ERR " + ex.Message; }
                 bool fallbackOk = !string.IsNullOrEmpty(cachedFallback) && File.Exists(cachedFallback) && Path.GetFileName(cachedFallback).StartsWith("hekate", StringComparison.OrdinalIgnoreCase);
                 HekateFreshnessV158.EnsureHookForTest = () => { ensureCalls28++; return hekate28; };
-                check("31. v1.5.8 latest-Hekate check runs before Hekate injection and the post-injection fresh-fetch / cache-invalidation hook fires from the quick-inject button, Inject Payload dialog and Start from Unmodded wizard; badges stay red 'Not detected' while offline; cached Hekate .bin used when the update check cannot fetch (offline / mocked)",
+                check("31. v1.5.9 latest-Hekate check runs before Hekate injection from the quick-inject button, Inject Payload dialog and Start from Unmodded wizard, and no forced post-injection connection refresh fires; badges stay red 'Not detected' while offline; cached Hekate .bin used when the update check cannot fetch (offline / mocked)",
                     quickFired && quickLatest && quickBadges && dlgFired && dlgLatest && wizFired && wizLatest && fallbackOk,
                     "quickFired=" + quickFired + " quickLatest=" + quickLatest + " quickBadges=" + quickBadges + " dlgFired=" + dlgFired + " dlgLatest=" + dlgLatest + " wizFired=" + wizFired + " wizLatest=" + wizLatest
                     + " fallbackOk=" + fallbackOk + " fallback='" + cachedFallback + "' quickMsg='" + (qr != null ? qr.Message : "-") + "' dlgMsg='" + (dr != null ? dr.Message : "-") + "' wizMsg='" + (wr != null ? wr.Message : "-") + "'");
             }
-            catch (Exception ex) { check("28-31. v1.5.8 checks", false, ex.ToString()); }
+            catch (Exception ex) { check("28-31. v1.5.8/1.5.9 checks", false, ex.ToString()); }
             finally
             {
                 HekateFreshnessV158.EnsureHookForTest = prevEnsure28;
@@ -1313,6 +1313,208 @@ namespace SwitchAutoUpdater
                 LastPayloadV158.OverridePathForTest = prevLp28;
                 Program.BaseDir = prevBase28;
                 if (win28 != null) try { win28.Close(); } catch { }
+            }
+            }
+
+            // ---------- 32. v1.5.9 static Hekate USB Tools SD-card instruction line ----------
+            MainWindow win32 = null;
+            var prevRcm32 = RcmDetector.DetectHookForTest;
+            try
+            {
+                RcmDeviceInfo dev32 = null;
+                RcmDetector.DetectHookForTest = () => dev32;
+                win32 = new MainWindow(true);
+                Hide(win32);
+                win32.Width = 1366; win32.Height = 768;
+                win32.Show(); Pump(win32);
+                win32.EnterDisconnectedListStateV152(); Pump(win32);
+                var panel32 = win32.EmptyRcmPanelForTestV157;
+                var hint = win32.EmptyRcmSdHintForTestV159;
+                var qb32 = win32.EmptyRcmQuickButtonForTestV158;
+                var ib32 = win32.EmptyRcmInjectButtonForTestV157;
+                Action settle32 = () => { win32.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win32); Thread.Sleep(30); } Pump(win32); win32.UpdateLayout(); };
+                Func<bool> hintOk = () =>
+                {
+                    if (hint == null || panel32 == null || !panel32.IsVisible || !hint.IsVisible || hint.Visibility != Visibility.Visible) return false;
+                    if (hint.Text != MainWindow.EmptyRcmSdHintTextV159) return false;
+                    var rh = BoundsInV155(hint, panel32);
+                    var rq = BoundsInV155(qb32, panel32);
+                    var ri = BoundsInV155(ib32, panel32);
+                    bool below = rh.Top >= rq.Bottom - 0.5 && rh.Top >= ri.Bottom - 0.5;
+                    bool inside = rh.Left >= -0.5 && rh.Top >= -0.5 && rh.Right <= panel32.ActualWidth + 0.5 && rh.Bottom <= panel32.ActualHeight + 0.5;
+                    bool noClip = hint.ActualWidth > 0 && hint.DesiredSize.Width <= hint.ActualWidth + 1.0 && hint.DesiredSize.Height - hint.Margin.Top - hint.Margin.Bottom <= hint.ActualHeight + 1.0;
+                    return below && inside && noClip && !rh.IntersectsWith(rq) && !rh.IntersectsWith(ri);
+                };
+                dev32 = null; settle32();
+                bool beforeNoRcm = hintOk();
+                dev32 = new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK }; settle32();
+                bool afterDetect = hintOk();
+                bool at1366 = hintOk();
+                win32.Width = 1040; Pump(win32); win32.UpdateLayout();
+                bool at1040 = hintOk();
+                win32.Width = 1366; Pump(win32); win32.UpdateLayout();
+                // after an injection attempt (quick inject with fake transport) the line stays visible
+                check("32. v1.5.9 static 'After injecting Hekate, connect your SD card: tap Tools \\u2192 USB Tools \\u2192 SD Card in Hekate.' line is always visible directly under the Inject Hekate / Inject Payload buttons in the offline RCM panel, before and after RCM detection, with no clipping or overlap at 1366 and 1040",
+                    beforeNoRcm && afterDetect && at1366 && at1040,
+                    "beforeNoRcm=" + beforeNoRcm + " afterDetect=" + afterDetect + " at1366=" + at1366 + " at1040=" + at1040 + " text='" + (hint != null ? hint.Text : "-") + "' vis=" + (hint != null ? hint.Visibility.ToString() : "-") + " w=" + (hint != null ? hint.ActualWidth.ToString("0.#") : "-") + " desired=" + (hint != null ? hint.DesiredSize.Width.ToString("0.#") + "x" + hint.DesiredSize.Height.ToString("0.#") : "-") + " h=" + (hint != null ? hint.ActualHeight.ToString("0.#") : "-"));
+            }
+            catch (Exception ex) { check("32. v1.5.9 Hekate SD instruction line", false, ex.ToString()); }
+            finally
+            {
+                RcmDetector.DetectHookForTest = prevRcm32;
+                if (win32 != null) try { win32.Close(); } catch { }
+            }
+
+            // ---------- 33-36. v1.5.9 guards, SD pre-flight, auto-inject, archive bits ----------
+            {
+            MainWindow win33 = null;
+            var prevSleep33 = SleepGuardV159.HookForTest;
+            var prevClose33 = MainWindow.CloseConfirmHookForTestV159;
+            var prevDrive33 = SdPreflightV159.DriveInfoProviderForTest;
+            var prevConfirm33 = SdPreflightV159.ConfirmHookForTest;
+            var prevAi33 = AutoInjectSettingV159.OverridePathForTest;
+            var prevLp33 = LastPayloadV158.OverridePathForTest;
+            var prevEnsure33 = HekateFreshnessV158.EnsureHookForTest;
+            var prevTr33 = PayloadInjector.TransportFactoryForTest;
+            var prevRcm33 = RcmDetector.DetectHookForTest;
+            string tmp33 = Path.Combine(outDir, "tmp_v159_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                Directory.CreateDirectory(tmp33);
+                AutoInjectSettingV159.OverridePathForTest = Path.Combine(tmp33, "auto_inject_rcm.json");
+                LastPayloadV158.OverridePathForTest = Path.Combine(tmp33, "last_payload.json");
+                var sleepCalls = new List<uint>();
+                SleepGuardV159.HookForTest = f => sleepCalls.Add(f);
+                RcmDeviceInfo dev33 = null;
+                RcmDetector.DetectHookForTest = () => dev33;
+                win33 = new MainWindow(true);
+                Hide(win33);
+                win33.Width = 1366; win33.Height = 768;
+                win33.Show(); Pump(win33);
+
+                // 33. sleep guard + close confirmation
+                bool idleNoGuard = !win33.SleepGuardActiveForTestV159;
+                win33.SetBusyForTestV1438(true); Pump(win33);
+                bool busyGuard = win33.SleepGuardActiveForTestV159 && sleepCalls.Count > 0 && sleepCalls[sleepCalls.Count - 1] == (0x80000000u | 0x1u);
+                int closeAsks = 0;
+                MainWindow.CloseConfirmHookForTestV159 = () => { closeAsks++; return false; };
+                win33.Close(); Pump(win33);
+                bool blockedBusy = win33.IsVisible && closeAsks == 1;
+                win33.SetBusyForTestV1438(false); Pump(win33);
+                bool releasedIdle = !win33.SleepGuardActiveForTestV159 && sleepCalls[sleepCalls.Count - 1] == 0x80000000u;
+                check("33. v1.5.9 sleep guard is held (ES_CONTINUOUS | ES_SYSTEM_REQUIRED) while an operation runs and released (ES_CONTINUOUS) when idle; closing while busy asks for confirmation (default No) and is blocked when declined; closing while idle needs no confirmation",
+                    idleNoGuard && busyGuard && blockedBusy && releasedIdle,
+                    "idleNoGuard=" + idleNoGuard + " busyGuard=" + busyGuard + " blockedBusy=" + blockedBusy + " closeAsks=" + closeAsks + " releasedIdle=" + releasedIdle + " calls=" + sleepCalls.Count);
+
+                // 34. SD pre-flight
+                string fakeRoot = "X:\\";
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "exFAT", FreeBytes = 8L * 1024 * 1024 * 1024 };
+                var wExfat = SdPreflightV159.Warnings(fakeRoot, 0);
+                bool exfatWarn = wExfat.Count == 1 && wExfat[0].IndexOf("exFAT", StringComparison.Ordinal) >= 0 && wExfat[0].IndexOf("FAT32 is strongly recommended", StringComparison.Ordinal) >= 0;
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "FAT32", FreeBytes = 200L * 1024 * 1024 };
+                var wLow = SdPreflightV159.Warnings(fakeRoot, 0);
+                bool lowWarn = wLow.Count == 1 && wLow[0].IndexOf("Low free space", StringComparison.Ordinal) >= 0;
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "FAT32", FreeBytes = 600L * 1024 * 1024 };
+                bool estWarn = SdPreflightV159.Warnings(fakeRoot, 600L * 1024 * 1024).Count == 1;
+                bool okClean = SdPreflightV159.Warnings(fakeRoot, 10L * 1024 * 1024).Count == 0;
+                int confirms = 0; bool answer = false;
+                SdPreflightV159.ConfirmHookForTest = m => { confirms++; return answer; };
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "exFAT", FreeBytes = 8L * 1024 * 1024 * 1024 };
+                bool cancelled = !SdPreflightV159.ConfirmIfNeeded(win33, fakeRoot, 0, "pushing updates");
+                answer = true;
+                bool continued = SdPreflightV159.ConfirmIfNeeded(win33, fakeRoot, 0, "pushing updates");
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "FAT32", FreeBytes = 8L * 1024 * 1024 * 1024 };
+                bool noPrompt = SdPreflightV159.ConfirmIfNeeded(win33, fakeRoot, 0, "pushing updates") && confirms == 2;
+                // banner
+                var core34 = win33.ConnCoreForTestV1438;
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "exFAT", FreeBytes = 8L * 1024 * 1024 * 1024 };
+                core34.NoteSd("F:\\"); win33.ApplyConnMonitorUiForTestV1438(); win33.ResetExfatCheckForTestV159(); Pump(win33);
+                var eb = win33.ExfatBannerForTestV159;
+                bool bannerExfat = eb != null && eb.Visibility == Visibility.Visible && win33.ExfatBannerTextForTestV159.IndexOf("exFAT", StringComparison.Ordinal) >= 0;
+                SdPreflightV159.DriveInfoProviderForTest = r => new SdDriveInfoV159 { Ok = true, Format = "FAT32", FreeBytes = 8L * 1024 * 1024 * 1024 };
+                win33.ResetExfatCheckForTestV159(); Pump(win33);
+                bool bannerFat = eb != null && eb.Visibility != Visibility.Visible;
+                win33.EnterDisconnectedListStateV152(); Pump(win33);
+                check("34. v1.5.9 SD pre-flight warns (amber) about exFAT (recommending FAT32) and low free space (< 512 MB free, or less than estimated transfer + 64 MB), asks before writing and honours cancel/continue, stays silent on a healthy FAT32 card, and shows the amber exFAT banner while an exFAT SD card is connected",
+                    exfatWarn && lowWarn && estWarn && okClean && cancelled && continued && noPrompt && bannerExfat && bannerFat,
+                    "exfatWarn=" + exfatWarn + " lowWarn=" + lowWarn + " estWarn=" + estWarn + " okClean=" + okClean + " cancelled=" + cancelled + " continued=" + continued + " noPrompt=" + noPrompt + " confirms=" + confirms + " bannerExfat=" + bannerExfat + " bannerFat=" + bannerFat);
+
+                // 35. auto-inject toggle
+                string pdir35 = Path.Combine(tmp33, "payloads");
+                Directory.CreateDirectory(pdir35);
+                string hek35 = Path.Combine(pdir35, "hekate_ctcaer_9.9.9.bin");
+                File.WriteAllBytes(hek35, new byte[2048]);
+                HekateFreshnessV158.EnsureHookForTest = () => hek35;
+                var fake35 = new FakeRcmTransportStartUnmodded();
+                PayloadInjector.TransportFactoryForTest = d => fake35;
+                string prevBase35 = Program.BaseDir; Program.BaseDir = tmp33;
+                var cb = win33.AutoInjectCheckForTestV159;
+                bool defaultOff = cb != null && cb.IsChecked != true && !AutoInjectSettingV159.Load();
+                Action<RcmDeviceInfo> setDev = d => { dev33 = d; win33.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win33); Thread.Sleep(30); } Pump(win33); Thread.Sleep(300); Pump(win33); };
+                var ready35 = new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
+                win33.EnterDisconnectedListStateV152(); Pump(win33);
+                setDev(ready35);
+                bool offNoTrigger = win33.AutoInjectTriggerCountForTestV159 == 0;
+                setDev(null);
+                cb.IsChecked = true; Pump(win33);
+                bool persisted = AutoInjectSettingV159.Load();
+                setDev(ready35);
+                int afterFirst = win33.AutoInjectTriggerCountForTestV159;
+                setDev(ready35); setDev(ready35);
+                int afterRepeat = win33.AutoInjectTriggerCountForTestV159;
+                setDev(null);
+                setDev(ready35);
+                int afterReconnect = win33.AutoInjectTriggerCountForTestV159;
+                bool injected = fake35.Triggered;
+                Program.BaseDir = prevBase35;
+                check("35. v1.5.9 'Auto-inject when RCM is detected' checkbox on the offline RCM panel is off by default and persisted; when on it auto-injects once on a fresh transition into RCM + libusbK ready, does not re-trigger while the same RCM session stays connected, and triggers again only after disconnect and reconnect",
+                    defaultOff && offNoTrigger && persisted && afterFirst == 1 && afterRepeat == 1 && afterReconnect == 2 && injected,
+                    "defaultOff=" + defaultOff + " offNoTrigger=" + offNoTrigger + " persisted=" + persisted + " afterFirst=" + afterFirst + " afterRepeat=" + afterRepeat + " afterReconnect=" + afterReconnect + " injected=" + injected);
+
+                // 36. archive bits
+                string sd36 = Path.Combine(tmp33, "sd");
+                foreach (var d in new[] { "atmosphere\\contents", "bootloader", "switch", "Nintendo\\Contents\\registered\\x.nca", "config" }) Directory.CreateDirectory(Path.Combine(sd36, d));
+                string f1 = Path.Combine(sd36, "atmosphere\\package3"); File.WriteAllText(f1, "a");
+                string f2 = Path.Combine(sd36, "atmosphere\\contents\\x.nro"); File.WriteAllText(f2, "b");
+                string f3 = Path.Combine(sd36, "payload.bin"); File.WriteAllText(f3, "c");
+                string f4 = Path.Combine(sd36, "Nintendo\\Contents\\registered\\x.nca\\00"); File.WriteAllText(f4, "d");
+                string ninDir = Path.Combine(sd36, "Nintendo");
+                foreach (var f in new[] { f1, f2, f3, f4 }) File.SetAttributes(f, File.GetAttributes(f) | FileAttributes.Archive);
+                File.SetAttributes(ninDir, File.GetAttributes(ninDir) | FileAttributes.Archive);
+                var ar = win33.FixArchiveBitsSyncForTestV159(sd36);
+                Func<string, bool> isArc = f => (File.GetAttributes(f) & FileAttributes.Archive) != 0;
+                bool cleared = !isArc(f1) && !isArc(f2) && !isArc(f3);
+                bool ninSkipped = isArc(f4) && isArc(ninDir);
+                var ar2 = win33.FixArchiveBitsSyncForTestV159(sd36);
+                bool secondClean = ar2.Repaired == 0 && ar2.Message == "All archive bits already clean";
+                var fb = win33.FixArchiveButtonForTestV159;
+                bool btnExists = fb != null;
+                core34.NoteOffline();
+                win33.ApplyConnMonitorUiForTestV1438(); Pump(win33);
+                bool btnDisabledOffline = fb != null && !fb.IsEnabled && (win33.ConnCoreForTestV1438.State != ConnKindV1438.Sd);
+                core34.NoteSd("F:\\"); win33.ApplyConnMonitorUiForTestV1438(); Pump(win33);
+                bool btnEnabledSd = fb != null && fb.IsEnabled;
+                win33.SetBusyForTestV1438(true); Pump(win33);
+                bool btnDisabledBusy = fb != null && !fb.IsEnabled;
+                win33.SetBusyForTestV1438(false); Pump(win33);
+                check("36. v1.5.9 Fix SD Archive Bits clears the Archive attribute on atmosphere/ and root .bin files, never touches Nintendo\\, reports the repaired count and 'All archive bits already clean' when nothing is left; button sits beside Backups… and is enabled only with an SD card connected and not busy",
+                    cleared && ninSkipped && ar.Repaired >= 3 && secondClean && btnExists && btnDisabledOffline && btnEnabledSd && btnDisabledBusy,
+                    "cleared=" + cleared + " ninSkipped=" + ninSkipped + " repaired=" + ar.Repaired + " secondClean=" + secondClean + " btnExists=" + btnExists + " btnDisabledOffline=" + btnDisabledOffline + " btnEnabledSd=" + btnEnabledSd + " btnDisabledBusy=" + btnDisabledBusy);
+            }
+            catch (Exception ex) { check("33-36. v1.5.9 checks", false, ex.ToString()); }
+            finally
+            {
+                SleepGuardV159.HookForTest = prevSleep33;
+                MainWindow.CloseConfirmHookForTestV159 = prevClose33;
+                SdPreflightV159.DriveInfoProviderForTest = prevDrive33;
+                SdPreflightV159.ConfirmHookForTest = prevConfirm33;
+                AutoInjectSettingV159.OverridePathForTest = prevAi33;
+                LastPayloadV158.OverridePathForTest = prevLp33;
+                HekateFreshnessV158.EnsureHookForTest = prevEnsure33;
+                PayloadInjector.TransportFactoryForTest = prevTr33;
+                RcmDetector.DetectHookForTest = prevRcm33;
+                SleepGuardV159.Set(false);
+                if (win33 != null) try { win33.Close(); } catch { }
             }
             }
 

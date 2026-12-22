@@ -81,6 +81,7 @@ namespace SwitchAutoUpdater
             }
             if (cancelScanBtnV1425 != null) cancelScanBtnV1425.IsEnabled = true;
             ApplyGridBusyStateV1435(mutating, scanning);
+            UpdateFixArchiveButtonV159();   // v1.5.9
         }
 
         static IEnumerable<T> FindDescendantsV1435<T>(DependencyObject root) where T : DependencyObject
@@ -154,6 +155,7 @@ namespace SwitchAutoUpdater
             SupersedeScanForWriteV1435(why);
             externalWriteDepthV1435++;
             externalWriteV1435 = true;
+            UpdateSleepGuardV159();   // v1.5.9
             if (busyText != null) { busyText.Text = "⏳ " + (why ?? "Installing") + "…"; }
             ApplyBusyButtonStatesV1435();
         }
@@ -162,6 +164,7 @@ namespace SwitchAutoUpdater
         {
             if (externalWriteDepthV1435 > 0) externalWriteDepthV1435--;
             if (externalWriteDepthV1435 == 0) externalWriteV1435 = false;
+            UpdateSleepGuardV159();   // v1.5.9
             if (!externalWriteV1435 && !busy && busyText != null && busyText.Text.StartsWith("⏳", StringComparison.Ordinal)) busyText.Text = "";
             ApplyBusyButtonStatesV1435();
         }

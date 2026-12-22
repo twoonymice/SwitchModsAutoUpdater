@@ -181,8 +181,10 @@ namespace SwitchAutoUpdater
         internal void NoteConnOfflineV1438() { if (connCoreV1438.State != ConnKindV1438.Sd) { connCoreV1438.NoteOffline(); connLastCheckUtcV1438 = DateTime.UtcNow; } }
 
         // ---- scheduling ----
+        internal int ForcedConnCheckRequestsForTestV159;
         void RequestConnCheckV1438(bool force)
         {
+            if (force) ForcedConnCheckRequestsForTestV159++;   // v1.5.9: self-test hook
             if (connMonitorStoppedV1438) return;
             if (ConnMonitorBusyV1438()) { connCoreV1438.ProbesSkippedBusy++; return; }
             if (Interlocked.CompareExchange(ref connProbeFlightV1438, 1, 0) != 0) return;   // a probe is already running

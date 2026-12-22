@@ -1100,6 +1100,17 @@ namespace SwitchAutoUpdater
 
                 LocalModConfirmResultV1428 confirm = null;
                 Dispatcher.Invoke(new Action(() => { confirm = LocalModInstallConfirmDialogV1428.Prompt(this, preview); }));
+                if (confirm != null && confirm.Confirmed)
+                {   // v1.5.9: exFAT / low free-space pre-flight check for SD card installs
+                    string sdRootV159 = ActiveSdRootV154();
+                    long estV159 = SdPreflightV159.DirectorySize(!string.IsNullOrEmpty(preview.ModRoot) ? preview.ModRoot : preview.StagedDir);
+                    if (!string.IsNullOrEmpty(sdRootV159))
+                    {
+                        bool goV159 = true;
+                        Dispatcher.Invoke(new Action(() => { goV159 = SdPreflightV159.ConfirmIfNeeded(this, sdRootV159, estV159, "installing this mod"); }));
+                        if (!goV159) confirm.Confirmed = false;
+                    }
+                }
                 if (confirm == null || !confirm.Confirmed)
                 {
                     LocalModDetectorV1428.CleanupStage(preview);
