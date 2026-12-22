@@ -1154,6 +1154,7 @@ namespace SwitchAutoUpdater
             indicator = new RcmIndicator();
             top.Children.Add(indicator);
             driverPanel = new DriverStatusPanel(() => Poll());
+            driverPanel.ShowInstalledBadgeV154 = true;   // v1.5.4: green "already installed (libusbK)" badge next to Install APX Driver
             top.Children.Add(driverPanel);
             DockPanel.SetDock(top, Dock.Top);
             root.Children.Add(top);
@@ -1206,11 +1207,14 @@ namespace SwitchAutoUpdater
             Closed += (s, e) => { try { pollTimer.Stop(); } catch { } };
         }
 
+        public void PollForTestV154() { Poll(); }
+
         void Poll()
         {
             var dev = RcmDetector.Detect();
             indicator.SetDetected(dev);
             driverPanel.Update(dev);
+            driverPanel.RefreshInstalledBadgeV154(dev);
             RefreshInjectEnabled();
         }
 
@@ -1371,6 +1375,14 @@ namespace SwitchAutoUpdater
         readonly TextBlock zadigLink;
         readonly Action onAfterInstall;
         bool installBusy;
+        // v1.5.4: Inject Payload dialog only — compact green badge next to Install APX Driver.
+        TextBlock installedBadgeV154;
+        RcmDeviceInfo lastDevV154;
+        public bool ShowInstalledBadgeV154 { get; set; }
+        public TextBlock InstalledBadgeForTestV154 { get { return installedBadgeV154; } }
+        public bool InstalledBadgeVisibleForTestV154 { get { return installedBadgeV154 != null && installedBadgeV154.Visibility == Visibility.Visible; } }
+        public string InstalledBadgeTextForTestV154 { get { return installedBadgeV154 != null ? installedBadgeV154.Text : ""; } }
+        public const string InstalledBadgeTextV154 = "✓ Already installed (libusbK)";
 
         public DriverStatusPanel() : this(null) { }
 
@@ -1413,6 +1425,18 @@ namespace SwitchAutoUpdater
             installDriverBtn.Resources.Add(typeof(Border), st);
             installDriverBtn.Click += (s, e) => StartDriverInstall();
             row.Children.Add(installDriverBtn);
+            installedBadgeV154 = new TextBlock
+            {
+                Text = InstalledBadgeTextV154,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+                Visibility = Visibility.Collapsed,
+                ToolTip = "The libusbK APX driver (TegraRcmGUI-compatible) is installed on this PC. Install APX Driver stays available to reinstall or repair it."
+            };
+            row.Children.Add(installedBadgeV154);
 
             zadigLink = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
             var hl = new Hyperlink(new Run("Open Zadig (manual fallback)"))
@@ -1461,6 +1485,7 @@ namespace SwitchAutoUpdater
                         ? new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C))
                         : new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
                     if (onAfterInstall != null) onAfterInstall();
+                    RefreshInstalledBadgeV154(lastDevV154);
                 }));
             });
         }
@@ -1482,8 +1507,25 @@ namespace SwitchAutoUpdater
                 : new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
         }
 
+        // v1.5.4: show the green badge when libusbK is bound to the detected APX device, or (Switch not plugged in)
+        // when a previously seen APX instance on this PC uses the libusbK service and libusbK.dll is present.
+        public void RefreshInstalledBadgeV154(RcmDeviceInfo dev)
+        {
+            lastDevV154 = dev;
+            if (installedBadgeV154 == null) return;
+            if (!ShowInstalledBadgeV154) { installedBadgeV154.Visibility = Visibility.Collapsed; return; }
+            bool installed = ApxLibusbKInstalledV154.IsInstalled(dev);
+            installedBadgeV154.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            if (installed && !installBusy)
+            {
+                // Keep Install APX Driver available for reinstall / repair even though libusbK is already installed.
+                installDriverBtn.Visibility = Visibility.Visible;
+            }
+        }
+
         public void Update(RcmDeviceInfo dev)
         {
+            lastDevV154 = dev;
             RcmDriverKind k = dev == null ? RcmDriverKind.Disconnected : dev.Driver;
             KindForTest = k;
             if (installBusy) return;
@@ -1563,6 +1605,60 @@ namespace SwitchAutoUpdater
             index = (index + 1) % frames.Length;
             image.Source = frames[index];
             timer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, delays[index]));
+        }
+    }
+
+    // v1.5.4: is the libusbK APX driver installed on this PC?
+    public static class ApxLibusbKInstalledV154
+    {
+        public const string ApxEnumKey = @"SYSTEM\CurrentControlSet\Enum\USB\VID_0955&PID_7321";
+        // Test override: returns the answer directly so self-tests are deterministic.
+        public static Func<RcmDeviceInfo, bool> HookForTest;
+
+        public static bool IsInstalled(RcmDeviceInfo dev)
+        {
+            if (HookForTest != null) return HookForTest(dev);
+            try
+            {
+                if (dev != null && dev.Driver != RcmDriverKind.Disconnected)
+                    return dev.Driver == RcmDriverKind.LibusbK;
+                return RegistryHasLibusbKApx() && LibusbKDllPresent();
+            }
+            catch { return false; }
+        }
+
+        public static bool RegistryHasLibusbKApx()
+        {
+            foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
+            {
+                try
+                {
+                    using (var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, view))
+                    using (var k = baseKey.OpenSubKey(ApxEnumKey))
+                    {
+                        if (k == null) continue;
+                        foreach (string sub in k.GetSubKeyNames())
+                        {
+                            using (var inst = k.OpenSubKey(sub))
+                            {
+                                string svc = inst != null ? Convert.ToString(inst.GetValue("Service")) : null;
+                                if (!string.IsNullOrEmpty(svc) && string.Equals(svc.Trim(), "libusbK", StringComparison.OrdinalIgnoreCase)) return true;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        public static bool LibusbKDllPresent()
+        {
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (File.Exists(Path.Combine(win, "System32", "libusbK.dll"))) return true;
+            if (File.Exists(Path.Combine(win, "SysWOW64", "libusbK.dll"))) return true;
+            if (!Environment.Is64BitProcess && File.Exists(Path.Combine(win, "Sysnative", "libusbK.dll"))) return true;
+            return false;
         }
     }
 }

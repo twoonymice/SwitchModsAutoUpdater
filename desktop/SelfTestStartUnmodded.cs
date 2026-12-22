@@ -222,6 +222,54 @@ namespace SwitchAutoUpdater
                     twoPayloads && dlgInjectOk && idlg != null && idlg.RcmIndicatorForTest.IsDetected,
                     "choices=[" + string.Join(" | ", choices.Select(c => c.Kind + ":" + c.Exists).ToArray()) + "] injectOk=" + dlgInjectOk + " msg='" + dlgMsg + "'");
 
+                // ---------- 6b. v1.5.4: Inject Payload dialog "Already installed (libusbK)" badge next to Install APX Driver ----------
+                var prevInstalledHook = ApxLibusbKInstalledV154.HookForTest;
+                try
+                {
+                    var dp6 = idlg != null ? idlg.DriverPanelForTest : null;
+                    bool hookInstalled = true;
+                    ApxLibusbKInstalledV154.HookForTest = d => hookInstalled;
+                    // Disconnected + libusbK installed on this PC -> green badge, button stays available
+                    hookInstalled = true;
+                    RcmDetector.DetectHookForTest = () => null;
+                    if (idlg != null) idlg.PollForTestV154();
+                    Pump(win);
+                    bool discInstalled = dp6 != null && dp6.InstalledBadgeVisibleForTestV154 && dp6.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154
+                        && dp6.InstallDriverButtonForTest.Visibility == Visibility.Visible;
+                    // Disconnected + not installed -> no badge
+                    hookInstalled = false;
+                    if (idlg != null) idlg.PollForTestV154();
+                    Pump(win);
+                    bool discNotInstalled = dp6 != null && !dp6.InstalledBadgeVisibleForTestV154;
+                    // Connected with libusbK bound -> badge shown next to a still-clickable Install APX Driver
+                    hookInstalled = true;
+                    RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
+                    if (idlg != null) idlg.PollForTestV154();
+                    Pump(win);
+                    bool connLib = dp6 != null && dp6.InstalledBadgeVisibleForTestV154 && dp6.InstallDriverButtonForTest.Visibility == Visibility.Visible;
+                    // Connected with WinUSB bound -> no badge
+                    hookInstalled = false;
+                    RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.WinUsbReady };
+                    if (idlg != null) idlg.PollForTestV154();
+                    Pump(win);
+                    bool connWin = dp6 != null && !dp6.InstalledBadgeVisibleForTestV154;
+                    // Real detection (no hook): connected device answer follows its bound driver
+                    ApxLibusbKInstalledV154.HookForTest = null;
+                    bool realLogic = ApxLibusbKInstalledV154.IsInstalled(new RcmDeviceInfo { Driver = RcmDriverKind.LibusbK })
+                        && !ApxLibusbKInstalledV154.IsInstalled(new RcmDeviceInfo { Driver = RcmDriverKind.WinUsbReady })
+                        && !ApxLibusbKInstalledV154.IsInstalled(new RcmDeviceInfo { Driver = RcmDriverKind.NoDriver });
+                    bool badgeGreen = dp6 != null && dp6.InstalledBadgeForTestV154 != null && (dp6.InstalledBadgeForTestV154.Foreground as SolidColorBrush) != null
+                        && ((SolidColorBrush)dp6.InstalledBadgeForTestV154.Foreground).Color.G > ((SolidColorBrush)dp6.InstalledBadgeForTestV154.Foreground).Color.R;
+                    check("6b. Inject Payload dialog shows green '\u2713 Already installed (libusbK)' next to Install APX Driver when libusbK is installed (connected or not), hides it for WinUSB / not installed, and keeps the button available",
+                        discInstalled && discNotInstalled && connLib && connWin && realLogic && badgeGreen,
+                        "discInstalled=" + discInstalled + " discNotInstalled=" + discNotInstalled + " connLibusbK=" + connLib + " connWinUsb=" + connWin + " realLogic=" + realLogic + " green=" + badgeGreen);
+                }
+                finally
+                {
+                    ApxLibusbKInstalledV154.HookForTest = prevInstalledHook;
+                    RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true };
+                }
+
                 // ---------- 7. wizard: confirm-off gate + RCM step + detector ----------
                 var wiz = win.OpenStartUnmoddedWizard();
                 Hide(wiz); PumpMs(win, 60); if (wiz != null) dlgs.Add(wiz);
