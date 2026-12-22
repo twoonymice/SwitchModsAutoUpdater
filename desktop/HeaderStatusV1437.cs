@@ -12,6 +12,9 @@ namespace SwitchAutoUpdater
     {
         Border headerBorderV1437;
         FrameworkElement headerTitleRowV1437, headerPushRowV1437;
+        public TextBlock BusyStatusRowForTestV151 { get { return busyText; } }
+        public FrameworkElement HeaderPushRowForTestV151 { get { return headerPushRowV1437; } }
+        public Button PushInsteadButtonForTestV151 { get { return pushInsteadBtn; } }
         public Border HeaderBorderForTestV1437 { get { return headerBorderV1437; } }
         public TextBlock BusyTextForTestV1437 { get { return busyText; } }
 
@@ -20,10 +23,19 @@ namespace SwitchAutoUpdater
             try
             {
                 if (busyText == null || headerTitleRowV1437 == null || headerPushRowV1437 == null) return;
-                var row = headerPushRowV1437 as Panel;
-                if (row == null) return;
                 double titleW = headerTitleRowV1437.ActualWidth;
                 if (titleW <= 0) return;
+                // v1.5.1: the status text is on its own line below the big button, so it may use the whole left column width.
+                if (busyText.Parent is StackPanel && ReferenceEquals(busyText.Parent, headerTitleRowV1437.Parent))
+                {
+                    double full = Math.Floor(titleW - busyText.Margin.Left - busyText.Margin.Right);
+                    if (full < 24) full = 24;
+                    if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - full) > 0.5) busyText.MaxWidth = full;
+                    SyncHeaderStatusTipV1437();
+                    return;
+                }
+                var row = headerPushRowV1437 as Panel;
+                if (row == null) return;
                 double used = 0;
                 foreach (UIElement c in row.Children)
                 {

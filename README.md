@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.1
+
+- **RCM injection fix (WinUSB device lookup).** 1.5.0 enumerated USB device interfaces with a NULL interface-class GUID, which Windows SetupAPI always rejects (`ERROR_INVALID_PARAMETER`), so injection failed with "Windows offers no USB device interface for it that this app can open" even when WinUSB was bound. 1.5.1 reads the interface GUIDs Windows registered for the APX device (`DeviceInterfaceGUIDs` / `DeviceInterfaceGUID` under `HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_0955&PID_7321\<instance>\Device Parameters`), adds the standard USB device interface GUID, and enumerates each with its real GUID.
+- **Install APX Driver in the pinned banner.** When the pinned banner shows **APX Connected — Driver Needed**, a clickable **Install APX Driver** button appears right inside it on every step, running the same one-click libwdi installer.
+- **Status text below the big button.** The green loading / status text now sits directly below **Push Updates to Switch** / **Install Starter Essentials**, where it has the full left-column width, instead of being cut off beside Offline Push and Start from Unmodded. The header height stays the same whether or not a message is shown.
+- **Select Switch Target.** When more than one Switch source is available at once (an SD card plus a Switch over Wi-Fi, or several SD cards), a dark-glass **Select Switch Target** dialog asks which one to use, and a **⇄ Change Target** button appears next to the connection label while several sources are present. The connection label names the source: **SD Card (D:\)** or **Switch Wi-Fi (IP)**.
+- **Step 2 animations.** The Step 2 RCM jig and paperclip pictures are now looping animated GIFs showing each one sliding down the right rail, and the bottom of the Method A panel has a **Buy an RCM jig (Amazon)** link plus a note that an RCM Loader is optional.
+- **Step 1 unpatched-V1 check.** Step 1 starts with a warning that only unpatched V1 units can be modded through RCM, plus a built-in **offline** serial checker: type the serial from the bottom of the Switch and a live badge shows **Unpatched — Ready for RCM**, **Possibly Patched — Safe to test RCM injection**, or **Patched — Modchip required**. An unpatched result ticks **I confirmed my Switch is an unpatched V1 model** automatically. **I already know my Switch is unpatched / modded (skip serial check)** lets experienced users skip it.
+
 ## What's new in v1.4.38
 
 - **Live Switch connection / offline status:** the connection label in the top header (Switch Mods and Smash Mods pages) now updates by itself. A lightweight background check runs every 7 s, and right away when the app window is activated again if the last check is more than 3 s old. Before, the label only changed after a scan, ping or script run, so after undocking the Switch it could keep saying "Connected" for a long time.

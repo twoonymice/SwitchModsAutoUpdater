@@ -215,8 +215,15 @@ namespace SwitchAutoUpdater
         // maxFrames = 1 decodes only the first frame (static rest image).
         public static BitmapSource[] DecodeDiscordAvatarV1432(out int[] delaysMs, int maxFrames)
         {
+            return DecodeGifBytesV151(ReadDiscordAvatarResourceV1432(), out delaysMs, maxFrames);
+        }
+
+        // v1.5.1: same fully composited GIF decoder, reusable for any GIF bytes (Step 2 RCM jig / paperclip animations).
+        public static BitmapSource[] DecodeGifBytesV151(byte[] data, out int[] delaysMs) { return DecodeGifBytesV151(data, out delaysMs, int.MaxValue); }
+
+        public static BitmapSource[] DecodeGifBytesV151(byte[] data, out int[] delaysMs, int maxFrames)
+        {
             delaysMs = null;
-            byte[] data = ReadDiscordAvatarResourceV1432();
             if (data == null) return null;
             GifBitmapDecoder dec;
             using (var ms = new MemoryStream(data))

@@ -72,7 +72,7 @@ namespace SwitchAutoUpdater
             try
             {
                 check("1. App version is 1.4.38 (1.4.38.0)",
-                    RemoteSources.AppVersion == "1.5.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.0.0",
+                    RemoteSources.AppVersion == "1.5.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.1.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 win = new MainWindow(true);
@@ -112,7 +112,7 @@ namespace SwitchAutoUpdater
                 core.Probe = st => Ftp(true);
                 bool changedBack = win.ConnMonitorStepForTestV1438(false);
                 bool backConn = core.State == ConnKindV1438.Ftp;
-                bool connUi = lt.Text.StartsWith("● Connected at ") && win.LinkOnlineForTestV1438;
+                bool connUi = lt.Text.StartsWith("● Switch Wi-Fi (") && lt.Text.Contains("connected at ") && win.LinkOnlineForTestV1438;
                 check("3. Offline -> Connected on the FIRST successful Wi-Fi probe; header label shows 'Connected at ...'",
                     staysOffline && changedBack && backConn && connUi, "staysOffline=" + staysOffline + " changed=" + changedBack + " state=" + core.State + " label='" + lt.Text + "'");
 
@@ -124,7 +124,7 @@ namespace SwitchAutoUpdater
                 win.ConnMonitorStepForTestV1438(false);
                 bool sdConn = core.State == ConnKindV1438.Sd;
                 win.ApplyConnMonitorUiForTestV1438();
-                bool sdUi = lt.Text.StartsWith("● SD card connected");
+                bool sdUi = lt.Text.StartsWith("● SD Card (");
                 bool validBefore = MainWindow.SdRootValidV1438(sd);
                 // "remove" the card: folder disappears
                 Directory.Delete(sd, true);
@@ -144,7 +144,7 @@ namespace SwitchAutoUpdater
                 Directory.CreateDirectory(Path.Combine(sd, "atmosphere"));
                 core.Probe = st => Sd(MainWindow.SdRootValidV1438(sd), sd);
                 win.ConnMonitorStepForTestV1438(false);
-                bool sdBack = core.State == ConnKindV1438.Sd && lt.Text.StartsWith("● SD card connected");
+                bool sdBack = core.State == ConnKindV1438.Sd && lt.Text.StartsWith("● SD Card (");
                 check("4. SD card: connected while the SD root exists and looks like a Switch SD; removal flips to Offline IMMEDIATELY (first probe), or to Wi-Fi FTP when the Switch answers there; re-inserting flips Offline -> SD connected",
                     sdConn && sdUi && validBefore && !validAfter && sdChanged && sdOffline && sdOfflineUi && sdToFtp && sdBack,
                     "sdConn=" + sdConn + " sdLabel=" + sdUi + " validBefore=" + validBefore + " validAfterRemoval=" + validAfter + " changed=" + sdChanged + " offline=" + sdOffline + " offlineLabel=" + sdOfflineUi + " fallbackFtp=" + sdToFtp + " reinserted=" + sdBack + " label='" + lt.Text + "'");
@@ -239,7 +239,7 @@ namespace SwitchAutoUpdater
                         measure();
                         bool oneLine = lt.ActualHeight < 26;
                         bool ok = hdr != null && maxH <= h0 + 0.01 && Math.Abs(maxBelow - below0) < 0.5 && Math.Abs(minBelow - below0) < 0.5 && oneLine
-                            && labels[0].StartsWith("● Not connected") && labels[1].StartsWith("● SD card connected") && labels[2].StartsWith("● Connected at ");
+                            && labels[0].StartsWith("● Not connected") && labels[1].StartsWith("● SD Card (") && labels[2].StartsWith("● Switch Wi-Fi (");
                         if (!ok) hdrOk = false;
                         notes.Add((smash ? "smash" : "switch") + "@" + wdt + ": header " + h0.ToString("0.##") + " max " + maxH.ToString("0.##") + " below " + below0.ToString("0.##") + " [" + minBelow.ToString("0.##") + ".." + maxBelow.ToString("0.##") + "] linkH=" + lt.ActualHeight.ToString("0.#") + " labels=" + labels.Count);
                     }

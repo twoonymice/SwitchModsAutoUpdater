@@ -1261,6 +1261,12 @@ namespace SwitchAutoUpdater
         {
             string mode = (modeOverride ?? s.ConnectionMode ?? "auto").ToLowerInvariant();
             kind = "";
+            // v1.5.1: honour (or ask for) the user's choice when several Switch sources are available at once.
+            {
+                string chosenKind;
+                var chosen = SwitchTargetPickerV151.TryOpenChosen(s, modeOverride, log, out chosenKind);
+                if (chosen != null) { kind = chosenKind; return chosen; }
+            }
             if (mode == "auto")
             {
                 // Auto: prefer the live Switch over Wi-Fi FTP; use a plugged-in SD card only if the Switch is not reachable.

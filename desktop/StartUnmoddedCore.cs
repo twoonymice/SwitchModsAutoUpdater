@@ -173,12 +173,22 @@ namespace SwitchAutoUpdater
         }
     }
 
-    // SetupAPI: present device interfaces of ALL interface classes; keep the ones whose path names the RCM device.
+    // SetupAPI device-interface lookup for the RCM (APX) device.
+    // v1.5.1 FIX: SetupDiEnumDeviceInterfaces requires a real interface-class GUID. Passing NULL (IntPtr.Zero) for
+    // InterfaceClassGuid fails with ERROR_INVALID_PARAMETER (87) on every call, so 1.5.0 never found any path even when
+    // WinUSB was bound ("Windows offers no USB device interface for it that this app can open").
+    // The interface-class GUIDs are read from the registry: every
+    //   HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_0955&PID_7321\<instance>\Device Parameters
+    // value DeviceInterfaceGUIDs (REG_MULTI_SZ) and DeviceInterfaceGUID (REG_SZ) — libwdi / wdi-simple registers its own GUID
+    // there, Zadig can register another — plus the standard GUID_DEVINTERFACE_USB_DEVICE as a deduplicated fallback.
+    // Each GUID is enumerated with SetupDiGetClassDevs(ref guid, ..., DIGCF_PRESENT | DIGCF_DEVICEINTERFACE) and
+    // SetupDiEnumDeviceInterfaces(..., ref guid, ...), and only paths naming vid_0955 & pid_7321 are kept.
     static class UsbInterfacePaths
     {
         const int DIGCF_PRESENT = 0x00000002;
-        const int DIGCF_ALLCLASSES = 0x00000004;
         const int DIGCF_DEVICEINTERFACE = 0x00000010;
+        public const string UsbDeviceInterfaceGuid = "A5DCBF10-6530-11D2-901F-00C04FB951ED";   // GUID_DEVINTERFACE_USB_DEVICE
+        public const string ApxEnumKey = @"SYSTEM\CurrentControlSet\Enum\USB\VID_0955&PID_7321";
 
         [StructLayout(LayoutKind.Sequential)]
         struct SP_DEVICE_INTERFACE_DATA
@@ -189,22 +199,99 @@ namespace SwitchAutoUpdater
             public IntPtr Reserved;
         }
 
-        [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        static extern IntPtr SetupDiGetClassDevs(IntPtr classGuid, string enumerator, IntPtr hwndParent, int flags);
+        [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SetupDiGetClassDevsW")]
+        static extern IntPtr SetupDiGetClassDevs(ref Guid classGuid, string enumerator, IntPtr hwndParent, int flags);
 
-        [DllImport("setupapi.dll", SetLastError = true)]
-        static extern bool SetupDiEnumDeviceInterfaces(IntPtr deviceInfoSet, IntPtr deviceInfoData, IntPtr interfaceClassGuid, int memberIndex, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData);
+        [DllImport("setupapi.dll", SetLastError = true, EntryPoint = "SetupDiEnumDeviceInterfaces")]
+        static extern bool SetupDiEnumDeviceInterfaces(IntPtr deviceInfoSet, IntPtr deviceInfoData, ref Guid interfaceClassGuid, int memberIndex, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData);
 
-        [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SetupDiGetDeviceInterfaceDetailW")]
         static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr deviceInfoSet, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData, IntPtr deviceInterfaceDetailData, int deviceInterfaceDetailDataSize, out int requiredSize, IntPtr deviceInfoData);
 
         [DllImport("setupapi.dll", SetLastError = true)]
         static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);
 
-        public static List<string> ListPresentInterfacePaths()
+        // SP_DEVICE_INTERFACE_DETAIL_DATA_W.cbSize = offsetof(DevicePath) + sizeof(WCHAR):
+        //   64-bit: 8 (4-byte DWORD + 2-byte WCHAR, padded to the struct's 4-byte? -> documented value 8)
+        //   32-bit Unicode: 6 (4 + 2). The app is AnyCPU; IntPtr.Size tells which it runs as.
+        public static int DetailDataCbSize { get { return DetailDataCbSizeFor(IntPtr.Size); } }
+        public static int DetailDataCbSizeFor(int pointerSize) { return pointerSize == 8 ? 8 : 6; }
+
+        // Parses "{GUID}" / "GUID" strings (REG_MULTI_SZ arrives as string[], REG_SZ as string). Invalid entries are skipped.
+        public static List<Guid> ParseGuidValues(object value)
+        {
+            var list = new List<Guid>();
+            if (value == null) return list;
+            var items = new List<string>();
+            var arr = value as string[];
+            if (arr != null) items.AddRange(arr);
+            else if (value is string) items.Add((string)value);
+            else if (value is object[]) { foreach (object o in (object[])value) if (o != null) items.Add(o.ToString()); }
+            foreach (string raw in items)
+            {
+                if (string.IsNullOrEmpty(raw)) continue;
+                string t = raw.Trim().Trim('{', '}').Trim();
+                Guid g;
+                try { g = new Guid(t); } catch { continue; }
+                if (g == Guid.Empty) continue;
+                if (!list.Contains(g)) list.Add(g);
+            }
+            return list;
+        }
+
+        // Test hook: replaces the registry read (returns raw values as the registry would).
+        public static Func<List<object>> RegistryValuesHookForTest = null;
+
+        static List<object> ReadRegistryGuidValues()
+        {
+            var vals = new List<object>();
+            if (RegistryValuesHookForTest != null) return RegistryValuesHookForTest() ?? vals;
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(ApxEnumKey))
+                {
+                    if (k == null) return vals;
+                    foreach (string sub in k.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using (var dp = k.OpenSubKey(sub + @"\Device Parameters"))
+                            {
+                                if (dp == null) continue;
+                                object multi = dp.GetValue("DeviceInterfaceGUIDs");
+                                if (multi != null) vals.Add(multi);
+                                object single = dp.GetValue("DeviceInterfaceGUID");
+                                if (single != null) vals.Add(single);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return vals;
+        }
+
+        // Registry GUIDs first (in registry order), then GUID_DEVINTERFACE_USB_DEVICE; deduplicated.
+        public static List<Guid> CandidateInterfaceGuids()
+        {
+            var list = new List<Guid>();
+            foreach (object v in ReadRegistryGuidValues())
+                foreach (Guid g in ParseGuidValues(v))
+                    if (!list.Contains(g)) list.Add(g);
+            var usb = new Guid(UsbDeviceInterfaceGuid);
+            if (!list.Contains(usb)) list.Add(usb);
+            return list;
+        }
+
+        public static List<string> LastGuidsTriedForTest = new List<string>();
+
+        public static List<string> ListPresentInterfacePaths(Guid interfaceClass)
         {
             var list = new List<string>();
-            IntPtr set = SetupDiGetClassDevs(IntPtr.Zero, null, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE | DIGCF_ALLCLASSES);
+            if (interfaceClass == Guid.Empty) return list;   // never enumerate with an empty GUID
+            Guid g = interfaceClass;
+            IntPtr set = SetupDiGetClassDevs(ref g, null, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
             if (set == IntPtr.Zero || set == new IntPtr(-1)) return list;
             try
             {
@@ -212,15 +299,14 @@ namespace SwitchAutoUpdater
                 {
                     var iface = new SP_DEVICE_INTERFACE_DATA();
                     iface.cbSize = Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA));
-                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, IntPtr.Zero, i, ref iface)) break;
+                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref g, i, ref iface)) break;
                     int needed;
                     SetupDiGetDeviceInterfaceDetail(set, ref iface, IntPtr.Zero, 0, out needed, IntPtr.Zero);
                     if (needed <= 4) continue;
-                    IntPtr detail = Marshal.AllocHGlobal(needed);
+                    IntPtr detail = Marshal.AllocHGlobal(needed + 2);
                     try
                     {
-                        // SP_DEVICE_INTERFACE_DETAIL_DATA: cbSize is 8 on 64-bit, 6 on 32-bit (Unicode).
-                        Marshal.WriteInt32(detail, IntPtr.Size == 8 ? 8 : 6);
+                        Marshal.WriteInt32(detail, DetailDataCbSize);
                         if (!SetupDiGetDeviceInterfaceDetail(set, ref iface, detail, needed, out needed, IntPtr.Zero)) continue;
                         string path = Marshal.PtrToStringUni(new IntPtr(detail.ToInt64() + 4));
                         if (!string.IsNullOrEmpty(path)) list.Add(path);
@@ -232,11 +318,26 @@ namespace SwitchAutoUpdater
             return list;
         }
 
+        public static bool LooksLikeRcmDevicePath(string p)
+        {
+            if (string.IsNullOrEmpty(p)) return false;
+            string l = p.ToLowerInvariant();
+            return l.Contains("vid_0955") && l.Contains("pid_7321");
+        }
+
         public static List<string> FindRcmInterfacePaths()
         {
             var hits = new List<string>();
-            foreach (string p in ListPresentInterfacePaths())
-                if (RcmDetector.LooksLikeRcmHardwareId(p) && !hits.Contains(p)) hits.Add(p);
+            var tried = new List<string>();
+            foreach (Guid g in CandidateInterfaceGuids())
+            {
+                tried.Add(g.ToString("B").ToUpperInvariant());
+                List<string> paths;
+                try { paths = ListPresentInterfacePaths(g); } catch { continue; }
+                foreach (string p in paths)
+                    if (LooksLikeRcmDevicePath(p) && !hits.Exists(h => string.Equals(h, p, StringComparison.OrdinalIgnoreCase))) hits.Add(p);
+            }
+            LastGuidsTriedForTest = tried;
             return hits;
         }
 
@@ -981,6 +1082,34 @@ namespace SwitchAutoUpdater
 
     public static class StartUnmoddedAssets
     {
+        public const string JigAnimResource = "rcm_jig_anim.gif";            // v1.5.1
+        public const string PaperclipAnimResource = "rcm_paperclip_anim.gif";   // v1.5.1
+
+        public static byte[] ReadEmbeddedBytesV151(string resourceName)
+        {
+            try
+            {
+                using (var src = typeof(StartUnmoddedAssets).Assembly.GetManifestResourceStream(resourceName))
+                {
+                    if (src == null) return null;
+                    var ms = new MemoryStream();
+                    src.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+
+        // v1.5.1: fully composited GIF frames (same decoder as the animated Discord avatar badge).
+        public static System.Windows.Media.Imaging.BitmapSource[] DecodeEmbeddedGifV151(string resourceName, out int[] delaysMs)
+        {
+            delaysMs = null;
+            byte[] data = ReadEmbeddedBytesV151(resourceName);
+            if (data == null) return null;
+            try { return MainWindow.DecodeGifBytesV151(data, out delaysMs); }
+            catch { delaysMs = null; return null; }
+        }
+
         public const string JigPhotoResource = "rcm_jig_photo.jpg";
         public const string PaperclipPhotoResource = "rcm_paperclip_photo.jpg";
 

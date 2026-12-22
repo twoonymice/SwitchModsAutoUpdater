@@ -99,8 +99,22 @@ namespace SwitchAutoUpdater
         readonly Ellipse dot;
         readonly TextBlock title;
         readonly TextBlock detail;
+        readonly Button installBtn;   // v1.5.1: "Install APX Driver" right inside the pinned orange banner (every step)
 
         public bool IsDetected { get; private set; }
+        public Button InstallDriverButtonForTest { get { return installBtn; } }
+        public bool InstallButtonVisibleForTest { get { return installBtn.Visibility == Visibility.Visible; } }
+        public bool IsDriverNeededStateForTest { get { return title.Text == "APX Connected — Driver Needed"; } }
+        public event Action InstallDriverRequested;
+        bool bannerInstallBusy;
+        public bool BannerInstallBusyForTest { get { return bannerInstallBusy; } }
+
+        public void SetInstallBusy(bool busy)
+        {
+            bannerInstallBusy = busy;
+            installBtn.IsEnabled = !busy;
+            installBtn.Content = busy ? "Installing APX Driver…" : "Install APX Driver";
+        }
         public RcmDriverKind LastDriverKind { get; private set; }
         public string StatusTitleForTest { get { return title.Text; } }
         public string TitleText { get { return title.Text; } }
@@ -118,6 +132,7 @@ namespace SwitchAutoUpdater
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             dot = new Ellipse { Width = 13, Height = 13, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(dot, 0);
@@ -131,6 +146,29 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(textCol, 1);
             row.Children.Add(textCol);
 
+            // v1.5.1: clickable one-click driver install inside the pinned banner, visible on Step 1 and every other step.
+            installBtn = new Button
+            {
+                Content = "Install APX Driver",
+                Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(12, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x1A, 0x14, 0x08)),
+                Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D)),
+                BorderThickness = new Thickness(0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                FontSize = 12,
+                FontWeight = FontWeights.Bold,
+                Visibility = Visibility.Collapsed,
+                ToolTip = "One-click WinUSB driver installer for Nintendo Switch APX (VID 0955, PID 7321) using official libwdi — requires one Windows admin prompt."
+            };
+            var bst = new Style(typeof(Border));
+            bst.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(5)));
+            installBtn.Resources.Add(typeof(Border), bst);
+            installBtn.Click += (s, e) => { var h = InstallDriverRequested; if (h != null) h(); };
+            Grid.SetColumn(installBtn, 2);
+            row.Children.Add(installBtn);
+
             Child = row;
             SetDetected(null);
         }
@@ -139,6 +177,7 @@ namespace SwitchAutoUpdater
         {
             IsDetected = device != null;
             LastDriverKind = device != null ? device.Driver : RcmDriverKind.Disconnected;
+            installBtn.Visibility = Visibility.Collapsed;
             if (device == null)
             {
                 Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C));
@@ -164,7 +203,8 @@ namespace SwitchAutoUpdater
                 dot.Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
                 title.Text = "APX Connected — Driver Needed";
                 title.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
-                detail.Text = device.Description + " · Click \"Install APX Driver\" below to bind WinUSB in one click.";
+                detail.Text = device.Description + " · Click \"Install APX Driver\" to bind WinUSB in one click.";
+                installBtn.Visibility = Visibility.Visible;
             }
         }
     }
@@ -192,6 +232,14 @@ namespace SwitchAutoUpdater
 
         // Step 1
         CheckBox offCheck, pluggedCheck;
+        CheckBox unpatchedCheckV151;          // v1.5.1: unpatched V1 confirmation
+        CheckBox skipSerialCheckV151;         // v1.5.1: skip serial check
+        public CheckBox SkipSerialCheckForTestV151 { get { return skipSerialCheckV151; } }
+        Border unpatchedWarnV151;
+        TextBox serialBoxV151;
+        Border serialBadgeV151;
+        TextBlock serialBadgeTextV151;
+        SerialCheckResultV151 lastSerialV151;
         // Pinned RCM banner + Step 2
         RcmIndicator rcmIndicator;
         Image jigPhotoImg, paperclipPhotoImg;
@@ -248,7 +296,43 @@ namespace SwitchAutoUpdater
         public DriverStatusPanel DriverPanelStep3ForTest { get { return driverPanelStep3; } }
         public string SelectedPayloadPathForTest { get { return customPayloadPath; } }
         public string HekatePayloadLabelForTest { get { return hekatePayloadText != null ? hekatePayloadText.Text : ""; } }
-        public void SetStep1ChecksForTest(bool off, bool plugged) { offCheck.IsChecked = off; pluggedCheck.IsChecked = plugged; RefreshNav(); }
+        public void SetStep1ChecksForTest(bool off, bool plugged) { offCheck.IsChecked = off; pluggedCheck.IsChecked = plugged; if (unpatchedCheckV151 != null) unpatchedCheckV151.IsChecked = true; RefreshNav(); }
+        public void SetStep1ChecksV151ForTest(bool off, bool plugged, bool unpatched) { offCheck.IsChecked = off; pluggedCheck.IsChecked = plugged; unpatchedCheckV151.IsChecked = unpatched; RefreshNav(); }
+        public CheckBox UnpatchedCheckForTestV151 { get { return unpatchedCheckV151; } }
+        public Border UnpatchedWarningForTestV151 { get { return unpatchedWarnV151; } }
+        public TextBox SerialBoxForTestV151 { get { return serialBoxV151; } }
+        public Border SerialBadgeForTestV151 { get { return serialBadgeV151; } }
+        public string SerialBadgeTextForTestV151 { get { return serialBadgeTextV151 != null ? serialBadgeTextV151.Text : ""; } }
+        public SerialCheckResultV151 LastSerialResultForTestV151 { get { return lastSerialV151; } }
+
+        // Live offline lookup as the user types. Unpatched auto-ticks the confirmation checkbox; Patched un-ticks it.
+        public SerialCheckResultV151 ApplySerialCheckV151(string text)
+        {
+            var r = SwitchSerialCheckV151.Check(text);
+            lastSerialV151 = r;
+            if (serialBadgeV151 == null) return r;
+            if (r.Status == SerialPatchStatusV151.Empty) { serialBadgeV151.Visibility = Visibility.Collapsed; return r; }
+            serialBadgeV151.Visibility = Visibility.Visible;
+            serialBadgeTextV151.Text = r.Badge;
+            serialBadgeV151.ToolTip = string.IsNullOrEmpty(r.Detail) ? null : r.Detail;
+            Color bg, fg;
+            switch (r.Status)
+            {
+                case SerialPatchStatusV151.Unpatched: bg = Color.FromRgb(0x17, 0x3A, 0x2A); fg = Color.FromRgb(0x3D, 0xD6, 0x8C); break;
+                case SerialPatchStatusV151.PossiblyPatched: bg = Color.FromRgb(0x3D, 0x30, 0x16); fg = Color.FromRgb(0xFF, 0xB8, 0x4D); break;
+                case SerialPatchStatusV151.Patched: bg = Color.FromRgb(0x3E, 0x1C, 0x1C); fg = Color.FromRgb(0xFF, 0x7B, 0x7B); break;
+                case SerialPatchStatusV151.Invalid: bg = Color.FromRgb(0x3E, 0x1C, 0x1C); fg = Color.FromRgb(0xFF, 0x7B, 0x7B); break;
+                default: bg = Color.FromRgb(0x25, 0x29, 0x33); fg = Color.FromRgb(0xC4, 0xCA, 0xD8); break;
+            }
+            serialBadgeV151.Background = new SolidColorBrush(bg);
+            serialBadgeTextV151.Foreground = new SolidColorBrush(fg);
+            if (unpatchedCheckV151 != null)
+            {
+                if (r.Status == SerialPatchStatusV151.Unpatched) unpatchedCheckV151.IsChecked = true;
+                else if (r.Status == SerialPatchStatusV151.Patched) unpatchedCheckV151.IsChecked = false;
+            }
+            return r;
+        }
         public void SetCustomPayloadForTest(string path) { SetCustomPayload(path); }
         public bool HekateInjectedForTest { get { return hekateInjected; } set { hekateInjected = value; RefreshNav(); } }
 
@@ -287,6 +371,7 @@ namespace SwitchAutoUpdater
 
             // Pinned prominent RCM status banner — OUTSIDE the ScrollViewer so it is always visible without scrolling!
             rcmIndicator = new RcmIndicator();
+            rcmIndicator.InstallDriverRequested += () => StartBannerDriverInstall();
             DockPanel.SetDock(rcmIndicator, Dock.Top);
             root.Children.Add(rcmIndicator);
 
@@ -312,13 +397,69 @@ namespace SwitchAutoUpdater
             pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             pollTimer.Tick += (s, e) => PollDevices();
             Loaded += (s, e) => { ShowStep(initialStepIndex); PollDevices(); pollTimer.Start(); };
-            Closed += (s, e) => { try { pollTimer.Stop(); } catch { } };
+            Closed += (s, e) =>
+            {
+                try { pollTimer.Stop(); } catch { }
+                try { if (jigGifV151 != null) jigGifV151.Stop(); } catch { }
+                try { if (paperclipGifV151 != null) paperclipGifV151.Stop(); } catch { }
+            };
         }
 
         FrameworkElement BuildStepConfirmOff()
         {
             var sp = StepPanel();
             sp.Children.Add(BodyText("This walkthrough starts a completely unmodded (stock) Switch from scratch. It only works on unpatched, RCM-capable units; patched and Mariko units can show a black screen in RCM but cannot run an injected payload."));
+            // v1.5.1: compact unpatched-V1 warning + serial check link at the top of Step 1.
+            unpatchedWarnV151 = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x24, 0x18)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xB8, 0x82, 0x2E)),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 7)
+            };
+            var wsp = new StackPanel();
+            wsp.Children.Add(new TextBlock
+            {
+                Text = "⚠ Only unpatched V1 Switch models can be modded through RCM. Patched V1, V2, Switch Lite and OLED models cannot — they need a modchip.",
+                Foreground = Amber, FontWeight = FontWeights.SemiBold, FontSize = 12, TextWrapping = TextWrapping.Wrap
+            });
+            // v1.5.1: built-in offline serial checker (no web request) + live badge.
+            var serialRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0), LastChildFill = true };
+            serialRow.Children.Add(new TextBlock { Text = "Serial (bottom of Switch):", Foreground = Fg, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            serialBoxV151 = new TextBox
+            {
+                Width = 170, MaxLength = 20, FontFamily = new FontFamily("Consolas"), FontSize = 12.5,
+                Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 8, 0),
+                Background = new SolidColorBrush(Color.FromRgb(0x10, 0x13, 0x1A)),
+                Foreground = Fg, CaretBrush = Fg,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x40, 0x52)), BorderThickness = new Thickness(1),
+                ToolTip = "Type the serial number from the sticker on the bottom of the Switch, e.g. XAW1004500…  Only the prefix and first 6 digits are used. Checked offline.",
+                CharacterCasing = CharacterCasing.Upper
+            };
+            serialRow.Children.Add(serialBoxV151);
+            serialBadgeV151 = new Border
+            {
+                CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 2, 8, 2),
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33)), Visibility = Visibility.Collapsed
+            };
+            serialBadgeTextV151 = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            serialBadgeV151.Child = serialBadgeTextV151;
+            serialRow.Children.Add(serialBadgeV151);
+            wsp.Children.Add(serialRow);
+            // v1.5.1: experienced / returning users can skip typing the serial.
+            skipSerialCheckV151 = new CheckBox
+            {
+                Content = "I already know my Switch is unpatched / modded (skip serial check)",
+                Foreground = Fg, FontSize = 11.5, Margin = new Thickness(0, 5, 0, 0)
+            };
+            skipSerialCheckV151.Checked += (s, e) => { if (unpatchedCheckV151 != null) unpatchedCheckV151.IsChecked = true; RefreshNav(); };
+            skipSerialCheckV151.Unchecked += (s, e) => RefreshNav();
+            wsp.Children.Add(skipSerialCheckV151);
+            serialBoxV151.TextChanged += (s, e) => ApplySerialCheckV151(serialBoxV151.Text);
+            unpatchedWarnV151.Child = wsp;
+            sp.Children.Add(unpatchedWarnV151);
+
             var card = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 2, 0, 8) };
             var csp = new StackPanel();
             csp.Children.Add(new TextBlock { Text = "Before anything else, get the Switch ready:", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 0, 0, 5) });
@@ -331,7 +472,9 @@ namespace SwitchAutoUpdater
             pluggedCheck = MakeCheck("My Switch is plugged into this PC with a USB-C data cable");
             sp.Children.Add(offCheck);
             sp.Children.Add(pluggedCheck);
-            sp.Children.Add(BodyText("When both boxes are ticked, choose Next. Nothing is sent to the Switch on this step."));
+            unpatchedCheckV151 = MakeCheck("I confirmed my Switch is an unpatched V1 model");
+            sp.Children.Add(unpatchedCheckV151);
+            sp.Children.Add(BodyText("When all three boxes are ticked, choose Next. Nothing is sent to the Switch on this step."));
             return sp;
         }
 
@@ -386,28 +529,21 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap
             });
 
-            // Real embedded photo in dark-glass rounded frame
+            // v1.5.1: looping animated GIF in a dark-glass rounded frame — shows the jig / paperclip sliding down the right rail.
             var photoFrame = new Border
             {
                 Background = new SolidColorBrush(Color.FromRgb(0x10, 0x13, 0x1A)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x34, 0x3A, 0x4C)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(4),
+                Padding = new Thickness(3),
                 Margin = new Thickness(0, 0, 0, 6),
-                Height = 104,
+                Height = 112,
                 ClipToBounds = true
             };
-            var bmp = StartUnmoddedAssets.LoadEmbeddedPhoto(jig ? StartUnmoddedAssets.JigPhotoResource : StartUnmoddedAssets.PaperclipPhotoResource);
-            var img = new Image
-            {
-                Source = bmp,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            if (jig) jigPhotoImg = img; else paperclipPhotoImg = img;
+            var player = new AnimatedGifPlayerV151(jig ? StartUnmoddedAssets.JigAnimResource : StartUnmoddedAssets.PaperclipAnimResource);
+            var img = player.Image;
+            if (jig) { jigPhotoImg = img; jigGifV151 = player; } else { paperclipPhotoImg = img; paperclipGifV151 = player; }
             photoFrame.Child = img;
             sp.Children.Add(photoFrame);
 
@@ -423,9 +559,35 @@ namespace SwitchAutoUpdater
                 sp.Children.Add(CompactBullet("Slide off the right Joy-Con and gently touch only pins 1 & 10 at the bottom of the rail."));
                 sp.Children.Add(CompactBullet("Hold steady for Vol+ & Power, then remove right away. Do not scrape pins."));
             }
+            if (jig)
+            {
+                // v1.5.1: buy link + optional RCM Loader note at the bottom of the Method A instructions panel.
+                var linkRow = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 3, 0, 0) };
+                var buy = new Hyperlink(new Run("Buy an RCM jig (Amazon)"))
+                {
+                    NavigateUri = new Uri(RcmJigBuyUrlV151),
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x7B, 0xAA, 0xFF)),
+                    ToolTip = RcmJigBuyUrlV151
+                };
+                buy.Click += (s, e) => { try { BrowserLinks.Open(RcmJigBuyUrlV151); } catch { } };
+                linkRow.Inlines.Add(buy);
+                linkRow.Inlines.Add(new Run("  ·  optional: an RCM Loader dongle can boot payloads later without a PC.") { Foreground = Muted });
+                sp.Children.Add(linkRow);
+                methodABuyLinkV151 = linkRow;
+                methodAPanelV151 = card;
+            }
             card.Child = sp;
             return card;
         }
+
+        public const string RcmJigBuyUrlV151 = "https://www.amazon.com/s?k=nintendo+switch+rcm+jig";
+        AnimatedGifPlayerV151 jigGifV151, paperclipGifV151;
+        TextBlock methodABuyLinkV151;
+        Border methodAPanelV151;
+        public AnimatedGifPlayerV151 JigGifForTestV151 { get { return jigGifV151; } }
+        public AnimatedGifPlayerV151 PaperclipGifForTestV151 { get { return paperclipGifV151; } }
+        public TextBlock MethodABuyLinkForTestV151 { get { return methodABuyLinkV151; } }
+        public Border MethodAPanelForTestV151 { get { return methodAPanelV151; } }
 
         FrameworkElement BuildStepInject()
         {
@@ -576,7 +738,7 @@ namespace SwitchAutoUpdater
             backBtn.IsEnabled = stepIndex > 0 && !injectBusy;
             nextBtn.Visibility = stepIndex < stepPanels.Count - 1 ? Visibility.Visible : Visibility.Collapsed;
             if (stepIndex == 0)
-                nextBtn.IsEnabled = (offCheck.IsChecked == true) && (pluggedCheck.IsChecked == true);
+                nextBtn.IsEnabled = (offCheck.IsChecked == true) && (pluggedCheck.IsChecked == true) && (unpatchedCheckV151 == null || unpatchedCheckV151.IsChecked == true || (skipSerialCheckV151 != null && skipSerialCheckV151.IsChecked == true));
             else if (stepIndex == 1)
                 nextBtn.IsEnabled = rcmSeen;
             else if (stepIndex == 2)
@@ -638,6 +800,52 @@ namespace SwitchAutoUpdater
         {
             if (driverPanelStep2 != null) driverPanelStep2.Update(dev);
             if (driverPanelStep3 != null) driverPanelStep3.Update(dev);
+            SyncBannerInstallState();
+        }
+
+        // v1.5.1: the pinned banner's Install APX Driver runs the same one-click libwdi installer as the step panels.
+        bool bannerInstallRunning;
+        public ApxDriverInstallResult LastBannerInstallResultForTest { get; private set; }
+        public void ClickBannerInstallForTest() { StartBannerDriverInstall(); }
+
+        void SyncBannerInstallState()
+        {
+            if (rcmIndicator == null) return;
+            bool busy = bannerInstallRunning
+                || (driverPanelStep2 != null && driverPanelStep2.InstallBusyForTest)
+                || (driverPanelStep3 != null && driverPanelStep3.InstallBusyForTest);
+            if (rcmIndicator.BannerInstallBusyForTest != busy) rcmIndicator.SetInstallBusy(busy);
+        }
+
+        void StartBannerDriverInstall()
+        {
+            if (bannerInstallRunning) return;
+            if (driverPanelStep2 != null && driverPanelStep2.InstallBusyForTest) return;
+            if (driverPanelStep3 != null && driverPanelStep3.InstallBusyForTest) return;
+            bannerInstallRunning = true;
+            SyncBannerInstallState();
+            if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallProgress("Starting one-click WinUSB APX driver install…");
+            Task.Factory.StartNew(() =>
+            {
+                ApxDriverInstallResult res;
+                try
+                {
+                    res = ApxDriverInstaller.InstallWinUsb(msg =>
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => { if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallProgress(msg); }));
+                    });
+                }
+                catch (Exception ex) { res = new ApxDriverInstallResult { Ok = false, ExitCode = -1, Message = "Driver install failed: " + ex.Message }; }
+                var r = res ?? new ApxDriverInstallResult { Ok = false, Message = "Driver install failed." };
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    bannerInstallRunning = false;
+                    LastBannerInstallResultForTest = r;
+                    if (driverPanelStep2 != null) driverPanelStep2.ShowExternalInstallResult(r);
+                    PollDevices();   // live update: banner turns green when WinUSB is now bound
+                    SyncBannerInstallState();
+                }));
+            });
         }
 
         void RefreshHekatePayloadText()
@@ -1107,6 +1315,23 @@ namespace SwitchAutoUpdater
             });
         }
 
+        // v1.5.1: mirror progress / result of an install started from the pinned banner button.
+        public void ShowExternalInstallProgress(string msg)
+        {
+            if (installBusy) return;
+            stateText.Text = msg ?? "";
+            stateText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+        }
+
+        public void ShowExternalInstallResult(ApxDriverInstallResult res)
+        {
+            if (installBusy || res == null) return;
+            stateText.Text = res.Message;
+            stateText.Foreground = res.Ok
+                ? new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C))
+                : new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
+        }
+
         public void Update(RcmDeviceInfo dev)
         {
             RcmDriverKind k = dev == null ? RcmDriverKind.Disconnected : dev.Driver;
@@ -1133,6 +1358,60 @@ namespace SwitchAutoUpdater
                 installDriverBtn.Visibility = Visibility.Visible;
                 zadigLink.Visibility = Visibility.Visible;
             }
+        }
+    }
+
+    // v1.5.1: small looping animated-GIF player for the Step 2 RCM jig / paperclip demonstrations.
+    // Decodes every frame with the same fully composited GIF decoder the Discord avatar badge uses
+    // (frame offsets, transparency and disposal methods), then advances frames on a DispatcherTimer using each
+    // frame's own delay. Starts automatically when the image is loaded and stops when it is unloaded.
+    public class AnimatedGifPlayerV151
+    {
+        readonly Image image = new Image { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        readonly string resource;
+        BitmapSource[] frames;
+        int[] delays;
+        int index;
+        DispatcherTimer timer;
+
+        public AnimatedGifPlayerV151(string resourceName)
+        {
+            resource = resourceName;
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            frames = StartUnmoddedAssets.DecodeEmbeddedGifV151(resource, out delays);
+            if (frames != null && frames.Length > 0) image.Source = frames[0];
+            image.Loaded += (s, e) => Start();
+            image.Unloaded += (s, e) => Stop();
+        }
+
+        public Image Image { get { return image; } }
+        public string ResourceName { get { return resource; } }
+        public int FrameCount { get { return frames == null ? 0 : frames.Length; } }
+        public int FrameIndex { get { return index; } }
+        public bool IsRunning { get { return timer != null && timer.IsEnabled; } }
+        public BitmapSource[] Frames { get { return frames; } }
+
+        public void Start()
+        {
+            if (frames == null || frames.Length < 2) return;
+            if (timer == null)
+            {
+                timer = new DispatcherTimer(DispatcherPriority.Render);
+                timer.Tick += (s, e) => Tick();
+            }
+            if (timer.IsEnabled) return;
+            timer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, delays[index]));
+            timer.Start();
+        }
+
+        public void Stop() { try { if (timer != null) timer.Stop(); } catch { } }
+
+        void Tick()
+        {
+            if (frames == null || frames.Length == 0) { Stop(); return; }
+            index = (index + 1) % frames.Length;
+            image.Source = frames[index];
+            timer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, delays[index]));
         }
     }
 }

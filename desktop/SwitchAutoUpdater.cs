@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -220,6 +220,10 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
+            if (args.Length >= 2 && args[0] == "--test-v151")
+            {
+                return SelfTestV151.Run(Path.GetFullPath(args[1]));
+            }
             if (args.Length >= 2 && args[0] == "--test-v150")
             {
                 return SelfTestV150.Run(Path.GetFullPath(args[1]));
@@ -809,7 +813,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.0";
+        public const string AppVersion = "1.5.1";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1291,6 +1295,7 @@ namespace SwitchAutoUpdater
                 if (isTestMode) return;
                 // v1.3.6: let the window paint first, then start the launch check (background work starts from there).
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => StartupAfterRender()));
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => CheckMultiSourceTargetsV151(true)));   // v1.5.1
             };
 
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
@@ -1586,14 +1591,17 @@ namespace SwitchAutoUpdater
             sideBtnCol.Children.Add(BuildStartUnmoddedButton());
             sideBtnCol.SizeChanged += (s, e) => CapHeaderStatusWidthV1437();
             pushRow.Children.Add(sideBtnCol);
-            // v1.4.7: status text ("Loaded 45 items in 9.8s", busy notes) lives on the second header row, never beside the page switcher.
+            // v1.5.1: the green loading / status text ("Loaded 45 items in 9.8s", busy notes) used to sit to the RIGHT of the
+            // Offline Push + Start from Unmodded stack, where it was cut off. It now sits directly BELOW the big
+            // Push Updates to Switch / Install Starter Essentials button, spanning the left header column width.
             busyText = MakeText("", 12, Amber);
             busyText.TextWrapping = TextWrapping.NoWrap;
             busyText.TextTrimming = TextTrimming.CharacterEllipsis;
-            busyText.MaxWidth = 420;
-            busyText.Margin = new Thickness(10, 0, 0, 0);
-            busyText.VerticalAlignment = VerticalAlignment.Center;
-            pushRow.Children.Add(busyText);
+            busyText.MaxWidth = double.PositiveInfinity;
+            busyText.Margin = new Thickness(2, 1, 0, 0);
+            busyText.HorizontalAlignment = HorizontalAlignment.Left;
+            busyText.Height = 16;   // always reserved: the header height never changes when a status message appears
+            busyText.Tag = "status-below-push-v151";
             // v1.4.37: the left header column is Auto-sized, so a long status message (up to MaxWidth) widened it, squeezed the
             // middle info WrapPanel and made that wrap onto extra lines -> the whole header grew downward. Cap the status text to
             // the space left inside the title row's width so it ellipsizes instead, and keep the full text in its tooltip.
@@ -1610,6 +1618,7 @@ namespace SwitchAutoUpdater
             ToolTipService.SetShowOnDisabled(busyText, true);
             busyText.LayoutUpdated += (s, e) => SyncHeaderStatusTipV1437();   // v1.4.37: tooltip always mirrors the full status text
             leftCol.Children.Add(pushRow);
+            leftCol.Children.Add(busyText);   // v1.5.1: status line below the big button
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
 
@@ -2544,7 +2553,7 @@ namespace SwitchAutoUpdater
                     if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
                     scanText.Text = "Scanned: " + scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
-                    else if (kindRef == "sd") { linkText.Text = "● SD card connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
+                    else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ApplyStarterCta(missingRef, targetPage);
                 }));
@@ -3937,7 +3946,7 @@ namespace SwitchAutoUpdater
             if (connectBanner != null) connectBanner.Visibility = online ? Visibility.Collapsed : Visibility.Visible;
             if (online)
             {
-                linkText.Text = "● Connected at " + ipPort;
+                linkText.Text = "● " + SwitchTargetV151.Ftp(ipPort).Label + " — connected at " + ipPort;   // v1.5.1: name the source
                 linkText.Foreground = Green;
                 var m = Regex.Match(ipPort, @"^([0-9.]+)");
                 if (m.Success) lastKnownIp = m.Groups[1].Value;

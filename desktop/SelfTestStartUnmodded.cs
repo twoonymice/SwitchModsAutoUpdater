@@ -229,6 +229,7 @@ namespace SwitchAutoUpdater
                 if (wiz != null) { wiz.OffCheckForTest.IsChecked = true; Pump(win); }
                 bool gateHalf = wiz != null && !wiz.NextButtonForTest.IsEnabled;
                 if (wiz != null) { wiz.PluggedCheckForTest.IsChecked = true; Pump(win); }
+                if (wiz != null && wiz.UnpatchedCheckForTestV151 != null) { wiz.UnpatchedCheckForTestV151.IsChecked = true; Pump(win); }   // v1.5.1: third Step 1 confirmation (unpatched V1)
                 bool gateFull = wiz != null && wiz.NextButtonForTest.IsEnabled;
                 if (wiz != null) wiz.GoToStepForTest(1);
                 Pump(win);

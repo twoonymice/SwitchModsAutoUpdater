@@ -30,7 +30,7 @@ namespace SwitchAutoUpdater
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
-            check("1. App version is 1.4.9", RemoteSources.AppVersion == "1.5.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.0.0",
+            check("1. App version is 1.4.9", RemoteSources.AppVersion == "1.5.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.1.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             string store = Path.Combine(workDir, "installed_versions.json");

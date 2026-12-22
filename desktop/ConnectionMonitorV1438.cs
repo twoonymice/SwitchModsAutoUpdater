@@ -204,7 +204,9 @@ namespace SwitchAutoUpdater
                             connCoreV1438.ProbesRun++;
                             // An operation started meanwhile (or the scan changed the state): drop this stale result.
                             if (ConnMonitorBusyV1438() || connCoreV1438.State != startState) return;
+                            AdjustProbeForSelectedTargetV151(res);   // v1.5.1: follow the user's chosen source
                             if (connCoreV1438.Apply(res)) ApplyConnMonitorUiV1438(res);
+                            CheckMultiSourceTargetsV151(true);      // v1.5.1: ask when 2+ sources are available
                         }
                         finally { Interlocked.Exchange(ref connProbeFlightV1438, 0); }
                     }));
@@ -270,6 +272,21 @@ namespace SwitchAutoUpdater
             return r;
         }
 
+        // v1.5.1: when the user picked a target, the monitor tracks that source instead of whichever one it finds first.
+        internal static void AdjustProbeForSelectedTargetV151(ConnProbeResultV1438 res)
+        {
+            var sel = SwitchTargetPickerV151.Selected;
+            if (sel == null || res == null) return;
+            if (sel.Kind == "sd")
+            {
+                if (SdRootValidV1438(sel.SdRoot)) { res.SdPresent = true; res.SdRoot = sel.SdRoot; }
+            }
+            else if (sel.Kind == "ftp")
+            {
+                if (res.FtpTargetKnown && res.FtpReachable) res.SdPresent = false;   // stay on Wi-Fi while the chosen Switch answers
+            }
+        }
+
         internal static bool SdRootValidV1438(string root)
         {
             try { return !string.IsNullOrEmpty(root) && Directory.Exists(root) && LocalSdFs.LooksLikeSwitchSd(root); }
@@ -314,7 +331,7 @@ namespace SwitchAutoUpdater
                 string root = !string.IsNullOrEmpty(connCoreV1438.SdRoot) ? connCoreV1438.SdRoot : (r != null ? r.SdRoot : "");
                 string desc = (!string.IsNullOrEmpty(connSdDescV1438) && string.Equals(connSdRootV1438.TrimEnd('\\', '/'), (root ?? "").TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
                     ? connSdDescV1438 : new LocalSdFs(root ?? "").Describe();
-                linkText.Text = "● SD card connected (" + desc + ")";
+                linkText.Text = "● " + SwitchTargetV151.Sd(root).Label + " — connected (" + desc + ")";   // v1.5.1
                 linkText.Foreground = Green;
                 linkOnline = false;
                 if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
