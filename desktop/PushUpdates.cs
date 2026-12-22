@@ -454,11 +454,13 @@ namespace SwitchAutoUpdater
         bool running, finished;
         public bool PushedAnything { get; private set; }
         public PushResult LastResult { get; private set; }   // v1.4.7
+        MainWindow ownerV162;   // v1.6.2: for the optional RCM dongle auto-sync
 
         public PushDialog(Window owner, List<PushItem> items, Func<ISwitchFs> resolveTarget, Action<string> appLog, Action onFinished)
         {
             this.items = items; this.resolveTarget = resolveTarget; this.appLog = appLog; this.onFinished = onFinished;
-            Owner = owner;
+            Owner = owner; ownerV162 = owner as MainWindow;
+
             Title = "Push Updates to Switch";
             Width = 820; Height = 720; MinWidth = 660; MinHeight = 520;
             WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
@@ -651,6 +653,16 @@ namespace SwitchAutoUpdater
                     }
                     summaryText.Text = sb.ToString();
                     summaryText.Foreground = res.Refused ? Amber : Fg;
+                    // v1.6.2: optional automatic RCM dongle Hekate sync after a push that installed Hekate.
+                    try
+                    {
+                        if (!res.Refused && ownerV162 != null)
+                        {
+                            var rr = res;
+                            ownerV162.MaybeAutoSyncDongleAfterPushV162(MainWindow.PushedOkNamesV162(rr, sel), note => { summaryText.Text = summaryText.Text + "\n" + note; });
+                        }
+                    }
+                    catch { }
                     Log(sb.ToString().Replace("\n", " "));
                     if (res.Refused) MessageBox.Show(this, "Push refused: Smash is running on the Switch.\n\nClose Smash (return to the Home Menu) and try again. Nothing was written.", "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }));

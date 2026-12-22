@@ -10,6 +10,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -57,6 +58,13 @@ namespace SwitchAutoUpdater
                 TestV161FighterSlotStatus(Path.Combine(tmp, "slots_sd"));
                 TestV161MusicPlayerBar(Path.Combine(tmp, "music"));
                 TestV161StorageCleanup(Path.Combine(tmp, "storage_sd"));
+                TestV162ToolsInstantOpen(Path.Combine(tmp, "v162_sd"), tmp);
+                TestV162DirtyBitAndRepair(Path.Combine(tmp, "v162_repair"), tmp);
+                TestV162AsyncArchiveFixAndBusyGuard(Path.Combine(tmp, "v162_arch"), tmp);
+                TestV162MusicClickCueDoubleClickPlay(Path.Combine(tmp, "v162_music"));
+                TestV162DongleAutoSync(Path.Combine(tmp, "v162_dongle"));
+                TestV162DongleSlots(Path.Combine(tmp, "v162_dongle_slots"));
+                TestV162AutoInjectPayloadPicker(Path.Combine(tmp, "v162_autoinject"));
             }
             catch (Exception ex) { check("v1.6.0 self-test crashed", false, ex.ToString()); }
             finally
@@ -75,8 +83,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.1 (1.6.1.0)",
-                RemoteSources.AppVersion == "1.6.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.1.0",
+            check("1. App version is 1.6.2 (1.6.2.0)",
+                RemoteSources.AppVersion == "1.6.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.2.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -716,7 +724,7 @@ namespace SwitchAutoUpdater
                 win = new MainWindow(true);
                 Hide(win); win.Show(); Pump(win);
                 var dlg = win.BuildFighterSlotsDialogV1514();
-                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg);
                 var cells = Descendants<Border>(dlg.Content as DependencyObject).Where(b => Convert.ToString(b.Tag).StartsWith("FighterSlotCellV161:mario:")).ToList();
                 Func<string, Border> cell = sl => cells.FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("FighterSlotCellV161:mario:" + sl + ":"));
                 Func<Border, string> texts = b => b == null ? "" : string.Join(" | ", Descendants<TextBlock>(b).Select(t => t.Text ?? "").ToArray());
@@ -732,13 +740,13 @@ namespace SwitchAutoUpdater
                 using (var b = new System.Drawing.Bitmap(8, 8)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.Clear(System.Drawing.Color.Red); b.Save(Path.Combine(sd, "ultimate", "mods", "MarioRed", "preview.png"), System.Drawing.Imaging.ImageFormat.Png); }
                 MainWindow.ToolRootOverrideForTestV1514 = sd;
                 var fwin = new MainWindow(true); Hide(fwin); fwin.Show(); Pump(fwin);
-                var fdlg = fwin.BuildFighterSlotsDialogV1514(); Hide(fdlg); fdlg.Show(); Pump(fdlg); fdlg.UpdateLayout(); Pump(fdlg);
+                var fdlg = fwin.BuildFighterSlotsDialogV1514(); Hide(fdlg); fdlg.Show(); Pump(fdlg); fdlg.UpdateLayout(); Pump(fdlg); WaitReadyV162(fdlg);
                 var fthumbs = Descendants<Border>(fdlg.Content as DependencyObject).Where(x => Convert.ToString(x.Tag).StartsWith("FighterSlotThumbV161")).ToList();
                 bool fighterThumbs = fthumbs.Count >= 3 && fthumbs.Any(x => Convert.ToString(x.Tag).EndsWith(":image")) && fthumbs.Any(x => Convert.ToString(x.Tag).EndsWith(":fallback"));
                 try { fdlg.Close(); } catch { }
                 string stageDir = Path.Combine(sd, "ultimate", "mods", "MarioRed", "stage", "battlefield_s");
                 Directory.CreateDirectory(stageDir);
-                var sdlg = fwin.BuildStageManagerDialogV160(); Hide(sdlg); sdlg.Show(); Pump(sdlg); sdlg.UpdateLayout(); Pump(sdlg);
+                var sdlg = fwin.BuildStageManagerDialogV160(); Hide(sdlg); sdlg.Show(); Pump(sdlg); sdlg.UpdateLayout(); Pump(sdlg); WaitReadyV162(sdlg);
                 var sthumbs = Descendants<Border>(sdlg.Content as DependencyObject).Where(x => Convert.ToString(x.Tag).StartsWith("StageModThumbV161")).ToList();
                 bool stageThumbs = sthumbs.Count >= 1;
                 bool thumbsHidden = fdlg.Opacity == 0 && sdlg.Opacity == 0 && !sdlg.ShowInTaskbar;
@@ -905,6 +913,7 @@ namespace SwitchAutoUpdater
                 Hide(win); win.Show(); Pump(win);
                 dlg = win.BuildStorageDialogV1514();
                 Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                RunScanAndWaitV162(dlg, "StorageRunScanV162");   // v1.6.2: storage scans only on demand
                 var all = Descendants<FrameworkElement>(dlg.Content as DependencyObject).ToList();
                 var seg = all.FirstOrDefault(x => Convert.ToString(x.Tag) == "StorageSegBarV161") as Grid;
                 var legend = all.FirstOrDefault(x => Convert.ToString(x.Tag) == "StorageLegendV161") as WrapPanel;
@@ -951,6 +960,628 @@ namespace SwitchAutoUpdater
                 MainWindow.StorageExplorerHookForTestV161 = prevExplorer;
                 MainWindow.ToolRootOverrideForTestV1514 = null;
                 if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // v1.6.2: Tools dialogs load asynchronously after they are shown; pump until the load reports ready.
+        static void WaitReadyV162(Window dlg)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 15000 && Convert.ToString(dlg.Tag) != "ToolLoadV162:ready") { Pump(dlg); System.Threading.Thread.Sleep(15); }
+            Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+        }
+        static Button ButtonByTagV162(DependencyObject root, string tag)
+        {
+            return Descendants<Button>(root).FirstOrDefault(b => Convert.ToString(b.Tag) == tag);
+        }
+        // v1.6.2: click the on-demand Run Scan / Run Health Check button, then wait for the async scan.
+        static void RunScanAndWaitV162(Window dlg, string tag)
+        {
+            var b = ButtonByTagV162(dlg.Content as DependencyObject, tag);
+            if (b != null) b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitReadyV162(dlg);
+        }
+
+        // ======================= v1.6.2 =======================
+        static string ListTextV162(DependencyObject root)
+        {
+            var sb = new StringBuilder();
+            foreach (var lb in Descendants<ListBox>(root))
+                foreach (var it in lb.Items)
+                {
+                    var t = it as TextBlock; if (t != null) sb.Append(t.Text).Append(" | ");
+                    else if (it is string) sb.Append((string)it).Append(" | ");
+                    else { var lbi = it as ListBoxItem; if (lbi != null) sb.Append(Convert.ToString(lbi.Content is TextBlock ? ((TextBlock)lbi.Content).Text : lbi.Content)).Append(" | "); }
+                }
+            return sb.ToString();
+        }
+
+        static void TestV162ToolsInstantOpen(string sd, string tmp)
+        {
+            MainWindow win = null;
+            var opened = new List<Window>();
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(sd, "atmosphere"));
+                Directory.CreateDirectory(Path.Combine(sd, "ultimate", "mods"));
+                W(Path.Combine(sd, "bootloader", "hekate_ipl.ini"), "[config]\nautoboot=0\n");
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+
+                // On-demand check/scan tools: open instantly in a ready state with a Run button and no results yet.
+                var checks = new List<KeyValuePair<string, KeyValuePair<Window, string>>>();
+                var hd = win.BuildHealthDialogV1514(); checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("SD Health Check", new KeyValuePair<Window, string>(hd, "HealthRunCheckV162")));
+                checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("SD Storage & Cleanup", new KeyValuePair<Window, string>(win.BuildStorageDialogV1514(), "StorageRunScanV162")));
+                checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("Crash Logs", new KeyValuePair<Window, string>(win.BuildCrashLogsDialogV1514(), "CrashRunScanV162")));
+                checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("emuMMC Safety Auditor", new KeyValuePair<Window, string>(win.BuildEmummcAuditDialogV160(), "EmummcRunScanV162")));
+                checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("Album Importer", new KeyValuePair<Window, string>(win.BuildAlbumDialogV1514(), "AlbumRunScanV162")));
+                checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("Save-Backup Sync", new KeyValuePair<Window, string>(win.BuildSaveSyncDialogV160(), "SaveSyncRunScanV162")));
+                checks.Add(new KeyValuePair<string, KeyValuePair<Window, string>>("NAND Archiver", new KeyValuePair<Window, string>(win.BuildNandArchiverDialogV160(), "NandRunScanV162")));
+                bool idleOk = true, runBtnOk = true, promptOk = true, hiddenOk = true; string detail = "";
+                foreach (var kv in checks)
+                {
+                    var d = kv.Value.Key; opened.Add(d);
+                    bool idle = Convert.ToString(d.Tag) == "ToolLoadV162:idle";
+                    var b = ButtonByTagV162(d.Content as DependencyObject, kv.Value.Value);
+                    bool rb = b != null && b.IsEnabled && Convert.ToString(b.Content).StartsWith("Run");
+                    string txt = ListTextV162(d.Content as DependencyObject) + string.Join(" | ", Descendants<TextBlock>(d.Content as DependencyObject).Select(t => t.Text ?? "").ToArray());
+                    bool prompt = txt.Contains("Click 'Run");
+                    Hide(d); d.Show(); Pump(d); Pump(d);
+                    bool stillIdle = Convert.ToString(d.Tag) == "ToolLoadV162:idle";   // showing the window does not start a scan
+                    bool hid = d.Opacity == 0 && d.Left <= -30000 && !d.ShowInTaskbar;
+                    if (!(idle && stillIdle)) idleOk = false;
+                    if (!rb) runBtnOk = false;
+                    if (!prompt) promptOk = false;
+                    if (!hid) hiddenOk = false;
+                    detail += kv.Key + "=" + (idle && stillIdle && rb && prompt && hid) + "; ";
+                }
+                bool healthPrompt = ListTextV162(hd.Content as DependencyObject).Contains("Click 'Run Health Check' to scan your SD card.");
+                bool repairBtn = win.HealthRepairButtonForTestV162 != null && Convert.ToString(win.HealthRepairButtonForTestV162.Content) == "Scan & Repair SD";
+                bool fixNextToRepair = false;
+                if (repairBtn && win.HealthFixArchiveButtonForTestV162 != null)
+                {
+                    var p = win.HealthRepairButtonForTestV162.Parent as Panel;
+                    fixNextToRepair = p != null && p.Children.IndexOf(win.HealthRepairButtonForTestV162) == p.Children.IndexOf(win.HealthFixArchiveButtonForTestV162) + 1;
+                }
+
+                // On-demand async run: SD Health Check populates after clicking Run Health Check, UI thread not blocked.
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                win.HealthRunButtonForTestV162.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                long clickMs = sw.ElapsedMilliseconds;
+                WaitReadyV162(hd);
+                string htxt = ListTextV162(hd.Content as DependencyObject);
+                bool healthRan = htxt.Contains("nyx.bin") && htxt.Contains("Archive bits") && htxt.Contains("Windows volume health") && htxt.Contains("skipped");
+
+                // Browsing tools: open instantly (pending), then load asynchronously after the window is rendered.
+                var browsing = new List<KeyValuePair<string, Window>>
+                {
+                    new KeyValuePair<string, Window>("Fighter Slot Grid", win.BuildFighterSlotsDialogV1514()),
+                    new KeyValuePair<string, Window>("Smash Music Track Manager", win.BuildMusicDialogV1514()),
+                    new KeyValuePair<string, Window>("Smash Stage Mod Manager", win.BuildStageManagerDialogV160()),
+                    new KeyValuePair<string, Window>("Sysmodule RAM Budget", win.BuildSysmoduleDialogV1514()),
+                };
+                bool browsePending = true, browseReady = true;
+                foreach (var kv in browsing)
+                {
+                    opened.Add(kv.Value);
+                    if (Convert.ToString(kv.Value.Tag) != "ToolLoadV162:pending") browsePending = false;
+                    Hide(kv.Value); kv.Value.Show();
+                    WaitReadyV162(kv.Value);
+                    if (Convert.ToString(kv.Value.Tag) != "ToolLoadV162:ready") { browseReady = false; detail += kv.Key + "-notready "; }
+                }
+                // RCM dongle dialog no longer scans drives while opening
+                var dd = win.BuildDongleDialogV1514(); opened.Add(dd);
+                bool dongleIdle = Descendants<ListBox>(dd.Content as DependencyObject).All(l => l.Items.Count == 0);
+
+                check("20. v1.6.2 instant-opening Tools dialogs: SD Health Check, SD Storage & Cleanup, Crash Logs, emuMMC Auditor, Album Importer, Save-Backup Sync and NAND Archiver open immediately in a ready state with a prompt + prominent Run button and do not scan until clicked; Run Health Check runs asynchronously and shows results incl. Windows volume health; Fighter Slots, Music, Stage and Sysmodule dialogs open instantly and load asynchronously after render; dongle dialog does not scan on open; all hidden off-screen",
+                    idleOk && runBtnOk && promptOk && hiddenOk && healthPrompt && repairBtn && fixNextToRepair && healthRan && clickMs < 1000 && browsePending && browseReady && dongleIdle,
+                    detail + "healthPrompt=" + healthPrompt + " repairBtn=" + repairBtn + " nextToFix=" + fixNextToRepair + " healthRan=" + healthRan + " clickMs=" + clickMs + " browsePending=" + browsePending + " browseReady=" + browseReady + " dongleIdle=" + dongleIdle + " health='" + htxt + "'");
+            }
+            catch (Exception ex) { check("20. v1.6.2 instant-opening Tools dialogs", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                foreach (var d in opened) { try { d.Close(); } catch { } }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static void TestV162DirtyBitAndRepair(string sd, string tmp)
+        {
+            MainWindow win = null; Window hd = null;
+            var prevRem = SdVolumeHealthV162.RemovableOverrideForTest;
+            var prevDirty = SdVolumeHealthV162.DirtyQueryRunnerForTest;
+            var prevChkdsk = SdVolumeHealthV162.ChkdskRunnerForTest;
+            var prevConfirm = MainWindow.RepairConfirmHookForTestV162;
+            try
+            {
+                var clean = SdVolumeHealthV162.ParseDirtyQueryOutput("Volume - F: is NOT Dirty");
+                var dirty = SdVolumeHealthV162.ParseDirtyQueryOutput("Volume - F: is Dirty");
+                var repair = SdVolumeHealthV162.ParseDirtyQueryOutput("The volume is dirty. Full Repair Needed.");
+                var junk = SdVolumeHealthV162.ParseDirtyQueryOutput("");
+                bool parseOk = clean.Known && !clean.Dirty && dirty.Known && dirty.Dirty && repair.Dirty && repair.RepairNeeded && !junk.Known;
+
+                string r;
+                SdVolumeHealthV162.RemovableOverrideForTest = p => true;
+                bool gC = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(@"C:\", out r);
+                bool gSys = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(Path.GetPathRoot(Environment.SystemDirectory), out r);
+                bool gSub = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(sd, out r);          // temp subfolder, not a drive root
+                bool gUnc = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(@"\\server\share\", out r);
+                bool gEmpty = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair("", out r);
+                SdVolumeHealthV162.RemovableOverrideForTest = p => false;
+                bool gFixed = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(@"D:\", out r);
+                SdVolumeHealthV162.RemovableOverrideForTest = null;
+                bool gRealTemp = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(tmp, out r);   // real check, temp folder
+                bool gRealC = !SdVolumeHealthV162.IsSafeRemovableDriveForRepair(@"C:\", out r);
+                bool guardOk = gC && gSys && gSub && gUnc && gEmpty && gFixed && gRealTemp && gRealC;
+
+                // Health item text for dirty / clean on a (simulated) removable drive root
+                SdVolumeHealthV162.RemovableOverrideForTest = p => true;
+                SdVolumeHealthV162.DirtyQueryRunnerForTest = d => "Volume - " + d + " is Dirty";
+                var hiDirty = SdVolumeHealthV162.CheckDirtyBit(@"F:\");
+                SdVolumeHealthV162.DirtyQueryRunnerForTest = d => "Volume - " + d + " is NOT Dirty";
+                var hiClean = SdVolumeHealthV162.CheckDirtyBit(@"F:\");
+                bool itemsOk = hiDirty.Level == "warn" && hiDirty.Detail.Contains("Scan & Repair SD") && hiClean.Level == "ok" && hiClean.Detail.Contains("NOT dirty");
+                SdVolumeHealthV162.RemovableOverrideForTest = null;
+                var hiTemp = SdVolumeHealthV162.CheckDirtyBit(sd);
+                bool tempSkipped = hiTemp.Detail.Contains("skipped");
+
+                // UI: Scan & Repair SD refuses unsafe roots and never launches chkdsk; on a simulated removable root it runs the fake runner async.
+                int chkdskCalls = 0;
+                SdVolumeHealthV162.ChkdskRunnerForTest = letter => { chkdskCalls++; return "Windows has scanned the file system and found no problems."; };
+                Directory.CreateDirectory(Path.Combine(sd, "atmosphere"));
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                hd = win.BuildHealthDialogV1514(); Hide(hd); hd.Show(); Pump(hd);
+                MainWindow.RepairConfirmHookForTestV162 = m => true;
+                win.HealthRepairButtonForTestV162.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(hd);
+                bool refusedUnsafe = chkdskCalls == 0 && win.LastRepairSummaryForTestV162.StartsWith("Scan & Repair SD is not available");
+
+                check("21. v1.6.2 SD Health Check dirty-bit + Scan & Repair SD: fsutil parser distinguishes 'is Dirty' / 'is NOT Dirty' / 'Full Repair Needed'; safety guard refuses C:\\, the system drive, temp subfolders, UNC shares and non-removable drives; dirty -> warning pointing to Scan & Repair SD; unsafe root refused without running chkdsk",
+                    parseOk && guardOk && itemsOk && tempSkipped && refusedUnsafe,
+                    "parse=" + parseOk + " guard=" + guardOk + " (C=" + gC + " sys=" + gSys + " sub=" + gSub + " unc=" + gUnc + " fixed=" + gFixed + " realTemp=" + gRealTemp + ") items=" + itemsOk + " tempSkipped=" + tempSkipped + " refusedUnsafe=" + refusedUnsafe + " summary='" + win.LastRepairSummaryForTestV162 + "'");
+            }
+            catch (Exception ex) { check("21. v1.6.2 dirty-bit + Scan & Repair SD", false, ex.ToString()); }
+            finally
+            {
+                SdVolumeHealthV162.RemovableOverrideForTest = prevRem;
+                SdVolumeHealthV162.DirtyQueryRunnerForTest = prevDirty;
+                SdVolumeHealthV162.ChkdskRunnerForTest = prevChkdsk;
+                MainWindow.RepairConfirmHookForTestV162 = prevConfirm;
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                if (hd != null) try { hd.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static void WaitUntilV162(Window w, Func<bool> cond, int ms = 15000)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < ms && !cond()) { Pump(w); System.Threading.Thread.Sleep(15); }
+            Pump(w);
+        }
+
+        static void TestV162AsyncArchiveFixAndBusyGuard(string sd, string tmp)
+        {
+            MainWindow win = null; Window hd = null;
+            var prevHook = MainWindow.ConfirmHookForTestV1514;
+            var prevRem = SdVolumeHealthV162.RemovableOverrideForTest;
+            var prevChkdsk = SdVolumeHealthV162.ChkdskRunnerForTest;
+            var prevConfirm = MainWindow.RepairConfirmHookForTestV162;
+            try
+            {
+                string f1 = Path.Combine(sd, "atmosphere", "package3");
+                WB(f1, 32);
+                string f2 = Path.Combine(sd, "ultimate", "mods", "M", "a.bin");
+                WB(f2, 32);
+                string nin = Path.Combine(sd, "Nintendo", "Contents", "n.bin");
+                WB(nin, 8);
+                foreach (var f in new[] { f1, f2, nin }) File.SetAttributes(f, File.GetAttributes(f) | FileAttributes.Archive);
+
+                // progress callback reports counts and never touches Nintendo\
+                var reports = new List<string>();
+                var res = ArchiveBitFixerProgressV162.Fix(sd, (sc, rp, cur) => reports.Add(ArchiveBitFixerProgressV162.ProgressText(sc, rp)));
+                bool progOk = reports.Count >= 2 && reports[reports.Count - 1].Contains("items checked") && res.Scanned >= 3 && res.Repaired >= 2
+                    && (File.GetAttributes(nin) & FileAttributes.Archive) != 0 && (File.GetAttributes(f1) & FileAttributes.Archive) == 0;
+                File.SetAttributes(f1, File.GetAttributes(f1) | FileAttributes.Archive);
+
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                win.ConnCoreForTestV1438.NoteSd(@"F:\"); win.ApplyConnMonitorUiForTestV1438(); Pump(win); win.UpdateLayout();
+                var eb = win.EjectSdButtonForTestV154;
+                bool idleGreen = eb.IsEnabled && !win.EjectBusyWarningShownForTestV156;
+
+                // Toolbar Fix SD Archive Bits: async + popup + eject red while running
+                MainWindow.ArchiveFixTestDelayMsV162 = 700;
+                var fab = win.FixArchiveButtonForTestV159;
+                bool done1 = false;
+                win.RunFixArchiveBitsAsyncV162(win, sd, "toolbar", r => done1 = true);
+                var popup = win.LastProgressPopupForTestV162;
+                bool redDuring1 = win.EjectShowsBusyWarningV162() && win.SdWriteOpsForTestV162 == 1;
+                bool popupOk = popup != null && popup.Header.Text == "Fixing Archive Bits…" && popup.Warning.Text == "Fix Archive Bits in progress — do not close the app or unplug your SD card."
+                    && popup.Bar != null && popup.Win.Opacity == 0 && popup.Win.Left <= -30000 && !popup.Win.ShowInTaskbar;
+                bool responsive = false;
+                if (popup != null) { popup.Win.Close(); responsive = popup.CloseBlockedForTest && !popup.IsClosedForTest; }
+                WaitUntilV162(win, () => done1);
+                Pump(win); win.UpdateLayout();
+                bool fixed1 = done1 && (File.GetAttributes(f1) & FileAttributes.Archive) == 0;
+                bool popupClosed1 = popup != null && popup.IsClosedForTest;
+                bool restored1 = win.SdWriteOpsForTestV162 == 0 && eb.IsEnabled && !win.EjectBusyWarningShownForTestV156;
+                MainWindow.ArchiveFixTestDelayMsV162 = 0;
+
+                // SD Health Check Fix Archive Bits: async, popup, re-runs health check afterwards
+                File.SetAttributes(f2, File.GetAttributes(f2) | FileAttributes.Archive);
+                hd = win.BuildHealthDialogV1514(); Hide(hd); hd.Show(); Pump(hd);
+                MainWindow.ConfirmHookForTestV1514 = () => true;
+                MainWindow.ArchiveFixTestDelayMsV162 = 500;
+                win.HealthFixArchiveButtonForTestV162.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var popup2 = win.LastProgressPopupForTestV162;
+                bool redDuring2 = win.EjectShowsBusyWarningV162();
+                WaitUntilV162(hd, () => Convert.ToString(hd.Tag) == "ToolLoadV162:ready" && win.SdWriteOpsForTestV162 == 0 && (File.GetAttributes(f2) & FileAttributes.Archive) == 0);
+                WaitReadyV162(hd);
+                string htxt = ListTextV162(hd.Content as DependencyObject);
+                bool fixed2 = (File.GetAttributes(f2) & FileAttributes.Archive) == 0;
+                bool rerun = htxt.Contains("Archive bits: No archive bits set");
+                bool restored2 = win.SdWriteOpsForTestV162 == 0 && eb.IsEnabled && !win.EjectBusyWarningShownForTestV156;
+                bool popupClosed2 = popup2 != null && popup2.IsClosedForTest && popup2 != popup;
+                MainWindow.ArchiveFixTestDelayMsV162 = 0;
+
+                // Scan & Repair SD on a simulated removable root, fake chkdsk runner (never runs real chkdsk)
+                bool repairDone = false; bool redDuring3 = false;
+                SdVolumeHealthV162.RemovableOverrideForTest = p => true;
+                SdVolumeHealthV162.ChkdskRunnerForTest = letter => { Thread.Sleep(400); return "Windows has scanned the file system and found no problems."; };
+                win.RunScanAndRepairAsyncV162(hd, @"F:\", s => repairDone = true);
+                var popup3 = win.LastProgressPopupForTestV162;
+                redDuring3 = win.EjectShowsBusyWarningV162();
+                WaitUntilV162(hd, () => repairDone);
+                bool restored3 = win.SdWriteOpsForTestV162 == 0 && eb.IsEnabled && !win.EjectBusyWarningShownForTestV156;
+                bool popup3Ok = popup3 != null && popup3.IsClosedForTest && popup3.Header.Text.StartsWith("Scanning & Repairing SD");
+
+                // Generic guard used by all Tools SD writes: nested begin/end keeps eject red until the outermost ends
+                win.BeginSdWriteOperationV162("test outer"); win.BeginSdWriteOperationV162("test inner"); win.EndSdWriteOperationV162();
+                bool nestedRed = win.EjectShowsBusyWarningV162();
+                win.EndSdWriteOperationV162();
+                bool nestedRestored = !win.EjectBusyWarningShownForTestV156 && eb.IsEnabled;
+                bool scanStaysGreen = true;
+                win.BeginScanStateForTestV1425(false); Pump(win); scanStaysGreen = !win.EjectBusyWarningShownForTestV156; win.EndScanStateForTestV1510(); Pump(win);
+
+                check("22. v1.6.2 async Fix Archive Bits + busy-eject guard: progress helper reports 'items checked (N fixed)' and skips Nintendo; toolbar and SD Health Check Fix Archive Bits run on a background thread with the 'Fixing Archive Bits…' progress popup (close blocked while running, hidden off-screen in tests); Safely Eject SD Card turns red, disabled, '⚠ Busy — Do Not Unplug' during Fix Archive Bits and Scan & Repair SD and is restored afterwards; health check re-runs after fixing; nested guard holds until outermost end; read-only scans stay green",
+                    progOk && idleGreen && redDuring1 && popupOk && responsive && fixed1 && popupClosed1 && restored1 && redDuring2 && fixed2 && rerun && restored2 && popupClosed2 && redDuring3 && repairDone && restored3 && popup3Ok && nestedRed && nestedRestored && scanStaysGreen,
+                    "prog=" + progOk + " idleGreen=" + idleGreen + " red1=" + redDuring1 + " popup=" + popupOk + " closeBlocked=" + responsive + " fixed1=" + fixed1 + " popupClosed1=" + popupClosed1 + " restored1=" + restored1
+                    + " red2=" + redDuring2 + " fixed2=" + fixed2 + " rerun=" + rerun + " restored2=" + restored2 + " popupClosed2=" + popupClosed2 + " red3=" + redDuring3 + " repairDone=" + repairDone + " restored3=" + restored3 + " popup3=" + popup3Ok
+                    + " nestedRed=" + nestedRed + " nestedRestored=" + nestedRestored + " scanGreen=" + scanStaysGreen + " health='" + htxt + "'");
+            }
+            catch (Exception ex) { check("22. v1.6.2 async Fix Archive Bits + busy guard", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ArchiveFixTestDelayMsV162 = 0;
+                MainWindow.ConfirmHookForTestV1514 = prevHook;
+                SdVolumeHealthV162.RemovableOverrideForTest = prevRem;
+                SdVolumeHealthV162.ChkdskRunnerForTest = prevChkdsk;
+                MainWindow.RepairConfirmHookForTestV162 = prevConfirm;
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                if (hd != null) try { hd.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static void TestV162MusicClickCueDoubleClickPlay(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            try
+            {
+                string b1 = Path.Combine(tmp, "ultimate", "mods", "Song Pack", "stream;", "sound", "bgm");
+                Directory.CreateDirectory(b1);
+                File.WriteAllBytes(Path.Combine(b1, "bgm_a01_smb_chijyou.nus3audio"), new byte[] { 0x4E, 0x55, 0x53, 0x33 });
+                File.WriteAllBytes(Path.Combine(b1, "bgm_c01_zld_title.nus3audio"), new byte[] { 0x4E, 0x55, 0x53, 0x33 });
+                MainWindow.ToolRootOverrideForTestV1514 = tmp;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildMusicDialogV1514(); Hide(dlg); dlg.Show(); Pump(dlg);
+                WaitReadyV162(dlg);
+                var list = Descendants<ListBox>(dlg.Content as DependencyObject).FirstOrDefault();
+                var mp = win.MediaPlayerBarV161;
+                bool wired = list != null && list.Items.Count >= 2 && mp != null && win.MusicCueForTestV162 != null && win.MusicPlayForTestV162 != null;
+                bool tip = list != null && Convert.ToString(list.ToolTip).Contains("double-click a track to play");
+                bool cued = false, played = false; string np1 = "", st2 = "";
+                if (wired)
+                {
+                    list.SelectedIndex = 0; Pump(dlg);
+                    np1 = mp.NowPlayingText.Text ?? "";
+                    cued = np1.StartsWith("Selected: ") && np1.Contains("Song Pack") && (!mp.IsOpenForTest || mp.IsCuedPausedForTestV162);
+                    // double-click the second row
+                    list.SelectedIndex = 1; Pump(dlg);
+                    var lbi = list.ItemContainerGenerator.ContainerFromIndex(1) as ListBoxItem;
+                    if (lbi != null)
+                    {
+                        var args = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent };
+                        lbi.RaiseEvent(args);
+                        Pump(dlg);
+                        st2 = string.Join(" | ", Descendants<TextBlock>(dlg.Content as DependencyObject).Select(t => t.Text ?? "").ToArray());
+                        if (!st2.Contains("vgmstream-cli not installed"))
+                        {
+                            var down = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+                            lbi.RaiseEvent(down);
+                            Pump(dlg);
+                        }
+                    }
+                    else st2 = "no container";
+                    var t2 = list.SelectedItem as ListBoxItem;
+                    var tr2 = t2 != null ? t2.Tag as BgmTrackV1514 : null;
+                    st2 = string.Join(" | ", Descendants<TextBlock>(dlg.Content as DependencyObject).Select(t => t.Text ?? "").ToArray());
+                    played = tr2 != null && (st2.Contains("Playing preview of " + tr2.TrackId) || st2.Contains("vgmstream-cli not installed") || st2.Contains("Could not") || st2.Contains("Decode failed"));
+                }
+                bool hidden = dlg.Opacity == 0 && dlg.Left <= -30000 && !dlg.ShowInTaskbar;
+                check("23. v1.6.2 Smash Music Track Manager: single-click / selecting a track row switches the player bar to that track (thumbnail, title, mod name) and cues it without auto-playing; double-clicking a row switches to it and starts playing (same as Play); hint tooltip; hidden off-screen",
+                    wired && tip && cued && played && hidden,
+                    "wired=" + wired + " tip=" + tip + " cued=" + cued + " played=" + played + " hidden=" + hidden + " np1='" + np1 + "' st2='" + st2 + "' vgm=" + VgmstreamV1514.Installed);
+            }
+            catch (Exception ex) { check("23. v1.6.2 music click/double-click", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static void TestV162DongleAutoSync(string tmp)
+        {
+            MainWindow win = null; Window dd = null;
+            var prevPath = DongleAutoSyncSettingV162.OverridePathForTest;
+            var prevRoots = RcmDongleSyncV1514.RootsOverrideForTest;
+            var prevProv = DongleAutoSyncV162.HekateProviderForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                DongleAutoSyncSettingV162.OverridePathForTest = Path.Combine(tmp, "dongle_autosync.json");
+                try { File.Delete(DongleAutoSyncSettingV162.OverridePathForTest); } catch { }
+                bool defaultOff = !DongleAutoSyncSettingV162.Load();
+                DongleAutoSyncSettingV162.Save(true);
+                bool savedOn = DongleAutoSyncSettingV162.Load();
+
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dd = win.BuildDongleDialogV1514(); Hide(dd); dd.Show(); Pump(dd);
+                var cb = win.DongleAutoSyncCheckForTestV162;
+                bool cbPresent = cb != null && Convert.ToString(cb.Content) == "Auto-push new Hekate updates to RCM dongle during Push Updates" && cb.IsChecked == true
+                    && Descendants<TextBlock>(dd.Content as DependencyObject).Any(x => (x.Text ?? "").Contains("automatically back up and update its payload.bin slots"));
+                if (cb != null) { cb.IsChecked = false; }
+                bool persistedOff = !DongleAutoSyncSettingV162.Load();
+                if (cb != null) { cb.IsChecked = true; }
+                bool persistedOn = DongleAutoSyncSettingV162.Load();
+                bool hidden = dd.Opacity == 0 && dd.Left <= -30000 && !dd.ShowInTaskbar;
+
+                // synthetic fake dongle folder (never the real H:\ dongle)
+                string dg = Path.Combine(tmp, "fake_dongle");
+                WB(Path.Combine(dg, "USER1", "payload.bin"), 16, 0x11);
+                WB(Path.Combine(dg, "ATMOSPHERE_HEKATE", "payload.bin"), 16, 0x11);
+                string hekate = Path.Combine(tmp, "hekate_ctcaer_fake.bin");
+                WB(hekate, 64, 0x77);
+                DongleAutoSyncV162.HekateProviderForTest = () => hekate;
+                var hekateBytes = File.ReadAllBytes(hekate);
+
+                // setting off -> nothing happens
+                DongleAutoSyncSettingV162.Save(false);
+                RcmDongleSyncV1514.RootsOverrideForTest = new List<string> { dg };
+                string offNote = DongleAutoSyncV162.RunAfterPush(new List<string> { "Hekate" });
+                bool offUntouched = offNote == "" && File.ReadAllBytes(Path.Combine(dg, "USER1", "payload.bin")).Length == 16;
+
+                // setting on, Hekate pushed, fake dongle present -> updated + backed up
+                DongleAutoSyncSettingV162.Save(true);
+                string noHekateNote = DongleAutoSyncV162.RunAfterPush(new List<string> { "sys-patch" });
+                string onNote = DongleAutoSyncV162.RunAfterPush(new List<string> { "Hekate", "Atmosphère" });
+                bool updated = File.ReadAllBytes(Path.Combine(dg, "USER1", "payload.bin")).SequenceEqual(hekateBytes)
+                    && File.ReadAllBytes(Path.Combine(dg, "ATMOSPHERE_HEKATE", "payload.bin")).SequenceEqual(hekateBytes);
+                bool backedUp = Directory.GetDirectories(dg, "payload_backup_*").Length >= 1;
+                bool noteOk = onNote.Contains("Updated 2 dongle payload slot(s)") && noHekateNote == "";
+
+                // setting on, no dongle connected -> clean note, no failure
+                RcmDongleSyncV1514.RootsOverrideForTest = new List<string>();
+                string noneNote = DongleAutoSyncV162.RunAfterPush(new List<string> { "hekate" });
+                bool noneOk = noneNote == DongleAutoSyncV162.NotPluggedInNote;
+                RcmDongleSyncV1514.RootsOverrideForTest = null;
+                string guardedNote = DongleAutoSyncV162.RunAfterPush(new List<string> { "hekate" });
+                bool guarded = guardedNote == "";   // self-test mode never probes real drives
+
+                check("24. v1.6.2 RCM dongle auto-sync on Push Updates: persisted opt-in checkbox 'Auto-push new Hekate updates to RCM dongle during Push Updates' (default off) in the RCM Dongle dialog; when enabled and Hekate was pushed, a synthetic fake dongle's payload.bin slots are backed up and updated; no dongle -> clean 'not plugged in' note; disabled or no Hekate -> no action; self-tests never probe real drives",
+                    defaultOff && savedOn && cbPresent && persistedOff && persistedOn && hidden && offUntouched && updated && backedUp && noteOk && noneOk && guarded,
+                    "defaultOff=" + defaultOff + " savedOn=" + savedOn + " cb=" + cbPresent + " persistedOff=" + persistedOff + " persistedOn=" + persistedOn + " hidden=" + hidden + " offUntouched=" + offUntouched + " updated=" + updated + " backedUp=" + backedUp + " noteOk=" + noteOk + " none=" + noneOk + " guarded=" + guarded + " onNote='" + onNote + "' noneNote='" + noneNote + "'");
+            }
+            catch (Exception ex) { check("24. v1.6.2 RCM dongle auto-sync", false, ex.ToString()); }
+            finally
+            {
+                DongleAutoSyncSettingV162.OverridePathForTest = prevPath;
+                RcmDongleSyncV1514.RootsOverrideForTest = prevRoots;
+                DongleAutoSyncV162.HekateProviderForTest = prevProv;
+                if (dd != null) try { dd.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static void TestV162AutoInjectPayloadPicker(string tmp)
+        {
+            MainWindow win = null;
+            var prevPath = AutoInjectSettingV159.OverridePathForTest;
+            var prevPick = AutoInjectPayloadV162.CustomPickerHookForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string settings = Path.Combine(tmp, "auto_inject_rcm.json");
+                try { File.Delete(settings); } catch { }
+                AutoInjectSettingV159.OverridePathForTest = settings;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                var cb = win.AutoInjectCheckForTestV159;
+                var lbl = win.AutoInjectPayloadLabelForTestV162;
+                var btn = win.AutoInjectChooseButtonForTestV162;
+                bool ui = cb != null && lbl != null && btn != null && Convert.ToString(btn.Content) == "Choose Payload\u2026"
+                    && lbl.Parent != null && ReferenceEquals(lbl.Parent, cb.Parent) && ReferenceEquals(btn.Parent, cb.Parent);
+                bool defaultLabel = lbl != null && lbl.Text.StartsWith("Payload: Hekate") && AutoInjectSettingV159.LoadMode() == "usb_tools";
+                bool cbDefaultOff = cb != null && cb.IsChecked != true;
+
+                // menu offers the three choices
+                if (btn != null) btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var menu = win.AutoInjectMenuForTestV162;
+                var headers = menu == null ? new List<string>() : menu.Items.OfType<MenuItem>().Select(m => Convert.ToString(m.Header)).ToList();
+                bool menuOk = headers.SequenceEqual(new[] { "Hekate USB Tools", "Hekate (Standard)", "Custom .bin payload\u2026" });
+
+                // Hekate (Standard) persists, and survives toggling the checkbox
+                win.SetAutoInjectPayloadV162(AutoInjectPayloadV162.Hekate, null);
+                bool hekateSaved = AutoInjectSettingV159.LoadMode() == "hekate" && lbl.Text == "Payload: Hekate";
+                AutoInjectSettingV159.Save(true);
+                bool hekateKept = AutoInjectSettingV159.Load() && AutoInjectSettingV159.LoadMode() == "hekate";
+                AutoInjectSettingV159.Save(false);
+
+                // Custom .bin via the picker hook
+                string custom = Path.Combine(tmp, "lockpick_rcm.bin");
+                WB(custom, 32, 0x33);
+                AutoInjectPayloadV162.CustomPickerHookForTest = () => custom;
+                win.ChooseCustomAutoInjectPayloadV162();
+                bool customSaved = AutoInjectSettingV159.LoadMode() == "custom" && AutoInjectSettingV159.LoadCustomPath() == custom && lbl.Text == "Payload: lockpick_rcm.bin";
+                string json = File.ReadAllText(settings);
+                bool jsonHasPath = json.Contains("\"payload_mode\": \"custom\"") && json.Contains("lockpick_rcm.bin");
+
+                // "restart": a fresh window reads the saved choice
+                win.Close(); win = new MainWindow(true); Hide(win); win.Show(); Pump(win);
+                var lbl2 = win.AutoInjectPayloadLabelForTestV162;
+                bool restart = AutoInjectSettingV159.LoadMode() == "custom" && lbl2 != null && lbl2.Text == "Payload: lockpick_rcm.bin";
+
+                // custom is never UMS-patched; USB Tools mode patches (unless SD lacks nyx); standard never
+                string hekate = Path.Combine(tmp, "hekate_ctcaer_t.bin"); WB(hekate, 64, 0x10);
+                var pc = AutoInjectPayloadV162.Plan("custom", custom, hekate, true);
+                var pu = AutoInjectPayloadV162.Plan("usb_tools", "", hekate, true);
+                var pu2 = AutoInjectPayloadV162.Plan("usb_tools", "", hekate, false);
+                var ph = AutoInjectPayloadV162.Plan("hekate", "", hekate, true);
+                bool planOk = !pc.Patch && pc.Path == custom && pc.Error == "" && pu.Patch && !pu2.Patch && !ph.Patch && ph.Path == hekate;
+
+                // missing custom file -> clear error
+                File.Delete(custom);
+                var pm = AutoInjectPayloadV162.Plan("custom", custom, hekate, true);
+                bool missingMsg = pm.Error.Contains("no longer exists") && pm.Error.Contains("lockpick_rcm.bin");
+                win.RefreshAutoInjectPayloadLabelForTestV162();
+                bool missingLabel = lbl2.Foreground is SolidColorBrush && ((SolidColorBrush)lbl2.Foreground).Color == System.Windows.Media.Color.FromRgb(0xFF, 0xB8, 0x4D);
+
+                // back to USB Tools
+                win.SetAutoInjectPayloadV162(AutoInjectPayloadV162.UsbTools, null);
+                bool backUsb = AutoInjectSettingV159.LoadMode() == "usb_tools" && lbl2.Text.StartsWith("Payload: Hekate");
+                bool quickLocked = win.EmptyRcmQuickButtonForTestV158 != null && Convert.ToString(win.EmptyRcmQuickButtonForTestV158.Content).StartsWith("Inject Hekate");
+
+                check("26. v1.6.2 Offline RCM auto-inject payload picker: payload name + 'Choose Payload\u2026' next to 'Auto-inject when RCM is detected'; menu Hekate USB Tools / Hekate (Standard) / Custom .bin; choice + custom path persisted in auto_inject_rcm.json across restarts and checkbox toggles; custom .bin never UMS-patched; missing custom .bin gives a clear message",
+                    ui && defaultLabel && cbDefaultOff && menuOk && hekateSaved && hekateKept && customSaved && jsonHasPath && restart && planOk && missingMsg && missingLabel && backUsb && quickLocked,
+                    "ui=" + ui + " defaultLabel=" + defaultLabel + " cbOff=" + cbDefaultOff + " menu=" + menuOk + " [" + string.Join(",", headers.ToArray()) + "] hekateSaved=" + hekateSaved + " hekateKept=" + hekateKept + " customSaved=" + customSaved + " json=" + jsonHasPath + " restart=" + restart + " plan=" + planOk + " missingMsg=" + missingMsg + " missingLabel=" + missingLabel + " backUsb=" + backUsb + " quickLocked=" + quickLocked);
+            }
+            catch (Exception ex) { check("26. v1.6.2 auto-inject payload picker", false, ex.ToString()); }
+            finally
+            {
+                AutoInjectSettingV159.OverridePathForTest = prevPath;
+                AutoInjectPayloadV162.CustomPickerHookForTest = prevPick;
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static void TestV162DongleSlots(string tmp)
+        {
+            MainWindow win = null; Window dd = null;
+            var prevPath = DongleAutoSyncSettingV162.OverridePathForTest;
+            var prevRoots = RcmDongleSyncV1514.RootsOverrideForTest;
+            var prevProv = DongleAutoSyncV162.HekateProviderForTest;
+            var prevExplorer = MainWindow.DongleExplorerHookForTestV162;
+            var prevConfirm = MainWindow.ConfirmHookForTestV1514;
+            try
+            {
+                DongleAutoSyncSettingV162.OverridePathForTest = Path.Combine(tmp, "dongle_autosync_slots.json");
+                try { File.Delete(DongleAutoSyncSettingV162.OverridePathForTest); } catch { }
+                string dg = Path.Combine(tmp, "fake_dongle_slots");
+                foreach (var sl in new[] { "ATMOSPHERE_HEKATE", "REINX", "SXOS", "USER1", "USER2" }) WB(Path.Combine(dg, sl, "payload.bin"), 16, 0x11);
+                Directory.CreateDirectory(Path.Combine(dg, "USER3"));   // standard slot without payload.bin
+                WB(Path.Combine(dg, "CUSTOM_SLOT", "payload.bin"), 16, 0x11);
+                Directory.CreateDirectory(Path.Combine(dg, "payload_backup_20260101_000000"));
+                Directory.CreateDirectory(Path.Combine(dg, "System Volume Information"));
+                WB(Path.Combine(dg, "System Volume Information", "payload.bin"), 4, 0x11);
+                RcmDongleSyncV1514.RootsOverrideForTest = new List<string> { dg };
+
+                var slots = DongleSlotsV162.ListSlots(dg);
+                var names = slots.Select(x => x.Name).ToList();
+                bool listed = names.Contains("ATMOSPHERE_HEKATE") && names.Contains("REINX") && names.Contains("SXOS") && names.Contains("USER1") && names.Contains("USER2") && names.Contains("USER3") && names.Contains("CUSTOM_SLOT") && !names.Any(n => n.StartsWith("payload_backup_")) && !names.Contains("System Volume Information");
+                var u3 = slots.FirstOrDefault(x => x.Name == "USER3");
+                var u1 = slots.FirstOrDefault(x => x.Name == "USER1");
+                bool presence = u3 != null && !u3.HasPayload && u3.Describe().Contains("(empty)") && u1 != null && u1.HasPayload && u1.Size == 16 && u1.Describe().Contains("payload.bin present");
+                var insp = RcmDongleSyncV1514.Inspect(dg);
+                var inspSlots = insp == null ? new List<string>() : insp.Slots.Select(x => x.Split('/')[0]).ToList();
+                string dgEmpty = Path.Combine(tmp, "fake_dongle_all_empty");
+                foreach (var sl in DongleSlotsV162.Standard) Directory.CreateDirectory(Path.Combine(dgEmpty, sl));
+                var inspEmpty = RcmDongleSyncV1514.Inspect(dgEmpty);
+                bool inspectAll = insp != null && inspSlots.Count == 7 && DongleSlotsV162.Standard.All(x => inspSlots.Contains(x)) && inspSlots.Contains("CUSTOM_SLOT") && !inspSlots.Contains("System Volume Information") && !inspSlots.Any(n => n.StartsWith("payload_backup_"))
+                    && inspEmpty != null && inspEmpty.Slots.Count == 6;
+
+                bool defaults = slots.Where(x => x.Selected).Select(x => x.Name).OrderBy(x => x).SequenceEqual(new[] { "ATMOSPHERE_HEKATE", "USER1" });
+
+                // UI listing + checkbox persistence
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dd = win.BuildDongleDialogV1514(); Hide(dd); dd.Show(); Pump(dd);
+                bool noScanOnOpen = win.DongleSlotChecksForTestV162 == null || win.DongleSlotChecksForTestV162.Count == 0;
+                win.DongleScanActionForTestV162(); Pump(dd);
+                var checks = win.DongleSlotChecksForTestV162 ?? new List<CheckBox>();
+                bool uiListed = checks.Count == 7 && checks.Count(c => c.IsChecked == true) == 2;
+                // choose exactly USER2 + CUSTOM_SLOT
+                foreach (var c in checks) c.IsChecked = Convert.ToString(c.Tag) == "USER2" || Convert.ToString(c.Tag) == "CUSTOM_SLOT";
+                var saved = DongleAutoSyncSettingV162.LoadSlots() ?? new List<string>();
+                bool persisted = saved.OrderBy(x => x).SequenceEqual(new[] { "CUSTOM_SLOT", "USER2" });
+                DongleAutoSyncSettingV162.Save(true);   // saving the auto-push flag must keep the slot selection
+                var saved2 = DongleAutoSyncSettingV162.LoadSlots() ?? new List<string>();
+                bool keptAfterFlag = DongleAutoSyncSettingV162.Load() && saved2.OrderBy(x => x).SequenceEqual(new[] { "CUSTOM_SLOT", "USER2" });
+                var reload = DongleSlotsV162.ListSlots(dg).Where(x => x.Selected).Select(x => x.Name).OrderBy(x => x).ToList();
+                bool reloadOk = reload.SequenceEqual(new[] { "CUSTOM_SLOT", "USER2" });
+
+                // Open in Explorer targets the dongle root (hook captures; no Explorer window)
+                string explored = "";
+                MainWindow.DongleExplorerHookForTestV162 = p => explored = p;
+                var openBtn = Descendants<Button>(dd.Content as DependencyObject).FirstOrDefault(b => Convert.ToString(b.Tag) == "DongleOpenExplorerV162");
+                if (openBtn != null) openBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                bool explorerOk = openBtn != null && Convert.ToString(openBtn.Content) == "Open in Explorer" && explored == dg;
+
+                // Manual update writes only selected slots
+                string hekate = Path.Combine(tmp, "hekate_ctcaer_slots.bin");
+                WB(hekate, 64, 0x77);
+                DongleAutoSyncV162.HekateProviderForTest = () => hekate;
+                var hb = File.ReadAllBytes(hekate);
+                MainWindow.ConfirmHookForTestV1514 = () => true;
+                var upd = Descendants<Button>(dd.Content as DependencyObject).FirstOrDefault(b => Convert.ToString(b.Content) == "Update RCM Dongle to Latest Hekate");
+                if (upd != null) upd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                WaitUntilV162(dd, () => File.ReadAllBytes(Path.Combine(dg, "USER2", "payload.bin")).SequenceEqual(hb) && win.SdWriteOpsForTestV162 == 0);
+                Func<string, bool> isNew = sl => File.Exists(Path.Combine(dg, sl, "payload.bin")) && File.ReadAllBytes(Path.Combine(dg, sl, "payload.bin")).SequenceEqual(hb);
+                bool manualSelective = upd != null && isNew("USER2") && isNew("CUSTOM_SLOT") && !isNew("USER1") && !isNew("ATMOSPHERE_HEKATE") && !isNew("REINX") && !isNew("SXOS") && !File.Exists(Path.Combine(dg, "USER3", "payload.bin"));
+
+                // Auto-push uses the same saved selection
+                string note = DongleAutoSyncV162.RunAfterPush(new List<string> { "Hekate" });
+                bool autoSelective = note.Contains("[USER1]") == false && note.Contains("USER2") && note.Contains("CUSTOM_SLOT") && !isNew("USER1");
+
+                // select only USER1 and run auto-push -> only USER1 changes
+                DongleAutoSyncSettingV162.SaveSlots(new List<string> { "USER1" });
+                DongleAutoSyncV162.RunAfterPush(new List<string> { "Hekate" });
+                bool user1Only = isNew("USER1");
+                bool hidden = dd.Opacity == 0 && dd.Left <= -30000 && !dd.ShowInTaskbar;
+
+                check("25. v1.6.2 RCM Dongle slots: lists every slot folder (ATMOSPHERE_HEKATE, REINX, SXOS, USER1, USER2, USER3, other payload folders; backups excluded) with payload.bin presence/size/date and a per-slot checkbox; selection persists (default USER1 + Hekate slots) and is used by both the manual Update button and auto-push; Open in Explorer opens the dongle root; synthetic fake dongle only",
+                    listed && inspectAll && presence && defaults && noScanOnOpen && uiListed && persisted && keptAfterFlag && reloadOk && explorerOk && manualSelective && autoSelective && user1Only && hidden,
+                    "inspectAll=" + inspectAll + " [" + string.Join(",", inspSlots.ToArray()) + "] listed=" + listed + " [" + string.Join(",", names.ToArray()) + "] presence=" + presence + " defaults=" + defaults + " noScanOnOpen=" + noScanOnOpen + " uiListed=" + uiListed + " persisted=" + persisted + " keptAfterFlag=" + keptAfterFlag + " reload=" + reloadOk + " explorer=" + explorerOk + " '" + explored + "' manualSelective=" + manualSelective + " autoSelective=" + autoSelective + " note='" + note + "' user1Only=" + user1Only + " hidden=" + hidden);
+            }
+            catch (Exception ex) { check("25. v1.6.2 RCM Dongle slots", false, ex.ToString()); }
+            finally
+            {
+                DongleAutoSyncSettingV162.OverridePathForTest = prevPath;
+                RcmDongleSyncV1514.RootsOverrideForTest = prevRoots;
+                DongleAutoSyncV162.HekateProviderForTest = prevProv;
+                MainWindow.DongleExplorerHookForTestV162 = prevExplorer;
+                MainWindow.ConfirmHookForTestV1514 = prevConfirm;
+                if (dd != null) try { dd.Close(); } catch { }
                 if (win != null) try { win.Close(); } catch { }
             }
         }

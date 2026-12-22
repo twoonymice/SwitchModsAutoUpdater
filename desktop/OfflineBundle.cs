@@ -675,6 +675,14 @@ namespace SwitchAutoUpdater
                     running = false; progress.IsIndeterminate = false; progress.Value = 100;
                     closeBtn.Content = "Close"; buildBtn.IsEnabled = true;
                     summaryText.Text = error != null ? "SD push failed: " + error : res.Message + " Safely eject the SD card before putting it back in the Switch.";
+                    // v1.6.2: optional automatic RCM dongle Hekate sync after Offline Push.
+                    try
+                    {
+                        var mw = Owner as MainWindow;
+                        if (mw != null && error == null && res != null && res.Ok)
+                            mw.MaybeAutoSyncDongleAfterPushV162(items.Select(i => i.Name).ToList(), note => { summaryText.Text = summaryText.Text + "\n" + note; });
+                    }
+                    catch { }
                 }));
             });
             thread.IsBackground = true; thread.Start();
@@ -722,6 +730,14 @@ namespace SwitchAutoUpdater
                     summaryText.Text = (cancel ? "Cancelled. " : "Done. ") + ok + " component(s) bundled into " + folder
                         + (bad > 0 ? "; " + bad + " need manual steps (listed in HOW_TO_COPY_TO_SD.txt)." : ".")
                         + " HOW_TO_COPY_TO_SD.txt explains how to copy it to the SD card.";
+                    // v1.6.2: optional automatic RCM dongle Hekate sync after Offline Push.
+                    try
+                    {
+                        var mw = Owner as MainWindow;
+                        if (mw != null && ok > 0)
+                            mw.MaybeAutoSyncDongleAfterPushV162(res.Where(x => x.Ok).Select(x => x.Name).ToList(), note => { summaryText.Text = summaryText.Text + "\n" + note; });
+                    }
+                    catch { }
                 }));
             });
             thread.IsBackground = true;

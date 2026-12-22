@@ -1,5 +1,6 @@
 // v1.5.14: Tools menu UI for the six utility dialogs. One toolbar "Tools ▾" button keeps the header compact.
 using System;
+using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
@@ -214,26 +215,31 @@ namespace SwitchAutoUpdater
         {
             DockPanel body;
             var win = ToolShellV1514("Crash Logs - Atmosphère Crash Decoder", 900, 560, out body);
-            string how;
-            string root = CrashRootV1514(out how);
-            bool local = ToolSdRootV1514().Length > 0;
-            var head = ToolTextV1514("Source: " + how, 12.5, Brushes.LightGray);
+            string how = "";
+            string root = "";
+            bool local = false;
+            var head = ToolTextV1514("Click 'Run Scan' to look for crash and fatal reports.", 12.5, Brushes.LightGray);
             DockPanel.SetDock(head, Dock.Top); body.Children.Add(head);
-            var reports = root.Length > 0 ? CrashLogDecoderV1514.Scan(root) : new List<CrashReportV1514>();
+            var reports = new List<CrashReportV1514>();
             LastCrashReportsForTestV1514 = reports;
-            var status = ToolTextV1514(reports.Count == 0 ? "No crash or fatal reports found." : reports.Count + " report(s), newest first.", 12, Brushes.LightGray);
+            var status = ToolTextV1514("Click 'Run Scan' to scan your SD card for crash logs.", 12, Brushes.LightGray);
+            status.Tag = "CrashScanStateV162";
             DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
             var btns = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
             var list = ToolListV1514();
-            foreach (var r in reports)
+            Action fillCrash = () =>
             {
-                var sp = new StackPanel();
-                sp.Children.Add(ToolTextV1514(r.Timestamp + "   " + r.CulpritName + "   [" + r.ErrorCode + "]", 13, Brushes.White));
-                sp.Children.Add(ToolTextV1514(r.ErrorText + "   (" + r.Source + "/" + r.FileName + ", Program ID " + r.TitleId + ")", 11.5, Brushes.LightGray));
-                list.Items.Add(new ListBoxItem { Content = sp, Tag = r, Foreground = Brushes.White });
-            }
-            if (list.Items.Count > 0) list.SelectedIndex = 0;
+                list.Items.Clear();
+                foreach (var r in reports)
+                {
+                    var sp = new StackPanel();
+                    sp.Children.Add(ToolTextV1514(r.Timestamp + "   " + r.CulpritName + "   [" + r.ErrorCode + "]", 13, Brushes.White));
+                    sp.Children.Add(ToolTextV1514(r.ErrorText + "   (" + r.Source + "/" + r.FileName + ", Program ID " + r.TitleId + ")", 11.5, Brushes.LightGray));
+                    list.Items.Add(new ListBoxItem { Content = sp, Tag = r, Foreground = Brushes.White });
+                }
+                if (list.Items.Count > 0) list.SelectedIndex = 0;
+            };
             Func<CrashReportV1514> sel = () => { var it = list.SelectedItem as ListBoxItem; return it != null ? it.Tag as CrashReportV1514 : null; };
             btns.Children.Add(ToolBtnV1514("Copy Crash Summary", () => { var r = sel(); if (r != null) { Clipboard.SetText(r.Summary()); status.Text = "Copied crash summary."; } }));
             var dis = ToolBtnV1514("Disable Culprit…", () =>
@@ -242,10 +248,36 @@ namespace SwitchAutoUpdater
                 if (!local) { status.Text = "Disable Culprit needs the SD card connected to this PC (Wi-Fi FTP view is read-only here)."; return; }
                 if (r.CulpritKind != "sysmodule") { status.Text = r.CulpritName + " is not a disableable sysmodule."; return; }
                 if (!ConfirmV1514(win, "Disable " + r.CulpritName + "?\n\nThis renames atmosphere/contents/" + r.TitleId + "/flags/boot2.flag to boot2.flag.disabled. You can re-enable it later.")) return;
-                status.Text = CrashLogDecoderV1514.DisableCulpritLocal(root, r);
+                string croot = root;
+                SdWriteGuardV162("Disabling crash culprit", () => { status.Text = CrashLogDecoderV1514.DisableCulpritLocal(croot, r); });
             });
+            // v1.6.2: nothing is scanned until the user clicks Run Scan; the scan runs on a background thread.
+            Button runCrash = null;
+            runCrash = ProminentRunButtonV162(ToolBtnV1514("Run Scan", () =>
+            {
+                runCrash.IsEnabled = false;
+                status.Text = "Scanning…";
+                RunToolWorkAsyncV162(win, () =>
+                {
+                    string h;
+                    string rt = CrashRootV1514(out h);
+                    var reps = rt.Length > 0 ? CrashLogDecoderV1514.Scan(rt) : new List<CrashReportV1514>();
+                    bool loc = ToolSdRootV1514().Length > 0;
+                    return new object[] { h, rt, reps, loc };
+                }, res =>
+                {
+                    how = (string)res[0]; root = (string)res[1]; reports = (List<CrashReportV1514>)res[2]; local = (bool)res[3];
+                    LastCrashReportsForTestV1514 = reports;
+                    head.Text = "Source: " + how;
+                    fillCrash();
+                    status.Text = reports.Count == 0 ? "No crash or fatal reports found." : reports.Count + " report(s), newest first.";
+                    runCrash.IsEnabled = true;
+                }, ex => { status.Text = "Scan failed: " + ex.Message; runCrash.IsEnabled = true; });
+            }), "CrashRunScanV162");
+            btns.Children.Insert(0, runCrash);
             btns.Children.Add(dis);
             body.Children.Add(list);
+            win.Tag = "ToolLoadV162:idle";
             return win;
         }
 
@@ -266,7 +298,7 @@ namespace SwitchAutoUpdater
             var grid = new StackPanel { Orientation = Orientation.Horizontal };
             scroll.Content = grid;
             body.Children.Add(scroll);
-            var fighters = root.Length > 0 ? FighterSlotsV1514.Fighters(root) : new List<string>();
+            var fighters = new List<string>();   // v1.6.2: loaded asynchronously after the window is shown
             foreach (var f in fighters) combo.Items.Add(new ComboBoxItem { Content = FighterSlotsV1514.DisplayName(f) + " (" + f + ")", Tag = f });
             Action rebuild = null;
             rebuild = () =>
@@ -317,13 +349,13 @@ namespace SwitchAutoUpdater
                             string target = PromptSlotV1514(win, ss);
                             if (target == null) return;
                             if (!ConfirmV1514(win, "Swap " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " <-> " + target + "?")) return;
-                            status.Text = FighterSlotsV1514.SwapSlots(root, fighter, ss, target);
+                            SdWriteGuardV162("Swapping fighter slots", () => { status.Text = FighterSlotsV1514.SwapSlots(root, fighter, ss, target); });
                             rebuild();
                         });
                         swap.FontSize = 10.5; row.Children.Add(swap);
-                        var tog = ToolBtnV1514(e.Enabled ? "Disable" : "Enable", () => { status.Text = FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root); rebuild(); });
+                        var tog = ToolBtnV1514(e.Enabled ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { status.Text = FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root); }); rebuild(); });
                         tog.FontSize = 10.5; row.Children.Add(tog);
-                        var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { status.Text = FighterSlotsV1514.Uninstall(ee, root); rebuild(); } });
+                        var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { SdWriteGuardV162("Uninstalling fighter slot mod", () => { status.Text = FighterSlotsV1514.Uninstall(ee, root); }); rebuild(); } });
                         un.FontSize = 10.5; row.Children.Add(un);
                         sp.Children.Add(row);
                     }
@@ -332,7 +364,23 @@ namespace SwitchAutoUpdater
                 }
             };
             combo.SelectionChanged += (s, e) => rebuild();
-            if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+            // v1.6.2: open instantly; scan the fighter list on a background thread after the window is rendered.
+            if (root.Length > 0)
+            {
+                LoadAfterRenderV162(win, status, "Loading…", () =>
+                {
+                    status.Text = "Loading…";
+                    RunToolWorkAsyncV162(win, () => FighterSlotsV1514.Fighters(root), fs =>
+                    {
+                        fighters = fs;
+                        foreach (var f in fighters) combo.Items.Add(new ComboBoxItem { Content = FighterSlotsV1514.DisplayName(f) + " (" + f + ")", Tag = f });
+                        status.Text = fighters.Count + " fighter(s) with slot mods.";
+                        if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+                        win.Tag = "ToolLoadV162:ready";
+                    }, ex => { status.Text = "Could not load fighter slots: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
+                });
+            }
+            else win.Tag = "ToolLoadV162:ready";
             return win;
         }
 
@@ -396,7 +444,7 @@ namespace SwitchAutoUpdater
             {
                 if (root.Length == 0 || preview == null) { status.Text = "Import a loadout first."; return; }
                 if (!ConfirmV1514(win, "Download and install the missing loadout items?")) return;
-                status.Text = LoadoutV1514.InstallMissing(root, preview);
+                SdWriteGuardV162("Installing loadout", () => { status.Text = LoadoutV1514.InstallMissing(root, preview); });
             }));
             return win;
         }
@@ -478,18 +526,21 @@ namespace SwitchAutoUpdater
                 return g;
             };
 
+            bool scannedStorageV162 = false;
+            object[] preScannedV162 = null;
             Action refresh = () =>
             {
                 list.Items.Clear();
                 if (root.Length == 0) { status.Text = "Connect the Switch SD card to this PC to see storage usage."; drawBar(new StorageReportV1514()); return; }
-                var rep = SdStorageV1514.Scan(root);
+                var pre = preScannedV162; preScannedV162 = null;
+                var rep = pre != null ? (StorageReportV1514)pre[0] : SdStorageV1514.Scan(root);
                 drawBar(rep);
                 list.Items.Add(new ListBoxItem { Content = "Total: " + StorageReportV1514.Fmt(rep.Total) + "    Used: " + StorageReportV1514.Fmt(Math.Max(0, rep.Total - rep.Free)) + "    Free: " + StorageReportV1514.Fmt(rep.Free), Foreground = Brushes.White, IsEnabled = false });
-                var mods = SdStorageV1514.AllMods(root);
+                var mods = pre != null ? (List<SdStorageV1514.StorageRowV161>)pre[1] : SdStorageV1514.AllMods(root);
                 list.Items.Add(new ListBoxItem { Content = "— All Smash mods, largest first (" + mods.Count + ") —", Foreground = Brushes.LightGray, IsEnabled = false });
                 long max = mods.Count > 0 ? mods.Max(m => m.Size) : 0;
                 foreach (var m in mods) list.Items.Add(new ListBoxItem { Content = modRow(m, max), Tag = m, Foreground = Brushes.White });
-                junk = SdStorageV1514.FindJunk(root);
+                junk = pre != null ? (List<string>)pre[2] : SdStorageV1514.FindJunk(root);
                 list.Items.Add(new ListBoxItem { Content = "— Junk files found: " + junk.Count + " —", Foreground = Brushes.LightGray, IsEnabled = false });
                 foreach (var j in junk)
                 {
@@ -501,12 +552,32 @@ namespace SwitchAutoUpdater
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
-            btns.Children.Add(ToolBtnV1514("Refresh", refresh));
+            // v1.6.2: storage is scanned only when the user clicks Run Scan (background thread, window stays responsive).
+            Button runStorage = null;
+            Action startStorageScan = () =>
+            {
+                runStorage.IsEnabled = false;
+                status.Text = "Scanning…";
+                RunToolWorkAsyncV162(win, () =>
+                {
+                    if (root.Length == 0 || !Directory.Exists(root)) return null;
+                    return new object[] { SdStorageV1514.Scan(root), SdStorageV1514.AllMods(root), SdStorageV1514.FindJunk(root) };
+                }, res =>
+                {
+                    preScannedV162 = res;
+                    refresh();
+                    runStorage.IsEnabled = true;
+                    win.Tag = "ToolLoadV162:ready";
+                }, ex => { status.Text = "Scan failed: " + ex.Message; runStorage.IsEnabled = true; win.Tag = "ToolLoadV162:ready"; });
+            };
+            runStorage = ProminentRunButtonV162(ToolBtnV1514("Run Scan", () => { scannedStorageV162 = true; startStorageScan(); }), "StorageRunScanV162");
+            btns.Children.Add(runStorage);
+            btns.Children.Add(ToolBtnV1514("Refresh", () => { if (!scannedStorageV162) { scannedStorageV162 = true; } startStorageScan(); }));
             btns.Children.Add(ToolBtnV1514("Clean Junk Files…", () =>
             {
                 if (root.Length == 0 || junk.Count == 0) { status.Text = "No junk files to clean."; return; }
                 if (!ConfirmV1514(win, "Delete " + junk.Count + " junk item(s)? Only old crash/fatal reports, .tmp/.bak leftovers and __MACOSX / ._* AppleDouble files. Saves, Nintendo/, emuMMC and mods are never touched.")) return;
-                status.Text = SdStorageV1514.CleanJunk(root, junk);
+                SdWriteGuardV162("Cleaning junk files", () => { status.Text = SdStorageV1514.CleanJunk(root, junk); });
                 refresh();
                 UpdateSdFreeIndicatorV1514();
             }));
@@ -518,7 +589,7 @@ namespace SwitchAutoUpdater
                 if (!SdStorageV1514.CanDeleteV161(root, row, out reason)) { status.Text = "Not deleted: " + reason; return; }
                 string what = row.Kind == "junk" ? "junk item" : (row.Kind == "disabled_mod" ? "disabled mod folder" : "mod folder");
                 if (!ConfirmV1514(win, "Delete the " + what + " '" + row.Name + "'?\n\nThis frees about " + StorageReportV1514.Fmt(row.Size) + ". This cannot be undone.")) return;
-                status.Text = SdStorageV1514.DeleteV161(root, row);
+                SdWriteGuardV162("Deleting SD item", () => { status.Text = SdStorageV1514.DeleteV161(root, row); });
                 refresh();
                 UpdateSdFreeIndicatorV1514();   // v1.6.1: toolbar SD free readout reflects the freed space
             });
@@ -540,75 +611,225 @@ namespace SwitchAutoUpdater
             openBtn.Tag = "StorageOpenExplorerV161";
             btns.Children.Add(openBtn);
             body.Children.Add(list);
-            refresh();
+            // v1.6.2: open instantly in a ready state; the user chooses when to scan.
+            drawBar(new StorageReportV1514());
+            status.Text = root.Length == 0 ? "Connect the Switch SD card to this PC to see storage usage." : "Click 'Run Scan' to scan your SD card storage.";
+            win.Tag = "ToolLoadV162:idle";
             return win;
         }
         public static Action<string> StorageExplorerHookForTestV161;   // tests: capture Explorer launches instead of opening windows
 
         // ---------- 5. Health ----------
+        public Button HealthRunButtonForTestV162, HealthRepairButtonForTestV162, HealthFixArchiveButtonForTestV162;
+        public ListBox HealthListForTestV162;
+        public string LastRepairSummaryForTestV162 = "";
+        public static Func<string, bool> RepairConfirmHookForTestV162;   // tests: auto-answer the Scan & Repair confirmation
+
         internal Window BuildHealthDialogV1514()
         {
             DockPanel body;
-            var win = ToolShellV1514("SD Health Check", 820, 480, out body);
+            var win = ToolShellV1514("SD Health Check", 860, 520, out body);
             string root = ToolSdRootV1514();
             var list = ToolListV1514();
-            Action refresh = () =>
+            HealthListForTestV162 = list;
+            var status = ToolTextV1514("", 12, Brushes.LightGray);
+            status.Tag = "HealthStatusV162";
+            DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
+
+            Action<List<HealthItemV1514>> show = items =>
             {
                 list.Items.Clear();
-                if (root.Length == 0) { list.Items.Add("Connect the Switch SD card to this PC to run the health check."); return; }
-                foreach (var h in SdHealthV1514.Check(root))
+                foreach (var h in items)
                 {
                     var tb = ToolTextV1514((h.Level == "ok" ? "✓ " : h.Level == "warn" ? "⚠ " : "✗ ") + h.Name + ": " + h.Detail, 12.5,
                         h.Level == "ok" ? Brushes.LightGreen : h.Level == "warn" ? Brushes.Orange : Brushes.Tomato);
                     list.Items.Add(tb);
                 }
             };
-            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+
+            Button runBtn = null, fixBtn = null, repairBtn = null;
+            Action<string> setBusyUi = t =>
+            {
+                status.Text = t;
+                bool busyNow = t.Length > 0 && (t.StartsWith("Checking") || t.StartsWith("Fixing") || t.StartsWith("Repairing"));
+                if (runBtn != null) runBtn.IsEnabled = !busyNow;
+                if (fixBtn != null) fixBtn.IsEnabled = !busyNow;
+                if (repairBtn != null) repairBtn.IsEnabled = !busyNow;
+            };
+            // v1.6.2: the check runs on a background thread only when the user asks for it.
+            Action refresh = () =>
+            {
+                if (root.Length == 0 || !Directory.Exists(root))
+                {
+                    list.Items.Clear();
+                    list.Items.Add("Connect the Switch SD card to this PC to run the health check.");
+                    return;
+                }
+                setBusyUi("Checking…");
+                string r0 = root;
+                RunToolWorkAsyncV162(win, () =>
+                {
+                    var items = SdHealthV1514.Check(r0);
+                    items.Add(SdVolumeHealthV162.CheckDirtyBit(r0));   // v1.6.2: read-only Windows dirty-bit check
+                    return items;
+                }, items =>
+                {
+                    show(items);
+                    int warn = items.Count(h => h.Level != "ok");
+                    setBusyUi("");
+                    status.Text = "Health check finished: " + items.Count + " check(s), " + warn + " warning(s)/issue(s).";
+                    win.Tag = "ToolLoadV162:ready";
+                }, ex => { setBusyUi(""); status.Text = "Health check failed: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
+            };
+
+            var btns = new WrapPanel();
             DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
-            btns.Children.Add(ToolBtnV1514("Re-check", refresh));
-            btns.Children.Add(ToolBtnV1514("Fix Archive Bits", () =>
+            runBtn = ProminentRunButtonV162(ToolBtnV1514("Run Health Check", refresh), "HealthRunCheckV162");
+            btns.Children.Add(runBtn);
+            fixBtn = ToolBtnV1514("Fix Archive Bits", () =>
             {
                 if (root.Length == 0) return;
                 if (!ConfirmV1514(win, "Clear the Archive attribute on atmosphere, bootloader, switch, ultimate, config and sept? The Nintendo folder is never touched.")) return;
-                var res = ArchiveBitFixerV159.Fix(root);
-                refresh();
-            }));
+                setBusyUi("Fixing…");
+                RunFixArchiveBitsAsyncV162(win, root, "SD Health Check", res =>
+                {
+                    if (!win.IsLoaded) return;
+                    setBusyUi("");
+                    status.Text = res.Message + (res.Errors.Count > 0 ? " (" + res.Errors.Count + " error(s))" : "") + ". Re-running health check…";
+                    refresh();   // v1.6.2: re-run the health check asynchronously when done
+                });
+            });
+            fixBtn.Tag = "HealthFixArchiveV162";
+            btns.Children.Add(fixBtn);
+            repairBtn = ToolBtnV1514("Scan & Repair SD", () =>
+            {
+                string reason;
+                if (root.Length == 0) { status.Text = "Connect the Switch SD card to this PC to scan and repair it."; return; }
+                if (!SdVolumeHealthV162.IsSafeRemovableDriveForRepair(root, out reason))
+                {
+                    status.Text = "Scan & Repair SD is not available: " + reason;
+                    LastRepairSummaryForTestV162 = status.Text;
+                    return;
+                }
+                string letter = SdVolumeHealthV162.DriveLetterRoot(root).Substring(0, 2);
+                string msg = "Run Windows Check Disk (chkdsk " + letter + " /f) on the Switch SD drive " + letter + "?\n\nThis scans the SD card file system and repairs errors it finds. The drive may be briefly locked while it runs. Do not unplug the SD card until it finishes.";
+                bool yes = RepairConfirmHookForTestV162 != null ? RepairConfirmHookForTestV162(msg) : ConfirmV1514(win, msg);
+                if (!yes) return;
+                setBusyUi("Repairing…");
+                RunScanAndRepairAsyncV162(win, root, summary =>
+                {
+                    if (!win.IsLoaded) return;
+                    LastRepairSummaryForTestV162 = summary;
+                    setBusyUi("");
+                    status.Text = summary.Replace("\n", "  ") + "  Re-running health check…";
+                    refresh();
+                });
+            });
+            repairBtn.Tag = "HealthScanRepairV162";
+            repairBtn.ToolTip = "Run Windows Check Disk (chkdsk /f) on the Switch SD card to clear the dirty bit / 'Full Repair Needed' warning.";
+            btns.Children.Add(repairBtn);
             body.Children.Add(list);
-            refresh();
+            // v1.6.2: open immediately in a clean ready state; nothing is scanned until the user clicks Run Health Check.
+            list.Items.Add(root.Length == 0 ? "Connect the Switch SD card to this PC, then click 'Run Health Check'." : "Click 'Run Health Check' to scan your SD card.");
+            status.Text = root.Length == 0 ? "" : "Ready. The health check has not run yet.";
+            win.Tag = "ToolLoadV162:idle";
+            HealthRunButtonForTestV162 = runBtn; HealthRepairButtonForTestV162 = repairBtn; HealthFixArchiveButtonForTestV162 = fixBtn;
             return win;
         }
 
         // ---------- 6. Dongle ----------
+        public CheckBox DongleAutoSyncCheckForTestV162;
+        public List<CheckBox> DongleSlotChecksForTestV162;
+        public Action DongleScanActionForTestV162;
+        public static Action<string> DongleExplorerHookForTestV162;
         internal Window BuildDongleDialogV1514()
         {
             DockPanel body;
-            var win = ToolShellV1514("RCM Dongle Auto-Sync", 760, 420, out body);
+            var win = ToolShellV1514("RCM Dongle Auto-Sync", 820, 560, out body);
             var list = ToolListV1514();
+            list.Tag = "DongleSlotListV162";
             var status = ToolTextV1514("Plug in your RCM dongle (RCMLoader One etc.) and click Scan for RCM Dongle.", 12, Brushes.LightGray);
             DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
             List<RcmDongleV1514> found = new List<RcmDongleV1514>();
+            var slotChecks = new List<CheckBox>();
+            var slotRows = new List<DongleSlotV162>();
+            Action saveSlotSelection = () => DongleAutoSyncSettingV162.SaveSlots(slotChecks.Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).ToList());
             Action scan = () =>
             {
                 found = RcmDongleSyncV1514.Detect();
-                list.Items.Clear();
-                foreach (var d in found) list.Items.Add(d.Label + "   slots: " + string.Join(", ", d.Slots.ToArray()));
-                status.Text = found.Count == 0 ? "No RCM dongle detected." : found.Count + " RCM dongle(s) detected.";
+                list.Items.Clear(); slotChecks.Clear(); slotRows.Clear();
+                foreach (var d in found)
+                {
+                    list.Items.Add(new ListBoxItem { Content = d.Label, IsEnabled = false, Foreground = Brushes.LightGray });
+                    // v1.6.2: every slot folder with its payload.bin state and a per-slot checkbox (persisted).
+                    foreach (var slot in DongleSlotsV162.ListSlots(d.Root))
+                    {
+                        var cb = new CheckBox { Content = slot.Describe(), IsChecked = slot.Selected, Foreground = slot.HasPayload ? Brushes.White : Brushes.Gray, Tag = slot.Name, Margin = new Thickness(12, 2, 0, 2) };
+                        cb.Checked += (s, e) => saveSlotSelection();
+                        cb.Unchecked += (s, e) => saveSlotSelection();
+                        slotChecks.Add(cb); slotRows.Add(slot);
+                        list.Items.Add(new ListBoxItem { Content = cb, Tag = slot, Foreground = Brushes.White });
+                    }
+                }
+                DongleSlotChecksForTestV162 = slotChecks;
+                status.Text = found.Count == 0 ? "No RCM dongle detected." : found.Count + " RCM dongle(s) detected, " + slotRows.Count + " slot folder(s). Tick the slots Hekate updates should go into.";
             };
-            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+            var btns = new WrapPanel();
             DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
-            btns.Children.Add(ToolBtnV1514("Scan for RCM Dongle", scan));
+            btns.Children.Add(ToolBtnV1514("Scan for RCM Dongle", () =>
+            {
+                status.Text = "Scanning…";
+                RunToolWorkAsyncV162(win, () => RcmDongleSyncV1514.Detect(), ds => { scan(); }, ex => { status.Text = "Scan failed: " + ex.Message; });
+            }));
             btns.Children.Add(ToolBtnV1514("Update RCM Dongle to Latest Hekate", () =>
             {
-                if (found.Count == 0) scan();
-                if (found.Count == 0) return;
-                if (!ConfirmV1514(win, "Back up and replace the payload.bin in " + found[0].Root + " with the latest Hekate?")) return;
-                string hekate = "";
-                try { hekate = HekateFreshnessV158.EnsureLatestOrCached(null); } catch { }
-                status.Text = RcmDongleSyncV1514.UpdateToHekate(found[0], hekate);
-                scan();
+                if (found.Count == 0) { status.Text = "Click Scan for RCM Dongle first."; return; }
+                var chosen = slotChecks.Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).ToList();
+                if (chosen.Count == 0) { status.Text = "No dongle slots selected — tick at least one slot to update."; return; }
+                if (!ConfirmV1514(win, "Back up and replace payload.bin in the selected slot(s) [" + string.Join(", ", chosen.ToArray()) + "] on " + found[0].Root + " with the latest Hekate?")) return;
+                string droot = found[0].Root;
+                status.Text = "Updating RCM dongle…";
+                BeginSdWriteOperationV162("RCM dongle Hekate update");
+                RunToolWorkAsyncV162(win, () =>
+                {
+                    string hekate = "";
+                    try { hekate = DongleAutoSyncV162.HekateProviderForTest != null ? DongleAutoSyncV162.HekateProviderForTest() : HekateFreshnessV158.EnsureLatestOrCached(null); } catch { }
+                    try { return DongleSlotsV162.UpdateSelectedSlots(droot, chosen, hekate); }
+                    finally { Dispatcher.BeginInvoke(new Action(() => EndSdWriteOperationV162())); }
+                }, msg => { status.Text = msg; scan(); }, ex => { status.Text = "Dongle update failed: " + ex.Message; });
             }));
+            var openDongle = ToolBtnV1514("Open in Explorer", () =>
+            {
+                if (found.Count == 0) { status.Text = "Click Scan for RCM Dongle first."; return; }
+                string target = found[0].Root;
+                var li = list.SelectedItem as ListBoxItem;
+                var sl = li != null ? li.Tag as DongleSlotV162 : null;
+                if (sl != null && Directory.Exists(sl.Path)) target = sl.Path;
+                if (DongleExplorerHookForTestV162 != null) { DongleExplorerHookForTestV162(target); status.Text = "Opened " + target + " in Explorer."; return; }
+                try { Process.Start("explorer.exe", "\"" + target + "\""); status.Text = "Opened " + target + " in Explorer."; }
+                catch (Exception ex) { status.Text = "Could not open Explorer: " + ex.Message; }
+            });
+            openDongle.Tag = "DongleOpenExplorerV162";
+            openDongle.ToolTip = "Open the RCM dongle root, or the selected slot folder, in Windows Explorer.";
+            btns.Children.Add(openDongle);
+            DongleScanActionForTestV162 = scan;
+            // v1.6.2: persisted opt-in for automatic dongle sync after Push Updates.
+            var autoSyncPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var autoSync = new CheckBox
+            {
+                Content = "Auto-push new Hekate updates to RCM dongle during Push Updates",
+                IsChecked = DongleAutoSyncSettingV162.Load(),
+                Foreground = Brushes.White,
+                Tag = "DongleAutoSyncCheckV162"
+            };
+            autoSync.Checked += (s, e) => DongleAutoSyncSettingV162.Save(true);
+            autoSync.Unchecked += (s, e) => DongleAutoSyncSettingV162.Save(false);
+            autoSyncPanel.Children.Add(autoSync);
+            autoSyncPanel.Children.Add(ToolTextV1514("When Push Updates installs a new Hekate release and an RCM dongle is plugged in, automatically back up and update its payload.bin slots.", 11.5, Brushes.LightGray));
+            DockPanel.SetDock(autoSyncPanel, Dock.Bottom); body.Children.Add(autoSyncPanel);
+            DongleAutoSyncCheckForTestV162 = autoSync;
             body.Children.Add(list);
-            scan();
+            // v1.6.2: no drive scan while opening; the user clicks Scan for RCM Dongle.
             return win;
         }
     }

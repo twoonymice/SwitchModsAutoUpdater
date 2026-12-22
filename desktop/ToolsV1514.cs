@@ -913,13 +913,22 @@ namespace SwitchAutoUpdater
             try
             {
                 if (!Directory.Exists(root)) return null;
+                // v1.6.2: every known RCMLoader slot folder that exists counts, even when it has no payload.bin yet,
+                // plus any other non-system top-level folder that contains payload.bin. Backups / system folders excluded.
                 var slots = new List<string>();
+                string[] standard = { "ATMOSPHERE_HEKATE", "REINX", "SXOS", "USER1", "USER2", "USER3" };
+                bool standardFound = false;
+                foreach (var std in standard)
+                    if (Directory.Exists(Path.Combine(root, std))) { slots.Add(std + "/payload.bin"); standardFound = true; }
                 foreach (var d in Directory.GetDirectories(root))
                 {
-                    string p = Path.Combine(d, "payload.bin");
-                    if (File.Exists(p)) slots.Add(Path.GetFileName(d) + "/payload.bin");
+                    string n = Path.GetFileName(d);
+                    if (n.StartsWith("payload_backup_", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (n.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || n.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (standard.Any(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (File.Exists(Path.Combine(d, "payload.bin"))) slots.Add(n + "/payload.bin");
                 }
-                bool layout = slots.Any(s => s.StartsWith("USER", StringComparison.OrdinalIgnoreCase) || s.StartsWith("ATMOSPHERE", StringComparison.OrdinalIgnoreCase))
+                bool layout = standardFound || slots.Any(s => s.StartsWith("USER", StringComparison.OrdinalIgnoreCase) || s.StartsWith("ATMOSPHERE", StringComparison.OrdinalIgnoreCase))
                     || Directory.Exists(Path.Combine(root, "RCMLoader")) || File.Exists(Path.Combine(root, "RCMLoader.txt"));
                 if (!layout || slots.Count == 0) return null;
                 return new RcmDongleV1514 { Root = root, Label = "RCM dongle " + root, Slots = slots };

@@ -90,29 +90,30 @@ namespace SwitchAutoUpdater
                 string root = ToolRootOrWarnV1514(status);
                 if (root.Length == 0) return;
                 string msg;
-                ModBisectV160.Start(root, out msg);
-                status.Text = msg;
+                string msg0 = "";
+                SdWriteGuardV162("Mod-Crash Bisect", () => { ModBisectV160.Start(root, out msg0); });
+                msg = msg0;
                 refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Yes — Smash Still Crashed", () =>
             {
                 var s = ModBisectV160.Load();
-                status.Text = ModBisectV160.RecordResult(s, true);
+                SdWriteGuardV162("Mod-Crash Bisect", () => { status.Text = ModBisectV160.RecordResult(s, true); });
                 refresh();
             }));
             btns.Children.Add(ToolBtnV1514("No — Smash Worked Fine", () =>
             {
                 var s = ModBisectV160.Load();
-                status.Text = ModBisectV160.RecordResult(s, false);
+                SdWriteGuardV162("Mod-Crash Bisect", () => { status.Text = ModBisectV160.RecordResult(s, false); });
                 refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Cancel & Restore All Mods", () =>
             {
                 var s = ModBisectV160.Load();
-                status.Text = ModBisectV160.CancelAndRestoreAll(s);
+                SdWriteGuardV162("Mod-Crash Bisect restore", () => { status.Text = ModBisectV160.CancelAndRestoreAll(s); });
                 refresh();
             }));
-            refresh();
+            LoadAfterRenderV162(win, status, "Loading…", () => { refresh(); win.Tag = "ToolLoadV162:ready"; });
             return win;
         }
 
@@ -179,8 +180,10 @@ namespace SwitchAutoUpdater
                 string s = srcBox.Text.Trim(), d = dstBox.Text.Trim();
                 if (!ConfirmV1514(win, "Copy all Switch CFW, Nintendo, and Smash folders from\n" + s + "\nto\n" + d + "?\n\nSource card will NOT be modified.")) return;
                 status.Text = "Migrating files…";
+                BeginSdWriteOperationV162("SD-to-SD migration");
                 Task.Factory.StartNew(() =>
                 {
+                  try {
                     var res = SdMigrationV160.Migrate(s, d, (done, total, rel) =>
                     {
                         Dispatcher.BeginInvoke(new Action(() => { status.Text = "Copying " + done + " / " + total + ": " + rel; }));
@@ -190,6 +193,7 @@ namespace SwitchAutoUpdater
                         status.Text = res.Summary;
                         list.Items.Add(res.Summary);
                     }));
+                  } finally { Dispatcher.BeginInvoke(new Action(() => EndSdWriteOperationV162())); }
                 });
             }));
             return win;
@@ -213,11 +217,11 @@ namespace SwitchAutoUpdater
 
             string root = ToolRootOrWarnV1514(status);
             var shown = new List<StageModEntryV160>();
-            Action refresh = () =>
+            List<StageModEntryV160> preStageV162 = null;
+            Action<List<StageModEntryV160>> renderStages = all =>
             {
                 list.Items.Clear(); shown.Clear();
                 if (root.Length == 0) return;
-                var all = StageModManagerV160.Scan(root);
                 string f = (filter.Text ?? "").Trim();
                 foreach (var it in all)
                 {
@@ -239,6 +243,12 @@ namespace SwitchAutoUpdater
                 status.Text = shown.Count + " stage mod(s) shown" + (confCount > 0 ? " (" + confCount + " colliding entries)" : " (no collisions)") + ".";
             };
 
+            Action refresh = () =>
+            {
+                if (root.Length == 0) return;
+                var pre = preStageV162; preStageV162 = null;
+                renderStages(pre ?? StageModManagerV160.Scan(root));
+            };
             filter.TextChanged += (s, e) => refresh();
             legalOnly.Click += (s, e) => refresh();
             confOnly.Click += (s, e) => refresh();
@@ -247,7 +257,7 @@ namespace SwitchAutoUpdater
             {
                 if (list.SelectedIndex < 0 || list.SelectedIndex >= shown.Count) return;
                 var it = shown[list.SelectedIndex];
-                status.Text = StageModManagerV160.SetEnabled(it, !it.Enabled, root);
+                SdWriteGuardV162("Toggling stage mod", () => { status.Text = StageModManagerV160.SetEnabled(it, !it.Enabled, root); });
                 refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Swap Stage Folder…", () =>
@@ -256,11 +266,19 @@ namespace SwitchAutoUpdater
                 var it = shown[list.SelectedIndex];
                 string target = PromptTextV1514(win, "Move '" + it.StageFolder + "' (" + it.StageDisplayName + ") to internal stage folder name (e.g. animal_village, battlefield_s, poke_stadium2, trail_castle):", it.StageFolder);
                 if (string.IsNullOrEmpty(target)) return;
-                status.Text = StageModManagerV160.SwapStageFolder(it.ModPath, it.StageFolder, target.Trim());
+                SdWriteGuardV162("Swapping stage folder", () => { status.Text = StageModManagerV160.SwapStageFolder(it.ModPath, it.StageFolder, target.Trim()); });
                 refresh();
             }));
-            btns.Children.Add(ToolBtnV1514("Refresh", refresh));
-            refresh();
+            Action startStageLoadV162 = () =>
+            {
+                status.Text = "Loading…";
+                RunToolWorkAsyncV162(win, () => StageModManagerV160.Scan(root), all => { preStageV162 = all; refresh(); win.Tag = "ToolLoadV162:ready"; },
+                    ex => { status.Text = "Could not load stage mods: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
+            };
+            btns.Children.Add(ToolBtnV1514("Refresh", () => { if (root.Length > 0) startStageLoadV162(); }));
+            // v1.6.2: open instantly; load stage mods on a background thread after the window is rendered.
+            if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", startStageLoadV162);
+            else win.Tag = "ToolLoadV162:ready";
             return win;
         }
 
@@ -286,11 +304,12 @@ namespace SwitchAutoUpdater
             var list = ToolListV1514(); body.Children.Add(list);
 
             string root = ToolRootOrWarnV1514(status);
+            List<SaveSourceV160> preV162 = null;
             Action refresh = () =>
             {
                 list.Items.Clear();
                 if (root.Length == 0) return;
-                var srcs = SaveBackupSyncV160.ScanSources(root);
+                var srcs = preV162 ?? SaveBackupSyncV160.ScanSources(root); preV162 = null;
                 foreach (var s in srcs)
                     list.Items.Add("[" + s.Tool + "] " + s.TitleName + " — " + s.FileCount + " file(s) (" + StorageReportV1514.Fmt(s.TotalBytes) + ")");
                 status.Text = srcs.Count > 0 ? "Found " + srcs.Count + " save backup title(s) on SD." : "No JKSV or Checkpoint saves found on SD.";
@@ -300,11 +319,28 @@ namespace SwitchAutoUpdater
             {
                 if (root.Length == 0) return;
                 int keep = 5; int.TryParse(keepBox.Text.Trim(), out keep);
-                var r = SaveBackupSyncV160.SyncToPc(root, destBox.Text.Trim(), keep);
-                status.Text = r.Summary;
+                SdWriteGuardV162("Syncing save backups", () => { var r = SaveBackupSyncV160.SyncToPc(root, destBox.Text.Trim(), keep); status.Text = r.Summary; });
             }));
-            btns.Children.Add(ToolBtnV1514("Refresh", refresh));
-            refresh();
+            Button runScanV162 = null;
+            Action asyncScanV162 = () =>
+            {
+                if (root.Length == 0) { refresh(); return; }
+                runScanV162.IsEnabled = false;
+                status.Text = "Scanning…";
+                RunToolWorkAsyncV162(win, () => SaveBackupSyncV160.ScanSources(root), res =>
+                {
+                    preV162 = res;
+                    refresh();
+                    runScanV162.IsEnabled = true;
+                    win.Tag = "ToolLoadV162:ready";
+                }, ex => { status.Text = "Scan failed: " + ex.Message; runScanV162.IsEnabled = true; });
+            };
+            runScanV162 = ProminentRunButtonV162(ToolBtnV1514("Run Scan", asyncScanV162), "SaveSyncRunScanV162");
+            btns.Children.Add(runScanV162);
+            btns.Children.Add(ToolBtnV1514("Refresh", asyncScanV162));
+            // v1.6.2: open instantly; scan only when the user clicks Run Scan.
+            if (root.Length > 0) status.Text = "Click 'Run Scan' to scan your SD card for JKSV / Checkpoint save backups.";
+            win.Tag = "ToolLoadV162:idle";
             return win;
         }
 
@@ -344,8 +380,9 @@ namespace SwitchAutoUpdater
                 if (root.Length == 0) return;
                 string info;
                 string dst = Path.Combine(root, "bootloader", "bootlogo.bmp");
-                BootLogoAndThemeV160.ConvertBootLogo(imgPathBox.Text.Trim(), dst, out info);
-                status.Text = info;
+                string info0 = "";
+                SdWriteGuardV162("Installing boot logo", () => { BootLogoAndThemeV160.ConvertBootLogo(imgPathBox.Text.Trim(), dst, out info0); });
+                status.Text = info0;
             }));
             stack.Children.Add(imgRow);
             stack.Children.Add(previewImg);
@@ -377,12 +414,14 @@ namespace SwitchAutoUpdater
                 if (root.Length == 0) return;
                 if (!ConfirmV1514(win, "Back up and clear atmosphere/contents/0100000000001000 so firmware updates won't crash at boot?")) return;
                 string bak;
-                status.Text = BootLogoAndThemeV160.ClearCustomHomeMenuTheme(root, out bak);
+                string bak0 = "";
+                SdWriteGuardV162("Clearing Home Menu theme", () => { status.Text = BootLogoAndThemeV160.ClearCustomHomeMenuTheme(root, out bak0); });
+                bak = bak0;
                 refreshThemes();
             }));
             themeBtns.Children.Add(ToolBtnV1514("Refresh", refreshThemes));
             stack.Children.Add(themeBtns);
-            refreshThemes();
+            LoadAfterRenderV162(win, status, null, () => { refreshThemes(); win.Tag = "ToolLoadV162:ready"; });
             return win;
         }
 
@@ -440,13 +479,13 @@ namespace SwitchAutoUpdater
                 model.SkipTitleScene = cbSkipTitle.IsChecked == true;
                 model.LoggingLevel = Convert.ToString(logBox.SelectedItem ?? "Info");
                 model.Region = (regBox.Text ?? "us_en").Trim();
-                status.Text = ArcConfigEditorV160.Save(root, model);
+                SdWriteGuardV162("Saving ARCropolis config", () => { status.Text = ArcConfigEditorV160.Save(root, model); });
             }));
             arcBtns.Children.Add(ToolBtnV1514("Reset to Defaults", () =>
             {
                 if (root.Length == 0) return;
                 if (!ConfirmV1514(win, "Reset ultimate/arcropolis/config.toml to defaults (a .bak backup will be saved)?")) return;
-                status.Text = ArcConfigEditorV160.ResetToDefaults(root);
+                SdWriteGuardV162("Resetting ARCropolis config", () => { status.Text = ArcConfigEditorV160.ResetToDefaults(root); });
                 loadArc();
             }));
 
@@ -460,7 +499,7 @@ namespace SwitchAutoUpdater
             var plugCombo = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
             var plugEditor = new TextBox { AcceptsReturn = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C)), Foreground = Brushes.White, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var plugBtns = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            var plugFiles = root.Length > 0 ? ArcConfigEditorV160.FindPluginConfigs(root) : new List<string>();
+            var plugFiles = new List<string>();   // v1.6.2: loaded after the window is rendered
             foreach (var f in plugFiles) plugCombo.Items.Add(f);
             plugCombo.SelectionChanged += (s, e) =>
             {
@@ -473,14 +512,21 @@ namespace SwitchAutoUpdater
             {
                 string f = Convert.ToString(plugCombo.SelectedItem);
                 if (string.IsNullOrEmpty(f)) return;
-                status.Text = ArcConfigEditorV160.SavePluginConfig(f, plugEditor.Text);
+                SdWriteGuardV162("Saving plugin config", () => { status.Text = ArcConfigEditorV160.SavePluginConfig(f, plugEditor.Text); });
             }));
             DockPanel.SetDock(plugCombo, Dock.Top); plugDock.Children.Add(plugCombo);
             DockPanel.SetDock(plugBtns, Dock.Bottom); plugDock.Children.Add(plugBtns);
             plugDock.Children.Add(plugEditor);
             tabs.Items.Add(new TabItem { Header = "Plugin Configs (.toml/.ini/.json)", Content = plugDock });
 
-            loadArc();
+            LoadAfterRenderV162(win, status, "Loading…", () =>
+            {
+                loadArc();
+                if (root.Length > 0) foreach (var f in ArcConfigEditorV160.FindPluginConfigs(root)) plugCombo.Items.Add(f);
+                if (plugCombo.Items.Count > 0) plugCombo.SelectedIndex = 0;
+                if (status.Text == "Loading…") status.Text = "";
+                win.Tag = "ToolLoadV162:ready";
+            });
             return win;
         }
 
@@ -531,7 +577,7 @@ namespace SwitchAutoUpdater
                 }
             }));
             btns.Children.Add(ToolBtnV1514("Regenerate", regen));
-            regen();
+            LoadAfterRenderV162(win, status, "Loading…", () => { regen(); win.Tag = "ToolLoadV162:ready"; });
             return win;
         }
 
@@ -558,11 +604,12 @@ namespace SwitchAutoUpdater
 
             string root = ToolRootOrWarnV1514(status);
             var backups = new List<NandBackupV160>();
+            List<NandBackupV160> preV162 = null;
             Action refresh = () =>
             {
                 list.Items.Clear(); backups.Clear();
                 if (root.Length == 0) return;
-                backups = NandArchiverV160.Detect(root);
+                backups = preV162 ?? NandArchiverV160.Detect(root); preV162 = null;
                 foreach (var b in backups)
                     list.Items.Add("eMMC " + b.EmmcId + " — " + (b.IsComplete ? "[COMPLETE]" : "[INCOMPLETE]") + "  " + b.Notes);
                 status.Text = backups.Count > 0 ? "Detected " + backups.Count + " Hekate NAND backup(s) under SD:/backup/." : "No Hekate NAND backups detected under SD:/backup/.";
@@ -576,17 +623,38 @@ namespace SwitchAutoUpdater
                 bool del = removeAfter.IsChecked == true;
                 if (!ConfirmV1514(win, "Copy and SHA-256 verify NAND backup " + b.EmmcId + " to\n" + dst + (del ? "\n\nand DELETE the SD copy after verification succeeds?" : "?"))) return;
                 status.Text = "Archiving & verifying SHA-256…";
+                BeginSdWriteOperationV162("NAND backup archive");
                 Task.Factory.StartNew(() =>
                 {
+                  try {
                     var r = NandArchiverV160.ArchiveToPc(b, dst, del, (idx, tot, msg) =>
                     {
                         Dispatcher.BeginInvoke(new Action(() => { status.Text = "(" + idx + "/" + tot + ") " + msg; }));
                     });
                     Dispatcher.BeginInvoke(new Action(() => { status.Text = r.Summary; refresh(); }));
+                  } finally { Dispatcher.BeginInvoke(new Action(() => EndSdWriteOperationV162())); }
                 });
             }));
-            btns.Children.Add(ToolBtnV1514("Refresh", refresh));
-            refresh();
+            Button runScanV162 = null;
+            Action asyncScanV162 = () =>
+            {
+                if (root.Length == 0) { refresh(); return; }
+                runScanV162.IsEnabled = false;
+                status.Text = "Scanning…";
+                RunToolWorkAsyncV162(win, () => NandArchiverV160.Detect(root), res =>
+                {
+                    preV162 = res;
+                    refresh();
+                    runScanV162.IsEnabled = true;
+                    win.Tag = "ToolLoadV162:ready";
+                }, ex => { status.Text = "Scan failed: " + ex.Message; runScanV162.IsEnabled = true; });
+            };
+            runScanV162 = ProminentRunButtonV162(ToolBtnV1514("Run Scan", asyncScanV162), "NandRunScanV162");
+            btns.Children.Add(runScanV162);
+            btns.Children.Add(ToolBtnV1514("Refresh", asyncScanV162));
+            // v1.6.2: open instantly; scan only when the user clicks Run Scan.
+            if (root.Length > 0) status.Text = "Click 'Run Scan' to look for Hekate NAND backups under SD:/backup/.";
+            win.Tag = "ToolLoadV162:idle";
             return win;
         }
 
@@ -688,9 +756,9 @@ namespace SwitchAutoUpdater
                 string root = ToolRootOrWarnV1514(status);
                 if (root.Length == 0) return;
                 var ofd = new Microsoft.Win32.OpenFileDialog { Filter = "Loadout JSON|*.json" };
-                if (ofd.ShowDialog() == true) status.Text = MultiSwitchProfilesV160.SyncMasterLoadoutToProfile(ofd.FileName, root);
+                if (ofd.ShowDialog() == true) SdWriteGuardV162("Syncing master loadout", () => { status.Text = MultiSwitchProfilesV160.SyncMasterLoadoutToProfile(ofd.FileName, root); });
             }));
-            refresh();
+            LoadAfterRenderV162(win, status, null, () => { refresh(); win.Tag = "ToolLoadV162:ready"; });
             return win;
         }
 
@@ -707,11 +775,12 @@ namespace SwitchAutoUpdater
             var list = ToolListV1514(); body.Children.Add(list);
 
             string root = ToolRootOrWarnV1514(status);
+            List<EmummcAuditItemV160> preV162 = null;
             Action refresh = () =>
             {
                 list.Items.Clear();
                 if (root.Length == 0) return;
-                var items = EmummcAuditorV160.Audit(root);
+                var items = preV162 ?? EmummcAuditorV160.Audit(root); preV162 = null;
                 foreach (var it in items) list.Items.Add(it.Display());
                 int errs = items.Count(x => x.Level == "error");
                 int warns = items.Count(x => x.Level == "warn");
@@ -724,11 +793,29 @@ namespace SwitchAutoUpdater
             {
                 if (root.Length == 0) return;
                 if (!ConfirmV1514(win, "Write recommended exosphere.ini (blank_prodinfo_emummc=1, sysmmc=0) and atmosphere/hosts/emummc.txt? Existing files will be backed up to .bak.")) return;
-                status.Text = EmummcAuditorV160.ApplyRecommendedBlocking(root, true);
+                SdWriteGuardV162("Applying emuMMC blocking", () => { status.Text = EmummcAuditorV160.ApplyRecommendedBlocking(root, true); });
                 refresh();
             }));
-            btns.Children.Add(ToolBtnV1514("Re-Audit", refresh));
-            refresh();
+            Button runScanV162 = null;
+            Action asyncScanV162 = () =>
+            {
+                if (root.Length == 0) { refresh(); return; }
+                runScanV162.IsEnabled = false;
+                status.Text = "Scanning…";
+                RunToolWorkAsyncV162(win, () => EmummcAuditorV160.Audit(root), res =>
+                {
+                    preV162 = res;
+                    refresh();
+                    runScanV162.IsEnabled = true;
+                    win.Tag = "ToolLoadV162:ready";
+                }, ex => { status.Text = "Scan failed: " + ex.Message; runScanV162.IsEnabled = true; });
+            };
+            runScanV162 = ProminentRunButtonV162(ToolBtnV1514("Run Scan", asyncScanV162), "EmummcRunScanV162");
+            btns.Children.Add(runScanV162);
+            btns.Children.Add(ToolBtnV1514("Re-Audit", asyncScanV162));
+            // v1.6.2: open instantly; scan only when the user clicks Run Scan.
+            if (root.Length > 0) status.Text = "Click 'Run Scan' to audit emuMMC exosphere.ini and DNS MITM settings.";
+            win.Tag = "ToolLoadV162:idle";
             return win;
         }
     }

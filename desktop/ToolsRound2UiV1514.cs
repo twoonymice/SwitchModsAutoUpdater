@@ -1,5 +1,6 @@
 // v1.5.14 round two UI: Music Tracks, Sysmodule RAM, Hekate Boot Menu, Wi-Fi Safe Mode, Album Import, Tray mode.
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -18,6 +19,7 @@ namespace SwitchAutoUpdater
     public partial class MainWindow
     {
         public MusicPreviewPlayerV161 MediaPlayerBarV161;   // v1.6.1: last built Smash Music player bar (self-test hook)
+        public Action<BgmTrackV1514> MusicCueForTestV162, MusicPlayForTestV162;   // v1.6.2: self-test hooks for single-click cue / double-click play
         internal void AddRound2ToolsV1514(ContextMenu cm)
         {
             Action<string, Action> add = (label, act) => { var mi = new MenuItem { Header = label }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
@@ -63,11 +65,13 @@ namespace SwitchAutoUpdater
             MediaPlayerBarV161 = mp;
             Action stopPlay = () => mp.StopAndClose();
             win.Closed += (s, e) => mp.Dispose();
+            object[] preTracksV162 = null;
             Action refresh = () =>
             {
                 list.Items.Clear();
                 if (root.Length == 0) return;
-                tracks = MusicManagerV1514.Scan(root);
+                var preM = preTracksV162; preTracksV162 = null;
+                tracks = preM != null ? (List<BgmTrackV1514>)preM[0] : MusicManagerV1514.Scan(root);
                 if (series.Items.Count == 0) { series.Items.Add("All series"); foreach (var sname in tracks.Select(t => t.Series).Distinct().OrderBy(x => x)) series.Items.Add(sname); series.SelectedIndex = 0; }
                 string f = (filter.Text ?? "").Trim();
                 string ser = series.SelectedIndex > 0 ? Convert.ToString(series.SelectedItem) : "";
@@ -78,7 +82,7 @@ namespace SwitchAutoUpdater
                     if (f.Length > 0 && (t.SongName + " " + t.Series + " " + t.TrackId + " " + t.ModName + " " + t.TitleOverride).IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     list.Items.Add(new ListBoxItem { Content = t.Display() + "   " + t.Series, Tag = t, Foreground = Brushes.White });
                 }
-                var c = MusicManagerV1514.Conflicts(tracks).Concat(MusicManagerV1514.BinaryCollisions(root)).ToList();
+                var c = preM != null ? (List<string>)preM[1] : MusicManagerV1514.Conflicts(tracks).Concat(MusicManagerV1514.BinaryCollisions(root)).ToList();
                 notes.Text = c.Count > 0 ? string.Join("\n", c) : "No music conflicts detected.";
                 status.Text = tracks.Count + " music track file(s) in enabled mods. Catalog: " + BgmCatalogV1514.All().Count + " vanilla tracks.";
             };
@@ -92,7 +96,7 @@ namespace SwitchAutoUpdater
                 if (string.IsNullOrEmpty(target)) return;
                 target = BgmCatalogV1514.Normalize(target);
                 if (!ConfirmV1514(win, "Swap track " + t.TrackId + " <-> " + target + " inside mod " + t.ModName + "?")) return;
-                status.Text = MusicManagerV1514.SwapSlot(t.ModPath, t.RelInMod, t.TrackId, target); refresh();
+                SdWriteGuardV162("Swapping music slot", () => { status.Text = MusicManagerV1514.SwapSlot(t.ModPath, t.RelInMod, t.TrackId, target); }); refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Edit Title…", () =>
             {
@@ -100,12 +104,13 @@ namespace SwitchAutoUpdater
                 string cur = MusicManagerV1514.ReadTitle(t.ModPath, t.TrackId) ?? t.SongName;
                 string title = PromptTextV1514(win, "Song title shown in Smash for bgm_title_" + t.TrackId + " (saved only in this mod's msg_bgm+us_en.xmsbt):", cur);
                 if (title == null) return;
-                status.Text = MusicManagerV1514.WriteTitle(t.ModPath, t.TrackId, title); refresh();
+                SdWriteGuardV162("Editing music title", () => { status.Text = MusicManagerV1514.WriteTitle(t.ModPath, t.TrackId, title); }); refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Info", () => { var t = sel(); if (t != null) status.Text = t.TrackId + ": " + Nus3ParserV1514.ParseFile(t.FilePath).Summary() + (t.HasBank ? " (+ .nus3bank)" : ""); }));
-            btns.Children.Add(ToolBtnV1514("Play", () =>
+            // v1.6.2: shared by the Play button and double-clicking a track row.
+            Action<BgmTrackV1514> playTrack = t =>
             {
-                var t = sel(); if (t == null) { status.Text = "Select a track first."; return; }
+                if (t == null) { status.Text = "Select a track first."; return; }
                 stopPlay();   // switching tracks: stop + close the previous MediaPlayer and timer first
                 mp.SetThumbnail(t.ModPath, t.ModName);
                 if (!VgmstreamV1514.Installed)
@@ -121,11 +126,91 @@ namespace SwitchAutoUpdater
                 string label = t.TrackId + (string.IsNullOrEmpty(t.SongName) ? "" : " — " + t.SongName) + (string.IsNullOrEmpty(t.ModName) ? "" : " (" + t.ModName + ")");
                 if (mp.Open(wav, label)) status.Text = "Playing preview of " + t.TrackId + " (1 loop, 3 s fade-out).";
                 else status.Text = "Could not open the decoded preview audio.";
-            }));
+            };
+            btns.Children.Add(ToolBtnV1514("Play", () => playTrack(sel())));
             btns.Children.Add(ToolBtnV1514("Stop", () => { stopPlay(); status.Text = "Stopped."; }));
             DockPanel.SetDock(mp.Bar, Dock.Bottom); body.Children.Insert(0, mp.Bar);   // first child docked Bottom = very bottom of the dialog
-            list.SelectionChanged += (s, e) => { var t = sel(); if (t != null) mp.SetThumbnail(t.ModPath, t.ModName); };   // v1.6.1
-            refresh();
+            // v1.6.2: single-click / selecting a row switches the player bar to that track (thumbnail, title, mod name)
+            // and cues it paused; double-clicking switches to it and starts playing right away.
+            int cueGenV162 = 0;
+            BgmTrackV1514 cuedTrackV162 = null;
+            Action<BgmTrackV1514> cueTrack = t =>
+            {
+                if (t == null) return;
+                cueGenV162++;
+                int gen = cueGenV162;
+                cuedTrackV162 = t;
+                stopPlay();   // stop any previous track first
+                mp.SetThumbnail(t.ModPath, t.ModName);
+                string label = t.TrackId + (string.IsNullOrEmpty(t.SongName) ? "" : " — " + t.SongName) + (string.IsNullOrEmpty(t.ModName) ? "" : " (" + t.ModName + ")");
+                mp.NowPlayingText.Text = "Selected: " + label + " — press ▶ Play or double-click to play";
+                status.Text = "Selected " + t.TrackId + (string.IsNullOrEmpty(t.ModName) ? "" : " (" + t.ModName + ")") + ". Press ▶ Play or double-click the row to play.";
+                if (!VgmstreamV1514.Installed) return;   // cue metadata only; Play offers the vgmstream download
+                string fp = t.FilePath;
+                Task.Factory.StartNew(() =>
+                {
+                    string wav = Path.Combine(Path.GetTempPath(), "sua_preview_" + Guid.NewGuid().ToString("N") + ".wav");
+                    string err = "";
+                    try { if (VgmstreamV1514.DecodeToWav(fp, wav, out err).Length == 0) wav = ""; } catch { wav = ""; }
+                    try
+                    {
+                        win.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (!win.IsLoaded || gen != cueGenV162 || wav.Length == 0)
+                            {
+                                try { if (wav.Length > 0 && File.Exists(wav)) File.Delete(wav); } catch { }
+                                return;
+                            }
+                            mp.Cue(wav, label);
+                        }));
+                    }
+                    catch { }
+                });
+            };
+            list.SelectionChanged += (s, e) => { var t = sel(); if (t != null) cueTrack(t); };
+            System.Windows.Input.MouseButtonEventHandler dblV162 = (s, e) =>
+            {
+                var src = e.OriginalSource as DependencyObject;
+                ListBoxItem lbi = null;
+                while (src != null && !(src is ListBoxItem))
+                    src = (src is Visual || src is System.Windows.Media.Media3D.Visual3D) ? VisualTreeHelper.GetParent(src) : LogicalTreeHelper.GetParent(src);
+                lbi = src as ListBoxItem;
+                if (lbi == null) return;
+                lbi.IsSelected = true;
+                var t = lbi.Tag as BgmTrackV1514;
+                if (t == null) return;
+                cueGenV162++;   // cancel any pending cue decode
+                playTrack(t);
+                e.Handled = true;
+            };
+            var itemStyleV162 = new Style(typeof(ListBoxItem), list.ItemContainerStyle);
+            itemStyleV162.Setters.Add(new EventSetter(Control.MouseDoubleClickEvent, dblV162));
+            itemStyleV162.Setters.Add(new EventSetter(UIElement.MouseLeftButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler((s, e) => { if (e.ClickCount == 2) dblV162(s, e); })));
+            list.ItemContainerStyle = itemStyleV162;
+            list.AddHandler(Control.MouseDoubleClickEvent, dblV162, true);
+            list.AddHandler(UIElement.MouseLeftButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler((s, e) => { if (e.ClickCount == 2) dblV162(s, e); }), true);
+            list.ToolTip = "Click a track to select it in the player bar; double-click a track to play it.";
+            MusicCueForTestV162 = cueTrack; MusicPlayForTestV162 = playTrack;
+            // v1.6.2: open instantly; scan the music tracks on a background thread after the window is rendered.
+            if (root.Length > 0)
+            {
+                LoadAfterRenderV162(win, status, "Loading…", () =>
+                {
+                    status.Text = "Loading…";
+                    RunToolWorkAsyncV162(win, () =>
+                    {
+                        var tr = MusicManagerV1514.Scan(root);
+                        var cf = MusicManagerV1514.Conflicts(tr).Concat(MusicManagerV1514.BinaryCollisions(root)).ToList();
+                        return new object[] { tr, cf };
+                    }, res =>
+                    {
+                        preTracksV162 = res;
+                        refresh();
+                        win.Tag = "ToolLoadV162:ready";
+                    }, ex => { status.Text = "Could not load music tracks: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
+                });
+            }
+            else win.Tag = "ToolLoadV162:ready";
             return win;
         }
 
@@ -204,7 +289,7 @@ namespace SwitchAutoUpdater
                             if (warn.Length > 0 && !ConfirmV1514(win, warn)) return;
                         }
                         if (!ConfirmV1514(win, (mm.Enabled ? "Disable " : "Enable ") + mm.Name + " (" + mm.Tid + ")?")) return;
-                        status.Text = SysmoduleManagerV1514.SetEnabled(root, mm.Tid, !mm.Enabled);
+                        SdWriteGuardV162("Toggling sysmodule", () => { status.Text = SysmoduleManagerV1514.SetEnabled(root, mm.Tid, !mm.Enabled); });
                         rebuild();
                     });
                     DockPanel.SetDock(tg, Dock.Right); row.Children.Add(tg);
@@ -213,7 +298,9 @@ namespace SwitchAutoUpdater
                 }
                 if (mods.Count == 0) panel.Children.Add(ToolTextV1514("No sysmodules found in atmosphere/contents."));
             };
-            rebuild();
+            // v1.6.2: open instantly, then load after the window is rendered.
+            if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", () => { rebuild(); win.Tag = "ToolLoadV162:ready"; });
+            else win.Tag = "ToolLoadV162:ready";
             return win;
         }
 
@@ -232,7 +319,7 @@ namespace SwitchAutoUpdater
             var btns = new WrapPanel(); DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
             var list = ToolListV1514(); body.Children.Add(list);
             string root = ToolRootOrWarnV1514(status);
-            HekateIniV1514 ini = root.Length > 0 ? HekateEditorV1514.Load(root) : new HekateIniV1514();
+            HekateIniV1514 ini = new HekateIniV1514();   // v1.6.2: loaded after the window is rendered
             Action fill = null;
             fill = () =>
             {
@@ -259,10 +346,18 @@ namespace SwitchAutoUpdater
                 if (!ConfirmV1514(win, "Save changes to bootloader/hekate_ipl.ini? The current file is backed up as hekate_ipl.ini.bak.")) return;
                 ini.Autoboot = Math.Max(0, autoboot.SelectedIndex);
                 int bw; if (int.TryParse(bootwait.Text.Trim(), out bw)) ini.Bootwait = bw;
-                status.Text = HekateEditorV1514.Save(root, ini);
+                SdWriteGuardV162("Saving Hekate boot menu", () => { status.Text = HekateEditorV1514.Save(root, ini); });
             }));
             fill();
-            if (root.Length > 0 && !File.Exists(HekateEditorV1514.IniPath(root))) status.Text = "bootloader/hekate_ipl.ini not found.";
+            if (root.Length > 0)
+                LoadAfterRenderV162(win, status, "Loading…", () =>
+                {
+                    ini = HekateEditorV1514.Load(root);
+                    fill();
+                    status.Text = !File.Exists(HekateEditorV1514.IniPath(root)) ? "bootloader/hekate_ipl.ini not found." : "";
+                    win.Tag = "ToolLoadV162:ready";
+                });
+            else win.Tag = "ToolLoadV162:ready";
             return win;
         }
 
@@ -299,10 +394,12 @@ namespace SwitchAutoUpdater
                 if (root.Length == 0) return;
                 bool active = WifiSafeModeV1514.IsActive(root);
                 if (!ConfirmV1514(win, active ? "Restore the exact loadout saved before Wi-Fi Safe Mode?" : "Disable gameplay-altering mods and non-Wi-Fi-safe plugins now? Cosmetics and music stay enabled.")) return;
-                status.Text = active ? WifiSafeModeV1514.Restore(root) : WifiSafeModeV1514.Enable(root);
+                bool act0 = active;
+                SdWriteGuardV162("Wi-Fi Safe Mode", () => { status.Text = act0 ? WifiSafeModeV1514.Restore(root) : WifiSafeModeV1514.Enable(root); });
                 fill();
             };
-            fill();
+            if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", () => { fill(); win.Tag = "ToolLoadV162:ready"; });
+            else win.Tag = "ToolLoadV162:ready";
             return win;
         }
 
@@ -334,9 +431,27 @@ namespace SwitchAutoUpdater
             btns.Children.Add(ToolBtnV1514("Import New Files", () =>
             {
                 if (dest.Length == 0) { status.Text = "Choose a PC folder first."; return; }
-                status.Text = AlbumImporterV1514.Import(dest, items); fill();
+                SdWriteGuardV162("Importing album files", () => { status.Text = AlbumImporterV1514.Import(dest, items); }); fill();
             }));
-            fill();
+            // v1.6.2: open instantly; scan only when the user clicks Run Scan.
+            var runAlbum = ProminentRunButtonV162(ToolBtnV1514("Run Scan", () =>
+            {
+                if (root.Length == 0) { ToolRootOrWarnV1514(status); return; }
+                status.Text = "Scanning…";
+                string d0 = dest;
+                RunToolWorkAsyncV162(win, () => AlbumImporterV1514.Scan(root, d0), its =>
+                {
+                    items = its;
+                    list.Items.Clear();
+                    foreach (var g in items.GroupBy(i => i.GameName + " / " + i.Date))
+                        list.Items.Add(g.Key + " — " + g.Count(i => i.Kind == "screenshot") + " screenshot(s), " + g.Count(i => i.Kind == "clip") + " clip(s), " + StorageReportV1514.Fmt(g.Sum(i => i.Size)) + (dest.Length > 0 ? ", " + g.Count(i => i.AlreadyImported) + " already imported" : ""));
+                    status.Text = items.Count + " album file(s) found." + (dest.Length > 0 ? " Destination: " + dest : " Choose a PC folder to import into.");
+                    win.Tag = "ToolLoadV162:ready";
+                }, ex => { status.Text = "Scan failed: " + ex.Message; });
+            }), "AlbumRunScanV162");
+            btns.Children.Insert(0, runAlbum);
+            if (root.Length > 0) status.Text = "Click 'Run Scan' to scan the Album folder on your SD card.";
+            win.Tag = "ToolLoadV162:idle";
             return win;
         }
     }
@@ -516,6 +631,18 @@ namespace SwitchAutoUpdater
             try { cur = media.Position.TotalSeconds; } catch { return; }
             SeekTo(cur + delta);
         }
+
+        // v1.6.2: load a decoded wav paused at the start (cued) without playing it.
+        public bool Cue(string wav, string label)
+        {
+            if (!Open(wav, label)) return false;
+            try { media.Pause(); } catch { }
+            paused = true; ended = false;
+            NowPlayingText.Text = "Selected: " + (label ?? Path.GetFileName(wav)) + " — press ▶ Play or double-click to play";
+            UpdateButtons();
+            return true;
+        }
+        public bool IsCuedPausedForTestV162 { get { return media != null && paused; } }
 
         // Stop: pause and go back to the start, keeping the track loaded so Play restarts it.
         public void StopPlayback()

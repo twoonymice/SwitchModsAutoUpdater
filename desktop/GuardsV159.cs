@@ -125,7 +125,43 @@ namespace SwitchAutoUpdater
         }
         public static void Save(bool enabled)
         {
-            try { File.WriteAllText(StorePath, "{\n  \"enabled\": " + (enabled ? "true" : "false") + "\n}\n", new UTF8Encoding(false)); } catch { }
+            Write(enabled, LoadMode(), LoadCustomPath());
+        }
+
+        // v1.6.2: auto-inject payload choice: "usb_tools" (default), "hekate" or "custom".
+        static void Write(bool enabled, string mode, string custom)
+        {
+            try
+            {
+                string c = (custom ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+                File.WriteAllText(StorePath, "{\n  \"enabled\": " + (enabled ? "true" : "false") + ",\n  \"payload_mode\": \"" + (mode ?? "usb_tools") + "\",\n  \"custom_bin\": \"" + c + "\"\n}\n", new UTF8Encoding(false));
+            }
+            catch { }
+        }
+        public static string LoadMode()
+        {
+            try
+            {
+                if (!File.Exists(StorePath)) return "usb_tools";
+                var m = Regex.Match(File.ReadAllText(StorePath), "\"payload_mode\"\\s*:\\s*\"([a-z_]+)\"");
+                string v = m.Success ? m.Groups[1].Value : "usb_tools";
+                return v == "hekate" || v == "custom" ? v : "usb_tools";
+            }
+            catch { return "usb_tools"; }
+        }
+        public static string LoadCustomPath()
+        {
+            try
+            {
+                if (!File.Exists(StorePath)) return "";
+                var m = Regex.Match(File.ReadAllText(StorePath), "\"custom_bin\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                return m.Success ? m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"") : "";
+            }
+            catch { return ""; }
+        }
+        public static void SavePayload(string mode, string custom)
+        {
+            Write(Load(), mode, custom);
         }
     }
 
@@ -269,14 +305,8 @@ namespace SwitchAutoUpdater
         {
             string root = ActiveSdRootV154();
             if (string.IsNullOrEmpty(root) || busy || externalWriteV1435) return;
-            SetBusy(true, "Fixing SD archive bits");
-            UpdateFixArchiveButtonV159();
-            Task.Factory.StartNew(() =>
-            {
-                ArchiveFixResultV159 res;
-                try { res = ArchiveBitFixerV159.Fix(root); } catch (Exception ex) { res = new ArchiveFixResultV159(); res.Errors.Add(ex.Message); }
-                Dispatcher.BeginInvoke(new Action(() => FinishFixArchiveBitsV159(res, root)));
-            });
+            // v1.6.2: background thread + progress popup + SD write-busy guard (eject button red) handled by the shared helper.
+            RunFixArchiveBitsAsyncV162(this, root, "toolbar", null);
         }
 
         void FinishFixArchiveBitsV159(ArchiveFixResultV159 res, string root)
@@ -314,10 +344,21 @@ namespace SwitchAutoUpdater
             autoInjectCheckV159.Checked += (s, e) => { autoInjectEnabledV159 = true; AutoInjectSettingV159.Save(true); };
             autoInjectCheckV159.Unchecked += (s, e) => { autoInjectEnabledV159 = false; AutoInjectSettingV159.Save(false); };
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(autoInjectCheckV159, grid.RowDefinitions.Count - 1);
-            Grid.SetColumn(autoInjectCheckV159, 0);
-            Grid.SetColumnSpan(autoInjectCheckV159, 2);
-            grid.Children.Add(autoInjectCheckV159);
+            // v1.6.2: checkbox + configured auto-inject payload name + "Choose Payload…" picker on one row.
+            var rowV162 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+            autoInjectCheckV159.Margin = new Thickness(0);
+            autoInjectCheckV159.VerticalAlignment = VerticalAlignment.Center;
+            rowV162.Children.Add(autoInjectCheckV159);
+            autoInjectPayloadLabelV162 = new TextBlock { FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 8, 0), Tag = "AutoInjectPayloadLabelV162" };
+            rowV162.Children.Add(autoInjectPayloadLabelV162);
+            autoInjectChooseBtnV162 = new Button { Content = "Choose Payload\u2026", FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Tag = "AutoInjectChoosePayloadV162", ToolTip = "Pick which payload is auto-injected when RCM is detected: Hekate USB Tools, Hekate (Standard) or a custom .bin." };
+            autoInjectChooseBtnV162.Click += (s, e) => ShowAutoInjectPayloadMenuV162();
+            rowV162.Children.Add(autoInjectChooseBtnV162);
+            Grid.SetRow(rowV162, grid.RowDefinitions.Count - 1);
+            Grid.SetColumn(rowV162, 0);
+            Grid.SetColumnSpan(rowV162, 2);
+            grid.Children.Add(rowV162);
+            RefreshAutoInjectPayloadLabelV162();
         }
 
         // Edge-triggered: fires only on a fresh transition into RCM + libusbK ready; re-arms when the Switch leaves RCM.
@@ -331,7 +372,7 @@ namespace SwitchAutoUpdater
             try { if (ModalDialogOpenV157()) return; } catch { }
             if (emptyRcmQuickBtnV158 == null || !emptyRcmQuickBtnV158.IsEnabled) return;
             AutoInjectTriggerCountForTestV159++;
-            StartQuickInjectV158();
+            StartAutoInjectV162();   // v1.6.2: inject the configured auto-inject payload
         }
     }
 }
