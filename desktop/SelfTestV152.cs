@@ -236,6 +236,196 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("17. v1.5.4 Step 4 Done button", false, ex.ToString()); }
             finally { PostHekateSd.SdRootHookForTest = prevSdHook154; try { if (Directory.Exists(sdTmp154)) Directory.Delete(sdTmp154, true); } catch { } }
 
+            // ---------- 18. v1.5.4: Step 4 "Set Up Wi-Fi (How to Connect?)" closes the wizard and opens How to Connect? on the Wi-Fi (FTP) tab ----------
+            MainWindow win154 = null;
+            StartUnmoddedWizard w154g = null;
+            try
+            {
+                win154 = new MainWindow(true);
+                Hide(win154);
+                win154.Show();
+                Pump(win154);
+                w154g = win154.OpenStartUnmoddedWizard(3);
+                Hide(w154g);
+                Pump(win154);
+                var wifiBtn = w154g.SetupWifiButtonForTestV154;
+                bool onStep4 = w154g.CurrentStepForTest == 3;
+                bool btnOk = wifiBtn != null && Convert.ToString(wifiBtn.Content) == "Set Up Wi-Fi (How to Connect?)";
+                // visible on Step 4, not on Step 3
+                bool visStep4 = wifiBtn != null && wifiBtn.IsVisible;
+                w154g.GoToStepForTest(2); Pump(win154);
+                bool hiddenStep3 = wifiBtn != null && !wifiBtn.IsVisible;
+                w154g.GoToStepForTest(3); Pump(win154);
+                bool visBack = wifiBtn != null && wifiBtn.IsVisible;
+                if (wifiBtn != null) wifiBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(win154); Pump(win154);
+                var guide = win154.LastConnectGuideForTestV154;
+                bool closed = w154g.WifiGuideClickedV154 && !w154g.IsVisible;
+                bool guideOpen = guide != null && guide.IsVisible;
+                bool wifiTab = guide != null && guide.SelectedPathForTest == 0;
+                // Opening How to Connect? with the USB tab requested, then with the Wi-Fi tab requested, proves the tab selection is honored
+                win154.OpenConnectGuide(1); Pump(win154);
+                var g2 = win154.LastConnectGuideForTestV154;
+                bool usbTab = g2 != null && g2 != guide && g2.SelectedPathForTest == 1;
+                win154.OpenConnectGuide(0); Pump(win154);
+                var g3 = win154.LastConnectGuideForTestV154;
+                bool reselected = g3 != null && g3 != g2 && g3.SelectedPathForTest == 0;
+                foreach (var g in new[] { guide, g2, g3 }) if (g != null) try { g.Close(); } catch { }
+                check("18. Step 4 'Set Up Wi-Fi (How to Connect?)' button is shown on Step 4, closes the wizard, and opens How to Connect? on the Wi-Fi (FTP) tab",
+                    onStep4 && btnOk && visStep4 && hiddenStep3 && visBack && closed && guideOpen && wifiTab && usbTab && reselected,
+                    "step4=" + onStep4 + " label=" + btnOk + " visStep4=" + visStep4 + " hiddenStep3=" + hiddenStep3 + " visBack=" + visBack + " closed=" + closed + " guideOpen=" + guideOpen + " wifiTab=" + wifiTab + " usbTabSelectable=" + usbTab + " wifiReselected=" + reselected);
+            }
+            catch (Exception ex) { check("18. v1.5.4 Step 4 Wi-Fi guide button", false, ex.ToString()); }
+            finally { if (win154 != null) try { win154.Close(); } catch { } }
+
+            // ---------- 19. v1.5.4: green "Already installed (libusbK)" beside EVERY Install APX Driver in the Start from Unmodded wizard ----------
+            StartUnmoddedWizard w154b = null;
+            var prevInstHook19 = ApxLibusbKInstalledV154.HookForTest;
+            var prevRcmHook19 = RcmDetector.DetectHookForTest;
+            try
+            {
+                bool hookInstalled = true;
+                ApxLibusbKInstalledV154.HookForTest = d => hookInstalled;
+                RcmDeviceInfo liveDev = null;
+                RcmDetector.DetectHookForTest = () => liveDev;
+                w154b = new StartUnmoddedWizard(null);
+                Hide(w154b);
+                w154b.Width = 760; w154b.Height = 680;
+                w154b.Show();
+                Pump(w154b);
+                var ban = w154b.PinnedRcmBannerForTest;
+                var p2 = w154b.DriverPanelStep2ForTest;
+                var p3 = w154b.DriverPanelStep3ForTest;
+                Func<bool> allShown = () => ban.InstalledBadgeVisibleForTestV154 && p2.InstalledBadgeVisibleForTestV154 && p3.InstalledBadgeVisibleForTestV154
+                    && ban.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154
+                    && p2.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154
+                    && p3.InstalledBadgeTextForTestV154 == DriverStatusPanel.InstalledBadgeTextV154;
+                Func<bool> noneShown = () => !ban.InstalledBadgeVisibleForTestV154 && !p2.InstalledBadgeVisibleForTestV154 && !p3.InstalledBadgeVisibleForTestV154;
+                Func<bool> buttonsShown = () => ban.InstallDriverButtonForTest.Visibility == Visibility.Visible
+                    && p2.InstallDriverButtonForTest.Visibility == Visibility.Visible && p3.InstallDriverButtonForTest.Visibility == Visibility.Visible;
+
+                // Disconnected, libusbK installed on this PC (on open)
+                liveDev = null; hookInstalled = true; w154b.PollDevicesForTestV154(); Pump(w154b);
+                bool discInstalled = allShown() && buttonsShown();
+                // Disconnected, not installed
+                hookInstalled = false; w154b.PollDevicesForTestV154(); Pump(w154b);
+                bool discNot = noneShown();
+                // Connected with libusbK bound (live RCM refresh)
+                liveDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.LibusbK }; hookInstalled = true;
+                w154b.PollDevicesForTestV154(); Pump(w154b);
+                bool connLib = allShown() && buttonsShown();
+                // Connected with WinUSB bound
+                liveDev = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.WinUsbReady }; hookInstalled = false;
+                w154b.PollDevicesForTestV154(); Pump(w154b);
+                bool connWin = noneShown();
+                // Step 3 shows the same badges
+                w154b.GoToStepForTest(2);
+                liveDev = null; hookInstalled = true; w154b.PollDevicesForTestV154(); Pump(w154b);
+                bool step3 = allShown() && p3.InstalledBadgeForTestV154.IsVisible;
+                var bg = ban.InstalledBadgeForTestV154.Foreground as SolidColorBrush;
+                bool green = bg != null && bg.Color.G > bg.Color.R;
+                check("19. Start from Unmodded wizard shows green '\u2713 Already installed (libusbK)' beside the Install APX Driver button in the pinned banner and the Step 2 / Step 3 driver panels when libusbK is installed, hides it otherwise, and keeps the buttons available",
+                    discInstalled && discNot && connLib && connWin && step3 && green,
+                    "discInstalled=" + discInstalled + " discNotInstalled=" + discNot + " connLibusbK=" + connLib + " connWinUsb=" + connWin + " step3=" + step3 + " green=" + green
+                    + " banner=" + ban.InstalledBadgeVisibleForTestV154 + " p2=" + p2.InstalledBadgeVisibleForTestV154 + " p3=" + p3.InstalledBadgeVisibleForTestV154);
+            }
+            catch (Exception ex) { check("19. v1.5.4 wizard Already installed badges", false, ex.ToString()); }
+            finally
+            {
+                ApxLibusbKInstalledV154.HookForTest = prevInstHook19;
+                RcmDetector.DetectHookForTest = prevRcmHook19;
+                if (w154b != null) try { w154b.Close(); } catch { }
+            }
+
+            // ---------- 20. v1.5.4: "Eject SD" button + safe eject (hooked, never touches a real drive) + unexpected SD removal reminder ----------
+            MainWindow winEj = null;
+            var prevEjectHook = SafeEjectSdV154.EjectHookForTest;
+            var prevTypeHook = SafeEjectSdV154.DriveTypeHookForTest;
+            try
+            {
+                int ejectCalls = 0; string ejectedRoot = null; bool ejectOk = true;
+                SafeEjectSdV154.EjectHookForTest = root => { ejectCalls++; ejectedRoot = root; return new SafeEjectResultV154 { Ok = ejectOk }; };
+                SafeEjectSdV154.DriveTypeHookForTest = root => root == "F:\\" ? DriveType.Removable : DriveType.Fixed;
+
+                // Helper refusals
+                string r1;
+                bool refuseC = SafeEjectSdV154.ValidateRoot("C:\\", out r1) != null;
+                var cRes = SafeEjectSdV154.Eject("C:\\");
+                bool refuseCEject = !cRes.Ok && cRes.Refused && ejectCalls == 0;
+                bool refuseFixed = !SafeEjectSdV154.Eject("E:\\").Ok && ejectCalls == 0;
+                bool refuseSub = !SafeEjectSdV154.Eject("F:\atmosphere").Ok && ejectCalls == 0;
+                bool refuseEmpty = !SafeEjectSdV154.Eject("").Ok && ejectCalls == 0;
+
+                winEj = new MainWindow(true);
+                Hide(winEj);
+                winEj.Show();
+                Pump(winEj);
+                var eb = winEj.EjectSdButtonForTestV154;
+                var core = winEj.ConnCoreForTestV1438;
+                bool created = eb != null && Convert.ToString(eb.Content) == "\u23cf Eject SD";
+
+                // SD connected -> visible & enabled
+                core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                bool visSd = eb != null && eb.Visibility == Visibility.Visible && eb.IsEnabled;
+                // Busy -> disabled
+                winEj.SetBusyForTestV1438(true); Pump(winEj);
+                bool disabledBusy = eb != null && !eb.IsEnabled;
+                winEj.SetBusyForTestV1438(false); Pump(winEj);
+                bool reenabled = eb != null && eb.IsEnabled;
+                // Wi-Fi -> hidden
+                core.NoteFtp("192.168.1.50:5000"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                bool hiddenFtp = eb != null && eb.Visibility != Visibility.Visible;
+                // Offline -> hidden
+                core.NoteOffline(); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                bool hiddenOff = eb != null && eb.Visibility != Visibility.Visible;
+
+                // Unexpected SD removal (no eject) -> reminder in status line
+                core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                core.NoteOffline(); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                string tip = winEj.StatusLineForTestV154 ?? "";
+                bool reminderShown = tip.IndexOf("use \u23cf Eject SD", StringComparison.Ordinal) >= 0 && tip.IndexOf("corruption", StringComparison.Ordinal) >= 0;
+
+                // Safe eject via the button -> helper called with F:\, UI flips to not connected, confirmation shown, reminder suppressed
+                core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                bool visAgain = eb != null && eb.Visibility == Visibility.Visible;
+                int before = ejectCalls;
+                if (eb != null) eb.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var dl = DateTime.Now.AddSeconds(5);
+                while (winEj.LastEjectResultForTestV154 == null && DateTime.Now < dl) { Pump(winEj); Thread.Sleep(20); }
+                Pump(winEj); Thread.Sleep(50); Pump(winEj);
+                var er = winEj.LastEjectResultForTestV154;
+                string st = winEj.StatusLineForTestV154 ?? "";
+                bool ejectInvoked = ejectCalls == before + 1 && ejectedRoot == "F:\\" && er != null && er.Ok;
+                bool flipped = core.State != ConnKindV1438.Sd && eb != null && eb.Visibility != Visibility.Visible;
+                bool confirmShown = st.IndexOf("Safely ejected F:\\", StringComparison.Ordinal) >= 0 && st.IndexOf("tip:", StringComparison.Ordinal) < 0;
+                bool flagSet = winEj.LastSdEjectedSafelyForTestV154;
+                // Monitor later also notices removal -> still no reminder
+                winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                bool noReminderAfterSafe = (winEj.StatusLineForTestV154 ?? "").IndexOf("tip:", StringComparison.Ordinal) < 0;
+
+                // Failed eject -> helpful message, stays on SD
+                core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
+                ejectOk = false;
+                var fres = winEj.EjectSdSyncForTestV154();
+                Pump(winEj);
+                bool failMsg = fres != null && !fres.Ok && (winEj.StatusLineForTestV154 ?? "").IndexOf("Could not safely eject F:\\", StringComparison.Ordinal) >= 0 && core.State == ConnKindV1438.Sd;
+
+                check("20. Eject SD button visible only while connected to an SD card (hidden on Wi-Fi / Offline, disabled while busy); refuses C: / fixed / non-root paths; click ejects via the helper and flips the UI; unexpected SD removal shows the gentle reminder, safe eject shows the confirmation instead",
+                    refuseC && refuseCEject && refuseFixed && refuseSub && refuseEmpty && created && visSd && disabledBusy && reenabled && hiddenFtp && hiddenOff
+                    && reminderShown && visAgain && ejectInvoked && flipped && confirmShown && flagSet && noReminderAfterSafe && failMsg,
+                    "refuseC=" + refuseC + "/" + refuseCEject + " refuseFixed=" + refuseFixed + " refuseSub=" + refuseSub + " refuseEmpty=" + refuseEmpty + " created=" + created
+                    + " visSd=" + visSd + " disabledBusy=" + disabledBusy + " reenabled=" + reenabled + " hiddenFtp=" + hiddenFtp + " hiddenOff=" + hiddenOff
+                    + " reminderShown=" + reminderShown + " visAgain=" + visAgain + " ejectInvoked=" + ejectInvoked + " flipped=" + flipped + " confirmShown=" + confirmShown
+                    + " flagSet=" + flagSet + " noReminderAfterSafe=" + noReminderAfterSafe + " failMsg=" + failMsg + " status='" + st + "' tip='" + tip + "'");
+            }
+            catch (Exception ex) { check("20. v1.5.4 Eject SD", false, ex.ToString()); }
+            finally
+            {
+                SafeEjectSdV154.EjectHookForTest = prevEjectHook;
+                SafeEjectSdV154.DriveTypeHookForTest = prevTypeHook;
+                if (winEj != null) try { winEj.Close(); } catch { }
+            }
+
 
             // ---------- 8-10. MainWindow: Disconnected null state (both pages) + Drag-and-drop overlay fixes ----------
             MainWindow win = null;

@@ -167,6 +167,7 @@ namespace SwitchAutoUpdater
                     connCoreV1438.NoteFtp(ftpEndpoint);
                 }
                 connLastCheckUtcV1438 = DateTime.UtcNow;
+                NoteConnUiStateForEjectV154();   // v1.5.4
             }
             catch { }
         }
@@ -352,6 +353,7 @@ namespace SwitchAutoUpdater
                 if (hbText != null) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Muted; }
             }
             ConnMonitorUiUpdatesV1438++;
+            NoteConnUiStateForEjectV154();   // v1.5.4: Eject SD button visibility + unexpected SD removal reminder
         }
     }
 }

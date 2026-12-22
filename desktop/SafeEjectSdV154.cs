@@ -1,0 +1,339 @@
+
+// v1.5.4: "Eject SD" safe-eject button (only while the active target is an SD card) + gentle reminder when an SD card
+// disconnects without having been safely ejected. Windows-safe: refuses C:\ / the Windows drive / non-removable / non-root paths,
+// runs on a background thread, tries Win32 lock + dismount + eject first and falls back to the Shell "Eject" verb.
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public sealed class SafeEjectResultV154
+    {
+        public bool Ok;
+        public bool Refused;
+        public string Root = "";
+        public string Message = "";
+        public string Method = "";
+    }
+
+    public static class SafeEjectSdV154
+    {
+        // Self-tests replace the real eject so no real drive is ever touched.
+        public static Func<string, SafeEjectResultV154> EjectHookForTest;
+        // Self-tests can override the drive type lookup (root -> DriveType).
+        public static Func<string, DriveType> DriveTypeHookForTest;
+
+        public static string NormalizeRoot(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "";
+            string p = path.Trim().Trim('"');
+            if (p.Length == 2 && char.IsLetter(p[0]) && p[1] == ':') p += "\\";
+            if (p.Length != 3 || !char.IsLetter(p[0]) || p[1] != ':' || (p[2] != '\\' && p[2] != '/')) return "";
+            return char.ToUpperInvariant(p[0]) + ":\\";
+        }
+
+        public static string ValidateRoot(string path, out string root)
+        {
+            root = NormalizeRoot(path);
+            if (root.Length == 0) return "Refused: '" + path + "' is not a single drive root like F:\\.";
+            string sys = "";
+            try { sys = NormalizeRoot(Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? ""); } catch { }
+            if (root == "C:\\" || (sys.Length > 0 && string.Equals(root, sys, StringComparison.OrdinalIgnoreCase)))
+                return "Refused: " + root + " is the system drive and can never be ejected.";
+            DriveType dt;
+            try { dt = DriveTypeHookForTest != null ? DriveTypeHookForTest(root) : new DriveInfo(root).DriveType; }
+            catch { return "Refused: could not read the drive type of " + root + "."; }
+            if (dt != DriveType.Removable)
+                return "Refused: " + root + " is not a removable drive (" + dt + ").";
+            return null;
+        }
+
+        public static string FailMessage(string root)
+        {
+            return "Could not safely eject " + root + " — close any open Explorer windows or files on the SD card and try again.";
+        }
+
+        public static string SuccessMessage(string root)
+        {
+            return "Safely ejected " + root + " — you can unplug the SD card or close USB Tools in Hekate.";
+        }
+
+        // Call on a background thread.
+        public static SafeEjectResultV154 Eject(string path)
+        {
+            var res = new SafeEjectResultV154();
+            string root;
+            string refuse = ValidateRoot(path, out root);
+            res.Root = root.Length > 0 ? root : (path ?? "");
+            if (refuse != null) { res.Refused = true; res.Message = refuse; return res; }
+            if (EjectHookForTest != null)
+            {
+                var h = EjectHookForTest(root) ?? new SafeEjectResultV154 { Ok = false };
+                h.Root = root;
+                if (string.IsNullOrEmpty(h.Message)) h.Message = h.Ok ? SuccessMessage(root) : FailMessage(root);
+                return h;
+            }
+            string err1;
+            if (Win32Eject(root, out err1)) { res.Ok = true; res.Method = "win32"; res.Message = SuccessMessage(root); return res; }
+            string err2;
+            if (ShellEject(root, out err2))
+            {
+                // Give Windows a moment to drop the volume, then confirm it is gone.
+                for (int i = 0; i < 20 && Directory.Exists(root); i++) Thread.Sleep(100);
+                if (!Directory.Exists(root)) { res.Ok = true; res.Method = "shell"; res.Message = SuccessMessage(root); return res; }
+            }
+            res.Ok = false;
+            res.Message = FailMessage(root);
+            return res;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disp, uint flags, IntPtr templ);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(IntPtr h, uint code, IntPtr inBuf, uint inSize, IntPtr outBuf, uint outSize, out uint returned, IntPtr overlapped);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CloseHandle(IntPtr h);
+
+        const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000;
+        const uint FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2;
+        const uint OPEN_EXISTING = 3;
+        const uint FSCTL_LOCK_VOLUME = 0x00090018;
+        const uint FSCTL_DISMOUNT_VOLUME = 0x00090020;
+        const uint IOCTL_STORAGE_MEDIA_REMOVAL = 0x002D4804;
+        const uint IOCTL_STORAGE_EJECT_MEDIA = 0x002D4808;
+
+        static bool Ioctl(IntPtr h, uint code, IntPtr inBuf, uint inSize)
+        {
+            uint ret;
+            return DeviceIoControl(h, code, inBuf, inSize, IntPtr.Zero, 0, out ret, IntPtr.Zero);
+        }
+
+        static bool Win32Eject(string root, out string error)
+        {
+            error = "";
+            string vol = @"\\.\" + root.Substring(0, 2);
+            IntPtr h = CreateFile(vol, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (h == new IntPtr(-1)) { error = "open failed " + Marshal.GetLastWin32Error(); return false; }
+            try
+            {
+                bool locked = false;
+                for (int i = 0; i < 10 && !locked; i++)
+                {
+                    locked = Ioctl(h, FSCTL_LOCK_VOLUME, IntPtr.Zero, 0);
+                    if (!locked) Thread.Sleep(150);
+                }
+                if (!locked) { error = "lock failed " + Marshal.GetLastWin32Error(); return false; }
+                if (!Ioctl(h, FSCTL_DISMOUNT_VOLUME, IntPtr.Zero, 0)) { error = "dismount failed " + Marshal.GetLastWin32Error(); return false; }
+                IntPtr prevent = Marshal.AllocHGlobal(1);
+                try
+                {
+                    Marshal.WriteByte(prevent, 0, 0);   // PREVENT_MEDIA_REMOVAL.PreventMediaRemoval = FALSE
+                    Ioctl(h, IOCTL_STORAGE_MEDIA_REMOVAL, prevent, 1);
+                }
+                finally { Marshal.FreeHGlobal(prevent); }
+                if (!Ioctl(h, IOCTL_STORAGE_EJECT_MEDIA, IntPtr.Zero, 0)) { error = "eject failed " + Marshal.GetLastWin32Error(); return false; }
+                return true;
+            }
+            finally { CloseHandle(h); }
+        }
+
+        static bool ShellEject(string root, out string error)
+        {
+            error = "";
+            try
+            {
+                Type t = Type.GetTypeFromProgID("Shell.Application");
+                if (t == null) { error = "Shell.Application unavailable"; return false; }
+                object shell = Activator.CreateInstance(t);
+                object ns = t.InvokeMember("Namespace", BindingFlags.InvokeMethod, null, shell, new object[] { 17 });
+                if (ns == null) { error = "This PC namespace unavailable"; return false; }
+                object item = ns.GetType().InvokeMember("ParseName", BindingFlags.InvokeMethod, null, ns, new object[] { root });
+                if (item == null) { error = "drive not found in shell"; return false; }
+                item.GetType().InvokeMember("InvokeVerb", BindingFlags.InvokeMethod, null, item, new object[] { "Eject" });
+                return true;
+            }
+            catch (Exception ex) { error = ex.Message; return false; }
+        }
+    }
+
+    public partial class MainWindow
+    {
+        Button ejectSdBtnV154;
+        StackPanel ejectGroupV154;
+        bool ejectBusyV154;
+        bool lastSdEjectedSafelyV154;
+        ConnKindV1438 lastSeenConnKindV154 = ConnKindV1438.Unknown;
+        string lastSdRootSeenV154 = "";
+
+        public Button EjectSdButtonForTestV154 { get { return ejectSdBtnV154; } }
+        public bool LastSdEjectedSafelyForTestV154 { get { return lastSdEjectedSafelyV154; } }
+        public SafeEjectResultV154 LastEjectResultForTestV154 { get; private set; }
+        public string StatusLineForTestV154 { get { return busyText != null ? busyText.Text : ""; } }
+        public const string UnsafeSdRemovalTipV154 = "SD card disconnected — tip: use ⏏ Eject SD (or Windows Safely Remove) before unplugging to help prevent Switch SD card corruption.";
+
+        internal void InitEjectSdV154()
+        {
+            try
+            {
+                if (linkText == null || ejectSdBtnV154 != null) return;
+                var panel = linkText.Parent as Panel;
+                if (panel == null) return;
+                ejectSdBtnV154 = new Button
+                {
+                    Content = "⏏ Eject SD",
+                    FontSize = 10.5,
+                    Padding = new Thickness(6, 0, 6, 0),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    Height = 18,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE)),
+                    Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33)),
+                    BorderThickness = new Thickness(0),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    Visibility = Visibility.Collapsed,
+                    ToolTip = "Safely eject the Switch SD card (Windows safe removal) before unplugging it or closing USB Tools in Hekate."
+                };
+                ejectSdBtnV154.Click += (s, e) => StartEjectSdV154();
+                // Group the label and the button in one horizontal, right-aligned row so the WrapPanel never wraps the
+                // button onto its own line (which would grow the header at narrow widths such as 1040px).
+                int idx = panel.Children.IndexOf(linkText);
+                panel.Children.RemoveAt(idx);
+                linkText.Margin = new Thickness(0);
+                ejectSdBtnV154.Margin = new Thickness(6, 0, 0, 0);
+                var group = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0) };
+                group.Children.Add(linkText);
+                group.Children.Add(ejectSdBtnV154);
+                panel.Children.Insert(idx, group);
+                ejectGroupV154 = group;
+                UpdateEjectSdButtonV154();
+            }
+            catch { }
+        }
+
+        string ActiveSdRootV154()
+        {
+            string root = connCoreV1438 != null ? connCoreV1438.SdRoot : "";
+            if (string.IsNullOrEmpty(root)) root = connSdRootV1438;
+            return root ?? "";
+        }
+
+        internal void UpdateEjectSdButtonV154()
+        {
+            if (ejectSdBtnV154 == null) InitEjectSdV154();   // header is built after the constructor calls Init
+            if (ejectSdBtnV154 == null) return;
+            bool sd = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd;
+            if (ejectGroupV154 != null && targetSwitchBtnV151 != null && !ejectGroupV154.Children.Contains(targetSwitchBtnV151))
+            {
+                var tp = targetSwitchBtnV151.Parent as Panel;
+                if (tp != null) tp.Children.Remove(targetSwitchBtnV151);
+                ejectGroupV154.Children.Add(targetSwitchBtnV151);
+            }
+            ejectSdBtnV154.Visibility = sd ? Visibility.Visible : Visibility.Collapsed;
+            ejectSdBtnV154.IsEnabled = sd && !busy && !scanLoading && !externalWriteV1435 && !ejectBusyV154;
+        }
+
+        // Called whenever the connection monitor updates the header: tracks SD -> Offline / Wi-Fi transitions.
+        internal void NoteConnUiStateForEjectV154()
+        {
+            try
+            {
+                if (connCoreV1438 == null) return;
+                if (ejectSdBtnV154 == null) InitEjectSdV154();
+                var now = connCoreV1438.State;
+                var prev = lastSeenConnKindV154;
+                if (now == ConnKindV1438.Sd)
+                {
+                    string r = ActiveSdRootV154();
+                    if (prev != ConnKindV1438.Sd) lastSdEjectedSafelyV154 = false;   // a (re)inserted card starts fresh
+                    if (!string.IsNullOrEmpty(r)) lastSdRootSeenV154 = r;
+                }
+                else if (prev == ConnKindV1438.Sd && (now == ConnKindV1438.Offline || now == ConnKindV1438.Ftp))
+                {
+                    if (lastSdEjectedSafelyV154)
+                    {
+                        string root = SafeEjectSdV154.NormalizeRoot(lastSdRootSeenV154);
+                        if (busyText != null && !busy) { busyText.Text = "✓ Safely ejected " + (root.Length > 0 ? root : "SD card") + " — safe to unplug or close USB Tools in Hekate."; busyText.Foreground = Green; }
+                    }
+                    else
+                    {
+                        if (busyText != null && !busy) { busyText.Text = UnsafeSdRemovalTipV154; busyText.Foreground = Amber; }
+                        if (disconnectedListSubV152 != null && now == ConnKindV1438.Offline) disconnectedListSubV152.Text = UnsafeSdRemovalTipV154;
+                    }
+                }
+                lastSeenConnKindV154 = now;
+                UpdateEjectSdButtonV154();
+            }
+            catch { }
+        }
+
+        internal void StartEjectSdV154()
+        {
+            if (ejectBusyV154) return;
+            if (connCoreV1438 == null || connCoreV1438.State != ConnKindV1438.Sd) return;
+            if (busy || scanLoading || externalWriteV1435) return;
+            string root = ActiveSdRootV154();
+            ejectBusyV154 = true;
+            UpdateEjectSdButtonV154();
+            if (busyText != null) { busyText.Text = "Safely ejecting " + root + "…"; busyText.Foreground = Amber; }
+            Task.Factory.StartNew(() =>
+            {
+                SafeEjectResultV154 res;
+                try { res = SafeEjectSdV154.Eject(root); }
+                catch (Exception ex) { res = new SafeEjectResultV154 { Ok = false, Root = root, Message = "Could not safely eject " + root + " — " + ex.Message }; }
+                Dispatcher.BeginInvoke(new Action(() => FinishEjectSdV154(res)));
+            });
+        }
+
+        // Synchronous path for self-tests (uses the eject hook).
+        public SafeEjectResultV154 EjectSdSyncForTestV154()
+        {
+            string root = ActiveSdRootV154();
+            SafeEjectResultV154 res;
+            try { res = SafeEjectSdV154.Eject(root); } catch (Exception ex) { res = new SafeEjectResultV154 { Ok = false, Root = root, Message = ex.Message }; }
+            FinishEjectSdV154(res);
+            return res;
+        }
+
+        void FinishEjectSdV154(SafeEjectResultV154 res)
+        {
+            ejectBusyV154 = false;
+            LastEjectResultForTestV154 = res;
+            if (res != null && res.Ok)
+            {
+                lastSdEjectedSafelyV154 = true;
+                string root = string.IsNullOrEmpty(res.Root) ? "SD card" : res.Root;
+                if (connCoreV1438.State == ConnKindV1438.Sd)
+                {
+                    // Flip the header right away: Wi-Fi fallback if the Switch answers over FTP, otherwise Offline.
+                    bool ftp = false;
+                    try
+                    {
+                        var pr = ProbeConnectionV1438(ConnKindV1438.Ftp, "", connCoreV1438.FtpEndpoint, lastKnownIp);
+                        ftp = pr != null && pr.FtpTargetKnown && pr.FtpReachable;
+                        if (ftp) connCoreV1438.NoteFtp(pr.FtpEndpoint);
+                    }
+                    catch { ftp = false; }
+                    if (!ftp) connCoreV1438.NoteOffline();
+                    lastSeenConnKindV154 = ConnKindV1438.Sd;   // let the transition handler write the safe-eject confirmation
+                    ApplyConnMonitorUiV1438(null);
+                }
+                if (busyText != null) { busyText.Text = "✓ " + SafeEjectSdV154.SuccessMessage(root); busyText.Foreground = Green; }
+                try { AppendLog("Eject SD: " + SafeEjectSdV154.SuccessMessage(root)); } catch { }
+            }
+            else
+            {
+                string msg = res != null && !string.IsNullOrEmpty(res.Message) ? res.Message : SafeEjectSdV154.FailMessage(ActiveSdRootV154());
+                if (busyText != null) { busyText.Text = msg; busyText.Foreground = Amber; }
+                try { AppendLog("Eject SD: " + msg); } catch { }
+            }
+            UpdateEjectSdButtonV154();
+        }
+    }
+}

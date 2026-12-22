@@ -284,12 +284,13 @@ namespace SwitchAutoUpdater
                 while ((!hookCalled || wiz.LastBannerInstallResultForTest == null) && DateTime.Now < dl) PumpMs(wiz, 25);
                 PumpMs(wiz, 80);
                 bool turnedGreen = banner.StatusTitleForTest.Contains("RCM Detected");
-                bool hiddenWhenReady = !banner.InstallButtonVisibleForTest;
+                // v1.5.4: once libusbK is installed the banner keeps Install APX Driver available for reinstall / repair.
+                bool hiddenWhenReady = banner.InstallButtonVisibleForTest && banner.InstalledBadgeVisibleForTestV154;
                 fakeDev = null; banner.SetDetected(null);
                 bool hiddenWhenWaiting = !banner.InstallButtonVisibleForTest;
                 check("8. Pinned orange 'APX Connected — Driver Needed' banner shows a clickable Install APX Driver button on Step 1, runs the one-click installer and updates live to green",
                     visibleStep1 && hookCalled && wiz.LastBannerInstallResultForTest != null && wiz.LastBannerInstallResultForTest.Ok && turnedGreen && hiddenWhenReady && hiddenWhenWaiting,
-                    "visibleStep1=" + visibleStep1 + " hook=" + hookCalled + " green=" + turnedGreen + " hiddenReady=" + hiddenWhenReady + " hiddenWaiting=" + hiddenWhenWaiting);
+                    "visibleStep1=" + visibleStep1 + " hook=" + hookCalled + " green=" + turnedGreen + " repairBtnAndBadgeWhenReady=" + hiddenWhenReady + " hiddenWaiting=" + hiddenWhenWaiting);
 
                 // 9. Step 2 GIFs + jig link
                 fakeDev = null;

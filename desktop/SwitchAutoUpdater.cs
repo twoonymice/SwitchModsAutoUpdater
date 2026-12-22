@@ -1321,6 +1321,7 @@ namespace SwitchAutoUpdater
             checkRequestTimer.Tick += (s, e) => PollCheckRequestAsync();
             checkRequestTimer.Start();
             InitConnMonitorV1438();   // v1.4.38: live background Switch connection / offline monitor
+            InitEjectSdV154();        // v1.5.4: "Eject SD" button next to the connection label
         }
 
         // v1.4.23: Instant offline-first hydration from local cache (switch/smash) with "Loading…" on online columns.
@@ -2415,6 +2416,7 @@ namespace SwitchAutoUpdater
         {
             busy = on;
             busyText.Text = on ? ("⏳ " + what + "…") : "";
+            UpdateEjectSdButtonV154();   // v1.5.4: never allow ejecting mid-operation
             ApplyBusyButtonStatesV1435();   // v1.4.35: only gray out the buttons that actually conflict with the current scan / write
         }
 
@@ -3176,9 +3178,24 @@ namespace SwitchAutoUpdater
             new BackupsDialog(this, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after restore", null, false); }).ShowDialog();
         }
 
-        void OpenConnectGuide()
+        void OpenConnectGuide() { OpenConnectGuide(-1); }
+
+        // v1.5.4: initialPath >= 0 selects that How to Connect? tab (0 = Wi-Fi (FTP)).
+        ConnectGuideDialog lastConnectGuideV154;
+        public ConnectGuideDialog LastConnectGuideForTestV154 { get { return lastConnectGuideV154; } }
+        internal void OpenConnectGuide(int initialPath)
         {
             var dlg = new ConnectGuideDialog(this, () => OpenSettings(), () => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false), () => OpenStarter(), () => OpenStartUnmoddedWizard(0), () => OpenStartUnmoddedWizard(2));
+            lastConnectGuideV154 = dlg;
+            if (initialPath >= 0) dlg.SelectPathForTest(initialPath);
+            if (isTestMode || Program.SelfTestRunV1422)
+            {
+                dlg.Owner = null;
+                dlg.ShowInTaskbar = false; dlg.ShowActivated = false; dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+                dlg.Left = -32000; dlg.Top = -32000; dlg.Opacity = 0;
+                dlg.Show();
+                return;
+            }
             dlg.ShowDialog();
         }
 

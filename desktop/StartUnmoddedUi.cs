@@ -62,6 +62,11 @@ namespace SwitchAutoUpdater
             {
                 try { OpenStarter(); } catch { }
             };
+            // v1.5.4: "Set Up Wi-Fi (How to Connect?)" on Step 4 closes the wizard and opens How to Connect? on the Wi-Fi (FTP) tab.
+            dlg.OnOpenWifiConnectGuideV154 = () =>
+            {
+                Dispatcher.BeginInvoke(new Action(() => { try { OpenConnectGuide(0); } catch { } }));
+            };
             // v1.5.4: Done on Step 4 closes the wizard and makes the main window pick up the detected Switch SD card
             // (immediate background connection check + a normal scan when the main window is idle).
             dlg.OnDoneV154 = root =>
@@ -112,6 +117,10 @@ namespace SwitchAutoUpdater
         readonly TextBlock title;
         readonly TextBlock detail;
         readonly Button installBtn;   // v1.5.1: "Install APX Driver" right inside the pinned orange banner (every step)
+        readonly TextBlock installedBadgeV154;   // v1.5.4: green "already installed (libusbK)" beside the banner's Install APX Driver
+        public bool InstalledBadgeVisibleForTestV154 { get { return installedBadgeV154 != null && installedBadgeV154.Visibility == Visibility.Visible; } }
+        public string InstalledBadgeTextForTestV154 { get { return installedBadgeV154 != null ? installedBadgeV154.Text : ""; } }
+        public TextBlock InstalledBadgeForTestV154 { get { return installedBadgeV154; } }
 
         public bool IsDetected { get; private set; }
         public Button InstallDriverButtonForTest { get { return installBtn; } }
@@ -178,11 +187,36 @@ namespace SwitchAutoUpdater
             bst.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(5)));
             installBtn.Resources.Add(typeof(Border), bst);
             installBtn.Click += (s, e) => { var h = InstallDriverRequested; if (h != null) h(); };
-            Grid.SetColumn(installBtn, 2);
-            row.Children.Add(installBtn);
+            installedBadgeV154 = new TextBlock
+            {
+                Text = DriverStatusPanel.InstalledBadgeTextV154,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)),
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0),
+                Visibility = Visibility.Collapsed,
+                ToolTip = "The libusbK APX driver (TegraRcmGUI-compatible) is installed on this PC. Install APX Driver stays available to reinstall or repair it."
+            };
+            var btnColV154 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            btnColV154.Children.Add(installedBadgeV154);
+            btnColV154.Children.Add(installBtn);
+            Grid.SetColumn(btnColV154, 2);
+            row.Children.Add(btnColV154);
 
             Child = row;
             SetDetected(null);
+        }
+
+        // v1.5.4: same rule as the Inject Payload dialog (ApxLibusbKInstalledV154): connected libusbK device, or
+        // disconnected PC whose previously seen APX device uses the libusbK service and libusbK.dll is present.
+        public void RefreshInstalledBadgeV154(RcmDeviceInfo dev)
+        {
+            if (installedBadgeV154 == null) return;
+            bool installed = ApxLibusbKInstalledV154.IsInstalled(dev);
+            installedBadgeV154.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            // Keep the banner's Install APX Driver available for reinstall / repair when libusbK is already installed.
+            if (installed && !bannerInstallBusy) installBtn.Visibility = Visibility.Visible;
         }
 
         public void SetDetected(RcmDeviceInfo device)
@@ -240,6 +274,10 @@ namespace SwitchAutoUpdater
         readonly ScrollViewer wizardScroll;
         readonly Button backBtn, nextBtn, cancelBtn;
         Button doneBtnV154;
+        Button setupWifiBtnV154;
+        public Button SetupWifiButtonForTestV154 { get { return setupWifiBtnV154; } }
+        public bool WifiGuideClickedV154 { get; private set; }
+        public Action OnOpenWifiConnectGuideV154;
         public Button DoneButtonForTestV154 { get { return doneBtnV154; } }
         public bool DoneClickedV154 { get; private set; }
         public Action<string> OnDoneV154;
@@ -414,6 +452,7 @@ namespace SwitchAutoUpdater
             var dev = new RcmDeviceInfo { Description = "Nintendo APX (RCM) device (VID 0955, PID 7321)", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
             if (rcmIndicator != null) rcmIndicator.SetDetected(dev);
             UpdateDriverPanels(dev);
+            RefreshInstalledBadgesV154(dev);
             RefreshNav();
         }
 
@@ -615,6 +654,7 @@ namespace SwitchAutoUpdater
             sp.Children.Add(comboNote);
 
             driverPanelStep2 = new DriverStatusPanel(() => PollDevices());
+            driverPanelStep2.ShowInstalledBadgeV154 = true;   // v1.5.4: same green "already installed (libusbK)" badge as the Inject Payload dialog
             sp.Children.Add(driverPanelStep2);
 
             sp.Children.Add(new TextBlock
@@ -759,6 +799,7 @@ namespace SwitchAutoUpdater
             injectStatusText = new TextBlock { Text = "Ready. Click Inject Hekate once the pinned banner at the top is green.", Foreground = Muted, TextWrapping = TextWrapping.Wrap };
             bsp.Children.Add(injectStatusText);
             driverPanelStep3 = new DriverStatusPanel(() => PollDevices());
+            driverPanelStep3.ShowInstalledBadgeV154 = true;   // v1.5.4: same green "already installed (libusbK)" badge as the Inject Payload dialog
             bsp.Children.Add(driverPanelStep3);
             box.Child = bsp;
             sp.Children.Add(box);
@@ -804,6 +845,31 @@ namespace SwitchAutoUpdater
             sp.Children.Add(card);
 
             sp.Children.Add(BodyText("Note: on a brand-new blank SD card, Hekate may boot in its text-only menu — navigate with Volume +/- and Power to USB Tools → SD Card."));
+
+            // v1.5.4: compact callout offering the Wi-Fi (FTP) guide next.
+            var wifiCalloutV154 = new Border
+            {
+                Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 4), BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0x33, 0x42))
+            };
+            var wifiRowV154 = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            wifiRowV154.Children.Add(new TextBlock
+            {
+                Text = "Want to manage mods wirelessly over Wi-Fi next?", Foreground = Fg, FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0)
+            });
+            setupWifiBtnV154 = MakeBtn("Set Up Wi-Fi (How to Connect?)", false);
+            setupWifiBtnV154.ToolTip = "Closes this wizard and opens How to Connect? on the Wi-Fi (FTP) tab.";
+            setupWifiBtnV154.Click += (s, e) =>
+            {
+                WifiGuideClickedV154 = true;
+                Close();
+                if (OnOpenWifiConnectGuideV154 != null) { try { OnOpenWifiConnectGuideV154(); } catch { } }
+            };
+            wifiRowV154.Children.Add(setupWifiBtnV154);
+            wifiCalloutV154.Child = wifiRowV154;
+            sp.Children.Add(wifiCalloutV154);
             return sp;
         }
 
@@ -902,6 +968,7 @@ namespace SwitchAutoUpdater
             if (dev != null) rcmSeen = true;
             if (rcmIndicator != null) rcmIndicator.SetDetected(dev);
             UpdateDriverPanels(dev);
+            RefreshInstalledBadgesV154(dev);
             if (stepIndex == 3)
             {
                 string sdRoot = PostHekateSd.FindSdRoot();
@@ -996,6 +1063,17 @@ namespace SwitchAutoUpdater
                     SyncBannerInstallState();
                 }));
             });
+        }
+
+        // v1.5.4: refresh the green "already installed (libusbK)" badge beside every Install APX Driver in the wizard
+        // (pinned banner + Step 2 + Step 3 driver panels) on open, on live RCM refresh, and after an install finishes.
+        public void PollDevicesForTestV154() { PollDevices(); }
+
+        void RefreshInstalledBadgesV154(RcmDeviceInfo dev)
+        {
+            if (rcmIndicator != null) rcmIndicator.RefreshInstalledBadgeV154(dev);
+            if (driverPanelStep2 != null) driverPanelStep2.RefreshInstalledBadgeV154(dev);
+            if (driverPanelStep3 != null) driverPanelStep3.RefreshInstalledBadgeV154(dev);
         }
 
         void RefreshHekatePayloadText()
