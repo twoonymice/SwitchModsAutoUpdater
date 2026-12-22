@@ -240,6 +240,15 @@ namespace SwitchAutoUpdater
             res.Target = target.Describe();
             res.StageDir = stageRoot;
             Directory.CreateDirectory(stageRoot);
+            if (target is FtpPushTarget && items != null)   // v1.5.11: ftpsrv can never be written over live Wi-Fi FTP
+            {
+                var ftpBlocked = items.Where(x => LiveFtpGuardV1511.IsFtpsrv(x.CatalogId, x.Name)).ToList();
+                if (ftpBlocked.Count > 0)
+                {
+                    items = items.Where(x => !ftpBlocked.Contains(x)).ToList();
+                    foreach (var b in ftpBlocked) { res.Items.Add(new PushItemResult { Name = b.Name, State = "skipped", Detail = "Blocked over live Wi-Fi FTP — connect via " + LiveFtpGuardV1511.SdRoute + "." }); log("Live-FTP guard: skipped " + b.Name + " (cannot overwrite the running FTP server). Use " + LiveFtpGuardV1511.SdRoute + "."); }
+                }
+            }
             SourceLinks.ReleaseCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // v1.4.8: one download per bundle release
             string work = Path.Combine(stageRoot, "_downloads");
             Directory.CreateDirectory(work);
@@ -580,6 +589,9 @@ namespace SwitchAutoUpdater
             if (MessageBox.Show(this, msg, "Confirm Push Updates to Switch", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Log("Push cancelled by user — nothing written."); return; }
             var sdTgtV159 = target as SdPushTarget;   // v1.5.9: exFAT / low free-space pre-flight check
             if (sdTgtV159 != null && !SdPreflightV159.ConfirmIfNeeded(this, sdTgtV159.LocalRoot, 0, "pushing updates")) { Log("Push cancelled at the SD card check — nothing written."); return; }
+            var guardedV1511 = LiveFtpGuardV1511.FilterPushSelection(this, target, sel, m => Log(m));   // v1.5.11: Live-FTP core system push guard
+            if (guardedV1511 == null) return;
+            sel = guardedV1511;
             Start(sel);
         }
 

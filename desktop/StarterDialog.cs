@@ -187,6 +187,15 @@ namespace SwitchAutoUpdater
             if (chosen == null) return;
             var sel = checks.Where(c => c.Key.IsChecked == true).Select(c => c.Value).ToList();
             if (sel.Count == 0) { status.Text = "Nothing is checked."; return; }
+            if (chosen.Kind == "ftp")   // v1.5.11: Live-FTP core system push guard
+            {
+                var blocked = sel.Where(x => LiveFtpGuardV1511.Classify(true, x.Category, x.CatalogId, x.Name) == LiveFtpGuardKindV1511.BlockFtpsrv).ToList();
+                sel = sel.Where(x => !blocked.Contains(x)).ToList();
+                var core = sel.Where(x => LiveFtpGuardV1511.Classify(true, x.Category, x.CatalogId, x.Name) == LiveFtpGuardKindV1511.WarnCore).ToList();
+                if (blocked.Count > 0 && core.Count == 0) MessageBox.Show(this, LiveFtpGuardV1511.BlockMessage(blocked.Select(x => x.Name)) + (sel.Count > 0 ? "\n\nThe other checked item(s) will still be installed." : ""), "ftpsrv blocked over Wi-Fi FTP", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (sel.Count == 0) { status.Text = "ftpsrv cannot be installed over Wi-Fi FTP — use " + LiveFtpGuardV1511.SdRoute + "."; return; }
+                if (core.Count > 0 && !LiveFtpGuardV1511.ConfirmCoreOverWifi(this, core.Select(x => x.Name + "  (" + x.Category + ")"), blocked.Count > 0)) { status.Text = "Cancelled — use " + LiveFtpGuardV1511.SdRoute + ". Nothing written."; return; }
+            }
             if (MessageBox.Show(this, "Install these Starter Essentials to " + chosen.Describe + "?\n\n• " + string.Join("\n• ", sel.Select(x => x.Name + (x.Installed ? " (reinstall)" : "")).ToArray()) + "\n\nExisting files being replaced are backed up automatically. Personal configs are never overwritten.", "Starter Essentials", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             installBtn.IsEnabled = false; scanBtn.IsEnabled = false;
             status.Text = "Downloading and installing…";

@@ -428,3 +428,106 @@ namespace SwitchAutoUpdater
         public ComboBox ArcProfileBoxForTestV1510 { get { return arcProfileBoxV1420; } }
     }
 }
+
+namespace SwitchAutoUpdater
+{
+    // v1.5.11: Live-FTP core system push guard.
+    public enum LiveFtpGuardKindV1511 { Allow, WarnCore, BlockFtpsrv }
+
+    public static class LiveFtpGuardV1511
+    {
+        public const string SdRoute = "Hekate → Tools → USB Tools → SD Card (or a PC SD card reader)";
+
+        public static bool IsFtpsrv(string catalogId, string name)
+        {
+            string id = (catalogId ?? "").ToLowerInvariant(), n = (name ?? "").ToLowerInvariant();
+            return id == "ftpsrv" || n.Contains("ftpsrv");
+        }
+
+        public static bool IsCoreSystem(string category, string catalogId, string name)
+        {
+            string c = (category ?? "").Trim().ToLowerInvariant();
+            string id = (catalogId ?? "").ToLowerInvariant(), n = (name ?? "").ToLowerInvariant();
+            if (c == "cfw" || c == "sysmodule" || c == "sysmodules" || c == "patches") return true;
+            if (id == "atmosphere" || id == "hekate" || id == "sys-patch" || id == "sigpatches") return true;
+            return n.Contains("atmosphère") || n.Contains("atmosphere") || n.Contains("hekate") || n.Contains("sys-patch") || n.Contains("sigpatch");
+        }
+
+        public static LiveFtpGuardKindV1511 Classify(bool isLiveFtp, string category, string catalogId, string name)
+        {
+            if (!isLiveFtp) return LiveFtpGuardKindV1511.Allow;
+            if (IsFtpsrv(catalogId, name)) return LiveFtpGuardKindV1511.BlockFtpsrv;
+            if (IsCoreSystem(category, catalogId, name)) return LiveFtpGuardKindV1511.WarnCore;
+            return LiveFtpGuardKindV1511.Allow;
+        }
+
+        public static bool IsLiveFtpTarget(IPushTarget t) { return t is FtpPushTarget; }
+
+        public static string BlockMessage(IEnumerable<string> blocked)
+        {
+            return "ftpsrv cannot be updated over live Wi-Fi FTP, because that would overwrite the FTP server that is running the transfer.\n\nBlocked: " + string.Join(", ", blocked.ToArray())
+                + "\n\nPlease connect the SD card via " + SdRoute + " and push ftpsrv again.";
+        }
+
+        public static string WarnMessage(IEnumerable<string> core, bool anyRemoved)
+        {
+            return "You are about to push core system files over live Wi-Fi FTP:\n\n  • " + string.Join("\n  • ", core.ToArray())
+                + "\n\nOverwriting live system files (Atmosphère, Hekate, sys-patch, sysmodules) over Wi-Fi can leave the Switch unbootable if the transfer drops mid-write."
+                + "\n\nThe safe route is to connect the SD card via " + SdRoute + "."
+                + (anyRemoved ? "\n\nftpsrv was removed from this push because it can never be updated over live Wi-Fi FTP." : "")
+                + "\n\nCancel and use the SD card instead?";
+        }
+
+        // Shows the confirmation with "Cancel / Use SD Card Instead" as the default. Returns true only for "Push over Wi-Fi Anyway".
+        public static bool ConfirmCoreOverWifi(Window owner, IEnumerable<string> core, bool anyRemoved)
+        {
+            var w = new Window
+            {
+                Title = "Core system push over Wi-Fi FTP", Width = 560, SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.NoResize, Background = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B))
+            };
+            if (owner != null && owner.IsVisible) w.Owner = owner;
+            var sp = new StackPanel { Margin = new Thickness(18) };
+            sp.Children.Add(new TextBlock { Text = WarnMessage(core, anyRemoved), Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+            var anyway = new Button { Content = "Push over Wi-Fi Anyway", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0), IsDefault = false };
+            var cancel = new Button { Content = "Cancel / Use SD Card Instead", Padding = new Thickness(12, 5, 12, 5), IsDefault = true, IsCancel = true };
+            bool ok = false;
+            anyway.Click += (s, e) => { ok = true; w.Close(); };
+            cancel.Click += (s, e) => { ok = false; w.Close(); };
+            row.Children.Add(anyway); row.Children.Add(cancel);
+            sp.Children.Add(row);
+            w.Content = sp;
+            w.Loaded += (s, e) => cancel.Focus();
+            w.ShowDialog();
+            return ok;
+        }
+
+        // Filters a Push dialog selection. Returns the items allowed to proceed, or null if the push is cancelled.
+        public static List<PushItem> FilterPushSelection(Window owner, IPushTarget target, List<PushItem> sel, Action<string> log)
+        {
+            if (!IsLiveFtpTarget(target) || sel == null) return sel;
+            var blocked = sel.Where(x => Classify(true, x.Category, x.CatalogId, x.Name) == LiveFtpGuardKindV1511.BlockFtpsrv).ToList();
+            var keep = sel.Where(x => !blocked.Contains(x)).ToList();
+            var core = keep.Where(x => Classify(true, x.Category, x.CatalogId, x.Name) == LiveFtpGuardKindV1511.WarnCore).ToList();
+            if (blocked.Count > 0)
+            {
+                if (log != null) log("Live-FTP guard: blocked " + string.Join(", ", blocked.Select(x => x.Name).ToArray()) + " over Wi-Fi FTP — use " + SdRoute + ".");
+                if (keep.Count == 0 || core.Count == 0)
+                    MessageBox.Show(owner, BlockMessage(blocked.Select(x => x.Name)) + (keep.Count > 0 ? "\n\nThe other selected item(s) will still be pushed." : ""), "ftpsrv blocked over Wi-Fi FTP", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            if (keep.Count == 0) return null;
+            if (core.Count > 0)
+            {
+                if (!ConfirmCoreOverWifi(owner, core.Select(x => x.Name + "  (" + x.Category + ")"), blocked.Count > 0))
+                {
+                    if (log != null) log("Live-FTP guard: core system push over Wi-Fi FTP cancelled — use " + SdRoute + ". Nothing written.");
+                    return null;
+                }
+                if (log != null) log("Live-FTP guard: user chose to push core system files over Wi-Fi FTP anyway.");
+            }
+            return keep;
+        }
+    }
+}

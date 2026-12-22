@@ -155,6 +155,13 @@ namespace SwitchAutoUpdater
             Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
             if (target == null) { res.Message = "No target selected."; return res; }
             if (selected == null || selected.Count == 0) { res.Message = "Nothing selected."; return res; }
+            if ((isFtp || target is FtpPushTarget) && selected.Any(x => LiveFtpGuardV1511.IsFtpsrv(x.CatalogId ?? x.Id, x.Name)))   // v1.5.11: never overwrite the running FTP server
+            {
+                var fb = selected.Where(x => LiveFtpGuardV1511.IsFtpsrv(x.CatalogId ?? x.Id, x.Name)).ToList();
+                selected = selected.Where(x => !fb.Contains(x)).ToList();
+                foreach (var b in fb) { res.Failed.Add(b.Name + ": blocked over live Wi-Fi FTP — use " + LiveFtpGuardV1511.SdRoute); log(b.Name + ": blocked over live Wi-Fi FTP — use " + LiveFtpGuardV1511.SdRoute); }
+                if (selected.Count == 0) { res.Message = "ftpsrv cannot be installed over live Wi-Fi FTP."; return res; }
+            }
 
             string work = Path.Combine(Path.GetTempPath(), "sua_starter_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);

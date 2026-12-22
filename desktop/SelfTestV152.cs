@@ -1840,6 +1840,36 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("47. v1.5.11 Step 4 overlay option", false, ex.ToString()); }
             finally { if (wiz47 != null) try { wiz47.Close(); } catch { } OverlayInstallOptionV1511.Include = true; }
 
+
+            // ---------- 48. v1.5.11 Live-FTP core system push guard ----------
+            try
+            {
+                var A = LiveFtpGuardKindV1511.Allow; var W = LiveFtpGuardKindV1511.WarnCore; var B = LiveFtpGuardKindV1511.BlockFtpsrv;
+                bool ftpBlock = LiveFtpGuardV1511.Classify(true, "Sysmodule", "ftpsrv", "ftpsrv") == B;
+                bool ftpCore = LiveFtpGuardV1511.Classify(true, "CFW", "atmosphere", "Atmosphère") == W
+                    && LiveFtpGuardV1511.Classify(true, "CFW", "hekate", "Hekate") == W
+                    && LiveFtpGuardV1511.Classify(true, "Patches", "sys-patch", "sys-patch") == W
+                    && LiveFtpGuardV1511.Classify(true, "Patches", "sigpatches", "sigpatches") == W
+                    && LiveFtpGuardV1511.Classify(true, "Sysmodule", "sys-clk", "sys-clk") == W
+                    && LiveFtpGuardV1511.Classify(true, "Sysmodule", "nx-ovlloader", "nx-ovlloader") == W;
+                bool ftpRegular = LiveFtpGuardV1511.Classify(true, "Overlay", "switchupdater-ovl", "SwitchUpdater Overlay") == A
+                    && LiveFtpGuardV1511.Classify(true, "Overlay", "ultrahand", "Ultrahand Overlay") == A
+                    && LiveFtpGuardV1511.Classify(true, "Smash Plugin", "arcropolis", "ARCropolis") == A
+                    && LiveFtpGuardV1511.Classify(true, "Homebrew App", "hb-jksv", "JKSV") == A
+                    && LiveFtpGuardV1511.Classify(true, "Game Mod", "", "Some Smash mod") == A;
+                bool sdAll = true;
+                foreach (var t in new[] { new[] { "Sysmodule", "ftpsrv", "ftpsrv" }, new[] { "CFW", "atmosphere", "Atmosphère" }, new[] { "CFW", "hekate", "Hekate" }, new[] { "Patches", "sys-patch", "sys-patch" }, new[] { "Sysmodule", "sys-clk", "sys-clk" }, new[] { "Overlay", "switchupdater-ovl", "SwitchUpdater Overlay" }, new[] { "Smash Plugin", "arcropolis", "ARCropolis" } })
+                    if (LiveFtpGuardV1511.Classify(false, t[0], t[1], t[2]) != A) sdAll = false;
+                bool targetDetect = !LiveFtpGuardV1511.IsLiveFtpTarget(new SdPushTarget(Path.GetTempPath()));
+                string bm = LiveFtpGuardV1511.BlockMessage(new[] { "ftpsrv" });
+                string wm = LiveFtpGuardV1511.WarnMessage(new[] { "Atmosphère  (CFW)" }, false);
+                bool msgOk = bm.Contains("USB Tools") && bm.Contains("SD Card") && wm.Contains("unbootable") && wm.Contains("USB Tools");
+                check("48. v1.5.11 Live-FTP guard: ftpsrv is blocked over Wi-Fi FTP; Atmosphère / Hekate / sys-patch / sigpatches / sysmodules over Wi-Fi FTP trigger the core system warning; overlays, Smash plugins, homebrew and game mods over Wi-Fi FTP do not; everything is allowed on SD card / Hekate USB SD mode",
+                    ftpBlock && ftpCore && ftpRegular && sdAll && targetDetect && msgOk,
+                    "ftpBlock=" + ftpBlock + " ftpCore=" + ftpCore + " ftpRegular=" + ftpRegular + " sdAll=" + sdAll + " sdTargetNotFtp=" + targetDetect + " msgOk=" + msgOk);
+            }
+            catch (Exception ex) { check("48. v1.5.11 Live-FTP guard", false, ex.ToString()); }
+
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");
             File.WriteAllLines(Path.Combine(outDir, "selftest_v152.log"), log.ToArray(), Encoding.UTF8);
