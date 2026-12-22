@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.8.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.8.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -817,7 +817,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.7";
+        public const string AppVersion = "1.5.8";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1322,6 +1322,7 @@ namespace SwitchAutoUpdater
             checkRequestTimer.Start();
             InitConnMonitorV1438();   // v1.4.38: live background Switch connection / offline monitor
             InitEjectSdV154();        // v1.5.4: "Eject SD" button next to the connection label
+            InitAfterInjectionRefreshV158();   // v1.5.8
         }
 
         // v1.4.23: Instant offline-first hydration from local cache (switch/smash) with "Loading…" on online columns.
@@ -1590,7 +1591,9 @@ namespace SwitchAutoUpdater
             bundleBtnTop.Padding = new Thickness(9, 2, 9, 2);
             bundleBtnTop.Margin = new Thickness(0);
             bundleBtnTop.HorizontalAlignment = HorizontalAlignment.Stretch;
-            bundleBtnTop.Foreground = Muted;
+            // v1.5.8: darker blue so Offline Push reads as deeper than the brighter blue Push Updates to Switch.
+            bundleBtnTop.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x4D, 0x8C));
+            bundleBtnTop.Foreground = Brushes.White;
             bundleBtnTop.ToolTip = "Offline Push: save the latest files to a ready-to-copy SD card folder on this PC, or push them directly to a Switch SD card via USB / card reader.";
             sideBtnCol.Children.Add(bundleBtnTop);
             sideBtnCol.Children.Add(BuildStartUnmoddedButton());
@@ -1639,7 +1642,7 @@ namespace SwitchAutoUpdater
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
             var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
-            hbText = MakeText("Smash Heartbeat: checking…", 12, Muted); hbText.Margin = new Thickness(0, 0, 16, 0);
+            hbText = MakeText("Smash Heartbeat: checking…", 12, Red);   // v1.5.8: unknown = red until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
             checkedText = MakeText("Last Checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
             pingedText = MakeText("Last Pinged: —", 12, Muted); pingedText.Margin = new Thickness(0, 0, 16, 0);
             sourcesText = MakeText("Sources: local list", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
@@ -4035,29 +4038,33 @@ namespace SwitchAutoUpdater
                 int r = online ? Heartbeat.Check(ip) : -1;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    if (!linkOnline || r < 0)
-                    {
-                        hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)";
-                        hbText.Foreground = Muted;
-                    }
-                    else if (r == 1)
-                    {
-                        hbText.Text = "Smash Heartbeat: Smash Running — plugin push paused";
-                        hbText.Foreground = Amber;
-                    }
-                    else
-                    {
-                        hbText.Text = "Smash Heartbeat: Home Menu / Safe to push";
-                        hbText.Foreground = Green;
-                    }
+                    ApplyHeartbeatResultV158(linkOnline, r);
                     hbBusy = false;
                 }));
             });
         }
 
+        // v1.5.8: while the Switch is not connected, never show cached firmware / SSBU values.
+        bool versionsNotDetectedV158;
+        bool versionsAwaitFreshV158;
+        internal void ApplyDisconnectedVersionBadgesV158()
+        {
+            versionsNotDetectedV158 = true;
+            if (fwBadgeText != null) { fwBadgeText.Text = "Switch firmware: Not detected"; fwBadgeText.Foreground = Red; fwBadgeText.ToolTip = "No Switch connection detected. The firmware version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
+            if (ssbuBadgeText != null) { ssbuBadgeText.Text = "SSBU: Not detected"; ssbuBadgeText.Foreground = Red; ssbuBadgeText.ToolTip = "No Switch connection detected. The SSBU version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
+        }
+        internal void ClearDisconnectedVersionBadgesV158()
+        {
+            // Keep "Not detected" until a fresh scan reports versions (UpdateVersionBadges clears the flag).
+            versionsNotDetectedV158 = false;
+            versionsAwaitFreshV158 = true;
+        }
+
         void UpdateVersionBadges(ConsoleVersions cv)
         {
             consoleVersions = cv;
+            versionsAwaitFreshV158 = false;
+            if (versionsNotDetectedV158 || isSwitchDisconnectedV152) { ApplyDisconnectedVersionBadgesV158(); return; }
             LastConsoleVersions = cv;
             fwBadgeText.Text = cv.HosBadge();
             fwBadgeText.Foreground = cv.Hos.Length == 0 ? Muted : (cv.HosNewerAvailable ? Amber : Green);

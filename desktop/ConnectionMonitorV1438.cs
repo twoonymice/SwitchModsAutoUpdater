@@ -382,7 +382,7 @@ namespace SwitchAutoUpdater
                 SetLink(false, null);
                 EnterDisconnectedListStateV152();   // v1.5.2: clear stale rows on both pages & show red disconnected state
                 linkText.ToolTip = "Switch offline — last checked " + DateTime.Now.ToString("h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + " by the background connection monitor";
-                if (hbText != null) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Muted; }
+                if (hbText != null) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Red; }   // v1.5.8
             }
             ConnMonitorUiUpdatesV1438++;
             NoteConnUiStateForEjectV154();   // v1.5.4: Eject SD button visibility + unexpected SD removal reminder

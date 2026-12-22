@@ -126,6 +126,7 @@ namespace SwitchAutoUpdater
             {
                 isSwitchDisconnectedV152 = true;
                 UpdateDisconnectedListUiV152();
+                Loaded += (s, e) => { if (isSwitchDisconnectedV152) ApplyDisconnectedVersionBadgesV158(); };   // v1.5.8: badges exist after construction
             }
 
             return tableBorderV152;
@@ -148,6 +149,7 @@ namespace SwitchAutoUpdater
             BuildFilterPills();
             RefreshGridView();
             UpdateDisconnectedListUiV152();
+            ApplyDisconnectedVersionBadgesV158();   // v1.5.8
         }
 
         public void ExitDisconnectedListStateV152(bool triggerRescan)
@@ -155,6 +157,7 @@ namespace SwitchAutoUpdater
             bool wasDisconnected = isSwitchDisconnectedV152;
             isSwitchDisconnectedV152 = false;
             UpdateDisconnectedListUiV152();
+            ClearDisconnectedVersionBadgesV158();   // v1.5.8
             if (triggerRescan && wasDisconnected && allRows.Count == 0 && !busy && !scanLoading && !isTestMode && !Program.SelfTestRunV1422)
             {
                 bool isSmash = activePage == AppPage.Smash;

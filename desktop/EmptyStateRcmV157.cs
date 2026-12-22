@@ -89,6 +89,7 @@ namespace SwitchAutoUpdater
             emptyRcmInjectBtnV157.Click += (s, e) => { try { OpenInjectPayloadDialog(); } catch { } };
             btnRow.Children.Add(emptyRcmInstallBtnV157);
             btnRow.Children.Add(emptyRcmInjectBtnV157);
+            AddQuickInjectButtonV158(btnRow);   // v1.5.8: adaptive quick-inject button to the left of Inject Payload
             Grid.SetRow(btnRow, 1);
             Grid.SetColumn(btnRow, 0);
             Grid.SetColumnSpan(btnRow, 2);
@@ -96,7 +97,7 @@ namespace SwitchAutoUpdater
 
             emptyRcmPanelV157 = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C)),
+                Background = new SolidColorBrush(Color.FromArgb(0x80, 0x1E, 0x22, 0x2C)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x45, 0x36, 0x3A)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
@@ -179,6 +180,7 @@ namespace SwitchAutoUpdater
             emptyRcmInjectBtnV157.Background = ready ? EmptyRcmGreenV157 : EmptyRcmGrayBgV157;
             emptyRcmInjectBtnV157.Foreground = ready ? Brushes.White : EmptyRcmGrayFgV157;
             emptyRcmInjectBtnV157.Cursor = ready ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+            SetQuickInjectEnabledV158(ready);   // v1.5.8: quick-inject button mirrors the same ready / disabled states
         }
 
         void ApplyEmptyRcmStateV157(RcmDeviceInfo dev)
@@ -186,7 +188,7 @@ namespace SwitchAutoUpdater
             if (emptyRcmPanelV157 == null) return;
             if (dev == null)
             {
-                emptyRcmPanelV157.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C));
+                emptyRcmPanelV157.Background = new SolidColorBrush(Color.FromArgb(0x80, 0x1E, 0x22, 0x2C));
                 emptyRcmPanelV157.BorderBrush = new SolidColorBrush(Color.FromRgb(0x45, 0x36, 0x3A));
                 emptyRcmDotV157.Fill = new SolidColorBrush(Color.FromRgb(0xD9, 0x3B, 0x3B));
                 emptyRcmTitleV157.Text = EmptyRcmNotDetectedV157;
@@ -198,7 +200,7 @@ namespace SwitchAutoUpdater
             }
             else if (RcmDriverStates.IsReady(dev.Driver))
             {
-                emptyRcmPanelV157.Background = new SolidColorBrush(Color.FromRgb(0x17, 0x29, 0x22));
+                emptyRcmPanelV157.Background = new SolidColorBrush(Color.FromArgb(0x80, 0x17, 0x29, 0x22));
                 emptyRcmPanelV157.BorderBrush = new SolidColorBrush(Color.FromRgb(0x2F, 0x8F, 0x62));
                 emptyRcmDotV157.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C));
                 emptyRcmTitleV157.Text = EmptyRcmReadyV157;
@@ -210,7 +212,7 @@ namespace SwitchAutoUpdater
             }
             else
             {
-                emptyRcmPanelV157.Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x24, 0x18));
+                emptyRcmPanelV157.Background = new SolidColorBrush(Color.FromArgb(0x80, 0x2B, 0x24, 0x18));
                 emptyRcmPanelV157.BorderBrush = new SolidColorBrush(Color.FromRgb(0xB8, 0x82, 0x2E));
                 emptyRcmDotV157.Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
                 emptyRcmTitleV157.Text = "RCM detected — APX driver needed";

@@ -1304,12 +1304,13 @@ namespace SwitchAutoUpdater
             RefreshNav();
             Task.Factory.StartNew(() =>
             {
-                string payload = !string.IsNullOrEmpty(customPayloadPath) ? customPayloadPath : InjectPayloadCatalog.FindHekate();
-                if (payload.Length == 0)
+                string payload;
+                if (!string.IsNullOrEmpty(customPayloadPath)) payload = customPayloadPath;
+                else
                 {
-                    Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = "Downloading the latest official Hekate payload…"; }));
-                    try { Payloads.Fetch(null); } catch { }
-                    payload = InjectPayloadCatalog.FindHekate();
+                    // v1.5.8: check GitHub for the latest Hekate first (short timeout, falls back to the cached .bin offline).
+                    Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = "Checking for updates…"; if (rcmIndicator != null) rcmIndicator.SetBannerDetailV155("Checking for updates…"); }));
+                    payload = HekateFreshnessV158.EnsureLatestOrCached(null);
                 }
                 InjectResult res;
                 if (payload.Length == 0)
@@ -1318,6 +1319,7 @@ namespace SwitchAutoUpdater
                     res = PayloadInjector.Inject(payload, msg => Dispatcher.BeginInvoke(new Action(() => { injectStatusText.Text = msg; if (rcmIndicator != null) rcmIndicator.SetBannerDetailV155(msg); })));
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    HekateFreshnessV158.NotifyInjectionCompleted();   // v1.5.8
                     injectBusy = false;
                     SetBannerInjectBusyV155(false);
                     injectProgress.Visibility = Visibility.Collapsed;
@@ -1326,6 +1328,7 @@ namespace SwitchAutoUpdater
                     RefreshHekatePayloadText();
                     if (res.Ok)
                     {
+                        try { LastPayloadV158.RecordSuccess(string.IsNullOrEmpty(customPayloadPath) ? "hekate" : "custom", payload); } catch { }   // v1.5.8
                         hekateInjected = true;
                         injectStatusText.Text = res.Message + " Check the Switch screen for Hekate.";
                         injectStatusText.Foreground = Green;
@@ -1346,9 +1349,11 @@ namespace SwitchAutoUpdater
 
         public InjectResult InjectHekateSyncForTest(string payloadPath)
         {
+            if (string.IsNullOrEmpty(customPayloadPath) && LastPayloadV158.IsHekatePath(payloadPath)) { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) payloadPath = fresh; }
             var res = PayloadInjector.Inject(payloadPath, null);
+            HekateFreshnessV158.NotifyInjectionCompleted();
             LastInjectResultForTest = res;
-            if (res.Ok) hekateInjected = true;
+            if (res.Ok) { hekateInjected = true; try { LastPayloadV158.RecordSuccess(string.IsNullOrEmpty(customPayloadPath) ? "hekate" : "custom", payloadPath); } catch { } }
             injectStatusText.Text = res.Message;
             RefreshNav();
             return res;
@@ -1565,15 +1570,18 @@ namespace SwitchAutoUpdater
         {
             if (busy || payloadList.SelectedIndex < 0 || payloadList.SelectedIndex >= payloadChoices.Count) return;
             string path = payloadChoices[payloadList.SelectedIndex].Path;
+            bool isHekateChoiceV158 = payloadChoices[payloadList.SelectedIndex].Kind == "hekate";
             busy = true;
             progress.Visibility = Visibility.Visible;
             downloadBtn.IsEnabled = false;
             RefreshInjectEnabled();
-            statusText.Text = "Injecting " + Path.GetFileName(path) + "…";
+            statusText.Text = isHekateChoiceV158 ? "Checking for updates…" : "Injecting " + Path.GetFileName(path) + "…";
             statusText.Foreground = Muted;
             Task.Factory.StartNew(() =>
             {
+                if (isHekateChoiceV158) { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) path = fresh; }   // v1.5.8
                 var res = PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { statusText.Text = msg; })));
+                HekateFreshnessV158.NotifyInjectionCompleted();
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     busy = false;
@@ -1581,6 +1589,7 @@ namespace SwitchAutoUpdater
                     downloadBtn.IsEnabled = true;
                     statusText.Text = res.Message;
                     statusText.Foreground = res.Ok ? Green : Amber;
+                    if (res.Ok) { try { LastPayloadV158.RecordSuccess(null, path); } catch { } }   // v1.5.8: remember last injected payload
                     RefreshInjectEnabled();
                 }));
             });
@@ -1590,7 +1599,11 @@ namespace SwitchAutoUpdater
         {
             if (payloadList.SelectedIndex < 0 || payloadList.SelectedIndex >= payloadChoices.Count)
                 return new InjectResult { Ok = false, Message = "No payload selected." };
-            var res = PayloadInjector.Inject(payloadChoices[payloadList.SelectedIndex].Path, null);
+            string selPathV158 = payloadChoices[payloadList.SelectedIndex].Path;
+            if (payloadChoices[payloadList.SelectedIndex].Kind == "hekate") { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) selPathV158 = fresh; }
+            var res = PayloadInjector.Inject(selPathV158, null);
+            HekateFreshnessV158.NotifyInjectionCompleted();
+            if (res.Ok) { try { LastPayloadV158.RecordSuccess(null, selPathV158); } catch { } }
             LastInjectResultForTest = res;
             statusText.Text = res.Message;
             return res;

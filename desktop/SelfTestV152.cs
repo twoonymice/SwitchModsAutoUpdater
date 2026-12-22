@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.7 (1.5.7.0)",
-                RemoteSources.AppVersion == "1.5.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.7.0",
+            check("1. App version is 1.5.8 (1.5.8.0)",
+                RemoteSources.AppVersion == "1.5.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.8.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -1163,6 +1163,157 @@ namespace SwitchAutoUpdater
             {
                 RcmDetector.DetectHookForTest = prevRcm27;
                 if (win27 != null) try { win27.Close(); } catch { }
+            }
+
+
+            // ---------- 28-31. v1.5.8 ----------
+            {
+            string prevBase28 = Program.BaseDir;
+            string prevLp28 = LastPayloadV158.OverridePathForTest;
+            var prevEnsure28 = HekateFreshnessV158.EnsureHookForTest;
+            var prevTr28 = PayloadInjector.TransportFactoryForTest;
+            var prevRcm28 = RcmDetector.DetectHookForTest;
+            MainWindow win28 = null;
+            try
+            {
+                string tmp28 = Path.Combine(outDir, "tmp_v158_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                string pdir28 = Path.Combine(tmp28, "payloads");
+                Directory.CreateDirectory(pdir28);
+                Program.BaseDir = tmp28;
+                LastPayloadV158.OverridePathForTest = Path.Combine(tmp28, "last_payload.json");
+                string hekate28 = Path.Combine(pdir28, "hekate_ctcaer_9.9.9.bin");
+                File.WriteAllBytes(hekate28, new byte[2048]);
+                string fusee28 = Path.Combine(pdir28, "fusee.bin");
+                File.WriteAllBytes(fusee28, new byte[2048]);
+                int ensureCalls28 = 0;
+                HekateFreshnessV158.EnsureHookForTest = () => { ensureCalls28++; return hekate28; };
+                var fake28 = new FakeRcmTransportStartUnmodded();
+                RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
+                PayloadInjector.TransportFactoryForTest = dev => fake28;
+
+                win28 = new MainWindow(true);
+                Hide(win28);
+                win28.Width = 1366; win28.Height = 768;
+                win28.Show(); Pump(win28);
+                win28.EnterDisconnectedListStateV152(); Pump(win28);
+                var panel28 = win28.EmptyRcmPanelForTestV157;
+                var qb = win28.EmptyRcmQuickButtonForTestV158;
+                var ib28 = win28.EmptyRcmInjectButtonForTestV157;
+                Action poll28 = () => { win28.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win28); Thread.Sleep(30); } Pump(win28); win28.UpdateLayout(); };
+
+                // 28. 50% transparent panel background
+                var pbg = panel28 != null ? panel28.Background as SolidColorBrush : null;
+                bool alpha = pbg != null && Math.Abs(pbg.Color.A - 0x80) <= 4;
+                RcmDetector.DetectHookForTest = () => null; poll28();
+                var pbg2 = panel28.Background as SolidColorBrush;
+                RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.WinUsbReady }; poll28();
+                var pbg3 = panel28.Background as SolidColorBrush;
+                RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK }; poll28();
+                var pbg4 = panel28.Background as SolidColorBrush;
+                bool alphaAll = alpha && pbg2 != null && Math.Abs(pbg2.Color.A - 0x80) <= 4 && pbg3 != null && Math.Abs(pbg3.Color.A - 0x80) <= 4 && pbg4 != null && Math.Abs(pbg4.Color.A - 0x80) <= 4;
+                check("28. v1.5.8 offline RCM detector panel background is 50% transparent (alpha ~0x80) in every detector state", alphaAll,
+                    "a1=" + (pbg != null ? pbg.Color.A.ToString() : "-") + " a2=" + (pbg2 != null ? pbg2.Color.A.ToString() : "-") + " a3=" + (pbg3 != null ? pbg3.Color.A.ToString() : "-") + " a4=" + (pbg4 != null ? pbg4.Color.A.ToString() : "-"));
+
+                // 29. adaptive quick-inject button
+                Func<bool> sideBySide = () =>
+                {
+                    if (qb == null || ib28 == null || !qb.IsVisible || !ib28.IsVisible) return false;
+                    var rq = BoundsInV155(qb, panel28); var ri = BoundsInV155(ib28, panel28);
+                    return rq.Right <= ri.Left + 0.5 && Math.Abs(rq.Top - ri.Top) < 2 && !rq.IntersectsWith(ri)
+                        && rq.Left >= -0.5 && ri.Right <= panel28.ActualWidth + 0.5;
+                };
+                bool qVisible = qb != null && qb.IsVisible;
+                bool qDefault = qb != null && Convert.ToString(qb.Content) == "Inject Hekate";
+                bool qSameSize = qb != null && ib28 != null && Math.Abs(qb.ActualHeight - ib28.ActualHeight) < 1.5 && qb.ActualHeight >= 48 && Math.Abs(qb.FontSize - ib28.FontSize) < 0.1 && qb.FontWeight == ib28.FontWeight;
+                bool qGreen = qb != null && qb.IsEnabled && IsGreenV155(qb.Background);
+                bool sbs1366 = sideBySide();
+                RcmDetector.DetectHookForTest = () => null; poll28();
+                bool qGray = qb != null && !qb.IsEnabled && IsGrayV155(qb.Background) && !ib28.IsEnabled;
+                RcmDetector.DetectHookForTest = () => new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK }; poll28();
+                LastPayloadV158.RecordSuccess("custom", fusee28);
+                win28.RefreshQuickInjectLabelForTestV158(); Pump(win28); win28.UpdateLayout();
+                bool qCustom = qb != null && Convert.ToString(qb.Content) == "Inject fusee";
+                bool persisted = File.Exists(LastPayloadV158.OverridePathForTest) && LastPayloadV158.Load() != null && LastPayloadV158.Load().Kind == "custom";
+                File.Delete(fusee28);
+                win28.RefreshQuickInjectLabelForTestV158(); Pump(win28);
+                bool qMissingFallback = qb != null && Convert.ToString(qb.Content) == "Inject Hekate";
+                File.WriteAllBytes(fusee28, new byte[2048]);
+                LastPayloadV158.RecordSuccess("hekate", hekate28);
+                win28.RefreshQuickInjectLabelForTestV158(); Pump(win28);
+                bool qHekateAgain = qb != null && Convert.ToString(qb.Content) == "Inject Hekate";
+                win28.Width = 1040; Pump(win28); win28.UpdateLayout();
+                bool sbs1040 = sideBySide();
+                win28.Width = 1366; Pump(win28); win28.UpdateLayout();
+                check("29. v1.5.8 adaptive quick-inject button sits left of the giant Inject Payload with matching height/font, gray when not ready and green when RCM+libusbK ready; defaults to 'Inject Hekate', shows 'Inject <name>' after a custom payload (persisted in last_payload.json), falls back to Hekate when the custom file is missing or Hekate was last; no overlap at 1366/1040",
+                    qVisible && qDefault && qSameSize && qGreen && sbs1366 && qGray && qCustom && persisted && qMissingFallback && qHekateAgain && sbs1040,
+                    "visible=" + qVisible + " default=" + qDefault + " sameSize=" + qSameSize + " h=" + (qb != null ? qb.ActualHeight.ToString("0.#") : "-") + " green=" + qGreen + " sbs1366=" + sbs1366 + " gray=" + qGray
+                    + " custom=" + qCustom + " persisted=" + persisted + " missingFallback=" + qMissingFallback + " hekateAgain=" + qHekateAgain + " sbs1040=" + sbs1040);
+
+                // 30. disconnected firmware / SSBU badges + heartbeat colors
+                win28.EnterDisconnectedListStateV152(); Pump(win28);
+                var fw = win28.FwBadgeForTestV158; var sb = win28.SsbuBadgeForTestV158; var hb = win28.HeartbeatTextForTestV158;
+                bool fwOff = fw.Text == "Switch firmware: Not detected" && IsRedV156(fw.Foreground);
+                bool sbOff = sb.Text == "SSBU: Not detected" && IsRedV156(sb.Foreground);
+                var cvOld = new ConsoleVersions { Hos = "23.6.0", Ssbu = "13.0.5" };
+                win28.UpdateVersionBadgesForTestV158(cvOld); Pump(win28);
+                bool staleBlocked = fw.Text == "Switch firmware: Not detected" && sb.Text == "SSBU: Not detected";
+                win28.ApplyHeartbeatResultV158(false, 0);
+                bool hbUnknown = IsRedV156(hb.Foreground);
+                win28.ApplyHeartbeatResultV158(true, -1);
+                bool hbNeg = IsRedV156(hb.Foreground);
+                win28.ApplyHeartbeatResultV158(true, 1);
+                bool hbRunning = IsRedV156(hb.Foreground);
+                win28.ApplyHeartbeatResultV158(true, 0);
+                bool hbOff = IsGreenV155(hb.Foreground);
+                check("30. v1.5.8 disconnected: 'Switch firmware: Not detected' and 'SSBU: Not detected' in red, stale values not restored; Smash heartbeat red when unknown/unreachable, red when Smash running, green when Smash off",
+                    fwOff && sbOff && staleBlocked && hbUnknown && hbNeg && hbRunning && hbOff,
+                    "fwOff=" + fwOff + " sbOff=" + sbOff + " staleBlocked=" + staleBlocked + " fw='" + fw.Text + "' ssbu='" + sb.Text + "' hbUnknown=" + hbUnknown + " hbNeg=" + hbNeg + " hbRunning=" + hbRunning + " hbOff=" + hbOff);
+
+                // 31. latest-Hekate check + post-injection refresh hook from every injection point
+                Func<int> cnt = () => win28.AfterInjectionRefreshCountForTestV158;
+                Action settle = () => { Pump(win28); Thread.Sleep(40); Pump(win28); };
+                int c0 = cnt(); int e0 = ensureCalls28;
+                win28.EnterDisconnectedListStateV152(); Pump(win28);
+                var qr = win28.QuickInjectSyncForTestV158(); settle();
+                bool quickFired = cnt() > c0 && qr != null && qr.Ok;
+                bool quickLatest = ensureCalls28 > e0;
+                bool quickBadges = fw.Text == "Switch firmware: Not detected" && IsRedV156(fw.Foreground) && sb.Text == "SSBU: Not detected" && IsRedV156(sb.Foreground);
+                c0 = cnt(); e0 = ensureCalls28;
+                var idlg28 = win28.OpenInjectPayloadDialog();
+                if (idlg28 != null) { Hide(idlg28); Pump(win28); idlg28.RefreshPayloadList(); idlg28.PayloadListForTest.SelectedItem = idlg28.PayloadListForTest.Items.Cast<PayloadChoice>().FirstOrDefault(c => c.Kind == "hekate"); }
+                var dr = idlg28 != null ? idlg28.InjectSelectedSyncForTest() : null; settle();
+                bool dlgFired = cnt() > c0 && dr != null && dr.Ok;
+                bool dlgLatest = ensureCalls28 > e0;
+                if (idlg28 != null) try { idlg28.Close(); } catch { }
+                c0 = cnt(); e0 = ensureCalls28;
+                var wiz28 = win28.OpenStartUnmoddedWizard(0);
+                if (wiz28 != null) Hide(wiz28);
+                Pump(win28);
+                var wr = wiz28 != null ? wiz28.InjectHekateSyncForTest(hekate28) : null; settle();
+                bool wizFired = cnt() > c0 && wr != null && wr.Ok;
+                bool wizLatest = ensureCalls28 > e0;
+                if (wiz28 != null) try { wiz28.Close(); } catch { }
+                // real (non-mocked) freshness helper with no network: falls back to the cached Hekate .bin
+                HekateFreshnessV158.EnsureHookForTest = null;
+                string cachedFallback = null;
+                try { cachedFallback = HekateFreshnessV158.EnsureLatestOrCached(null); } catch (Exception ex) { cachedFallback = "ERR " + ex.Message; }
+                bool fallbackOk = !string.IsNullOrEmpty(cachedFallback) && File.Exists(cachedFallback) && Path.GetFileName(cachedFallback).StartsWith("hekate", StringComparison.OrdinalIgnoreCase);
+                HekateFreshnessV158.EnsureHookForTest = () => { ensureCalls28++; return hekate28; };
+                check("31. v1.5.8 latest-Hekate check runs before Hekate injection and the post-injection fresh-fetch / cache-invalidation hook fires from the quick-inject button, Inject Payload dialog and Start from Unmodded wizard; badges stay red 'Not detected' while offline; cached Hekate .bin used when the update check cannot fetch (offline / mocked)",
+                    quickFired && quickLatest && quickBadges && dlgFired && dlgLatest && wizFired && wizLatest && fallbackOk,
+                    "quickFired=" + quickFired + " quickLatest=" + quickLatest + " quickBadges=" + quickBadges + " dlgFired=" + dlgFired + " dlgLatest=" + dlgLatest + " wizFired=" + wizFired + " wizLatest=" + wizLatest
+                    + " fallbackOk=" + fallbackOk + " fallback='" + cachedFallback + "' quickMsg='" + (qr != null ? qr.Message : "-") + "' dlgMsg='" + (dr != null ? dr.Message : "-") + "' wizMsg='" + (wr != null ? wr.Message : "-") + "'");
+            }
+            catch (Exception ex) { check("28-31. v1.5.8 checks", false, ex.ToString()); }
+            finally
+            {
+                HekateFreshnessV158.EnsureHookForTest = prevEnsure28;
+                PayloadInjector.TransportFactoryForTest = prevTr28;
+                RcmDetector.DetectHookForTest = prevRcm28;
+                LastPayloadV158.OverridePathForTest = prevLp28;
+                Program.BaseDir = prevBase28;
+                if (win28 != null) try { win28.Close(); } catch { }
+            }
             }
 
             Directory.CreateDirectory(outDir);

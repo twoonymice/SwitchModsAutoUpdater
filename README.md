@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.8
+
+- **See-through offline RCM detector.** The RCM detector panel in the "Not connected" empty list now has a 50% transparent background, while its text and buttons stay crisp.
+- **Quick-inject button next to Inject Payload.** The offline RCM panel now has a one-click button to the left of the big **Inject Payload** button. It is the same height and font, and it turns gray when RCM is not ready and green when RCM is detected with libusbK ready. By default it reads **Inject Hekate**. If your last successful injection (from any inject button) was a different `.bin`, such as `fusee.bin`, it reads **Inject fusee** instead, as long as that file still exists. Your choice is saved in `last_payload.json`. Progress, success and errors show in the panel.
+- **Always the latest Hekate.** Before Hekate is injected from any place in the app (the quick-inject button, the Inject Payload dialog, or Start from Unmodded Step 2, Step 3 and the banner), the app checks GitHub for the latest Hekate release. It gives up after a short wait and uses the saved Hekate `.bin` if you are offline. While it checks, the status line next to the inject button shows **Checking for updates…**.
+- **Fresh data after injecting.** After any payload injection, the app clears old cached Switch firmware and SSBU values and runs a new connection and remote-sources/version check. The header keeps showing red **Not detected** until the Switch actually connects, then shows freshly read values.
+- **No stale versions while offline.** When the Switch is disconnected or offline, the header shows **Switch firmware: Not detected** and **SSBU: Not detected** in red instead of old cached values.
+- **Smash heartbeat colors.** The heartbeat is green when Smash is off and red when Smash is running, unknown, unreachable or offline.
+- **Darker Offline Push.** The **Offline Push** button is now a deeper blue (`#1E4D8C`) with white text, so it stands out from the brighter blue **Push Updates to Switch** button.
+
 ## What's new in v1.5.7
 
 - **Live RCM detector in the "Not connected" empty list.** When no Switch SD card or Wi-Fi connection is detected, the empty mod list now shows a live RCM detector panel directly under the big **Get Started / Start from Unmodded Switch** and **How to Connect?** buttons. It uses the same USB RCM and libusbK detector as the Start from Unmodded wizard. It only checks while the empty state is showing, and skips checks while the window is minimized or a dialog such as Start from Unmodded or Inject Payload is open.
