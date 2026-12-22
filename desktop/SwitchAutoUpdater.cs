@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.14.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.14.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -218,8 +218,12 @@ namespace SwitchAutoUpdater
             BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
-            if (args.Length >= 1 && args[0].StartsWith("--test-", StringComparison.Ordinal)) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+            if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
+            if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
+            {
+                return SelfTestV160.Run(Path.GetFullPath(args[1]));
+            }
             if (args.Length >= 2 && args[0] == "--test-v1514")
             {
                 return SelfTestV1514.Run(Path.GetFullPath(args[1]));
@@ -821,7 +825,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.14";
+        public const string AppVersion = "1.6.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1667,7 +1671,7 @@ namespace SwitchAutoUpdater
             busyText.TextWrapping = TextWrapping.NoWrap;
             busyText.TextTrimming = TextTrimming.CharacterEllipsis;
             busyText.MaxWidth = double.PositiveInfinity;
-            busyText.Margin = new Thickness(2, 1, 0, 0);
+            busyText.Margin = new Thickness(2, 0, 0, 0);
             busyText.HorizontalAlignment = HorizontalAlignment.Left;
             busyText.Height = 16;   // always reserved: the header height never changes when a status message appears
             busyText.Tag = "status-below-push-v151";

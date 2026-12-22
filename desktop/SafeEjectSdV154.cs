@@ -223,7 +223,7 @@ namespace SwitchAutoUpdater
                     connDetailsStackV1514 = infoWrapV1514;
                     ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Right;
                     ejectGroupV154.VerticalAlignment = VerticalAlignment.Top;
-                    ejectGroupV154.Margin = new Thickness(0, 2, 16, 0);
+                    ejectGroupV154.Margin = new Thickness(0, 0, 16, 0);
                     Grid.SetRow(ejectGroupV154, 0);
                     Grid.SetColumn(ejectGroupV154, 0);
                     Grid.SetColumnSpan(ejectGroupV154, 2);
@@ -249,9 +249,9 @@ namespace SwitchAutoUpdater
                             double w = detailsW + ext - 16;
                             if (w > 40 && (double.IsNaN(ejectGroupV154.MaxWidth) || Math.Abs(ejectGroupV154.MaxWidth - w) > 0.5)) ejectGroupV154.MaxWidth = w;
                             // narrow details column: smaller connection text so the full message wraps onto fewer, shorter lines
-                            double wantFont = w < 300 ? 9.5 : 13;
+                            double wantFont = w < 300 ? 9.0 : 13;
                             if (linkText != null && Math.Abs(linkText.FontSize - wantFont) > 0.1) linkText.FontSize = wantFont;
-                            double gh = ejectGroupV154.ActualHeight + ejectGroupV154.Margin.Top + 2;
+                            double gh = ejectGroupV154.ActualHeight + ejectGroupV154.Margin.Top;
                             var m = infoWrapV1514.Margin;
                             if (gh > 4 && Math.Abs(m.Top - gh) > 0.5) infoWrapV1514.Margin = new Thickness(m.Left, gh, m.Right, m.Bottom);
                         }

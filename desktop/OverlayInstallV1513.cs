@@ -1043,6 +1043,29 @@ namespace SwitchAutoUpdater
             }
             dbBorder.Child = dbGrid;
             root.Children.Add(dbBorder);
+            // 1c. v1.6.0 Home Menu Theme Guard reminder when custom 0100000000001000 theme is detected
+            if (BootLogoAndThemeV160.HasCustomHomeMenuTheme(activeTarget))
+            {
+                var themeBorder = new System.Windows.Controls.Border
+                {
+                    Tag = "ThemeGuardBannerV160",
+                    Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x22, 0x10)),
+                    BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(7),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 12)
+                };
+                themeBorder.Child = new System.Windows.Controls.TextBlock
+                {
+                    Text = "⚠ Custom Home Menu theme detected (atmosphere/contents/0100000000001000). Clear it via Tools ▾ → Boot Logo Converter & Home Menu Theme Guard BEFORE running Daybreak to avoid a post-update boot crash!",
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFD, 0xE6, 0x8A)),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap
+                };
+                root.Children.Add(themeBorder);
+            }
 
             // 2. Local manual Daybreak instructions (ZERO web download links!)
             root.Children.Add(new System.Windows.Controls.TextBlock

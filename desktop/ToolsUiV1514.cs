@@ -67,6 +67,7 @@ namespace SwitchAutoUpdater
             add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()));
             add("RCM Dongle (update to latest Hekate)…", () => ShowToolWindowV1514(BuildDongleDialogV1514()));
             AddRound2ToolsV1514(cm);   // v1.5.14 round two tools + tray toggle
+            AddV160ToolsMenu(cm);      // v1.6.0 tools (3 compact submenus)
             cm.PlacementTarget = toolsBtnV1514;
             cm.IsOpen = true;
         }

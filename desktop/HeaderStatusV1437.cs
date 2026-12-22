@@ -28,7 +28,7 @@ namespace SwitchAutoUpdater
                 // v1.5.1: the status text is on its own line below the big button, so it may use the whole left column width.
                 if (busyText.Parent is StackPanel && ReferenceEquals(busyText.Parent, headerTitleRowV1437.Parent))
                 {
-                    double full = Math.Floor(titleW - busyText.Margin.Left - busyText.Margin.Right);
+                    double full = Math.Floor(titleW - busyText.Margin.Left - busyText.Margin.Right - 12);
                     if (full < 24) full = 24;
                     if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - full) > 0.5) busyText.MaxWidth = full;
                     SyncHeaderStatusTipV1437();
