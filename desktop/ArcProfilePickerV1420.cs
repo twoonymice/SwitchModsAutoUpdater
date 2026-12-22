@@ -105,6 +105,7 @@ namespace SwitchAutoUpdater
             arcProfileBoxV1420.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             arcProfileLabelV1420.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             UpdateNewWorkspaceButtonVisibilityV1429();   // v1.4.29
+            UpdateOfflineDisabledControlsV1510();   // v1.5.10
         }
 
         public void RefreshArcProfileChoicesV1420()

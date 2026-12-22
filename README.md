@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.10
+
+- **Offline panel no longer clipped in windowed mode.** The offline "Not connected" panel (title, onboarding buttons, RCM detector, SD-card steps and auto-inject checkbox) now has slightly tighter vertical spacing. It stays centered when there is room, and when the window is too short it lines up at the top inside a scroll area instead of being pushed past the top edge. The "Not connected" title always keeps at least 8px of space above it, for example at 1040×640, 1180×680 and 1366×768.
+- **Connection status breathing room.** The header connection status line has a little more space above and below it, without making the header taller than before.
+- **Compact toggle hidden while offline.** The **Compact** list toggle is hidden while the Switch is not connected and the mod list is not shown. It appears again once the Switch is connected.
+- **Refreshes no longer interfere.** Read-only refreshes and update checks (including the one at startup) no longer turn **⏏ Safely Eject SD Card** red with **⚠ Busy — Do Not Unplug**, and no longer keep Windows awake or trigger the close warning. Only real writes and transfers do that: Push Updates, Offline Push, installs, Fix SD Archive Bits, restoring a backup and ejecting. While the Switch is not connected, cached mods no longer fill the list area, and a refresh no longer hides the offline "Not connected" panel.
+
+- **Connection-only toolbar buttons grayed out while offline.** The **ARCropolis** profile/workspace dropdown, **+ New Workspace**, **Scan Switch / SD** (**Scan Smash / SD**) and **Push Local Plugin (.nro)…** are disabled and grayed out while no Switch connection (Wi-Fi or SD card) is detected. They are enabled again once the Switch is connected.
+
 ## What's new in v1.5.9
 
 - **No forced refresh after injecting.** Injecting a payload no longer starts an immediate connection, version or remote-sources refresh. The normal background connection monitor picks up the SD card once you mount it in Hekate. The check for the latest Hekate before injecting ("Checking for updates…", 8 second timeout, saved `.bin` used if offline) is unchanged, and the red **Not detected** firmware and SSBU badges while offline stay as they were.

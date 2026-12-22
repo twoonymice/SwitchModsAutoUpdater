@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.9.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.10.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.10.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -817,7 +817,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.9";
+        public const string AppVersion = "1.5.10";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1329,6 +1329,7 @@ namespace SwitchAutoUpdater
         // v1.4.23: Instant offline-first hydration from local cache (switch/smash) with "Loading…" on online columns.
         bool HydrateCachedRowsV1423(AppPage targetPage, bool markLoading, string cachePath = null)
         {
+            if (isSwitchDisconnectedV152) return false;   // v1.5.10: never fill the offline list area with cached mods
             var pageRows = targetPage == AppPage.Smash ? smashRows : switchRows;
             if (pageRows.Count == 0)
             {
@@ -1650,7 +1651,7 @@ namespace SwitchAutoUpdater
             appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 12, Muted); appUpdateText.Margin = new Thickness(0, 0, 16, 0);
             fwBadgeText = MakeBadge("Switch FW: checking…");
             ssbuBadgeText = MakeBadge("SSBU: checking…");
-            linkText.Margin = new Thickness(0, 0, 16, 0);
+            linkText.Margin = new Thickness(0, 2, 16, 2);   // v1.5.10: small vertical breathing room around the connection status line
             info.Children.Add(linkText);
             info.Children.Add(hbText); info.Children.Add(badgeBorders[0]); info.Children.Add(badgeBorders[1]); info.Children.Add(checkedText); info.Children.Add(pingedText);
             info.Children.Add(sourcesText); info.Children.Add(appUpdateText);
@@ -2543,12 +2544,12 @@ namespace SwitchAutoUpdater
                     {
                         if (gen != scanGeneration) return;
                         foreach (var l in log) AppendLog(l);
-                        scanLoading = false;
                         StopProgress(null);
                         scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
                         NoteConnOfflineV1438();   // v1.4.38
                         EnterDisconnectedListStateV152();   // v1.5.2
                         SetBusy(false, null);
+                        scanLoading = false;   // v1.5.10: clear after busy so a read-only scan never looks like a write
                         if (targetPage == AppPage.Switch && File.Exists(Program.ScriptPath)) RunScript(label + " (backend fallback)", fallbackArgs, true);
                         else { SetLink(false, null); AppendLog(NotConnectedMsg + ", or insert the Switch SD card into this PC."); }
                     }));
@@ -2629,9 +2630,9 @@ namespace SwitchAutoUpdater
                     }
                     UpdateOverlayBanner(true);
                     checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
-                    scanLoading = false;
                     double secs = scanWatch.Elapsed.TotalSeconds;
                     SetBusy(false, null);
+                    scanLoading = false;   // v1.5.10
                     StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
                     if (targetPage == AppPage.Smash) StartBackgroundConflictScan();
                     ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
@@ -2719,6 +2720,7 @@ namespace SwitchAutoUpdater
             AppendLog("Scan / update check cancelled by user (" + pageName + ") — background checks stopped, " + restored + " row(s) restored from cache.");
         }
 
+        public void EndScanStateForTestV1510() { SetBusy(false, null); scanLoading = false; StopProgress(null); UpdateEjectSdButtonV154(); }
         public void BeginScanStateForTestV1425(bool smash)
         {
             SwitchPageForTest(smash);
@@ -3877,7 +3879,7 @@ namespace SwitchAutoUpdater
         {
             allRows.Clear();
             if (rows != null) allRows.AddRange(rows);
-            if (allRows.Count > 0) isSwitchDisconnectedV152 = false;
+            // v1.5.10: cached / refreshed rows never take the app out of the offline state; only a real connection does.
             UpdatePushButton();
             BuildFilterPills();
             RefreshGridView();

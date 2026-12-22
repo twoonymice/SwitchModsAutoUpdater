@@ -385,6 +385,7 @@ namespace SwitchAutoUpdater
             bool smash = activePage == AppPage.Smash;
             bool haveArc = (ArcPresetReader.LastChoices != null && ArcPresetReader.LastChoices.Count > 0) || (arcProfileBoxV1420 != null && arcProfileBoxV1420.Items.Count > 0);
             newWorkspaceBtnV1429.Visibility = smash && haveArc ? Visibility.Visible : Visibility.Collapsed;
+            UpdateOfflineDisabledControlsV1510();   // v1.5.10
         }
 
         ArcWorkspaceChoice CurrentArcChoiceV1429()

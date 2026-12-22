@@ -320,16 +320,17 @@ namespace SwitchAutoUpdater
             }
             // v1.5.5: always visible in its header slot; green + enabled only while an SD card is connected and nothing is running.
             ejectSdBtnV154.Visibility = Visibility.Visible;
-            bool active = sd && !busy && !scanLoading && !externalWriteV1435 && !ejectBusyV154;
+            bool writeBusyV1510 = IsSdWriteBusyV1510;   // v1.5.10: read-only refreshes / update checks never make the eject button red
+            bool active = sd && !writeBusyV1510;
             ejectSdBtnV154.IsEnabled = active;
             // v1.5.6: 3 states - green (SD + idle), red warning (SD + busy), gray (no SD card).
-            bool busyNow0 = busy || scanLoading || externalWriteV1435 || ejectBusyV154;
+            bool busyNow0 = writeBusyV1510;
             bool redState = sd && busyNow0;
             ejectSdBtnV154.Background = active ? EjectGreenV155 : (redState ? EjectRedV156 : EjectGrayBgV155);
             ejectSdBtnV154.Foreground = (active || redState) ? Brushes.White : EjectGrayFgV155;
             ejectSdBtnV154.Cursor = active ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
             // v1.5.6: while an SD card is connected and an operation is running, show a visible amber "do not unplug" warning.
-            bool busyNow = busy || scanLoading || externalWriteV1435 || ejectBusyV154;
+            bool busyNow = writeBusyV1510;
             bool warn = sd && busyNow;
             if (warn)
             {
@@ -376,6 +377,7 @@ namespace SwitchAutoUpdater
         {
             UpdateExfatBannerV159();   // v1.5.9
             UpdateFixArchiveButtonV159();
+            ApplyBusyButtonStatesV1435();   // v1.5.10: re-evaluate toolbar (incl. offline gray-out) on connection changes
             try
             {
                 if (connCoreV1438 == null) return;
@@ -416,11 +418,15 @@ namespace SwitchAutoUpdater
             try { RequestConnCheckV1438(true); } catch { }
         }
 
+        // v1.5.10: true only while something is actually writing to / transferring with the SD card or Switch.
+        public bool IsSdWriteBusyForTestV1510 { get { return IsSdWriteBusyV1510; } }
+        internal bool IsSdWriteBusyV1510 { get { return (busy && !scanLoading) || externalWriteV1435 || ejectBusyV154; } }
+
         internal void StartEjectSdV154()
         {
             if (ejectBusyV154) return;
             if (connCoreV1438 == null || connCoreV1438.State != ConnKindV1438.Sd) return;
-            if (busy || scanLoading || externalWriteV1435) return;
+            if (IsSdWriteBusyV1510) return;   // v1.5.10
             string root = ActiveSdRootV154();
             ejectBusyV154 = true;
             UpdateSleepGuardV159();   // v1.5.9

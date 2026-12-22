@@ -124,7 +124,7 @@ namespace SwitchAutoUpdater
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(16, 12, 16, 12),
-                Margin = new Thickness(0, 18, 0, 0),
+                Margin = new Thickness(0, 12, 0, 0),   // v1.5.10
                 MinWidth = 520,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Child = grid

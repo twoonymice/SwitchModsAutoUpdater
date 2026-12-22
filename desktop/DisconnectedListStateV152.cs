@@ -3,6 +3,7 @@
 // or when ConnectionMonitorV1438 transitions to Offline), stale rows are cleared on BOTH pages and a clean
 // centered red disconnected message is shown inside the table area. Reconnecting hides it automatically.
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -19,6 +20,9 @@ namespace SwitchAutoUpdater
         TextBlock disconnectedListSubV152;
         bool isSwitchDisconnectedV152;
 
+        public bool IsSwitchDisconnectedForTestV1510 { get { return isSwitchDisconnectedV152; } }
+        public void ShowRowsForTestV1510(List<ComponentRow> rows) { ShowRows(rows); }
+        public Border CompactToggleForTestV1510 { get { return compactToggle; } }
         public Border DisconnectedListOverlayForTestV152 { get { return disconnectedListOverlayV152; } }
         public TextBlock DisconnectedListTextForTestV152 { get { return disconnectedListTitleV152; } }
         Button emptyStartBtnV155, emptyHowToBtnV155;
@@ -49,6 +53,32 @@ namespace SwitchAutoUpdater
 
         public bool IsDisconnectedListShownForTestV152 { get { return disconnectedListOverlayV152 != null && disconnectedListOverlayV152.Visibility == Visibility.Visible; } }
 
+        // v1.5.10: the offline stack (title + onboarding buttons + RCM panel) is vertically centered while it fits, but when the
+        // list area is shorter than the stack (windowed mode) it is top-aligned inside a ScrollViewer, so the "Not connected"
+        // title can never be pushed above the top edge of the list area.
+        ScrollViewer WrapEmptyStackScrollV1510(StackPanel stack)
+        {
+            var sv = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Focusable = false
+            };
+            var inner = new Grid();
+            inner.Children.Add(stack);
+            sv.Content = inner;
+            Action fit = () =>
+            {
+                double vp = sv.ViewportHeight > 0 ? sv.ViewportHeight : sv.ActualHeight;
+                inner.MinHeight = Math.Max(0, vp);
+            };
+            sv.SizeChanged += (s, e) => fit();
+            sv.ScrollChanged += (s, e) => fit();
+            return sv;
+        }
+
         UIElement WrapTableWithDisconnectedOverlayV152(DataGrid dg)
         {
             var host = new Grid();
@@ -59,7 +89,7 @@ namespace SwitchAutoUpdater
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 MaxWidth = 680,
-                Margin = new Thickness(24)
+                Margin = new Thickness(24, 14, 24, 14)   // v1.5.10: tighter vertical margins so the offline stack fits windowed mode
             };
 
             disconnectedListTitleV152 = new TextBlock
@@ -87,7 +117,7 @@ namespace SwitchAutoUpdater
             stack.Children.Add(disconnectedListSubV152);
 
             // v1.5.5: two large side-by-side onboarding buttons for new users, only in the no-connection empty state.
-            var emptyBtnsV155 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
+            var emptyBtnsV155 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };   // v1.5.10
             emptyStartBtnV155 = MakeEmptyStateButtonV155("Get Started / Start from Unmodded Switch", true);
             emptyStartBtnV155.Margin = new Thickness(0, 0, 12, 0);
             emptyStartBtnV155.ToolTip = "Start from a completely unmodded Switch: guided walkthrough for RCM, one-click APX driver install, injecting Hekate, and installing Starter Essentials.";
@@ -108,7 +138,7 @@ namespace SwitchAutoUpdater
                 Visibility = Visibility.Collapsed,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
-                Child = stack
+                Child = WrapEmptyStackScrollV1510(stack)   // v1.5.10
             };
             host.Children.Add(disconnectedListOverlayV152);
 
@@ -168,7 +198,7 @@ namespace SwitchAutoUpdater
         internal void UpdateDisconnectedListUiV152()
         {
             if (disconnectedListOverlayV152 == null || grid == null) return;
-            bool show = isSwitchDisconnectedV152 && allRows.Count == 0 && !scanLoading;
+            bool show = isSwitchDisconnectedV152;   // v1.5.10: keep the offline panel visible even while a read-only refresh runs or cached rows exist
             if (disconnectedListSubV152 != null)
             {
                 string pageName = activePage == AppPage.Smash ? "Smash Mods" : "Switch Mods";
@@ -177,6 +207,8 @@ namespace SwitchAutoUpdater
             disconnectedListOverlayV152.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
+            UpdateOfflineDisabledControlsV1510();   // v1.5.10
+            if (compactToggle != null) compactToggle.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;   // v1.5.10: hide Compact while not connected
         }
     }
 }

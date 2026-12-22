@@ -82,6 +82,7 @@ namespace SwitchAutoUpdater
             if (cancelScanBtnV1425 != null) cancelScanBtnV1425.IsEnabled = true;
             ApplyGridBusyStateV1435(mutating, scanning);
             UpdateFixArchiveButtonV159();   // v1.5.9
+            UpdateOfflineDisabledControlsV1510();   // v1.5.10
         }
 
         static IEnumerable<T> FindDescendantsV1435<T>(DependencyObject root) where T : DependencyObject

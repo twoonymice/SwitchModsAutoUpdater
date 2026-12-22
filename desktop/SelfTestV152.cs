@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.9 (1.5.9.0)",
-                RemoteSources.AppVersion == "1.5.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.9.0",
+            check("1. App version is 1.5.10 (1.5.10.0)",
+                RemoteSources.AppVersion == "1.5.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.10.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -1517,6 +1517,155 @@ namespace SwitchAutoUpdater
                 if (win33 != null) try { win33.Close(); } catch { }
             }
             }
+
+            // ---------- 37. v1.5.10 windowed-mode offline panel top clearance ----------
+            MainWindow win37 = null;
+            var prevRcm37 = RcmDetector.DetectHookForTest;
+            try
+            {
+                RcmDetector.DetectHookForTest = () => null;
+                win37 = new MainWindow(true);
+                Hide(win37);
+                win37.Show(); Pump(win37);
+                win37.EnterDisconnectedListStateV152(); Pump(win37);
+                var notes37 = new List<string>();
+                bool all37 = true;
+                var sizes37 = new[] { new Size(1040, 640), new Size(1180, 680), new Size(1366, 768) };
+                foreach (bool smash in new[] { false, true })
+                {
+                    win37.SwitchPageForTest(smash);
+                    foreach (var sz in sizes37)
+                    {
+                        win37.Width = sz.Width; win37.Height = sz.Height;
+                        Pump(win37); win37.UpdateLayout(); Pump(win37);
+                        var ov = win37.DisconnectedListOverlayForTestV152;
+                        var title = win37.DisconnectedListTextForTestV152;
+                        var lt = win37.LinkTextForTestV1438;
+                        Border container = ov;
+                        var rt = BoundsInV155(title, container);
+                        bool shown = win37.IsDisconnectedListShownForTestV152 && title.IsVisible;
+                        bool clearance = rt.Top >= 8 - 0.01;
+                        bool titleInside = rt.Top >= -0.01 && rt.Bottom <= container.ActualHeight + 0.01;
+                        // header connection status inside its header border with padding
+                        Border hdr = null;
+                        DependencyObject p = lt;
+                        while (p != null) { p = VisualTreeHelper.GetParent(p); var b = p as Border; if (b != null && b.Child is Grid || (b != null && b.Padding.Left == 12 && b.CornerRadius.TopLeft == 8)) { hdr = b; break; } }
+                        bool linkOk = lt.IsVisible && lt.ActualHeight > 0;
+                        double linkTop = -1, linkBottomGap = -1;
+                        if (hdr != null)
+                        {
+                            var rl = BoundsInV155(lt, hdr);
+                            linkTop = rl.Top; linkBottomGap = hdr.ActualHeight - rl.Bottom;
+                            linkOk = linkOk && rl.Top >= 1.5 && linkBottomGap >= 0.5 && rl.Bottom <= hdr.ActualHeight + 0.01 && lt.DesiredSize.Height - lt.Margin.Top - lt.Margin.Bottom <= lt.ActualHeight + 1.0;
+                        }
+                        var panel = win37.EmptyRcmPanelForTestV157;
+                        var qb = win37.EmptyRcmQuickButtonForTestV158;
+                        var ib = win37.EmptyRcmInjectButtonForTestV157;
+                        var sb1 = win37.EmptyStartButtonForTestV155;
+                        bool layout = true;
+                        if (panel != null && panel.IsVisible)
+                        {
+                            var rp = BoundsInV155(panel, ov);
+                            var rs = BoundsInV155(sb1, ov);
+                            layout = rp.Top >= rs.Bottom - 0.5 && rp.Left >= -0.5 && rp.Right <= ov.ActualWidth + 0.5;
+                            if (qb != null && ib != null && qb.IsVisible && ib.IsVisible) layout = layout && !BoundsInV155(qb, panel).IntersectsWith(BoundsInV155(ib, panel));
+                        }
+                        bool ok = shown && clearance && titleInside && linkOk && layout;
+                        all37 = all37 && ok;
+                        notes37.Add((smash ? "Smash" : "Switch") + "@" + sz.Width + "x" + sz.Height + ": ok=" + ok + " shown=" + shown + " titleTop=" + rt.Top.ToString("0.#") + " titleInside=" + titleInside + " linkTop=" + linkTop.ToString("0.#") + " linkBottomGap=" + linkBottomGap.ToString("0.#") + " linkOk=" + linkOk + " layout=" + layout + " hdrFound=" + (hdr != null));
+                    }
+                }
+                // Compact toggle hidden while disconnected, shown again when connected (both pages)
+                var ct37 = win37.CompactToggleForTestV1510;
+                var compactNotes = new List<string>();
+                bool compactOk = ct37 != null;
+                foreach (bool smash in new[] { false, true })
+                {
+                    win37.SwitchPageForTest(smash);
+                    win37.EnterDisconnectedListStateV152(); Pump(win37);
+                    bool hiddenOff = ct37 != null && ct37.Visibility != Visibility.Visible;
+                    win37.ConnCoreForTestV1438.NoteSd("F:\\"); win37.ApplyConnMonitorUiForTestV1438(); Pump(win37);
+                    win37.ExitDisconnectedListStateV152(false); Pump(win37);
+                    bool shownOn = ct37 != null && ct37.Visibility == Visibility.Visible;
+                    compactOk = compactOk && hiddenOff && shownOn;
+                    compactNotes.Add((smash ? "Smash" : "Switch") + ": hiddenOffline=" + hiddenOff + " shownConnected=" + shownOn);
+                }
+                check("38. v1.5.10 Compact list toggle is hidden while the Switch is not connected and the mod list is not shown, and visible again once connected (Switch + Smash pages)", compactOk, string.Join(" | ", compactNotes.ToArray()));
+                check("37. v1.5.10 windowed mode (1040x640, 1180x680, 1366x768; Switch + Smash pages): offline 'Not connected' title stays inside the list area with >= 8px top clearance and is never clipped, header connection status keeps padding above and below, onboarding buttons and RCM panel laid out without overlap",
+                    all37, string.Join(" | ", notes37.ToArray()));
+            }
+            catch (Exception ex) { check("37. v1.5.10 windowed-mode offline panel", false, ex.ToString()); }
+            finally
+            {
+                RcmDetector.DetectHookForTest = prevRcm37;
+                if (win37 != null) try { win37.Close(); } catch { }
+            }
+
+            // ---------- 39. v1.5.10 read-only refresh never turns Safely Eject red; offline list not taken over by cached mods ----------
+            MainWindow win39 = null;
+            try
+            {
+                win39 = new MainWindow(true);
+                Hide(win39);
+                win39.Show(); Pump(win39);
+                var core39 = win39.ConnCoreForTestV1438;
+                core39.NoteSd("F:\\"); win39.ApplyConnMonitorUiForTestV1438(); Pump(win39); win39.UpdateLayout();
+                win39.BeginScanStateForTestV1425(false); Pump(win39); win39.UpdateLayout();
+                bool scanNotRed = !win39.EjectBusyWarningShownForTestV156 && !win39.IsSdWriteBusyForTestV1510;
+                bool scanNoSleep = !win39.SleepGuardActiveForTestV159;
+                win39.EndScanStateForTestV1510(); Pump(win39);
+                win39.SetBusyForTestV1438(true); Pump(win39); win39.UpdateLayout();
+                bool writeRed = win39.EjectBusyWarningShownForTestV156 && win39.IsSdWriteBusyForTestV1510;
+                win39.SetBusyForTestV1438(false); Pump(win39);
+                // disconnected: cached rows must not take over the offline panel
+                core39.NoteOffline(); win39.ApplyConnMonitorUiForTestV1438(); Pump(win39);
+                win39.EnterDisconnectedListStateV152(); Pump(win39);
+                win39.ShowRowsForTestV1510(new List<ComponentRow> { new ComponentRow { Component = "Cached mod" } }); Pump(win39); win39.UpdateLayout();
+                bool offlineKept = win39.IsDisconnectedListShownForTestV152 && win39.IsSwitchDisconnectedForTestV1510;
+                win39.BeginScanStateForTestV1425(false); Pump(win39); win39.UpdateLayout();
+                bool offlineDuringScan = win39.IsDisconnectedListShownForTestV152;
+                win39.SetBusyForTestV1438(false); Pump(win39);
+                check("39. v1.5.10 read-only refresh / Check for Updates does not turn Safely Eject SD Card red or hold the sleep guard, while an actual write does turn it red; while disconnected, cached mods or a refresh never take over the offline 'Not connected' panel",
+                    scanNotRed && scanNoSleep && writeRed && offlineKept && offlineDuringScan,
+                    "scanNotRed=" + scanNotRed + " scanNoSleep=" + scanNoSleep + " writeRed=" + writeRed + " offlineKept=" + offlineKept + " offlineDuringScan=" + offlineDuringScan);
+            }
+            catch (Exception ex) { check("39. v1.5.10 refresh / eject", false, ex.ToString()); }
+            finally { if (win39 != null) try { win39.Close(); } catch { } }
+
+            // ---------- 40. v1.5.10 offline gray-out of connection-dependent toolbar controls ----------
+            MainWindow win40 = null;
+            try
+            {
+                win40 = new MainWindow(true);
+                Hide(win40);
+                win40.Show(); Pump(win40);
+                win40.SwitchPageForTest(true); Pump(win40);
+                var core40 = win40.ConnCoreForTestV1438;
+                var notes40 = new List<string>();
+                bool all40 = true;
+                Action<string, bool> chk = (label, wantEnabled) =>
+                {
+                    var scan = win40.ScanButtonForTestV1510; var nw = win40.NewWorkspaceButtonForTestV1510; var arc = win40.ArcProfileBoxForTestV1510; var pl = win40.PushLocalPluginButtonForTestV1510;
+                    bool s1 = scan != null && scan.IsEnabled == wantEnabled;
+                    bool n1 = nw != null && nw.IsEnabled == wantEnabled;
+                    bool a1 = arc != null && arc.IsEnabled == wantEnabled;
+                    bool p1 = pl != null && pl.IsEnabled == wantEnabled;
+                    all40 = all40 && s1 && n1 && a1 && p1;
+                    notes40.Add(label + ": scan=" + s1 + " newWorkspace=" + n1 + " arcropolis=" + a1 + " pushLocalPlugin=" + p1);
+                };
+                core40.NoteOffline(); win40.ApplyConnMonitorUiForTestV1438(); win40.EnterDisconnectedListStateV152(); Pump(win40);
+                chk("offline", false);
+                core40.NoteSd("F:\\"); win40.ApplyConnMonitorUiForTestV1438(); win40.ExitDisconnectedListStateV152(false); Pump(win40);
+                chk("sd", true);
+                core40.NoteOffline(); win40.ApplyConnMonitorUiForTestV1438(); win40.EnterDisconnectedListStateV152(); Pump(win40);
+                chk("offlineAgain", false);
+                core40.NoteFtp("192.168.1.50:5000"); win40.ApplyConnMonitorUiForTestV1438(); win40.ExitDisconnectedListStateV152(false); Pump(win40);
+                chk("wifi", true);
+                check("40. v1.5.10 ARCropolis dropdown, + New Workspace, Scan Smash / SD and Push Local Plugin are disabled/grayed out while no Switch connection (Wi-Fi or SD) is detected, and enabled again when connected via SD or Wi-Fi",
+                    all40, string.Join(" | ", notes40.ToArray()));
+            }
+            catch (Exception ex) { check("40. v1.5.10 offline toolbar gray-out", false, ex.ToString()); }
+            finally { if (win40 != null) try { win40.Close(); } catch { } }
 
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");

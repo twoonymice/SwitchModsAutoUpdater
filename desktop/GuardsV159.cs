@@ -216,7 +216,7 @@ namespace SwitchAutoUpdater
         public CheckBox AutoInjectCheckForTestV159 { get { return autoInjectCheckV159; } }
         public bool SleepGuardActiveForTestV159 { get { return SleepGuardV159.Active; } }
 
-        internal bool OperationActiveV159 { get { return busy || externalWriteV1435 || ejectBusyV154; } }
+        internal bool OperationActiveV159 { get { return IsSdWriteBusyV1510; } }   // v1.5.10: write/transfer operations only
 
         internal void InitGuardsV159()
         {
@@ -386,5 +386,43 @@ namespace SwitchAutoUpdater
         }
 
         public void ResetExfatCheckForTestV159() { exfatCheckedRootV159 = ""; UpdateExfatBannerV159(); }
+    }
+}
+
+namespace SwitchAutoUpdater
+{
+    public partial class MainWindow
+    {
+        // v1.5.10: connection-dependent Smash/Switch toolbar controls are grayed out while no Switch (Wi-Fi FTP or SD) is connected.
+        internal bool SwitchConnectedV1510 { get { return connCoreV1438 != null && connCoreV1438.State != ConnKindV1438.Offline; } }
+
+        bool offlineDisabledV1510;
+        internal void UpdateOfflineDisabledControlsV1510()
+        {
+            try
+            {
+                bool online = SwitchConnectedV1510 && !isSwitchDisconnectedV152;
+                bool freeV1510 = !busy && !scanLoading && !externalWriteV1435;
+                foreach (var b in new[] { scanBtn, newWorkspaceBtnV1429, pushLocalPluginBtn })
+                {
+                    if (b == null) continue;
+                    if (!online) b.IsEnabled = false;
+                    else if (offlineDisabledV1510 && freeV1510) b.IsEnabled = true;
+                }
+                offlineDisabledV1510 = !online;
+                if (arcProfileBoxV1420 != null)
+                {
+                    arcProfileBoxV1420.IsEnabled = online;
+                    arcProfileBoxV1420.Opacity = online ? 1.0 : 0.45;
+                }
+                if (arcProfileLabelV1420 != null) arcProfileLabelV1420.Opacity = online ? 1.0 : 0.45;
+            }
+            catch { }
+        }
+
+        public Button ScanButtonForTestV1510 { get { return scanBtn; } }
+        public Button NewWorkspaceButtonForTestV1510 { get { return newWorkspaceBtnV1429; } }
+        public Button PushLocalPluginButtonForTestV1510 { get { return pushLocalPluginBtn; } }
+        public ComboBox ArcProfileBoxForTestV1510 { get { return arcProfileBoxV1420; } }
     }
 }
