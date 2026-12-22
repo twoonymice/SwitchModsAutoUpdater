@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.7
+
+- **Live RCM detector in the "Not connected" empty list.** When no Switch SD card or Wi-Fi connection is detected, the empty mod list now shows a live RCM detector panel directly under the big **Get Started / Start from Unmodded Switch** and **How to Connect?** buttons. It uses the same USB RCM and libusbK detector as the Start from Unmodded wizard. It only checks while the empty state is showing, and skips checks while the window is minimized or a dialog such as Start from Unmodded or Inject Payload is open.
+  - **No RCM:** red **RCM not detected**, with "Plug in your Switch while in RCM mode to inject a payload."
+  - **RCM without libusbK:** amber **RCM detected — APX driver needed**, with an **Install APX Driver** button that runs the same one-click installer as the wizard.
+  - **RCM with libusbK ready:** green **RCM detected (libusbK ready)**.
+  - The big **Inject Payload** button in the panel is always visible. It is grayed out and disabled until RCM is detected with libusbK ready, then turns bright green and enabled. Clicking it opens the Inject Payload dialog.
+  - The whole panel hides together with the empty state once a Switch SD card or Wi-Fi connection is detected.
+
 ## What's new in v1.5.6
 
 - **Header connection status shows its full message again.** In 1.5.5 the SD / Wi-Fi connection status in the header was cut off to a few characters. The width limit for that label was measured from the small row holding the label, and that row shrinks to fit the label, so the limit kept shrinking on every layout pass (down to about 38px). The connection status (with **Change Target**) now sits on its own bottom row of the header, next to the green status text, spanning the left and middle header columns. Long messages show in full on one line, and a very long message wraps onto a second line instead of being cut off. The full text is also in the tooltip. The header stays compact (about 110px, under the 112px limit, at 1366px) on both the Switch Mods and Smash Mods pages.

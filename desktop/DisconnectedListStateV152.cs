@@ -99,6 +99,7 @@ namespace SwitchAutoUpdater
             emptyBtnsV155.Children.Add(emptyStartBtnV155);
             emptyBtnsV155.Children.Add(emptyHowToBtnV155);
             stack.Children.Add(emptyBtnsV155);
+            stack.Children.Add(BuildEmptyRcmPanelV157());   // v1.5.7: live RCM detector + giant Inject Payload button
 
             disconnectedListOverlayV152 = new Border
             {
@@ -172,6 +173,7 @@ namespace SwitchAutoUpdater
             }
             disconnectedListOverlayV152.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
         }
     }
 }

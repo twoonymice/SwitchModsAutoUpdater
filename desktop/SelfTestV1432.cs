@@ -108,7 +108,7 @@ namespace SwitchAutoUpdater
                 GbThumbnails.DisableLoading = true;
 
                 check("1. App version is 1.4.32 (1.4.32.0)",
-                    RemoteSources.AppVersion == "1.5.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.6.0",
+                    RemoteSources.AppVersion == "1.5.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.7.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // 2. embedded resource

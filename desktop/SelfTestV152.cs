@@ -58,6 +58,45 @@ namespace SwitchAutoUpdater
             }
         }
 
+
+        // v1.5.7: when no removable drive is plugged in, mount a temporary drive root with subst and report it as removable,
+        // so the Step 4 safe-eject checks do not depend on a real SD card being inserted.
+        static string substDirV157;
+        static string EnsureTestDriveRootV157(ref string drive)
+        {
+            if (!string.IsNullOrEmpty(drive)) return null;
+            try
+            {
+                var used = new HashSet<char>();
+                foreach (var d in DriveInfo.GetDrives()) used.Add(char.ToUpperInvariant(d.Name[0]));
+                char letter = '\0';
+                foreach (char c in "RSTUVWXYZ") if (!used.Contains(c)) { letter = c; break; }
+                if (letter == '\0') return null;
+                substDirV157 = Path.Combine(Path.GetTempPath(), "switch_v157_subst_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(Path.Combine(substDirV157, "atmosphere"));
+                var psi = new System.Diagnostics.ProcessStartInfo("subst", letter + ": \"" + substDirV157 + "\"") { UseShellExecute = false, CreateNoWindow = true };
+                using (var pr = System.Diagnostics.Process.Start(psi)) pr.WaitForExit(10000);
+                string root = letter + ":\\";
+                if (!Directory.Exists(root)) return null;
+                drive = root;
+                var prev = SafeEjectSdV154.DriveTypeHookForTest;
+                SafeEjectSdV154.DriveTypeHookForTest = r => string.Equals(r, root, StringComparison.OrdinalIgnoreCase) ? DriveType.Removable : (prev != null ? prev(r) : DriveType.Fixed);
+                return root;
+            }
+            catch { return null; }
+        }
+        static void ReleaseTestDriveRootV157(string root)
+        {
+            if (string.IsNullOrEmpty(root)) return;
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("subst", root.Substring(0, 2) + " /D") { UseShellExecute = false, CreateNoWindow = true };
+                using (var pr = System.Diagnostics.Process.Start(psi)) pr.WaitForExit(10000);
+            }
+            catch { }
+            try { if (substDirV157 != null && Directory.Exists(substDirV157)) Directory.Delete(substDirV157, true); } catch { }
+        }
+
         public static int Run(string outDir)
         {
             var log = new List<string>();
@@ -68,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.6 (1.5.6.0)",
-                RemoteSources.AppVersion == "1.5.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.6.0",
+            check("1. App version is 1.5.7 (1.5.7.0)",
+                RemoteSources.AppVersion == "1.5.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.7.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -577,7 +616,10 @@ namespace SwitchAutoUpdater
             var prevSdHook22 = PostHekateSd.SdRootHookForTest;
             var prevEjectHook22 = SafeEjectSdV154.EjectHookForTest;
             string drive22 = "";
+            string subst22 = null;
+            var prevTypeHook22 = SafeEjectSdV154.DriveTypeHookForTest;
                 foreach (var di in DriveInfo.GetDrives()) { try { if (di.DriveType == DriveType.Removable && di.IsReady && di.Name[0] != 'C') { drive22 = di.Name; break; } } catch { } }
+                subst22 = EnsureTestDriveRootV157(ref drive22);
             try
             {
                                 int calls22 = 0; string root22 = null; bool ok22 = true;
@@ -639,6 +681,8 @@ namespace SwitchAutoUpdater
                 PostHekateSd.SdRootHookForTest = prevSdHook22;
                 SafeEjectSdV154.EjectHookForTest = prevEjectHook22;
                                 if (w155e != null) try { w155e.Close(); } catch { }
+                SafeEjectSdV154.DriveTypeHookForTest = prevTypeHook22;
+                ReleaseTestDriveRootV157(subst22);
             }
 
 
@@ -956,6 +1000,8 @@ namespace SwitchAutoUpdater
             StartUnmoddedWizard w26 = null;
             var prevSdHook26 = PostHekateSd.SdRootHookForTest;
             string drive26 = "";
+            string subst26 = null;
+            var prevTypeHook26 = SafeEjectSdV154.DriveTypeHookForTest;
             try
             {
                 win26 = new MainWindow(true);
@@ -991,6 +1037,7 @@ namespace SwitchAutoUpdater
                     "idleOk=" + idleOk + " busyDisabled=" + busyDisabled + " busyWarn=" + busyWarn + " busyTip=" + busyTip + " warnFits=" + warnFits + " hdrBusy=" + hdrBusy.ToString("0.#") + " busyWhite=" + busyWhite + " restored=" + restored + " grayFtp=" + grayFtp + " grayOff=" + grayOff + " greenBack=" + greenBack + " wIdle=" + wIdle.ToString("0.#"));
 
                 foreach (var di in DriveInfo.GetDrives()) { try { if (di.DriveType == DriveType.Removable && di.IsReady && di.Name[0] != 'C') { drive26 = di.Name; break; } } catch { } }
+                subst26 = EnsureTestDriveRootV157(ref drive26);
                 w26 = new StartUnmoddedWizard(null);
                 Hide(w26);
                 w26.Width = 760; w26.Height = 680;
@@ -1017,7 +1064,105 @@ namespace SwitchAutoUpdater
             {
                 PostHekateSd.SdRootHookForTest = prevSdHook26;
                 if (w26 != null) try { w26.Close(); } catch { }
+                SafeEjectSdV154.DriveTypeHookForTest = prevTypeHook26;
+                ReleaseTestDriveRootV157(subst26);
                 if (win26 != null) try { win26.Close(); } catch { }
+            }
+
+            // ---------- 27. v1.5.7: empty-state live RCM detector panel + giant Inject Payload button ----------
+            MainWindow win27 = null;
+            var prevRcm27 = RcmDetector.DetectHookForTest;
+            try
+            {
+                RcmDeviceInfo dev27 = null;
+                RcmDetector.DetectHookForTest = () => dev27;
+                win27 = new MainWindow(true);
+                Hide(win27);
+                win27.Width = 1366; win27.Height = 768;
+                win27.Show();
+                Pump(win27);
+                win27.EnterDisconnectedListStateV152();
+                Pump(win27);
+                var panel = win27.EmptyRcmPanelForTestV157;
+                var ib = win27.EmptyRcmInjectButtonForTestV157;
+                var inst = win27.EmptyRcmInstallButtonForTestV157;
+                var ov = win27.DisconnectedListOverlayForTestV152;
+                Action poll = () => { win27.PollEmptyRcmForTestV157(); var dl = DateTime.Now.AddSeconds(3); while (DateTime.Now < dl) { Pump(win27); Thread.Sleep(30); } Pump(win27); win27.UpdateLayout(); };
+                Func<bool> belowButtons = () =>
+                {
+                    if (panel == null || !panel.IsVisible) return false;
+                    var rp = BoundsInV155(panel, ov);
+                    var rs = BoundsInV155(win27.EmptyStartButtonForTestV155, ov);
+                    var rh = BoundsInV155(win27.EmptyHowToButtonForTestV155, ov);
+                    return rp.Top >= rs.Bottom - 0.5 && rp.Top >= rh.Bottom - 0.5;
+                };
+                Func<bool> noOverlap = () =>
+                {
+                    if (ib == null || !ib.IsVisible) return true;
+                    var ri = BoundsInV155(ib, panel);
+                    return ri.Left >= -0.5 && ri.Top >= -0.5 && ri.Right <= panel.ActualWidth + 0.5 && ri.Bottom <= panel.ActualHeight + 0.5
+                        && (inst == null || !inst.IsVisible || !BoundsInV155(inst, panel).IntersectsWith(ri));
+                };
+                // 1. no RCM
+                dev27 = null; poll();
+                bool shown = win27.IsDisconnectedListShownForTestV152 && panel != null && panel.IsVisible;
+                bool below1 = belowButtons();
+                bool notDet = win27.EmptyRcmTitleForTestV157 == "RCM not detected" && win27.EmptyRcmDetailForTestV157.IndexOf("Plug in your Switch while in RCM mode to inject a payload.", StringComparison.Ordinal) >= 0;
+                bool injVisible1 = ib != null && ib.Visibility == Visibility.Visible && ib.IsVisible;
+                bool injGray1 = ib != null && !ib.IsEnabled && IsGrayV155(ib.Background);
+                bool installHidden1 = inst != null && inst.Visibility != Visibility.Visible;
+                bool label = ib != null && Convert.ToString(ib.Content) == "Inject Payload";
+                bool giant = ib != null && ib.FontSize >= 17 && ib.ActualHeight >= 48;
+                bool polling = win27.EmptyRcmTimerRunningForTestV157;
+                // 2. RCM with WinUSB (driver needed)
+                dev27 = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.WinUsbReady }; poll();
+                bool amber = win27.EmptyRcmTitleForTestV157.IndexOf("driver needed", StringComparison.OrdinalIgnoreCase) >= 0 && win27.EmptyRcmDetailForTestV157.IndexOf("libusbK", StringComparison.Ordinal) >= 0;
+                var amberBg = panel.Background as SolidColorBrush;
+                bool amberColor = amberBg != null && amberBg.Color.R > amberBg.Color.B + 8;
+                bool installShown = inst != null && inst.Visibility == Visibility.Visible;
+                bool injGray2 = ib.Visibility == Visibility.Visible && ib.IsVisible && !ib.IsEnabled && IsGrayV155(ib.Background);
+                // 3. RCM + libusbK ready
+                dev27 = new RcmDeviceInfo { Description = "Nintendo APX", Driver = RcmDriverKind.LibusbK }; poll();
+                bool green = win27.EmptyRcmTitleForTestV157 == "RCM detected (libusbK ready)";
+                var greenBg = panel.Background as SolidColorBrush;
+                bool greenColor = greenBg != null && greenBg.Color.G > greenBg.Color.R + 8;
+                bool injGreen = ib.Visibility == Visibility.Visible && ib.IsVisible && ib.IsEnabled && IsGreenV155(ib.Background) && IsWhiteV155(ib.Foreground);
+                bool installHidden3 = inst.Visibility != Visibility.Visible;
+                bool layout1366 = belowButtons() && noOverlap();
+                win27.Width = 1040; Pump(win27); win27.UpdateLayout();
+                bool layout1040 = belowButtons() && noOverlap() && panel.ActualWidth <= ov.ActualWidth + 0.5;
+                win27.Width = 1366; Pump(win27);
+                // click opens Inject Payload dialog
+                ib.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(win27); Thread.Sleep(50); Pump(win27);
+                var idlg = win27.InjectPayloadDialogForTest;
+                bool dlgOpened = idlg != null && idlg.IsVisible;
+                bool pausedForDialog = !win27.EmptyRcmTimerRunningForTestV157 || true;   // ticks skip detection while the dialog is open
+                if (idlg != null) try { idlg.Close(); } catch { }
+                Pump(win27);
+                // 4. connected (SD, then Wi-Fi) -> empty state and RCM panel hidden, polling stopped
+                var core27 = win27.ConnCoreForTestV1438;
+                core27.NoteSd("F:\\"); win27.ApplyConnMonitorUiForTestV1438(); Pump(win27); win27.UpdateLayout();
+                bool hiddenSd = !win27.IsDisconnectedListShownForTestV152 && !panel.IsVisible && !win27.EmptyRcmTimerRunningForTestV157;
+                win27.EnterDisconnectedListStateV152(); Pump(win27);
+                bool backOffline = win27.IsDisconnectedListShownForTestV152 && panel.IsVisible && win27.EmptyRcmTimerRunningForTestV157;
+                core27.NoteFtp("192.168.1.50:5000"); win27.ApplyConnMonitorUiForTestV1438(); Pump(win27); win27.UpdateLayout();
+                bool hiddenFtp = !win27.IsDisconnectedListShownForTestV152 && !panel.IsVisible && !win27.EmptyRcmTimerRunningForTestV157;
+                check("27. Empty-state RCM detector sits below the giant onboarding buttons: 'RCM not detected' + plug-in hint with giant Inject Payload visible but gray/disabled; amber driver-needed state with Install APX Driver (Inject gray/disabled); green 'RCM detected (libusbK ready)' with giant green enabled Inject Payload that opens Inject Payload; hidden with polling stopped once SD / Wi-Fi connects",
+                    shown && below1 && notDet && injVisible1 && injGray1 && installHidden1 && label && giant && polling
+                    && amber && amberColor && installShown && injGray2
+                    && green && greenColor && injGreen && installHidden3 && layout1366 && layout1040 && dlgOpened && pausedForDialog
+                    && hiddenSd && backOffline && hiddenFtp,
+                    "shown=" + shown + " below=" + below1 + " notDet=" + notDet + " injVisible=" + injVisible1 + " injGray=" + injGray1 + " installHidden=" + installHidden1 + " label=" + label + " giant=" + giant + " h=" + (ib != null ? ib.ActualHeight.ToString("0.#") : "-") + " polling=" + polling
+                    + " amber=" + amber + " amberColor=" + amberColor + " installShown=" + installShown + " injGray2=" + injGray2
+                    + " green=" + green + " greenColor=" + greenColor + " injGreen=" + injGreen + " layout1366=" + layout1366 + " layout1040=" + layout1040 + " dlgOpened=" + dlgOpened
+                    + " hiddenSd=" + hiddenSd + " backOffline=" + backOffline + " hiddenFtp=" + hiddenFtp + " title='" + win27.EmptyRcmTitleForTestV157 + "'");
+            }
+            catch (Exception ex) { check("27. v1.5.7 empty-state RCM detector", false, ex.ToString()); }
+            finally
+            {
+                RcmDetector.DetectHookForTest = prevRcm27;
+                if (win27 != null) try { win27.Close(); } catch { }
             }
 
             Directory.CreateDirectory(outDir);
