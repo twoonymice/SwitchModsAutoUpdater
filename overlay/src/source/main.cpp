@@ -11,12 +11,15 @@
 #include <ctime>
 #include <string>
 #include <vector>
+#include <cstring>
+#include <cstdlib>
+#include <malloc.h>
 
 namespace {
 
 // Guaranteed embedded version marker for desktop binary version detection (sources_catalog.json).
-static const char* const kOverlayVersion = "v1.4.15";
-static const char* const kOverlayVersionMarker = "SwitchUpdater v1.4.15";
+static const char* const kOverlayVersion = "v1.5.12";
+static const char* const kOverlayVersionMarker = "SwitchUpdater v1.5.12";
 
 static std::atomic<bool> g_requestRefresh{false};
 static bool g_nifmOk = false;
@@ -199,6 +202,152 @@ static bool writeCheckRequest() {
 }
 
 // ---------------------------------------------------------------------------
+// Reboot to Hekate Tools (USB SD Card mode) - 100% local, zero network calls.
+// Loads a Hekate payload from the SD card, patches CTCaer's official Hekate
+// Payload Storage header (boot_cfg_t at offset 0x94) in memory so Nyx opens
+// straight into USB Tools -> SD Card, hands it to Atmosphère's bpc:ams
+// SetRebootPayload (cmd 65001) and reboots via spsm.
+// ---------------------------------------------------------------------------
+static constexpr size_t kIramPayloadMaxSize = 0x24000;  // IRAM_PAYLOAD_MAX_SIZE
+static constexpr size_t kHekateBootCfgOff   = 0x94;
+
+static const char* const kHekatePayloadCandidates[] = {
+    "sdmc:/bootloader/update.bin",
+    "sdmc:/payload.bin",
+    "sdmc:/atmosphere/reboot_payload.bin",
+};
+static const char* kNyxPath = "sdmc:/bootloader/sys/nyx.bin";
+
+static bool localFileExists(const char* path) {
+    struct stat st = {};
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static bool nyxPresent() { return localFileExists(kNyxPath); }
+
+static std::string findHekatePayload() {
+    for (const char* p : kHekatePayloadCandidates) {
+        if (localFileExists(p)) return p;
+    }
+    return "";
+}
+
+static std::string resultHex(Result rc) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "0x%X", static_cast<unsigned>(rc));
+    return buf;
+}
+
+// Connect to Atmosphère's bpc:ams named port ("ams:bpc" tried as a fallback name).
+static Result connectAmsBpc(Service* out) {
+    Handle h = INVALID_HANDLE;
+    Result rc = svcConnectToNamedPort(&h, "bpc:ams");
+    if (R_FAILED(rc)) {
+        Handle h2 = INVALID_HANDLE;
+        const Result rc2 = svcConnectToNamedPort(&h2, "ams:bpc");
+        if (R_SUCCEEDED(rc2)) { h = h2; rc = rc2; }
+    }
+    if (R_SUCCEEDED(rc)) serviceCreate(out, h);
+    return rc;
+}
+
+struct HekateRebootResult {
+    bool ok = false;
+    std::string message;
+};
+
+static HekateRebootResult rebootToHekateTools() {
+    HekateRebootResult res;
+    const std::string path = findHekatePayload();
+    if (path.empty()) {
+        res.message = "No Hekate payload found (bootloader/update.bin, payload.bin, atmosphere/reboot_payload.bin)";
+        return res;
+    }
+
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (f == nullptr) {
+        res.message = "Could not open " + path;
+        return res;
+    }
+    std::fseek(f, 0, SEEK_END);
+    const long sz = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (sz <= static_cast<long>(kHekateBootCfgOff + 4) || sz > static_cast<long>(kIramPayloadMaxSize)) {
+        std::fclose(f);
+        res.message = "Invalid Hekate payload size in " + path;
+        return res;
+    }
+
+    // Page-aligned, zero-padded buffer (HIPC map-alias friendly).
+    void* raw = memalign(0x1000, kIramPayloadMaxSize);
+    if (raw == nullptr) {
+        std::fclose(f);
+        res.message = "Out of memory loading Hekate payload";
+        return res;
+    }
+    std::memset(raw, 0, kIramPayloadMaxSize);
+    u8* payload = static_cast<u8*>(raw);
+    const size_t got = std::fread(payload, 1, static_cast<size_t>(sz), f);
+    std::fclose(f);
+    if (got != static_cast<size_t>(sz)) {
+        std::free(raw);
+        res.message = "Could not read " + path;
+        return res;
+    }
+
+    const bool nyx = nyxPresent();
+    if (nyx) {
+        payload[0x94] = 0x01;  // boot_cfg: BOOT_CFG_AUTOBOOT_EN
+        payload[0x95] = 0x00;  // autoboot = 0 (force Nyx menu)
+        payload[0x96] = 0x00;  // autoboot_list = 0
+        payload[0x97] = 0x20;  // extra_cfg: EXTRA_CFG_NYX_UMS (Run UMS)
+        payload[0x98] = 0x00;  // ums: NYX_UMS_SD_CARD
+    }
+
+    Service bpc = {};
+    Result rc = connectAmsBpc(&bpc);
+    if (R_FAILED(rc)) {
+        std::free(raw);
+        res.message = "Atmosphère bpc:ams not available (" + resultHex(rc) + ")";
+        return res;
+    }
+    rc = serviceDispatch(&bpc, 65001,
+        .buffer_attrs = { SfBufferAttr_In | SfBufferAttr_HipcMapAlias },
+        .buffers = { { payload, kIramPayloadMaxSize } },
+    );
+    serviceClose(&bpc);
+    std::free(raw);
+    if (R_FAILED(rc)) {
+        res.message = "Setting reboot payload failed (" + resultHex(rc) + ")";
+        return res;
+    }
+
+    rc = spsmInitialize();
+    if (R_FAILED(rc)) {
+        res.message = "spsm unavailable (" + resultHex(rc) + ")";
+        return res;
+    }
+    rc = spsmShutdown(true);
+    spsmExit();
+    if (R_FAILED(rc)) {
+        res.message = "Reboot request failed (" + resultHex(rc) + ")";
+        return res;
+    }
+    res.ok = true;
+    res.message = nyx ? "Rebooting to Hekate USB Tools (SD Card)..."
+                      : "nyx.bin missing - rebooting to Hekate menu...";
+    return res;
+}
+
+// Update-detected prompt bookkeeping (per overlay session / status signature).
+static std::string g_hekatePromptDismissedSig;
+static bool g_hekatePromptShownOnce = false;
+static bool g_hekateConfirmFromPrompt = false;
+static std::string g_hekateConfirmSig;
+static std::string g_hekateConfirmError;
+static bool g_overlayShownAgain = false;
+
+// ---------------------------------------------------------------------------
 // D-Pad-only controls (v1.4.0):
 //   D-Pad Up / Down         : move selection
 //   Tap D-Pad Left / Right  : switch tabs (Switch Mods <-> Smash Mods)
@@ -299,6 +448,7 @@ struct UnsafeWarningItem {
 static std::vector<UnsafeWarningItem> g_pendingUnsafeWarnings;
 
 class SwitchUpdaterGui;
+class HekateRebootConfirmGui;
 
 // v1.4.15: Explicit on-console Wi-Fi / Online Safety Warning confirmation (100% D-Pad only).
 class SafetyConfirmGui : public tsl::Gui {
@@ -360,6 +510,8 @@ private:
     tsl::elm::ListItem* m_heartbeatItem = nullptr;
     tsl::elm::ListItem* m_refreshItem = nullptr;
     tsl::elm::ListItem* m_requestItem = nullptr;
+    tsl::elm::ListItem* m_hekateItem = nullptr;
+    bool m_promptChecked = false;
 
     void reloadData() {
         m_status = updater::readUpdaterStatus();
@@ -385,6 +537,36 @@ private:
     std::vector<std::string> switchPendingList() const {
         if (m_rich.present) return m_rich.switchUpdates;
         return m_status.items;
+    }
+
+    // Signature of the currently detected updates (update_status.txt items + status.json lists).
+    std::string updateSignature() const {
+        std::string sig = std::to_string(static_cast<int>(m_status.state));
+        for (const auto& i : m_status.items) sig += "|T:" + i;
+        for (const auto& i : m_rich.switchUpdates) sig += "|S:" + i;
+        for (const auto& e : m_rich.smashUpdates) sig += "|M:" + e.name + ":" + e.latest;
+        return sig;
+    }
+
+    size_t availableUpdateCount() const {
+        size_t n = switchPendingList().size();
+        n += m_rich.smashUpdates.size();
+        if (m_status.state == updater::OverallState::UpdateNeeded && n == 0) n = 1;
+        return n;
+    }
+
+    // Auto prompt: pop up when updates are detected; never again for the same
+    // status after it was dismissed (until the detected update set changes).
+    bool maybeShowHekatePrompt() {
+        if (availableUpdateCount() == 0) return false;
+        const std::string sig = updateSignature();
+        if (sig == g_hekatePromptDismissedSig) return false;
+        g_hekateConfirmFromPrompt = true;
+        g_hekateConfirmSig = sig;
+        g_hekateConfirmError.clear();
+        resetHold();
+        tsl::changeTo<HekateRebootConfirmGui>();
+        return true;
     }
 
 public:
@@ -651,6 +833,15 @@ public:
             return false;
         });
         list->addItem(requestItem);
+
+        // Reboot to Hekate Tools (USB SD Card mode) - permanent action.
+        auto* hekateItem = new tsl::elm::ListItem("Reboot to Hekate Tools", nyxPresent() ? "USB SD mode" : "Hekate menu");
+        m_hekateItem = hekateItem;
+        hekateItem->setClickListener([](u64 keys) {
+            if (keys & KEY_A) return false;
+            return false;
+        });
+        list->addItem(hekateItem);
         if (requestPending) {
             list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
                 renderer->drawString("Check requested — waiting for PC app...",
@@ -710,6 +901,13 @@ public:
             g_hold.confirm = ok ? "Check requested" : "Could not write request";
             g_hold.confirmUntilNs = now + kDpadConfirmNs;
             tsl::swapTo<SwitchUpdaterGui>();
+        } else if (f != nullptr && f == m_hekateItem) {
+            g_hekateConfirmFromPrompt = false;
+            g_hekateConfirmSig = updateSignature();
+            g_hekateConfirmError.clear();
+            resetHold();
+            tsl::changeTo<HekateRebootConfirmGui>();
+            return;
         } else if (f != nullptr && f == m_refreshItem) {
             g_hold.confirm = "Status refreshed";
             g_hold.confirmUntilNs = now + kDpadConfirmNs;
@@ -779,9 +977,17 @@ public:
     }
 
     virtual void update() override {
+        if (g_overlayShownAgain) {
+            g_overlayShownAgain = false;
+            m_promptChecked = false;
+        }
         if (g_requestRefresh.exchange(false, std::memory_order_acq_rel)) {
             tsl::swapTo<SwitchUpdaterGui>();
             return;
+        }
+        if (!m_promptChecked) {
+            m_promptChecked = true;
+            if (maybeShowHekatePrompt()) return;
         }
         const u64 nowTick = armGetSystemTick();
         const u64 elapsedNs = armTicksToNs(nowTick - m_lastAutoRefreshTick);
@@ -842,6 +1048,113 @@ bool SafetyConfirmGui::handleInput(u64 keysDown, u64 keysHeld, const HidTouchSta
     return true;
 }
 
+// Reboot to Hekate Tools confirmation (D-Pad only):
+//   Hold D-Pad RIGHT (0.6s): reboot to Hekate USB Tools SD Card mode
+//   Hold D-Pad LEFT  (0.6s): cancel / dismiss (returns to the main overlay)
+class HekateRebootConfirmGui : public tsl::Gui {
+public:
+    virtual tsl::elm::Element* createUI() override {
+        auto* frame = new DpadOverlayFrame(g_hekateConfirmFromPrompt ? "Updates Available" : "Reboot to Hekate Tools",
+                                           kOverlayVersion);
+        auto* list = new tsl::elm::List();
+
+        const bool prompt = g_hekateConfirmFromPrompt;
+        const std::string payload = findHekatePayload();
+        const bool nyx = nyxPresent();
+        const std::string err = g_hekateConfirmError;
+
+        list->addItem(new tsl::elm::CustomDrawer([prompt, payload, nyx](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+            const s32 bx = x + 4, by = y + 4, bw = w - 8, bh = h - 8;
+            renderer->drawRect(bx, by, bw, bh, renderer->a(tsl::Color(0x1, 0x3, 0x4, 0xE)));
+            renderer->drawRect(bx, by, bw, 2, renderer->a(tsl::Color(0x4, 0xD, 0xF, 0xF)));
+            renderer->drawRect(bx, by + bh - 2, bw, 2, renderer->a(tsl::Color(0x4, 0xD, 0xF, 0xF)));
+            if (prompt) {
+                renderer->drawString("Updates available \xE2\x80\x94", false, bx + 12, by + 28, 19, renderer->a(tsl::Color(0xF, 0xC, 0x3, 0xF)));
+                renderer->drawString("Reboot to Hekate Tools (USB SD Card mode)?", false, bx + 12, by + 54, 16, renderer->a(tsl::Color(0xF, 0xF, 0xF, 0xF)));
+            } else {
+                renderer->drawString("Reboot to Hekate Tools", false, bx + 12, by + 28, 19, renderer->a(tsl::Color(0x4, 0xD, 0xF, 0xF)));
+                renderer->drawString("(USB SD Card mode) now?", false, bx + 12, by + 54, 16, renderer->a(tsl::Color(0xF, 0xF, 0xF, 0xF)));
+            }
+            std::string src = payload.empty() ? "Payload: none found on SD card" : ("Payload: " + payload.substr(6));
+            renderer->drawString(src, false, bx + 12, by + 80, 14, renderer->a(payload.empty() ? tsl::Color(0xF, 0x4, 0x4, 0xF) : tsl::Color(0xB, 0xB, 0xC, 0xF)));
+            renderer->drawString(nyx ? "nyx.bin found: SD card mounts over USB automatically"
+                                     : "nyx.bin missing: boots to the normal Hekate menu",
+                                 false, bx + 12, by + 100, 14, renderer->a(nyx ? tsl::Color(0x4, 0xF, 0x6, 0xF) : tsl::Color(0xF, 0xC, 0x3, 0xF)));
+        }), 116);
+
+        list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+            renderer->drawString("Hold D-Pad RIGHT (0.6s): Reboot to Hekate Tools", false, x + 8, y + 22, 15, renderer->a(tsl::Color(0x4, 0xD, 0xF, 0xF)));
+            renderer->drawString("Hold D-Pad LEFT  (0.6s): Not now / Go Back", false, x + 8, y + 44, 15, renderer->a(tsl::Color(0x4, 0xF, 0x6, 0xF)));
+            renderer->drawString("Close any running game first. The PC app can then", false, x + 8, y + 72, 14, renderer->a(tsl::Color(0xB, 0xB, 0xC, 0xF)));
+            renderer->drawString("push updates to the SD card safely over USB.", false, x + 8, y + 90, 14, renderer->a(tsl::Color(0xB, 0xB, 0xC, 0xF)));
+        }), 104);
+
+        if (!err.empty()) {
+            auto wrapped = updater::wrapText(err, 38);
+            const s32 rowH = static_cast<s32>(16 + wrapped.size() * 19);
+            list->addItem(new tsl::elm::CustomDrawer([wrapped](tsl::gfx::Renderer* renderer, s32 x, s32 y, s32 w, s32 h) {
+                renderer->drawRect(x + 4, y + 2, w - 8, h - 4, renderer->a(tsl::Color(0x5, 0x1, 0x1, 0xC)));
+                s32 cy = y + 22;
+                for (const auto& l : wrapped) {
+                    renderer->drawString(l, false, x + 12, cy, 15, renderer->a(tsl::Color(0xF, 0xA, 0xA, 0xF)));
+                    cy += 19;
+                }
+            }), rowH);
+        }
+
+        frame->setContent(list);
+        return frame;
+    }
+
+    virtual bool handleInput(u64 keysDown, u64 keysHeld, const HidTouchState &touchPos,
+                             HidAnalogStickState joyStickPosLeft, HidAnalogStickState joyStickPosRight) override {
+        (void)touchPos; (void)joyStickPosLeft; (void)joyStickPosRight; (void)keysDown;
+        constexpr u64 kFace = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y;
+        if ((keysDown | keysHeld) & kFace) { resetHold(); return true; }
+        const bool right = (keysHeld & HidNpadButton_Right) != 0;
+        const bool left  = (keysHeld & HidNpadButton_Left) != 0;
+        const bool updown = ((keysHeld & (HidNpadButton_Up | HidNpadButton_Down)) != 0);
+        const u64 others = keysHeld & ~(HidNpadButton_Right | HidNpadButton_Left) & 0xFFFF;
+        const u64 now = armTicksToNs(armGetSystemTick());
+
+        DpadHoldDir dir = DpadHoldDir::None;
+        if (right && !left && !updown && others == 0) dir = DpadHoldDir::Right;
+        else if (left && !right && !updown && others == 0) dir = DpadHoldDir::Left;
+        if (dir == DpadHoldDir::None) { resetHold(); return true; }
+
+        if (g_hold.dir != dir) { g_hold.dir = dir; g_hold.startNs = now; g_hold.fired = false; g_hold.progress = 0.0f; }
+        if (!g_hold.fired) {
+            const u64 elapsed = (now >= g_hold.startNs) ? (now - g_hold.startNs) : 0ULL;
+            g_hold.progress = std::min(1.0f, static_cast<float>(elapsed) / static_cast<float>(kDpadHoldNs));
+            if (elapsed >= kDpadHoldNs) {
+                g_hold.fired = true;
+                g_hold.progress = 1.0f;
+                if (dir == DpadHoldDir::Right) {
+                    const HekateRebootResult rr = rebootToHekateTools();
+                    g_hold.confirm = rr.message;
+                    g_hold.confirmUntilNs = now + 4'000'000'000ULL;
+                    if (!rr.ok) {
+                        g_hekateConfirmError = rr.message;
+                        resetHold();
+                        tsl::swapTo<HekateRebootConfirmGui>();
+                    }
+                    return true;
+                }
+                // Dismiss: never re-pop for this status/session.
+                g_hekatePromptDismissedSig = g_hekateConfirmSig;
+                g_hekatePromptShownOnce = true;
+                g_hekateConfirmError.clear();
+                g_hold.confirm = "Cancelled \xE2\x80\x94 staying in HOS";
+                g_hold.confirmUntilNs = now + kDpadConfirmNs;
+                resetHold();
+                tsl::goBack();
+                return true;
+            }
+        }
+        return true;
+    }
+};
+
 class SwitchUpdaterOverlay : public tsl::Overlay {
 public:
     virtual void initServices() override {
@@ -858,6 +1171,7 @@ public:
 
     virtual void onShow() override {
         writeConsoleInfo();
+        g_overlayShownAgain = true;
         g_requestRefresh.store(true, std::memory_order_release);
         resetHold();
     }

@@ -22,3 +22,11 @@
 - D-Pad Up / Down move the selection. Hold D-Pad Right ~0.6 s activates the focused action (Refresh Status / Request PC Check). Hold D-Pad Left ~0.6 s goes back / closes the overlay.
 - A, B, X, Y are swallowed (`handleInput` returns true) and `tsl::overrideBackButton = true`, so B no longer goes back. `ult::useStickNavigation = false`, so the analog sticks never navigate.
 - A `DpadOverlayFrame` paints a D-Pad-only footer and a live hold progress bar (text bar, percentage, seconds left, smooth filling bar) over the default B Back / A OK footer.
+
+## v1.5.12 - Reboot to Hekate Tools
+- Permanent `Reboot to Hekate Tools` item under Actions (hold D-Pad Right 0.6 s opens a D-Pad-only confirmation; hold Right again reboots, hold Left cancels).
+- When the overlay detects one or more pending updates (update_status.txt items / status.json switch_updates + smash_updates), a confirmation prompt "Updates available - Reboot to Hekate Tools (USB SD Card mode)?" opens automatically. Hold D-Pad Left dismisses it, and it does not pop up again for the same detected update set.
+- Payload search order: `sdmc:/bootloader/update.bin`, `sdmc:/payload.bin`, `sdmc:/atmosphere/reboot_payload.bin`. Loaded into a 0x1000-aligned, zero-padded 0x24000-byte buffer (size must be > 0x98 and <= 0x24000).
+- If `sdmc:/bootloader/sys/nyx.bin` exists, the Hekate Payload Storage header is patched in memory: [0x94]=0x01, [0x95]=0x00, [0x96]=0x00, [0x97]=0x20, [0x98]=0x00 (Nyx USB Tools -> SD Card). Without nyx.bin the payload is left unpatched and boots to the Hekate menu.
+- Reboot path: `svcConnectToNamedPort("bpc:ams")` (fallback `ams:bpc`), command 65001 SetRebootPayload with a HIPC map-alias buffer, then `spsmInitialize()` + `spsmShutdown(true)`. Missing payload / IPC failures show an error on the confirmation screen instead of crashing.
+- 100% local SD reads, zero network calls. Reboot-to-payload is an Erista feature (Eric's V1).
