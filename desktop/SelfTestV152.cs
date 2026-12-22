@@ -38,6 +38,7 @@ namespace SwitchAutoUpdater
         }
 
 
+        static bool IsRedV156(Brush b) { var s = b as SolidColorBrush; return s != null && s.Color.R > s.Color.G + 60 && s.Color.R > s.Color.B + 60; }
         static bool IsGreenV155(Brush b) { var s = b as SolidColorBrush; return s != null && s.Color.G > s.Color.R + 40 && s.Color.G > s.Color.B + 20; }
         static bool IsWhiteV155(Brush b) { var s = b as SolidColorBrush; return s != null && s.Color.R > 230 && s.Color.G > 230 && s.Color.B > 230; }
         static bool IsGrayV155(Brush b) { var s = b as SolidColorBrush; if (s == null) return false; var c = s.Color; return Math.Abs(c.R - c.G) < 24 && Math.Abs(c.G - c.B) < 24 && c.R < 110; }
@@ -67,8 +68,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.5 (1.5.5.0)",
-                RemoteSources.AppVersion == "1.5.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.5.0",
+            check("1. App version is 1.5.6 (1.5.6.0)",
+                RemoteSources.AppVersion == "1.5.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.6.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -395,7 +396,7 @@ namespace SwitchAutoUpdater
                 bool grayOff0 = false;
                 // Busy -> disabled
                 winEj.SetBusyForTestV1438(true); Pump(winEj);
-                bool disabledBusy = eb != null && !eb.IsEnabled && eb.Visibility == Visibility.Visible && IsGrayV155(eb.Background);
+                bool disabledBusy = eb != null && !eb.IsEnabled && eb.Visibility == Visibility.Visible && IsRedV156(eb.Background);   // v1.5.6: SD + busy = red warning
                 winEj.SetBusyForTestV1438(false); Pump(winEj);
                 bool reenabled = eb != null && eb.IsEnabled;
                 // Wi-Fi -> hidden
@@ -888,6 +889,136 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("24. v1.5.5 How to Connect? Not modded yet?", false, ex.ToString()); }
             finally { if (win24 != null) try { win24.Close(); } catch { } }
+
+            // ---------- 25. v1.5.6: header connection status shows its full message (no clipping) ----------
+            MainWindow win25 = null;
+            try
+            {
+                win25 = new MainWindow(true);
+                Hide(win25);
+                win25.Show();
+                var lt = win25.LinkTextForTestV1438;
+                var core25 = win25.ConnCoreForTestV1438;
+                var hdr25 = win25.HeaderBorderForTestV1437;
+                string[] msgs = new[] {
+                    null,   // the real SD status text produced by the connection monitor
+                    "\u25cf SD card F:\\ \u2014 connected (FAT32, atmosphere + bootloader found)",
+                    "\u2713 Safely ejected F:\\ \u2014 you can unplug the SD card or close USB Tools in Hekate.",
+                    MainWindow.UnsafeSdRemovalTipV154
+                };
+                bool allOk = true; var notes25 = new List<string>();
+                foreach (bool smash in new[] { false, true })
+                {
+                    win25.SwitchPageForTest(smash);
+                    foreach (double wdt in new[] { 1366.0, 1040.0 })
+                    {
+                        win25.Width = wdt;
+                        core25.NoteSd("F:\\"); win25.ApplyConnMonitorUiForTestV1438(); Pump(win25); win25.UpdateLayout();
+                        foreach (var m in msgs)
+                        {
+                            if (m != null) lt.Text = m;
+                            Pump(win25); win25.UpdateLayout(); Pump(win25); win25.UpdateLayout();
+                            var ft = new FormattedText(lt.Text ?? "", System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(lt.FontFamily, lt.FontStyle, lt.FontWeight, lt.FontStretch), lt.FontSize, Brushes.White);
+                            double full = ft.WidthIncludingTrailingWhitespace;
+                            ft.MaxTextWidth = Math.Max(1, lt.ActualWidth);
+                            double needH = ft.Height;
+                            bool wideEnough = lt.ActualWidth + 1.0 >= Math.Min(full, lt.MaxWidth) || needH > lt.FontSize * 1.6;
+                            bool heightOk = needH <= lt.ActualHeight + 1.0;
+                            bool noTrim = lt.TextTrimming == TextTrimming.None;
+                            var rl = BoundsInV155(lt, hdr25);
+                            var rh = BoundsInV155(hdr25, hdr25);
+                            bool inHeader = rl.Left >= -0.5 && rl.Right <= hdr25.ActualWidth + 0.5 && rl.Bottom <= hdr25.ActualHeight + 0.5;
+                            bool noOv = true;
+                            foreach (var other in new FrameworkElement[] { win25.EjectSdButtonForTestV154, win25.OfflinePushButtonForTest, win25.StartFromUnmoddedButtonForTest, win25.PushUpdatesButtonForTest, win25.TargetSwitchButtonForTestV151 })
+                            {
+                                if (other == null || !other.IsVisible) continue;
+                                var ro = BoundsInV155(other, hdr25);
+                                var inter = Rect.Intersect(ro, rl);
+                                if (!inter.IsEmpty && inter.Width > 0.5 && inter.Height > 0.5) noOv = false;
+                            }
+                            double hh = hdr25.ActualHeight;
+                            bool hdrOk = wdt < 1300 || hh <= 112.5;
+                            bool tip = Equals(lt.ToolTip, lt.Text);
+                            bool ok = wideEnough && heightOk && noTrim && inHeader && noOv && hdrOk;
+                            if (!ok) allOk = false;
+                            notes25.Add((smash ? "Smash" : "Switch") + "@" + wdt + " '" + (lt.Text.Length > 28 ? lt.Text.Substring(0, 28) + "\u2026" : lt.Text) + "': w=" + lt.ActualWidth.ToString("0.#") + " full=" + full.ToString("0.#") + " h=" + lt.ActualHeight.ToString("0.#") + " needH=" + needH.ToString("0.#") + " heightOk=" + heightOk + " inHeader=" + inHeader + " noOv=" + noOv + " hdr=" + hh.ToString("0.#") + " tip=" + tip);
+                        }
+                    }
+                }
+                check("25. Header SD connection status shows its full message without clipping or overlap on Switch + Smash pages at 1366px & 1040px (header <= 112px at 1366px)",
+                    allOk, string.Join(" | ", notes25.ToArray()));
+            }
+            catch (Exception ex) { check("25. v1.5.6 header connection status clipping", false, ex.ToString()); }
+            finally { if (win25 != null) try { win25.Close(); } catch { } }
+
+            // ---------- 26. v1.5.6: busy "do not unplug" warning on the eject buttons ----------
+            MainWindow win26 = null;
+            StartUnmoddedWizard w26 = null;
+            var prevSdHook26 = PostHekateSd.SdRootHookForTest;
+            string drive26 = "";
+            try
+            {
+                win26 = new MainWindow(true);
+                Hide(win26);
+                win26.Width = 1366;
+                win26.Show();
+                Pump(win26);
+                var eb = win26.EjectSdButtonForTestV154;
+                var core26 = win26.ConnCoreForTestV1438;
+                core26.NoteSd("F:\\"); win26.ApplyConnMonitorUiForTestV1438(); Pump(win26); win26.UpdateLayout();
+                double wIdle = eb.ActualWidth;
+                bool idleOk = eb.IsEnabled && IsGreenV155(eb.Background) && win26.EjectButtonTextForTestV156 == "\u23cf Safely Eject SD Card" && !win26.EjectBusyWarningShownForTestV156;
+                win26.SetBusyForTestV1438(true); Pump(win26); win26.UpdateLayout();
+                bool busyDisabled = !eb.IsEnabled && IsRedV156(eb.Background);
+                bool busyWarn = win26.EjectBusyWarningShownForTestV156 && win26.EjectButtonTextForTestV156.IndexOf("do not unplug", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool busyTip = Convert.ToString(eb.ToolTip) == MainWindow.EjectBusyTipV156;
+                var warnTb = eb.Content as TextBlock;
+                bool warnFits = warnTb != null && warnTb.ActualWidth <= eb.ActualWidth + 0.5 && warnTb.ActualHeight <= eb.ActualHeight + 0.5;
+                double hdrBusy = win26.HeaderBorderForTestV1437.ActualHeight;
+                bool hdrOk = hdrBusy <= 112.5;
+                win26.SetBusyForTestV1438(false); Pump(win26); win26.UpdateLayout();
+                bool busyWhite = IsWhiteV155(eb.Foreground);
+                core26.NoteFtp("192.168.1.50:5000"); win26.ApplyConnMonitorUiForTestV1438(); Pump(win26);
+                bool grayFtp = !eb.IsEnabled && IsGrayV155(eb.Background) && win26.EjectButtonTextForTestV156 == "\u23cf Safely Eject SD Card";
+                core26.NoteOffline(); win26.ApplyConnMonitorUiForTestV1438(); Pump(win26);
+                bool grayOff = !eb.IsEnabled && IsGrayV155(eb.Background) && win26.EjectButtonTextForTestV156 == "\u23cf Safely Eject SD Card";
+                core26.NoteSd("F:\\"); win26.ApplyConnMonitorUiForTestV1438(); Pump(win26);
+                bool greenBack = eb.IsEnabled && IsGreenV155(eb.Background);
+                bool restored = eb.IsEnabled && IsGreenV155(eb.Background) && win26.EjectButtonTextForTestV156 == "\u23cf Safely Eject SD Card" && !win26.EjectBusyWarningShownForTestV156
+                    && Convert.ToString(eb.ToolTip).IndexOf("do not unplug", StringComparison.Ordinal) < 0;
+                check("26. While an operation runs with an SD card connected, 'Safely Eject SD Card' is grayed out + disabled and shows the visible 'Busy - do not unplug Switch or SD card' warning (tooltip explains); normal green label restored afterwards",
+                    idleOk && busyDisabled && busyWhite && busyWarn && busyTip && warnFits && hdrOk && restored && grayFtp && grayOff && greenBack,
+                    "idleOk=" + idleOk + " busyDisabled=" + busyDisabled + " busyWarn=" + busyWarn + " busyTip=" + busyTip + " warnFits=" + warnFits + " hdrBusy=" + hdrBusy.ToString("0.#") + " busyWhite=" + busyWhite + " restored=" + restored + " grayFtp=" + grayFtp + " grayOff=" + grayOff + " greenBack=" + greenBack + " wIdle=" + wIdle.ToString("0.#"));
+
+                foreach (var di in DriveInfo.GetDrives()) { try { if (di.DriveType == DriveType.Removable && di.IsReady && di.Name[0] != 'C') { drive26 = di.Name; break; } } catch { } }
+                w26 = new StartUnmoddedWizard(null);
+                Hide(w26);
+                w26.Width = 760; w26.Height = 680;
+                w26.Show();
+                Pump(w26);
+                w26.GoToStepForTest(3);
+                PostHekateSd.SdRootHookForTest = () => drive26;
+                w26.InspectSdForTest(drive26);
+                Pump(w26); w26.UpdateLayout();
+                var sb = w26.SafeEjectButtonForTestV155;
+                bool s4Idle = drive26.Length > 0 && sb.Visibility == Visibility.Visible && sb.IsEnabled && IsGreenV155(sb.Background) && !w26.Step4BusyWarningShownForTestV156;
+                w26.SetInjectBusyForTestV156(true); Pump(w26); w26.UpdateLayout();
+                bool s4Busy = !sb.IsEnabled && IsRedV156(sb.Background) && w26.Step4BusyWarningShownForTestV156 && Convert.ToString(sb.ToolTip) == MainWindow.EjectBusyTipV156;
+                bool s4Fits = sb.ActualWidth <= (sb.Parent as FrameworkElement).ActualWidth + 0.5;
+                w26.SetInjectBusyForTestV156(false); Pump(w26); w26.UpdateLayout();
+                bool s4Restored = sb.IsEnabled && IsGreenV155(sb.Background) && Convert.ToString(sb.Content) == "\u23cf Safely Eject" && !w26.Step4BusyWarningShownForTestV156
+                    && w26.EjectStatusTextForTestV155.IndexOf("do not unplug", StringComparison.Ordinal) < 0;
+                check("26b. Step 4 'Safely Eject' grays out + disables while busy and shows the 'do not unplug' warning on the SD panel, restoring the green button afterwards",
+                    s4Idle && s4Busy && s4Fits && s4Restored,
+                    "drive=" + drive26 + " s4Idle=" + s4Idle + " s4Busy=" + s4Busy + " s4Fits=" + s4Fits + " s4Restored=" + s4Restored + " status='" + w26.EjectStatusTextForTestV155 + "'");
+            }
+            catch (Exception ex) { check("26. v1.5.6 busy do-not-unplug warning", false, ex.ToString()); }
+            finally
+            {
+                PostHekateSd.SdRootHookForTest = prevSdHook26;
+                if (w26 != null) try { w26.Close(); } catch { }
+                if (win26 != null) try { win26.Close(); } catch { }
+            }
 
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");

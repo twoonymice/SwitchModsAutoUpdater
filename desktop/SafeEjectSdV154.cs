@@ -178,6 +178,52 @@ namespace SwitchAutoUpdater
         public string StatusLineForTestV154 { get { return busyText != null ? busyText.Text : ""; } }
         public const string UnsafeSdRemovalTipV154 = "SD card disconnected — tip: use ⏏ Safely Eject SD Card (or Windows Safely Remove) before unplugging to help prevent Switch SD card corruption.";
 
+        DockPanel connRowV156;
+        internal FrameworkElement ConnRowForTestV156 { get { return connRowV156; } }
+
+        // v1.5.6: the connection status label (+ Change Target) moves to a bottom row that spans the left + middle header columns,
+        // next to the green status text. The right Support/GitHub/Discord column spans both rows, so the extra row fits inside the
+        // height that column already needs and the header stays compact (<= 112px at 1366px) while long messages show in full.
+        UIElement BuildHeaderWithConnRowV156(UIElement hsGrid)
+        {
+            try
+            {
+                var hs = hsGrid as Grid;
+                if (hs == null) return hsGrid;
+                if (ejectGroupV154 == null) InitEjectSdV154();
+                if (ejectGroupV154 == null || busyText == null) return hsGrid;
+                FrameworkElement rightCol = null, leftCol = null;
+                foreach (UIElement c in hs.Children)
+                {
+                    int col = Grid.GetColumn(c);
+                    if (col == 2) rightCol = c as FrameworkElement;
+                    if (col == 0) leftCol = c as FrameworkElement;
+                }
+                var leftSp = busyText.Parent as Panel;
+                if (rightCol == null || leftSp == null || !leftSp.Children.Contains(busyText)) return hsGrid;
+                var parent = ejectGroupV154.Parent as Panel;
+                if (parent != null) parent.Children.Remove(ejectGroupV154);
+                hs.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                hs.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRowSpan(rightCol, 2);
+                leftSp.Children.Remove(busyText);
+                busyText.VerticalAlignment = VerticalAlignment.Center;
+                ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Right;
+                ejectGroupV154.VerticalAlignment = VerticalAlignment.Center;
+                ejectGroupV154.Margin = new Thickness(12, 0, 16, 0);
+                connRowV156 = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 1, 0, 0) };
+                DockPanel.SetDock(ejectGroupV154, Dock.Right);
+                connRowV156.Children.Add(ejectGroupV154);
+                connRowV156.Children.Add(busyText);
+                Grid.SetRow(connRowV156, 1);
+                Grid.SetColumn(connRowV156, 0);
+                Grid.SetColumnSpan(connRowV156, 2);
+                hs.Children.Add(connRowV156);
+                return hs;
+            }
+            catch { return hsGrid; }
+        }
+
         internal void InitEjectSdV154()
         {
             try
@@ -276,10 +322,54 @@ namespace SwitchAutoUpdater
             ejectSdBtnV154.Visibility = Visibility.Visible;
             bool active = sd && !busy && !scanLoading && !externalWriteV1435 && !ejectBusyV154;
             ejectSdBtnV154.IsEnabled = active;
-            ejectSdBtnV154.Background = active ? EjectGreenV155 : EjectGrayBgV155;
-            ejectSdBtnV154.Foreground = active ? Brushes.White : EjectGrayFgV155;
+            // v1.5.6: 3 states - green (SD + idle), red warning (SD + busy), gray (no SD card).
+            bool busyNow0 = busy || scanLoading || externalWriteV1435 || ejectBusyV154;
+            bool redState = sd && busyNow0;
+            ejectSdBtnV154.Background = active ? EjectGreenV155 : (redState ? EjectRedV156 : EjectGrayBgV155);
+            ejectSdBtnV154.Foreground = (active || redState) ? Brushes.White : EjectGrayFgV155;
             ejectSdBtnV154.Cursor = active ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+            // v1.5.6: while an SD card is connected and an operation is running, show a visible amber "do not unplug" warning.
+            bool busyNow = busy || scanLoading || externalWriteV1435 || ejectBusyV154;
+            bool warn = sd && busyNow;
+            if (warn)
+            {
+                if (!ejectBusyWarnV156)
+                {
+                    ejectBusyWarnV156 = true;
+                    ejectNormalTipV156 = ejectSdBtnV154.ToolTip;
+                    var tb = new TextBlock
+                    {
+                        Text = EjectBusyWarningV156,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = TextAlignment.Center,
+                        FontSize = 11.5,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = Brushes.White,
+                        MaxWidth = Math.Max(120, ejectSdBtnV154.ActualWidth - 16)
+                    };
+                    ejectSdBtnV154.Content = tb;
+                    ejectSdBtnV154.ToolTip = EjectBusyTipV156;
+                }
+                ejectSdBtnV154.Foreground = Brushes.White;
+            }
+            else if (ejectBusyWarnV156)
+            {
+                ejectBusyWarnV156 = false;
+                ejectSdBtnV154.Content = EjectNormalLabelV156;
+                ejectSdBtnV154.ToolTip = ejectNormalTipV156 ?? EjectNormalTipV156;
+            }
         }
+
+        bool ejectBusyWarnV156;
+        object ejectNormalTipV156;
+        const string EjectNormalLabelV156 = "\u23cf Safely Eject SD Card";
+        const string EjectNormalTipV156 = "Safely eject the Switch SD card (Windows safe removal) before unplugging it or closing USB Tools in Hekate.";
+        public const string EjectBusyWarningV156 = "⚠ Busy — Do Not Unplug";
+        public const string EjectBusyTipV156 = "Operation in progress — do not unplug your Switch or SD card until it finishes.";
+        static readonly Brush EjectRedV156 = new SolidColorBrush(Color.FromRgb(0xC9, 0x3B, 0x3B));
+        static readonly Brush EjectWarnFgV156 = new SolidColorBrush(Color.FromRgb(0xF5, 0xB8, 0x3D));
+        public bool EjectBusyWarningShownForTestV156 { get { var tb = ejectSdBtnV154 != null ? ejectSdBtnV154.Content as TextBlock : null; return ejectBusyWarnV156 && tb != null && tb.IsVisible && tb.Text == EjectBusyWarningV156; } }
+        public string EjectButtonTextForTestV156 { get { if (ejectSdBtnV154 == null) return ""; var tb = ejectSdBtnV154.Content as TextBlock; return tb != null ? tb.Text : Convert.ToString(ejectSdBtnV154.Content); } }
 
         // Called whenever the connection monitor updates the header: tracks SD -> Offline / Wi-Fi transitions.
         internal void NoteConnUiStateForEjectV154()

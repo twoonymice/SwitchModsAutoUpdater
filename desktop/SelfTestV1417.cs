@@ -55,7 +55,7 @@ namespace SwitchAutoUpdater
 
             // 1. Version
             check("1. App version is 1.4.17 (1.4.17.0)",
-                RemoteSources.AppVersion == "1.5.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.5.0",
+                RemoteSources.AppVersion == "1.5.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.6.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             string tmpRoot = Path.Combine(Path.GetTempPath(), "sua_test_v1417_" + Guid.NewGuid().ToString("N"));

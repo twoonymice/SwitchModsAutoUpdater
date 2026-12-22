@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.5.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.6.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -817,7 +817,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.5.5";
+        public const string AppVersion = "1.5.6";
 
         public class Config { public string ManifestUrl = ""; public string SelfUpdateRepo = ""; }
 
@@ -1529,7 +1529,7 @@ namespace SwitchAutoUpdater
             bgSmashMods = LoadEmbeddedImage("bg_smash_mods.jpg");
 
             // Header (v1.2.1 compact): title on the left, connection + status info spread across the right side.
-            var header = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 6) };
+            var header = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 2, 12, 1), Margin = new Thickness(0, 0, 0, 6) };   // v1.5.6: slightly tighter vertical padding keeps the header compact with the connection row
             // v1.4.7: Grid — left column (title + page switcher) is Auto-sized and never squeezed; the status info takes the rest and wraps.
             var hs = new Grid();
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1634,8 +1634,9 @@ namespace SwitchAutoUpdater
             linkText.TextAlignment = TextAlignment.Right;
             // v1.4.38: the connection label now also changes in the background; keep it on one line (ellipsis + full-text tooltip)
             // so a long "Not connected — ..." label can never wrap and grow the header on narrow windows (e.g. 1040px).
-            linkText.TextWrapping = TextWrapping.NoWrap;
-            linkText.TextTrimming = TextTrimming.CharacterEllipsis;
+            // v1.5.6: wrap instead of ellipsis so the full connection message is always shown (tooltip keeps the full text too).
+            linkText.TextWrapping = TextWrapping.Wrap;
+            linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
             var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
             hbText = MakeText("Smash Heartbeat: checking…", 12, Muted); hbText.Margin = new Thickness(0, 0, 16, 0);
@@ -1662,7 +1663,7 @@ namespace SwitchAutoUpdater
             var headerRightCol = BuildHeaderRightColumnV1432();   // v1.4.28 Support Me (Ko-fi) + v1.4.33 GitHub: MoonyTwice badge + v1.4.32 Discord: MoonySB badge
             Grid.SetColumn(headerRightCol, 2);
             hs.Children.Add(headerRightCol);
-            header.Child = hs;
+            header.Child = BuildHeaderWithConnRowV156(hs);   // v1.5.6: connection status on its own full-width row
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
             var fwHoldBanner = BuildFirmwareHoldOffBannerV150();

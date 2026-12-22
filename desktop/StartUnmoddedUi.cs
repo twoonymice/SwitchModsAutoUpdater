@@ -1072,8 +1072,41 @@ namespace SwitchAutoUpdater
             if (safeEjectBtnV155 == null) return;
             bool found = lastSd != null && lastSd.Found && stepIndex == 3;
             safeEjectBtnV155.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
-            safeEjectBtnV155.IsEnabled = found && !step4EjectBusyV155 && !injectBusy;
+            bool busy4 = step4EjectBusyV155 || injectBusy;
+            safeEjectBtnV155.IsEnabled = found && !busy4;
+            // v1.5.6: gray out while busy and show a visible amber "do not unplug" warning on the panel.
+            bool warn = found && busy4;
+            // v1.5.6: red warning while busy (SD detected), green when idle, gray otherwise.
+            safeEjectBtnV155.Background = (found && !busy4) ? Step4EjectGreenV156 : (warn ? Step4EjectRedV156 : Step4EjectGrayBgV156);
+            safeEjectBtnV155.Foreground = ((found && !busy4) || warn) ? Brushes.White : Step4EjectGrayFgV156;
+            if (warn)
+            {
+                if (!step4BusyWarnV156) { step4BusyWarnV156 = true; step4PrevStatusV156 = ejectStatusTextV155 != null ? ejectStatusTextV155.Text : ""; step4PrevBrushV156 = ejectStatusTextV155 != null ? ejectStatusTextV155.Foreground : null; step4NormalTipV156 = safeEjectBtnV155.ToolTip; }
+                safeEjectBtnV155.Content = MainWindow.EjectBusyWarningV156;
+                safeEjectBtnV155.ToolTip = MainWindow.EjectBusyTipV156;
+                ShowStep4EjectStatusV155("\u26a0 Busy \u2014 do not unplug Switch or SD card. " + MainWindow.EjectBusyTipV156, Step4EjectWarnFgV156);
+            }
+            else if (step4BusyWarnV156)
+            {
+                step4BusyWarnV156 = false;
+                safeEjectBtnV155.Content = "\u23cf Safely Eject";
+                safeEjectBtnV155.ToolTip = step4NormalTipV156;
+                if (ejectStatusTextV155 != null && (ejectStatusTextV155.Text ?? "").StartsWith("\u26a0 Busy", StringComparison.Ordinal))
+                    ShowStep4EjectStatusV155(step4PrevStatusV156, step4PrevBrushV156 ?? Muted);
+            }
         }
+
+        bool step4BusyWarnV156;
+        string step4PrevStatusV156 = "";
+        Brush step4PrevBrushV156;
+        object step4NormalTipV156;
+        static readonly Brush Step4EjectGreenV156 = new SolidColorBrush(Color.FromRgb(0x2E, 0xB8, 0x6B));
+        static readonly Brush Step4EjectGrayBgV156 = new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x38));
+        static readonly Brush Step4EjectGrayFgV156 = new SolidColorBrush(Color.FromRgb(0x7A, 0x80, 0x8C));
+        static readonly Brush Step4EjectRedV156 = new SolidColorBrush(Color.FromRgb(0xC9, 0x3B, 0x3B));
+        static readonly Brush Step4EjectWarnFgV156 = new SolidColorBrush(Color.FromRgb(0xF5, 0xB8, 0x3D));
+        public bool Step4BusyWarningShownForTestV156 { get { return step4BusyWarnV156 && ejectStatusTextV155 != null && ejectStatusTextV155.IsVisible && (ejectStatusTextV155.Text ?? "").IndexOf("do not unplug", StringComparison.Ordinal) >= 0; } }
+        public void SetInjectBusyForTestV156(bool b) { injectBusy = b; UpdateStep4SafeEjectV155(); }
 
         void ShowStep4EjectStatusV155(string text, Brush color)
         {

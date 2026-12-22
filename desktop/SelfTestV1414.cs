@@ -57,7 +57,7 @@ namespace SwitchAutoUpdater
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
-            check("1. App version is 1.4.14", RemoteSources.AppVersion == "1.5.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.5.0",
+            check("1. App version is 1.4.14", RemoteSources.AppVersion == "1.5.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.6.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------------- mock SD ----------------

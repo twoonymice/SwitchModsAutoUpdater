@@ -34,6 +34,22 @@ namespace SwitchAutoUpdater
                     SyncHeaderStatusTipV1437();
                     return;
                 }
+                // v1.5.6: the status text now shares the bottom header row with the connection label; use that row's free width.
+                if (connRowV156 != null && ReferenceEquals(busyText.Parent, connRowV156))
+                {
+                    double rowW = connRowV156.ActualWidth;
+                    foreach (UIElement c in connRowV156.Children)
+                    {
+                        var fe = c as FrameworkElement;
+                        if (fe == null || ReferenceEquals(fe, busyText) || fe.Visibility == Visibility.Collapsed) continue;
+                        rowW -= fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
+                    }
+                    double a2 = Math.Floor(rowW - busyText.Margin.Left - busyText.Margin.Right - 8);
+                    if (a2 < 24) a2 = 24;
+                    if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - a2) > 0.5) busyText.MaxWidth = a2;
+                    SyncHeaderStatusTipV1437();
+                    return;
+                }
                 var row = headerPushRowV1437 as Panel;
                 if (row == null) return;
                 double used = 0;

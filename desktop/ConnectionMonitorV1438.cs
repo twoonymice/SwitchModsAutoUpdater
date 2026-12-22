@@ -315,9 +315,41 @@ namespace SwitchAutoUpdater
         internal void CapLinkTextWidthV1438()
         {
             if (linkText == null) return;
-            if (linkInfoPanelV1438 == null) linkInfoPanelV1438 = linkText.Parent as FrameworkElement;
+            // v1.5.6: measure against the WrapPanel that holds the connection label, NOT the label's direct parent. Since v1.5.4 the
+            // label sits in a horizontal StackPanel that sizes itself to its children, so capping to that parent's width fed back
+            // into itself and shrank the label on every layout pass (down to ~38px, showing only "● S…").
+            if (connRowV156 != null) linkInfoPanelV1438 = connRowV156;   // v1.5.6: full-width connection row
+            else if (linkInfoPanelV1438 == null || !(linkInfoPanelV1438 is WrapPanel))
+            {
+                DependencyObject d = linkText;
+                WrapPanel wp = null;
+                while (d != null && wp == null) { d = VisualTreeHelper.GetParent(d); wp = d as WrapPanel; }
+                linkInfoPanelV1438 = wp ?? (linkText.Parent as FrameworkElement);
+            }
             if (linkInfoPanelV1438 == null) return;
-            double w = linkInfoPanelV1438.ActualWidth - linkText.Margin.Left - linkText.Margin.Right;
+            double avail = linkInfoPanelV1438.ActualWidth;
+            if (avail <= 40) return;
+            var grp = linkText.Parent as StackPanel;
+            if (grp != null && grp.Orientation == Orientation.Horizontal && grp != linkInfoPanelV1438)
+            {
+                // (do not force the row to the full width: that would push the other status items onto extra lines and grow the header)
+                foreach (UIElement c in grp.Children)
+                {
+                    var fe = c as FrameworkElement;
+                    if (fe == null || fe == linkText || fe.Visibility == Visibility.Collapsed) continue;
+                    avail -= fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
+                }
+            }
+            // v1.5.6: on narrow windows the bottom row also holds the green status text; if the connection message would not fit
+            // beside it on one line, wrap the connection message earlier so the status text keeps a usable width.
+            if (connRowV156 != null && busyText != null && ReferenceEquals(busyText.Parent, connRowV156) && avail < 1000)
+            {
+                var ft = new FormattedText(linkText.Text ?? "", System.Globalization.CultureInfo.CurrentUICulture, linkText.FlowDirection,
+                    new Typeface(linkText.FontFamily, linkText.FontStyle, linkText.FontWeight, linkText.FontStretch), linkText.FontSize, Brushes.White);
+                double reserve = 300;
+                if (ft.WidthIncludingTrailingWhitespace > avail - reserve - 8 && avail - reserve > 200) avail = avail - reserve;
+            }
+            double w = avail - linkText.Margin.Left - linkText.Margin.Right;
             if (w <= 40) return;
             if (double.IsNaN(linkText.MaxWidth) || Math.Abs(linkText.MaxWidth - w) > 0.5) linkText.MaxWidth = Math.Floor(w);
         }

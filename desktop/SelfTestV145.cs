@@ -45,7 +45,7 @@ namespace SwitchAutoUpdater
             // 1. Version & Smash-page-only toolbar button visibility
             try
             {
-                bool verOk = RemoteSources.AppVersion == "1.5.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.5.0";
+                bool verOk = RemoteSources.AppVersion == "1.5.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.6.0";
                 var win = new MainWindow(true);
                 win.SwitchPageForTest(false);
                 bool hiddenOnSwitch = !win.InstallModFromLinkVisibleForTest;

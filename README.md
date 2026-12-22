@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.6
+
+- **Header connection status shows its full message again.** In 1.5.5 the SD / Wi-Fi connection status in the header was cut off to a few characters. The width limit for that label was measured from the small row holding the label, and that row shrinks to fit the label, so the limit kept shrinking on every layout pass (down to about 38px). The connection status (with **Change Target**) now sits on its own bottom row of the header, next to the green status text, spanning the left and middle header columns. Long messages show in full on one line, and a very long message wraps onto a second line instead of being cut off. The full text is also in the tooltip. The header stays compact (about 110px, under the 112px limit, at 1366px) on both the Switch Mods and Smash Mods pages.
+- **Three-state "⏏ Safely Eject SD Card" button with a do-not-unplug warning.** Green and enabled when an SD card is connected and nothing is running. Red with white text, disabled, and showing **⚠ Busy — Do Not Unplug** while a scan, push, install or other operation is running with an SD card connected; its tooltip says "Operation in progress — do not unplug your Switch or SD card until it finishes." Gray and disabled, with the normal label, when no SD card is detected (Wi-Fi or Offline). Step 4's **⏏ Safely Eject** button turns red and disabled while busy too, and shows the do-not-unplug warning on the SD panel. Both return to green when the operation finishes.
+
 ## What's new in v1.5.5
 
 - **Big Inject Hekate button on the pinned RCM detector panel.** The Start from Unmodded wizard's pinned RCM bar now has a large green **Inject Hekate** button on its right side. It shows on Step 2 and Step 3, and is hidden on Step 1 and on Step 4 (where the whole bar is hidden). It is enabled only when the Switch is detected in RCM with the libusbK driver ready; otherwise it is disabled with a tooltip explaining what is missing.
