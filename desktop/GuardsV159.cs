@@ -403,7 +403,7 @@ namespace SwitchAutoUpdater
             {
                 bool online = SwitchConnectedV1510 && !isSwitchDisconnectedV152;
                 bool freeV1510 = !busy && !scanLoading && !externalWriteV1435;
-                foreach (var b in new[] { scanBtn, newWorkspaceBtnV1429, pushLocalPluginBtn })
+                foreach (var b in new[] { scanBtn, newWorkspaceBtnV1429, pushLocalPluginBtn, openSdCardBtn, installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428, installModFromLinkBtn, installFromLinkSwitchBtn, checkConflictsBtn })   // Open SD Card works over SD or Wi-Fi FTP
                 {
                     if (b == null) continue;
                     if (!online) b.IsEnabled = false;
@@ -423,6 +423,8 @@ namespace SwitchAutoUpdater
         public Button ScanButtonForTestV1510 { get { return scanBtn; } }
         public Button NewWorkspaceButtonForTestV1510 { get { return newWorkspaceBtnV1429; } }
         public Button PushLocalPluginButtonForTestV1510 { get { return pushLocalPluginBtn; } }
+        public Button[] InstallButtonsForTestV1510 { get { return new[] { installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428, installModFromLinkBtn, installFromLinkSwitchBtn }; } }
+        public Button CheckConflictsButtonForTestV1510 { get { return checkConflictsBtn; } }
         public ComboBox ArcProfileBoxForTestV1510 { get { return arcProfileBoxV1420; } }
     }
 }

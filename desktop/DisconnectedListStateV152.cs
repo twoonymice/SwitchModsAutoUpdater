@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
         TextBlock disconnectedListSubV152;
         bool isSwitchDisconnectedV152;
 
+        public bool ModGridVisibleForTestV1510 { get { return grid != null && grid.Visibility == Visibility.Visible; } }
         public bool IsSwitchDisconnectedForTestV1510 { get { return isSwitchDisconnectedV152; } }
         public void ShowRowsForTestV1510(List<ComponentRow> rows) { ShowRows(rows); }
         public Border CompactToggleForTestV1510 { get { return compactToggle; } }
@@ -134,7 +135,7 @@ namespace SwitchAutoUpdater
             disconnectedListOverlayV152 = new Border
             {
                 Tag = "DisconnectedListOverlayV152",
-                Background = Brushes.Transparent,
+                Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x12, 0x1C)),   // v1.5.10: opaque so the mod list can never show through the offline panel
                 Visibility = Visibility.Collapsed,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
@@ -198,6 +199,8 @@ namespace SwitchAutoUpdater
         internal void UpdateDisconnectedListUiV152()
         {
             if (disconnectedListOverlayV152 == null || grid == null) return;
+            // v1.5.10: while the connection monitor reports Offline, background refreshes / cache loads can never bring the list back.
+            if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline && !isSwitchDisconnectedV152) isSwitchDisconnectedV152 = true;
             bool show = isSwitchDisconnectedV152;   // v1.5.10: keep the offline panel visible even while a read-only refresh runs or cached rows exist
             if (disconnectedListSubV152 != null)
             {

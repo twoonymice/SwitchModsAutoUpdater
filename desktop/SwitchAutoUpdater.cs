@@ -2384,6 +2384,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (openSdCardBtn != null) openSdCardBtn.IsEnabled = true;
+                    UpdateOfflineDisabledControlsV1510();   // v1.5.10: stay grayed out if still offline
                     if (!t.Found)
                     {
                         AppendLog("Open SD Card: no connected Switch detected.");

@@ -1645,13 +1645,19 @@ namespace SwitchAutoUpdater
                 bool all40 = true;
                 Action<string, bool> chk = (label, wantEnabled) =>
                 {
-                    var scan = win40.ScanButtonForTestV1510; var nw = win40.NewWorkspaceButtonForTestV1510; var arc = win40.ArcProfileBoxForTestV1510; var pl = win40.PushLocalPluginButtonForTestV1510;
+                    var scan = win40.ScanButtonForTestV1510; var nw = win40.NewWorkspaceButtonForTestV1510; var arc = win40.ArcProfileBoxForTestV1510; var pl = win40.PushLocalPluginButtonForTestV1510; var os = win40.OpenSdCardButtonForTest; var fa = win40.FixArchiveButtonForTestV159;
                     bool s1 = scan != null && scan.IsEnabled == wantEnabled;
                     bool n1 = nw != null && nw.IsEnabled == wantEnabled;
                     bool a1 = arc != null && arc.IsEnabled == wantEnabled;
                     bool p1 = pl != null && pl.IsEnabled == wantEnabled;
-                    all40 = all40 && s1 && n1 && a1 && p1;
-                    notes40.Add(label + ": scan=" + s1 + " newWorkspace=" + n1 + " arcropolis=" + a1 + " pushLocalPlugin=" + p1);
+                    bool o1 = os != null && os.IsEnabled == wantEnabled;
+                    bool f1 = fa != null && (wantEnabled ? true : !fa.IsEnabled);   // Fix SD Archive Bits: disabled offline (enabled only with SD)
+                    var ibs = win40.InstallButtonsForTestV1510;
+                    bool i1 = ibs != null && ibs.All(b => b != null && b.IsEnabled == wantEnabled);   // Install from File/Folder + Install (Mod) from Link, both pages
+                    var cc = win40.CheckConflictsButtonForTestV1510;
+                    bool c1 = cc != null && cc.IsEnabled == wantEnabled;
+                    all40 = all40 && s1 && n1 && a1 && p1 && o1 && f1 && i1 && c1;
+                    notes40.Add(label + ": scan=" + s1 + " newWorkspace=" + n1 + " arcropolis=" + a1 + " pushLocalPlugin=" + p1 + " openSdCard=" + o1 + " fixArchiveBits=" + f1 + " installButtons=" + i1 + " checkConflicts=" + c1 + (fa != null ? "(enabled=" + fa.IsEnabled + ")" : ""));
                 };
                 core40.NoteOffline(); win40.ApplyConnMonitorUiForTestV1438(); win40.EnterDisconnectedListStateV152(); Pump(win40);
                 chk("offline", false);
@@ -1661,11 +1667,52 @@ namespace SwitchAutoUpdater
                 chk("offlineAgain", false);
                 core40.NoteFtp("192.168.1.50:5000"); win40.ApplyConnMonitorUiForTestV1438(); win40.ExitDisconnectedListStateV152(false); Pump(win40);
                 chk("wifi", true);
-                check("40. v1.5.10 ARCropolis dropdown, + New Workspace, Scan Smash / SD and Push Local Plugin are disabled/grayed out while no Switch connection (Wi-Fi or SD) is detected, and enabled again when connected via SD or Wi-Fi",
+                check("40. v1.5.10 ARCropolis dropdown, + New Workspace, Scan Smash / SD, Push Local Plugin, Open SD Card, Install from File/Folder and Install Mod from Link (both pages) and Check Conflicts are disabled/grayed out while no Switch connection (Wi-Fi or SD) is detected, and enabled again when connected via SD or Wi-Fi",
                     all40, string.Join(" | ", notes40.ToArray()));
             }
             catch (Exception ex) { check("40. v1.5.10 offline toolbar gray-out", false, ex.ToString()); }
             finally { if (win40 != null) try { win40.Close(); } catch { } }
+
+            // ---------- 41. v1.5.10 background refresh / cache load while disconnected never brings the mod list back (Switch + Smash) ----------
+            MainWindow win41 = null;
+            try
+            {
+                win41 = new MainWindow(true);
+                Hide(win41);
+                win41.Show(); Pump(win41);
+                var core41 = win41.ConnCoreForTestV1438;
+                var notes41 = new List<string>();
+                bool all41 = true;
+                foreach (bool smash in new[] { false, true })
+                {
+                    win41.SwitchPageForTest(smash); Pump(win41);
+                    core41.NoteOffline(); win41.ApplyConnMonitorUiForTestV1438(); win41.EnterDisconnectedListStateV152(); Pump(win41);
+                    var cachedRows = new List<ComponentRow> { new ComponentRow { Component = "Cached A" }, new ComponentRow { Component = "Cached B" } };
+                    win41.PageRowsForTestV1425(smash).AddRange(cachedRows);
+                    win41.ShowRowsForTestV1510(cachedRows); Pump(win41); win41.UpdateLayout();
+                    bool afterCache = win41.IsDisconnectedListShownForTestV152 && !win41.ModGridVisibleForTestV1510;
+                    win41.BeginScanStateForTestV1425(smash); Pump(win41);
+                    win41.ShowRowsForTestV1510(cachedRows); Pump(win41); win41.UpdateLayout();
+                    bool duringScan = win41.IsDisconnectedListShownForTestV152 && !win41.ModGridVisibleForTestV1510;
+                    win41.EndScanStateForTestV1510(); Pump(win41);
+                    win41.SwitchPageForTest(!smash); Pump(win41);
+                    win41.SwitchPageForTest(smash); Pump(win41); win41.UpdateLayout();
+                    bool afterPageSwitch = win41.IsDisconnectedListShownForTestV152 && !win41.ModGridVisibleForTestV1510;
+                    win41.ApplyConnMonitorUiForTestV1438(); Pump(win41);
+                    bool afterPoll = win41.IsDisconnectedListShownForTestV152 && !win41.ModGridVisibleForTestV1510;
+                    var ov41 = win41.DisconnectedListOverlayForTestV152;
+                    var ob = ov41.Background as SolidColorBrush;
+                    bool opaque = ob != null && ob.Color.A == 255;
+                    bool ok = afterCache && duringScan && afterPageSwitch && afterPoll && opaque;
+                    all41 = all41 && ok;
+                    notes41.Add((smash ? "Smash" : "Switch") + ": afterCache=" + afterCache + " duringScan=" + duringScan + " afterPageSwitch=" + afterPageSwitch + " afterPoll=" + afterPoll + " opaque=" + opaque);
+                    core41.NoteSd("F:\\"); win41.ApplyConnMonitorUiForTestV1438(); Pump(win41);
+                }
+                check("41. v1.5.10 while disconnected, a background refresh, cache load, scan state, page switch or connection poll never pops the cached mod list back into view or hides the offline 'Not connected' panel (Switch Mods + Smash Mods pages); the offline panel is opaque",
+                    all41, string.Join(" | ", notes41.ToArray()));
+            }
+            catch (Exception ex) { check("41. v1.5.10 offline list stays hidden", false, ex.ToString()); }
+            finally { if (win41 != null) try { win41.Close(); } catch { } }
 
             Directory.CreateDirectory(outDir);
             log.Add("SUMMARY: " + pass + " passed, " + fail + " failed");
