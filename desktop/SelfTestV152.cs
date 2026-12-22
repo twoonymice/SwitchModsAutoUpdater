@@ -47,8 +47,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.5.3 (1.5.3.0)",
-                RemoteSources.AppVersion == "1.5.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.3.0",
+            check("1. App version is 1.5.4 (1.5.4.0)",
+                RemoteSources.AppVersion == "1.5.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.4.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -139,6 +139,103 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("2-7. StartUnmodded Step 1 & Step 2 checks", false, ex.ToString()); }
             finally { if (wizard != null) try { wizard.Close(); } catch { } }
+
+            // ---------- 15. v1.5.4: Step 1 skip-serial <-> unpatched-V1 checkbox two-way sync + pinned RCM banner hidden on Step 4 ----------
+            StartUnmoddedWizard w154 = null;
+            try
+            {
+                w154 = new StartUnmoddedWizard(null);
+                Hide(w154);
+                w154.Width = 760; w154.Height = 680;
+                w154.Show();
+                Pump(w154);
+                var sk = w154.SkipSerialCheckForTestV151;
+                var un = w154.UnpatchedCheckForTestV151;
+                var row = w154.SerialRowForTestV152;
+                var st = w154.SkipSerialStatusForTestV152;
+                var sb = w154.SerialBoxForTestV151;
+                sb.Text = ""; sk.IsChecked = false; un.IsChecked = false; Pump(w154);
+
+                // Bottom unpatched checkbox -> checks skip, collapses serial row, green skipped status
+                un.IsChecked = true; Pump(w154);
+                bool a = sk.IsChecked == true && row.Visibility == Visibility.Collapsed && st.Visibility == Visibility.Visible;
+                // Uncheck bottom -> unchecks skip, restores serial row
+                un.IsChecked = false; Pump(w154);
+                bool b = sk.IsChecked != true && row.Visibility == Visibility.Visible && st.Visibility == Visibility.Collapsed;
+                // Skip checkbox -> checks bottom unpatched
+                sk.IsChecked = true; Pump(w154);
+                bool c = un.IsChecked == true && row.Visibility == Visibility.Collapsed;
+                // Uncheck skip -> unchecks bottom, restores serial row
+                sk.IsChecked = false; Pump(w154);
+                bool d = un.IsChecked != true && row.Visibility == Visibility.Visible;
+                // Typed Unpatched serial auto-ticks bottom WITHOUT collapsing the serial row; unchecking skip keeps that confirmation
+                sb.Text = "XAW1004500"; Pump(w154);
+                bool e = un.IsChecked == true && sk.IsChecked != true && row.Visibility == Visibility.Visible;
+                sk.IsChecked = true; Pump(w154);
+                sk.IsChecked = false; Pump(w154);
+                bool f = un.IsChecked == true && row.Visibility == Visibility.Visible;
+                sb.Text = ""; un.IsChecked = false; sk.IsChecked = false; Pump(w154);
+                check("15. Step 1 skip-serial and unpatched-V1 checkboxes stay in sync both ways (collapse/restore serial panel; typed Unpatched serial never collapses it)",
+                    a && b && c && d && e && f, "bottomChecksSkip=" + a + " bottomUnchecksRestores=" + b + " skipChecksBottom=" + c + " skipUnchecksBottom=" + d + " typedUnpatchedNoCollapse=" + e + " skipOffKeepsTypedConfirm=" + f);
+
+                // Pinned RCM banner: visible on Steps 1-3, collapsed on Step 4, visible again after Back to Step 3
+                var vis = new List<string>();
+                bool v123 = true;
+                for (int i = 0; i < 3; i++) { w154.GoToStepForTest(i); Pump(w154); vis.Add(i + ":" + w154.PinnedRcmBannerVisibilityForTestV154); if (w154.PinnedRcmBannerVisibilityForTestV154 != Visibility.Visible) v123 = false; }
+                w154.GoToStepForTest(3); Pump(w154); vis.Add("3:" + w154.PinnedRcmBannerVisibilityForTestV154);
+                bool v4 = w154.PinnedRcmBannerVisibilityForTestV154 == Visibility.Collapsed && !w154.PinnedRcmBannerForTest.IsVisible;
+                w154.GoToStepForTest(2); Pump(w154); vis.Add("back2:" + w154.PinnedRcmBannerVisibilityForTestV154);
+                bool vBack = w154.PinnedRcmBannerVisibilityForTestV154 == Visibility.Visible;
+                check("16. Pinned RCM banner visible on Steps 1-3, collapsed on Step 4, restored when stepping Back to Step 3",
+                    v123 && v4 && vBack, string.Join(" ", vis));
+            }
+            catch (Exception ex) { check("15-16. v1.5.4 Step 1 sync & Step 4 banner", false, ex.ToString()); }
+            finally { if (w154 != null) try { w154.Close(); } catch { } }
+
+            // ---------- 17. v1.5.4: Step 4 Done button appears & enables only once the Switch SD card is detected ----------
+            StartUnmoddedWizard w154d = null;
+            var prevSdHook154 = PostHekateSd.SdRootHookForTest;
+            string sdTmp154 = Path.Combine(Path.GetTempPath(), "switch_v154_sd_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(sdTmp154, "atmosphere"));
+                PostHekateSd.SdRootHookForTest = () => "";
+                w154d = new StartUnmoddedWizard(null);
+                Hide(w154d);
+                w154d.Width = 760; w154d.Height = 680;
+                w154d.Show();
+                Pump(w154d);
+                var done = w154d.DoneButtonForTestV154;
+                w154d.GoToStepForTest(3);
+                w154d.InspectSdForTest("");
+                Pump(w154d);
+                bool noSdHidden = done != null && done.Visibility != Visibility.Visible && !done.IsEnabled && Convert.ToString(done.Content) == "Done";
+                w154d.InspectSdForTest(sdTmp154);
+                Pump(w154d);
+                bool sdShown = done != null && done.Visibility == Visibility.Visible && done.IsEnabled && done.IsVisible;
+                w154d.InspectSdForTest("");
+                Pump(w154d);
+                bool removedHidden = done != null && done.Visibility != Visibility.Visible && !done.IsEnabled;
+                PostHekateSd.SdRootHookForTest = () => sdTmp154;   // the 400 ms poll re-inspects the hooked root
+                w154d.InspectSdForTest(sdTmp154);
+                w154d.GoToStepForTest(2);
+                Pump(w154d);
+                bool hiddenOnStep3 = done != null && done.Visibility != Visibility.Visible;
+                w154d.GoToStepForTest(3);
+                Pump(w154d);
+                bool shownBackOnStep4 = done != null && done.Visibility == Visibility.Visible && done.IsEnabled;
+                string doneRoot = null;
+                w154d.OnDoneV154 = root => { doneRoot = root; };
+                if (done != null) done.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(w154d);
+                bool closedByDone = w154d.DoneClickedV154 && !w154d.IsVisible && doneRoot != null && string.Equals(doneRoot.TrimEnd('\\'), sdTmp154.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                check("17. Step 4 Done button hidden/disabled until the Switch SD card is detected, then visible & enabled; hidden on Step 3; Done closes the wizard and hands the SD root to the main window",
+                    noSdHidden && sdShown && removedHidden && hiddenOnStep3 && shownBackOnStep4 && closedByDone,
+                    "noSdHidden=" + noSdHidden + " sdShown=" + sdShown + " removedHidden=" + removedHidden + " hiddenOnStep3=" + hiddenOnStep3 + " shownBackOnStep4=" + shownBackOnStep4 + " closedByDone=" + closedByDone + " root='" + doneRoot + "'");
+            }
+            catch (Exception ex) { check("17. v1.5.4 Step 4 Done button", false, ex.ToString()); }
+            finally { PostHekateSd.SdRootHookForTest = prevSdHook154; try { if (Directory.Exists(sdTmp154)) Directory.Delete(sdTmp154, true); } catch { } }
+
 
             // ---------- 8-10. MainWindow: Disconnected null state (both pages) + Drag-and-drop overlay fixes ----------
             MainWindow win = null;

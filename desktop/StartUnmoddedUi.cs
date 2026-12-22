@@ -62,6 +62,18 @@ namespace SwitchAutoUpdater
             {
                 try { OpenStarter(); } catch { }
             };
+            // v1.5.4: Done on Step 4 closes the wizard and makes the main window pick up the detected Switch SD card
+            // (immediate background connection check + a normal scan when the main window is idle).
+            dlg.OnDoneV154 = root =>
+            {
+                try { RequestConnCheckV1438(true); } catch { }
+                try
+                {
+                    if (!busy && !isTestMode && !Program.SelfTestRunV1422)
+                        RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false);
+                }
+                catch { }
+            };
             if (Program.SelfTestRunV1422)
             {
                 dlg.ShowInTaskbar = false;
@@ -227,6 +239,18 @@ namespace SwitchAutoUpdater
         readonly TextBlock stepHeading;
         readonly ScrollViewer wizardScroll;
         readonly Button backBtn, nextBtn, cancelBtn;
+        Button doneBtnV154;
+        public Button DoneButtonForTestV154 { get { return doneBtnV154; } }
+        public bool DoneClickedV154 { get; private set; }
+        public Action<string> OnDoneV154;
+        void UpdateDoneButtonV154()
+        {
+            if (doneBtnV154 == null) return;
+            bool sdFound = lastSd != null && lastSd.Found;
+            bool show = stepIndex == 3 && sdFound;
+            doneBtnV154.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            doneBtnV154.IsEnabled = show;
+        }
         readonly DispatcherTimer pollTimer;
         readonly int initialStepIndex;
 
@@ -263,6 +287,42 @@ namespace SwitchAutoUpdater
         Button launchStarterBtn, finishBtn;
 
         int stepIndex;
+        // v1.5.4: Step 1 checkbox sync state
+        Action applySkipCollapseV152;
+        bool syncingStep1Checks;
+        bool applyingSerialCheckV154;
+        bool TypedSerialIsUnpatchedV154()
+        {
+            return lastSerialV151 != null && lastSerialV151.Status == SerialPatchStatusV151.Unpatched
+                && serialBoxV151 != null && !string.IsNullOrWhiteSpace(serialBoxV151.Text);
+        }
+        // fromSkip=true: the skip-serial checkbox changed; otherwise the bottom unpatched-V1 checkbox changed.
+        void SyncStep1ChecksV154(bool fromSkip, bool isChecked)
+        {
+            if (syncingStep1Checks) return;
+            syncingStep1Checks = true;
+            try
+            {
+                if (fromSkip)
+                {
+                    if (isChecked)
+                    {
+                        if (unpatchedCheckV151 != null) unpatchedCheckV151.IsChecked = true;
+                    }
+                    else if (unpatchedCheckV151 != null && !TypedSerialIsUnpatchedV154())
+                    {
+                        unpatchedCheckV151.IsChecked = false;
+                    }
+                }
+                else if (!applyingSerialCheckV154 && skipSerialCheckV151 != null)
+                {
+                    if (isChecked) skipSerialCheckV151.IsChecked = true;
+                    else if (skipSerialCheckV151.IsChecked == true) skipSerialCheckV151.IsChecked = false;
+                }
+            }
+            finally { syncingStep1Checks = false; }
+            if (applySkipCollapseV152 != null) applySkipCollapseV152();
+        }
         bool rcmSeen;
         SdWatchResult lastSd = new SdWatchResult();
 
@@ -334,8 +394,14 @@ namespace SwitchAutoUpdater
             serialBadgeTextV151.Foreground = new SolidColorBrush(fg);
             if (unpatchedCheckV151 != null)
             {
-                if (r.Status == SerialPatchStatusV151.Unpatched) unpatchedCheckV151.IsChecked = true;
-                else if (r.Status == SerialPatchStatusV151.Patched) unpatchedCheckV151.IsChecked = false;
+                // v1.5.4: an automatic tick/untick from a typed serial must not collapse the serial row the user is typing in.
+                applyingSerialCheckV154 = true;
+                try
+                {
+                    if (r.Status == SerialPatchStatusV151.Unpatched) unpatchedCheckV151.IsChecked = true;
+                    else if (r.Status == SerialPatchStatusV151.Patched) unpatchedCheckV151.IsChecked = false;
+                }
+                finally { applyingSerialCheckV154 = false; }
             }
             return r;
         }
@@ -385,8 +451,14 @@ namespace SwitchAutoUpdater
             var nav = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
             backBtn = MakeBtn("Back", false); backBtn.Click += (s, e) => ShowStep(stepIndex - 1);
             nextBtn = MakeBtn("Next", true); nextBtn.Click += (s, e) => ShowStep(stepIndex + 1);
+            // v1.5.4: Step 4 bottom-right primary Done button, shown & enabled only once the Switch SD card is detected.
+            doneBtnV154 = MakeBtn("Done", true);
+            doneBtnV154.Visibility = Visibility.Collapsed;
+            doneBtnV154.IsEnabled = false;
+            doneBtnV154.ToolTip = "Available once the Switch SD card is detected on this PC.";
+            doneBtnV154.Click += (s, e) => { DoneClickedV154 = true; Close(); if (OnDoneV154 != null) { try { OnDoneV154(lastSd != null ? lastSd.Root : ""); } catch { } } };
             cancelBtn = MakeBtn("Cancel", false); cancelBtn.IsCancel = true; cancelBtn.Click += (s, e) => Close();
-            nav.Children.Add(backBtn); nav.Children.Add(nextBtn); nav.Children.Add(cancelBtn);
+            nav.Children.Add(backBtn); nav.Children.Add(nextBtn); nav.Children.Add(doneBtnV154); nav.Children.Add(cancelBtn);
             DockPanel.SetDock(nav, Dock.Bottom);
             root.Children.Add(nav);
 
@@ -468,7 +540,7 @@ namespace SwitchAutoUpdater
                 Content = "I already know my Switch is unpatched / modded (skip serial check)",
                 Foreground = Fg, FontSize = 11.5, Margin = new Thickness(0, 5, 0, 0)
             };
-            Action applySkipCollapseV152 = () =>
+            applySkipCollapseV152 = () =>
             {
                 bool skipped = skipSerialCheckV151 != null && skipSerialCheckV151.IsChecked == true;
                 if (unpatchedWarnTextV152 != null) unpatchedWarnTextV152.Visibility = skipped ? Visibility.Collapsed : Visibility.Visible;
@@ -486,8 +558,9 @@ namespace SwitchAutoUpdater
                 if (skipSerialCheckV151 != null)
                     skipSerialCheckV151.Margin = skipped ? new Thickness(0, 3, 0, 0) : new Thickness(0, 5, 0, 0);
             };
-            skipSerialCheckV151.Checked += (s, e) => { if (unpatchedCheckV151 != null) unpatchedCheckV151.IsChecked = true; applySkipCollapseV152(); RefreshNav(); };
-            skipSerialCheckV151.Unchecked += (s, e) => { applySkipCollapseV152(); RefreshNav(); };
+            // v1.5.4: two-way sync between the skip-serial checkbox and the bottom unpatched-V1 confirmation checkbox.
+            skipSerialCheckV151.Checked += (s, e) => { SyncStep1ChecksV154(true, true); RefreshNav(); };
+            skipSerialCheckV151.Unchecked += (s, e) => { SyncStep1ChecksV154(true, false); RefreshNav(); };
             wsp.Children.Add(skipSerialCheckV151);
             serialBoxV151.TextChanged += (s, e) => ApplySerialCheckV151(serialBoxV151.Text);
             unpatchedWarnV151.Child = wsp;
@@ -506,6 +579,8 @@ namespace SwitchAutoUpdater
             sp.Children.Add(offCheck);
             sp.Children.Add(pluggedCheck);
             unpatchedCheckV151 = MakeCheck("I confirmed my Switch is an unpatched V1 model");
+            unpatchedCheckV151.Checked += (s, e) => { SyncStep1ChecksV154(false, true); RefreshNav(); };
+            unpatchedCheckV151.Unchecked += (s, e) => { SyncStep1ChecksV154(false, false); RefreshNav(); };
             sp.Children.Add(unpatchedCheckV151);
             sp.Children.Add(BodyText("When all three boxes are ticked, choose Next. Nothing is sent to the Switch on this step."));
             return sp;
@@ -793,8 +868,18 @@ namespace SwitchAutoUpdater
             if (wizardScroll != null) wizardScroll.ScrollToTop();
             if (stepIndex == 2) RefreshHekatePayloadText();
             if (stepIndex == 3) InspectSd(PostHekateSd.FindSdRoot());
+            UpdatePinnedRcmBannerVisibilityV154();
             RefreshNav();
         }
+
+        // v1.5.4: the pinned RCM status banner is redundant on Step 4 (the payload is already sent and the Switch is in Hekate),
+        // so it is collapsed there and shown again on Steps 1-3 (including when stepping Back from Step 4 to Step 3).
+        void UpdatePinnedRcmBannerVisibilityV154()
+        {
+            if (rcmIndicator == null) return;
+            rcmIndicator.Visibility = stepIndex == 3 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        public Visibility PinnedRcmBannerVisibilityForTestV154 { get { return rcmIndicator != null ? rcmIndicator.Visibility : Visibility.Collapsed; } }
 
         void RefreshNav()
         {
@@ -808,6 +893,7 @@ namespace SwitchAutoUpdater
                 nextBtn.IsEnabled = hekateInjected && !injectBusy;
             else
                 nextBtn.IsEnabled = false;
+            UpdateDoneButtonV154();
         }
 
         void PollDevices()
@@ -843,6 +929,7 @@ namespace SwitchAutoUpdater
                 sdDetailsText.Text = "No mounted Switch SD card yet. On the Switch, open " + HekateUsbToolsPath + ".";
                 launchStarterBtn.IsEnabled = false;
             }
+            UpdateDoneButtonV154();
         }
 
         public void InspectSdForTest(string root) { InspectSd(root); }

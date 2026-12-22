@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.4
+
+- **Step 4 of the Start from Unmodded wizard no longer shows the pinned RCM status bar.** By Step 4 the Hekate payload has already been sent and the Switch is in Hekate, so the RCM bar was redundant. It is hidden on Step 4 and comes back when you step Back to Step 3 (it stays visible on Steps 1-3).
+- **Step 1 unpatched checkboxes stay in sync.** Checking the bottom **I confirmed my Switch is an unpatched V1 model** box now also ticks **I already know my Switch is unpatched / modded (skip serial check)**, which collapses the serial input and turns the panel green; unchecking either box unchecks the other and expands the serial input again. If you typed a serial that the offline checker confirmed as Unpatched, that confirmation is kept and the serial row you typed in is never collapsed automatically.
+- **Step 4 Done button.** Once the Switch SD card is detected on Step 4, a primary **Done** button appears at the bottom-right of the wizard. It stays hidden until the SD card is detected. Clicking **Done** closes the wizard, and the main window immediately re-checks the connection and scans so it picks up the detected Switch SD card.
+
 ## What's new in v1.5.3
 
 - **Step 2 RCM GIF colors fixed.** In 1.5.2 the looping RCM jig and paperclip animations showed a rainbow / neon color cast because the GIF files themselves carried a corrupted 64-color palette. Both GIFs were re-encoded from the clean lossless source clips with a 256-color ffmpeg palette, keeping the same 340x192 size, frame timing and the doubled 2.8 s insertion and 3.0 s button-press holds.

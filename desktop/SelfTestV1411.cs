@@ -51,7 +51,7 @@ namespace SwitchAutoUpdater
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) => { if (ok) passed++; else failed++; log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail); };
 
-            check("1. App version is 1.4.11", RemoteSources.AppVersion == "1.5.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.3.0",
+            check("1. App version is 1.4.11", RemoteSources.AppVersion == "1.5.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.4.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // 2-3. Button placement + colour on both pages

@@ -264,6 +264,7 @@ namespace SwitchAutoUpdater
                 Directory.CreateDirectory(Path.Combine(sd, "bootloader"));
                 // atmosphere present via package3 only counts for the atmosphere essential's detect paths;
                 // every other essential stays missing, which is exactly the suggestion case.
+                PostHekateSd.SdRootHookForTest = () => sd;   // v1.5.4: keep the 400 ms poll on the fake SD even when a real Switch SD (e.g. F:\) is mounted
                 if (wiz != null) wiz.GoToStepForTest(3);
                 if (wiz != null) wiz.InspectSdForTest(sd);
                 Pump(win);
