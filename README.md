@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.5.12
+
+- **Inject Hekate USB Tools:** outside Start from Unmodded, Hekate injection boots straight into Hekate USB Tools → SD Card (UMS). Before sending, the app copies the Hekate payload in memory and sets CTCaer's official payload storage bytes (`0x94=0x01`, `0x95=0x00`, `0x96=0x00`, `0x97=0x20`, `0x98=0x00`). The cached `hekate_ctcaer_*.bin` on disk is not changed. Custom `.bin` payloads sent from the toolbar **Inject Payload** dialog are never patched.
+- **Offline RCM detector panel:** **Inject Hekate USB Tools** is now the single giant button (the separate Inject Payload button was removed from this panel; Inject Payload is still in the main toolbar). Its label never changes based on `last_payload.json`. **Auto-inject when RCM is detected** also injects Hekate USB Tools. The note under the button now reads: "Boots straight into Hekate USB Tools → SD Card (if your SD card doesn't have Hekate's bootloader folder yet, tap Tools → USB Tools → SD Card in Hekate)."
+- **nyx.bin fallback:** if an SD card is mounted and `bootloader/sys/nyx.bin` is confirmed missing, the offline button and auto-inject fall back to unpatched **Inject Hekate** (normal Hekate menu). If no SD card is mounted (for example in RCM mode) or `nyx.bin` is present, they use **Inject Hekate USB Tools**.
+- **Start from Unmodded:** keeps the original unpatched **Inject Hekate** button, which opens the normal Hekate menu, because first-time users may not have `bootloader/sys/nyx.bin` on the SD card yet.
+
 ## What's new in v1.5.11
 
 - **Start from Unmodded, Step 4:** new **Install Switch Auto-Updater Overlay (SwitchUpdater.ovl)** checkbox, checked by default. When checked, Starter Essentials installs `SwitchUpdater.ovl` to `sd:/switch/.overlays/`; uncheck it to skip the overlay.

@@ -527,7 +527,56 @@ namespace SwitchAutoUpdater
         // Self-tests substitute a fake transport; production uses libusbK (v1.5.3).
         public static Func<RcmDeviceInfo, IRcmTransport> TransportFactoryForTest = null;
 
+        // v1.5.12: CTCaer's official payload storage (boot_cfg_t at 0x94) — boot straight into Nyx USB Tools → SD Card (UMS).
+        public static byte[] PatchHekateForUsbSdMode(byte[] payload)
+        {
+            if (payload == null) return null;
+            byte[] buf = (byte[])payload.Clone();   // cached .bin on disk and the caller's array stay untouched
+            if (buf.Length > 0x98)
+            {
+                buf[0x94] = 0x01;   // BOOT_CFG_AUTOBOOT_EN — Force AutoBoot
+                buf[0x95] = 0x00;   // autoboot = 0 — Force go to Nyx menu
+                buf[0x96] = 0x00;   // autoboot_list = 0
+                buf[0x97] = 0x20;   // EXTRA_CFG_NYX_UMS — Run UMS
+                buf[0x98] = 0x00;   // NYX_UMS_SD_CARD — mount SD Card over USB
+            }
+            return buf;
+        }
+
+        // v1.5.12: true only when an SD card is mounted and confirmed missing bootloader/sys/nyx.bin (Nyx can't open USB Tools then).
+        public static bool SdMissingNyxV1512(string sdRoot)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(sdRoot) || !Directory.Exists(sdRoot)) return false;
+                return !File.Exists(Path.Combine(sdRoot, "bootloader", "sys", "nyx.bin"));
+            }
+            catch { return false; }
+        }
+
+        // Label / mode for the Hekate USB Tools buttons: unpatched "Inject Hekate" only when a mounted SD lacks nyx.bin.
+        public static bool UseUsbToolsModeV1512()
+        {
+            string root = "";
+            try { root = PostHekateSd.FindSdRoot(); } catch { }
+            return !SdMissingNyxV1512(root);
+        }
+        public static string HekateUsbToolsLabelV1512(bool usbTools) { return usbTools ? "Inject Hekate USB Tools" : "Inject Hekate"; }
+
+        public static byte[] LastSentPayloadForTestV1512;   // v1.5.12: bytes last framed for sending (self-tests)
+
+        // v1.5.12: Hekate injected with the in-memory UMS SD-Card patch.
+        public static InjectResult InjectHekateUsbSd(string payloadPath, Action<string> progress)
+        {
+            return InjectCore(payloadPath, progress, true);
+        }
+
         public static InjectResult Inject(string payloadPath, Action<string> progress)
+        {
+            return InjectCore(payloadPath, progress, false);
+        }
+
+        static InjectResult InjectCore(string payloadPath, Action<string> progress, bool usbSdPatchV1512)
         {
             var res = new InjectResult { PayloadPath = payloadPath ?? "" };
             Action<string> log = delegate(string m) { res.Log.Add(m); if (progress != null) progress(m); };
@@ -540,6 +589,8 @@ namespace SwitchAutoUpdater
                     return res;
                 }
                 byte[] payload = File.ReadAllBytes(payloadPath);
+                if (usbSdPatchV1512) { payload = PatchHekateForUsbSdMode(payload); log("Patched Hekate in memory for USB Tools → SD Card (UMS)."); }   // v1.5.12
+                LastSentPayloadForTestV1512 = payload;
                 byte[] image = RcmPayloadFraming.BuildImage(payload);
                 var chunks = RcmPayloadFraming.ToChunks(image);
                 bool parity = RcmPayloadFraming.NeedsParityPacket(image);

@@ -309,7 +309,7 @@ namespace SwitchAutoUpdater
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 8, 0, 0),
                 Cursor = System.Windows.Input.Cursors.Hand,
-                ToolTip = "When enabled, the quick-inject payload (Inject Hekate or your last injected payload) is sent once each time a Switch freshly enters RCM with libusbK ready."
+                ToolTip = "When enabled, the quick-inject payload (Inject Hekate USB Tools) is sent once each time a Switch freshly enters RCM with libusbK ready."
             };
             autoInjectCheckV159.Checked += (s, e) => { autoInjectEnabledV159 = true; AutoInjectSettingV159.Save(true); };
             autoInjectCheckV159.Unchecked += (s, e) => { autoInjectEnabledV159 = false; AutoInjectSettingV159.Save(false); };

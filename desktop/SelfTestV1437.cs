@@ -77,7 +77,7 @@ namespace SwitchAutoUpdater
             try
             {
                 check("1. App version is 1.4.37 (1.4.37.0)",
-                    RemoteSources.AppVersion == "1.5.11" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.11.0",
+                    RemoteSources.AppVersion == "1.5.12" && typeof(Program).Assembly.GetName().Version.ToString() == "1.5.12.0",
                     "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
                 // Fake SD card with two Switch profiles.

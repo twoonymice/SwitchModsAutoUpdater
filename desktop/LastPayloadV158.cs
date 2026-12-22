@@ -105,9 +105,9 @@ namespace SwitchAutoUpdater
 
         void AddQuickInjectButtonV158(StackPanel btnRow)
         {
-            emptyRcmQuickBtnV158 = MakeEmptyRcmButtonV157("Inject Hekate", Color.FromRgb(0x2E, 0xB8, 0x6B));
-            emptyRcmQuickBtnV158.MinWidth = 220;
-            emptyRcmQuickBtnV158.Margin = new Thickness(0, 0, 12, 0);
+            emptyRcmQuickBtnV158 = MakeEmptyRcmButtonV157("Inject Hekate USB Tools", Color.FromRgb(0x2E, 0xB8, 0x6B));
+            emptyRcmQuickBtnV158.MinWidth = 300;   // v1.5.12: single giant button
+            emptyRcmQuickBtnV158.Margin = new Thickness(0);
             emptyRcmQuickBtnV158.Template = MakeEjectTemplateSharedV155();
             ToolTipService.SetShowOnDisabled(emptyRcmQuickBtnV158, true);
             emptyRcmQuickBtnV158.Click += (s, e) => StartQuickInjectV158();
@@ -116,20 +116,13 @@ namespace SwitchAutoUpdater
             RefreshQuickInjectLabelV158();
         }
 
+        // v1.5.12: the offline panel button is locked to "Inject Hekate USB Tools" (never adapts to last_payload.json).
         internal void RefreshQuickInjectLabelV158()
         {
             if (emptyRcmQuickBtnV158 == null || emptyRcmQuickBusyV158) return;
-            var c = LastPayloadV158.CustomToOffer();
-            if (c != null)
-            {
-                emptyRcmQuickBtnV158.Content = "Inject " + c.DisplayName;
-                emptyRcmQuickBtnV158.ToolTip = "One-click inject your last injected payload: " + c.Path;
-            }
-            else
-            {
-                emptyRcmQuickBtnV158.Content = "Inject Hekate";
-                emptyRcmQuickBtnV158.ToolTip = "One-click inject the latest Hekate payload (downloaded automatically if needed) into the Switch in RCM.";
-            }
+            bool usbV1512 = PayloadInjector.UseUsbToolsModeV1512();
+            emptyRcmQuickBtnV158.Content = PayloadInjector.HekateUsbToolsLabelV1512(usbV1512);
+            emptyRcmQuickBtnV158.ToolTip = "One-click inject the latest Hekate payload (downloaded automatically if needed) and boot straight into Hekate USB Tools \u2192 SD Card.";
         }
 
         void SetQuickInjectEnabledV158(bool ready)
@@ -148,23 +141,23 @@ namespace SwitchAutoUpdater
             if (emptyRcmQuickBusyV158) return;
             var dev = emptyRcmDeviceV157;
             if (dev == null || !RcmDriverStates.IsReady(dev.Driver)) return;
-            var custom = LastPayloadV158.CustomToOffer();
-            string label = custom != null ? custom.DisplayName : "Hekate";
+            bool usbV1512 = PayloadInjector.UseUsbToolsModeV1512();   // v1.5.12: fall back to unpatched Hekate only if a mounted SD lacks nyx.bin
+            string label = usbV1512 ? "Hekate USB Tools" : "Hekate";
             emptyRcmQuickBusyV158 = true;
             SetQuickInjectEnabledV158(false);
             emptyRcmInjectBtnV157.IsEnabled = false;
-            emptyRcmDetailV157.Text = custom == null ? "Checking for updates…" : "Injecting " + label + "\u2026";
+            emptyRcmDetailV157.Text = "Checking for updates\u2026";
             emptyRcmDetailV157.Foreground = new SolidColorBrush(Color.FromRgb(0xA4, 0xAC, 0xBE));
             Task.Factory.StartNew(() =>
             {
-                string path = custom != null ? custom.Path : HekateFreshnessV158.EnsureLatestOrCached(null);   // v1.5.8: latest Hekate, cached fallback offline
+                string path = HekateFreshnessV158.EnsureLatestOrCached(null);   // v1.5.8: latest Hekate, cached fallback offline
                 InjectResult res;
                 if (path.Length == 0)
                     res = new InjectResult { Ok = false, Message = "Could not download a Hekate .bin payload. Check your internet connection or use Inject Payload to browse for a .bin." };
                 else
-                    res = PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { emptyRcmDetailV157.Text = msg; })));
+                    res = usbV1512 ? PayloadInjector.InjectHekateUsbSd(path, msg => Dispatcher.BeginInvoke(new Action(() => { emptyRcmDetailV157.Text = msg; }))) : PayloadInjector.Inject(path, msg => Dispatcher.BeginInvoke(new Action(() => { emptyRcmDetailV157.Text = msg; })));
                 var rr = res ?? new InjectResult { Ok = false, Message = "Injection failed." };
-                Dispatcher.BeginInvoke(new Action(() => FinishQuickInjectV158(rr, custom != null ? "custom" : "hekate", path, label)));
+                Dispatcher.BeginInvoke(new Action(() => FinishQuickInjectV158(rr, "hekate", path, label)));
             });
         }
 
@@ -190,10 +183,10 @@ namespace SwitchAutoUpdater
 
         public InjectResult QuickInjectSyncForTestV158()
         {
-            var custom = LastPayloadV158.CustomToOffer();
-            string path = custom != null ? custom.Path : HekateFreshnessV158.EnsureLatestOrCached(null);
-            InjectResult res = path.Length == 0 ? new InjectResult { Ok = false, Message = "No payload." } : PayloadInjector.Inject(path, null);
-            FinishQuickInjectV158(res, custom != null ? "custom" : "hekate", path, custom != null ? custom.DisplayName : "Hekate");
+            string path = HekateFreshnessV158.EnsureLatestOrCached(null);   // v1.5.12: always Hekate USB Tools
+            bool usbT = PayloadInjector.UseUsbToolsModeV1512();
+            InjectResult res = path.Length == 0 ? new InjectResult { Ok = false, Message = "No payload." } : (usbT ? PayloadInjector.InjectHekateUsbSd(path, null) : PayloadInjector.Inject(path, null));
+            FinishQuickInjectV158(res, "hekate", path, usbT ? "Hekate USB Tools" : "Hekate");
             return res;
         }
     }

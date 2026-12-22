@@ -1363,7 +1363,7 @@ namespace SwitchAutoUpdater
         public InjectResult InjectHekateSyncForTest(string payloadPath)
         {
             if (string.IsNullOrEmpty(customPayloadPath) && LastPayloadV158.IsHekatePath(payloadPath)) { string fresh = HekateFreshnessV158.EnsureLatestOrCached(null); if (fresh.Length > 0) payloadPath = fresh; }
-            var res = PayloadInjector.Inject(payloadPath, null);
+            var res = PayloadInjector.Inject(payloadPath, null);   // v1.5.12: Start from Unmodded keeps unpatched Hekate (normal menu)
             LastInjectResultForTest = res;
             if (res.Ok) { hekateInjected = true; try { LastPayloadV158.RecordSuccess(string.IsNullOrEmpty(customPayloadPath) ? "hekate" : "custom", payloadPath); } catch { } }
             injectStatusText.Text = res.Message;
