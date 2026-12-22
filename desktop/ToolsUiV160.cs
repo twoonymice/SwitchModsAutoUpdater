@@ -225,7 +225,15 @@ namespace SwitchAutoUpdater
                     if (confOnly.IsChecked == true && !it.InConflict) continue;
                     if (f.Length > 0 && it.Display().IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     shown.Add(it);
-                    list.Items.Add(it.Display());
+                    // v1.6.1: stage mod thumbnail (shared resolver, no SD file locks) next to the row text.
+                    var rowPanel = new DockPanel { Tag = "StageModRowV161" };
+                    var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161");
+                    if (!it.Enabled) thumb.Opacity = 0.55;
+                    DockPanel.SetDock(thumb, Dock.Left); rowPanel.Children.Add(thumb);
+                    var txt = ToolTextV1514(it.Display(), 12.5, it.Enabled ? Brushes.White : Brushes.Gray);
+                    txt.VerticalAlignment = VerticalAlignment.Center;
+                    rowPanel.Children.Add(txt);
+                    list.Items.Add(new ListBoxItem { Content = rowPanel, Tag = it, Foreground = Brushes.White });
                 }
                 int confCount = all.Count(x => x.InConflict);
                 status.Text = shown.Count + " stage mod(s) shown" + (confCount > 0 ? " (" + confCount + " colliding entries)" : " (no collisions)") + ".";
@@ -589,6 +597,8 @@ namespace SwitchAutoUpdater
             var win = ToolShellV1514("Multi-Switch Profiles (TO & Multi-Console)", 820, 540, out body);
             var status = ToolTextV1514(""); DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
             var btns = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) }; DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
+            var hintV161 = ToolTextV1514("Double-click a profile to make it active.", 12, Muted);   // v1.6.1
+            DockPanel.SetDock(hintV161, Dock.Top); body.Children.Add(hintV161);
             var list = ToolListV1514(); body.Children.Add(list);
 
             var profiles = new List<SwitchProfileV160>();
@@ -617,14 +627,43 @@ namespace SwitchAutoUpdater
                 status.Text = "Added profile '" + p.Name + "'.";
                 refresh();
             }));
-            btns.Children.Add(ToolBtnV1514("Switch Active Profile", () =>
+            // v1.6.1: shared by the "Switch Active Profile" button and double-clicking a profile row.
+            Action activateSelectedV161 = () =>
             {
                 if (list.SelectedIndex < 0 || list.SelectedIndex >= profiles.Count) return;
                 var p = profiles[list.SelectedIndex];
                 MultiSwitchProfilesV160.SetActive(p.Id, true);
                 status.Text = "Switched active profile to '" + p.Name + "' and updated connection settings.";
                 refresh();
-            }));
+            };
+            btns.Children.Add(ToolBtnV1514("Switch Active Profile", () => activateSelectedV161()));
+            list.ToolTip = "Double-click a profile to make it active";
+            System.Windows.Input.MouseButtonEventHandler dblHandlerV161 = (s, e) =>
+            {
+                // Make sure the row under the mouse is the selected one before activating it.
+                var src = e.OriginalSource as DependencyObject;
+                while (src != null && !(src is ListBoxItem))
+                    src = (src is System.Windows.Media.Visual || src is System.Windows.Media.Media3D.Visual3D) ? System.Windows.Media.VisualTreeHelper.GetParent(src) : LogicalTreeHelper.GetParent(src);
+                var lbi = src as ListBoxItem;
+                // Programmatic / keyboard-raised double-clicks carry the ListBox itself as the source: use the current selection.
+                if (lbi == null && ReferenceEquals(src, list) && list.SelectedIndex >= 0)
+                    lbi = list.ItemContainerGenerator.ContainerFromIndex(list.SelectedIndex) as ListBoxItem;
+                if (lbi == null) return;   // double-click on empty list space does nothing
+                int idx = list.ItemContainerGenerator.IndexFromContainer(lbi);
+                if (idx >= 0) list.SelectedIndex = idx;
+                activateSelectedV161();
+                e.Handled = true;
+            };
+            var itemStyleV161 = new Style(typeof(ListBoxItem), list.ItemContainerStyle);
+            itemStyleV161.Setters.Add(new EventSetter(Control.MouseDoubleClickEvent, dblHandlerV161));
+            itemStyleV161.Setters.Add(new EventSetter(UIElement.MouseLeftButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler((s, e) => { if (e.ClickCount == 2) dblHandlerV161(s, e); })));
+            list.ItemContainerStyle = itemStyleV161;
+            list.AddHandler(Control.MouseDoubleClickEvent, dblHandlerV161, true);   // handledEventsToo: ListBoxItem marks the double-click handled before it bubbles to the ListBox
+            // Real mouse double-clicks arrive as MouseLeftButtonDown with ClickCount == 2; handle those too (some item templates swallow MouseDoubleClick).
+            list.AddHandler(UIElement.MouseLeftButtonDownEvent, new System.Windows.Input.MouseButtonEventHandler((s, e) =>
+            {
+                if (e.ClickCount == 2) dblHandlerV161(s, e);
+            }), true);
             btns.Children.Add(ToolBtnV1514("Rename…", () =>
             {
                 if (list.SelectedIndex < 0 || list.SelectedIndex >= profiles.Count) return;

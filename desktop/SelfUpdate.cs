@@ -23,7 +23,13 @@ namespace SwitchAutoUpdater
         public string LatestTag = "";
         public string ReleaseUrl = "";
         public string ShareZipUrl = "";
+        public string ExeUrl = "";          // v1.6.1: standalone SwitchModsAutoUpdater.exe asset (fallback when no share zip)
         public bool UpdateAvailable = false;
+
+        // v1.6.1: preferred download — the share zip when present, otherwise the standalone exe.
+        public string DownloadUrl { get { return !string.IsNullOrEmpty(ShareZipUrl) ? ShareZipUrl : (ExeUrl ?? ""); } }
+        public bool UsesExeFallback { get { return string.IsNullOrEmpty(ShareZipUrl) && !string.IsNullOrEmpty(ExeUrl); } }
+        public bool HasInstallPackage { get { return !string.IsNullOrEmpty(DownloadUrl); } }
         public string Error = "";
     }
 
@@ -61,9 +67,7 @@ namespace SwitchAutoUpdater
                 info.UpdateAvailable = cmp != null && cmp.Value > 0;
 
                 var assets = OfflineBundle.AssetUrls(repo, tag);
-                info.ShareZipUrl = assets.FirstOrDefault(u => u.EndsWith("SwitchModsAutoUpdater-share.zip", StringComparison.OrdinalIgnoreCase))
-                    ?? assets.FirstOrDefault(u => u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                    ?? "";
+                ResolveAssets(info, assets);
             }
             catch (Exception ex)
             {
@@ -72,13 +76,47 @@ namespace SwitchAutoUpdater
             return info;
         }
 
+        // v1.6.1: pick the share zip (preferred) and the standalone exe (fallback) from a release's asset URLs.
+        public static void ResolveAssets(AppReleaseInfo info, IEnumerable<string> assets)
+        {
+            if (info == null) return;
+            var list = (assets ?? new List<string>()).Where(u => !string.IsNullOrEmpty(u)).ToList();
+            info.ShareZipUrl = list.FirstOrDefault(u => AssetFileName(u).Equals("SwitchModsAutoUpdater-share.zip", StringComparison.OrdinalIgnoreCase))
+                ?? list.FirstOrDefault(u => AssetFileName(u).EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                ?? "";
+            info.ExeUrl = list.FirstOrDefault(u => AssetFileName(u).Equals("SwitchModsAutoUpdater.exe", StringComparison.OrdinalIgnoreCase)) ?? "";
+        }
+
+        static string AssetFileName(string url)
+        {
+            string u = url ?? "";
+            int q = u.IndexOfAny(new[] { '?', '#' });
+            if (q >= 0) u = u.Substring(0, q);
+            int i = u.LastIndexOf('/');
+            return i >= 0 ? u.Substring(i + 1) : u;
+        }
+
+        static bool LooksLikeWindowsExe(string path)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length < 64 * 1024) return false;
+                using (var f = File.OpenRead(path)) return f.ReadByte() == 'M' && f.ReadByte() == 'Z';
+            }
+            catch { return false; }
+        }
+
         // Downloads share zip to tempDir and extracts SwitchModsAutoUpdater.exe and sources_catalog.json (never touches user configs).
+        // v1.6.1: if the release has no zip asset, downloads the standalone SwitchModsAutoUpdater.exe instead (catalog left unchanged).
         public static bool StageRelease(AppReleaseInfo info, string tempDir, out string stagedExe, out string stagedCatalog, out string error)
         {
             stagedExe = ""; stagedCatalog = ""; error = "";
+            if (info != null && string.IsNullOrEmpty(info.ShareZipUrl) && !string.IsNullOrEmpty(info.ExeUrl))
+                return StageStandaloneExe(info, tempDir, out stagedExe, out error);
             if (info == null || string.IsNullOrEmpty(info.ShareZipUrl))
             {
-                error = "No SwitchModsAutoUpdater-share.zip download URL found on release " + (info != null ? info.LatestTag : "") + ".";
+                error = "No SwitchModsAutoUpdater-share.zip or SwitchModsAutoUpdater.exe download found on release " + (info != null ? info.LatestTag : "") + ".";
                 return false;
             }
             Directory.CreateDirectory(tempDir);
@@ -105,6 +143,39 @@ namespace SwitchAutoUpdater
                     error = "SwitchModsAutoUpdater.exe was not found inside the downloaded release zip.";
                     return false;
                 }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        // v1.6.1: downloads the standalone exe asset directly; stagedCatalog stays "" so the swap script leaves sources_catalog.json alone.
+        static bool StageStandaloneExe(AppReleaseInfo info, string tempDir, out string stagedExe, out string error)
+        {
+            stagedExe = ""; error = "";
+            Directory.CreateDirectory(tempDir);
+            string exePath = Path.Combine(tempDir, "SwitchModsAutoUpdater.exe");
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(info.ExeUrl);
+                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+                req.AllowAutoRedirect = true;
+                req.Timeout = 30000;
+                req.ReadWriteTimeout = 180000;
+                using (var resp = req.GetResponse())
+                using (var s = resp.GetResponseStream())
+                using (var f = File.Create(exePath))
+                    s.CopyTo(f);
+                if (!LooksLikeWindowsExe(exePath))
+                {
+                    error = "The downloaded SwitchModsAutoUpdater.exe is not a valid Windows program.";
+                    return false;
+                }
+                stagedExe = exePath;
                 return true;
             }
             catch (Exception ex)
@@ -314,18 +385,20 @@ namespace SwitchAutoUpdater
                         statusText.Text = "New version available: " + info.LatestTag + " (current: v" + RemoteSources.AppVersion + ")";
                         statusText.Foreground = Amber;
                         actionBtn.Content = "Download & Install " + info.LatestTag;
-                        actionBtn.IsEnabled = !string.IsNullOrEmpty(info.ShareZipUrl);
+                        actionBtn.IsEnabled = info.HasInstallPackage;
                     }
                     else
                     {
                         statusText.Text = "You are up to date (latest: " + info.LatestTag + ").";
                         statusText.Foreground = Green;
                         actionBtn.Content = "Reinstall " + info.LatestTag;
-                        actionBtn.IsEnabled = !string.IsNullOrEmpty(info.ShareZipUrl);
+                        actionBtn.IsEnabled = info.HasInstallPackage;
                     }
                     detailText.Text = !string.IsNullOrEmpty(info.ShareZipUrl)
                         ? "Release package ready from " + info.Repo + ". Clicking install will download, swap the exe, and relaunch automatically."
-                        : "Release " + info.LatestTag + " found, but no share zip asset is attached yet.";
+                        : info.UsesExeFallback
+                        ? "Standalone SwitchModsAutoUpdater.exe ready from " + info.Repo + " (no share zip attached). Clicking install will download the exe, swap it, and relaunch automatically; your sources catalog stays as it is."
+                        : "Release " + info.LatestTag + " found, but no share zip or standalone exe asset is attached yet.";
                 }));
             });
             t.IsBackground = true; t.Start();
@@ -338,7 +411,7 @@ namespace SwitchAutoUpdater
             closeBtn.IsEnabled = false;
             statusText.Text = "Downloading " + releaseInfo.LatestTag + "…";
             statusText.Foreground = Amber;
-            if (log != null) log("App self-update: downloading " + releaseInfo.ShareZipUrl);
+            if (log != null) log("App self-update: downloading " + releaseInfo.DownloadUrl + (releaseInfo.UsesExeFallback ? " (standalone exe fallback)" : ""));
 
             var t = new Thread(() =>
             {

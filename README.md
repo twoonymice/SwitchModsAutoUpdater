@@ -9,6 +9,17 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.1
+
+- **Multi-Switch Profiles:** double-click a profile to make it the active profile (same as **Switch Active Profile**). A hint and tooltip say "Double-click a profile to make it active".
+- **Live SD free-space readout:** `SD free: X / Y` next to **Tools ▾** now updates as soon as an SD card is connected or hot-plugged, and clears when the card is disconnected, ejected, or removed.
+- **Update App:** still prefers `SwitchModsAutoUpdater-share.zip`, and now falls back to the standalone `SwitchModsAutoUpdater.exe` when a release has no zip, so the install button is no longer disabled. Releases ship both files: the standalone exe for new users and the share zip for the in-app updater.
+- **Fighter Slot Grid:** scans enabled (`ultimate/mods`) and disabled (`ultimate/disabled_mods`) mods, labels each mod **[ENABLED]** (green) or **[DISABLED]** (gray), and shows a slot state. A slot is a **CONFLICT** only when 2 or more enabled mods share it; 1 enabled + disabled mods shows OK, and slots with only disabled mods show **DISABLED ONLY** (muted). Occupied slots show the mod thumbnail.
+- **Smash Music Track Manager:** built-in media player bar at the bottom with a square mod thumbnail / cover art (♪ fallback), **▶ Play / ⏸ Pause**, **⏪ -5s**, **+5s ⏩**, **⏹ Stop**, Now Playing label, scrubbable timeline with `m:ss / m:ss`, and a volume slider (default 0.85). Playback stops and closes when switching tracks or closing the window.
+- **SD Storage & Cleanup:** color-coded segmented storage bar (Smash Mods, CFW & Homebrew, Nintendo, Other, Free Space) with a legend and GB/% breakdown; all mods listed largest-first with size bars; **Delete Selected** (with confirmation naming the item and the space it frees; only individual mod folders in `ultimate/mods` / `ultimate/disabled_mods` or verified junk items, never `Nintendo/`, `emuMMC/`, `atmosphere/`, `bootloader/`, or the SD root); **Open in Explorer** for the selected item.
+- **Shared mod thumbnail resolver:** uses the mod's `info.toml` preview, preview/icon/thumb images, `preview.webp`, or the app's cached thumbnails, loaded fully into memory so SD files are never locked; used by the Music player bar, Fighter Slot Grid, and Stage Mod Manager.
+- Self-tests: `SelfTestV160` adds checks 13–19 for these changes.
+
 ## What's new in v1.6.0
 
 - **Refined centered app icon:** Two large neon-blue and neon-red Joy-Cons on a transparent background with a bold centered white Wi-Fi icon tightly encircled by white circular refresh arrows on a sleek dark-navy center badge — crisp and legible at every Windows taskbar and desktop size (16–256 px).

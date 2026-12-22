@@ -53,6 +53,10 @@ namespace SwitchAutoUpdater
                 TestMultiSwitchProfiles(Path.Combine(tmp, "prof_sd"), tmp);
                 TestEmummcAuditor(Path.Combine(tmp, "emu_sd"));
                 TestUiAndDaybreakGuard(Path.Combine(tmp, "ui_sd"));
+                TestV161Fixes(Path.Combine(tmp, "v161_sd"), tmp);
+                TestV161FighterSlotStatus(Path.Combine(tmp, "slots_sd"));
+                TestV161MusicPlayerBar(Path.Combine(tmp, "music"));
+                TestV161StorageCleanup(Path.Combine(tmp, "storage_sd"));
             }
             catch (Exception ex) { check("v1.6.0 self-test crashed", false, ex.ToString()); }
             finally
@@ -71,8 +75,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.0 (1.6.0.0)",
-                RemoteSources.AppVersion == "1.6.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.0.0",
+            check("1. App version is 1.6.1 (1.6.1.0)",
+                RemoteSources.AppVersion == "1.6.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.1.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -457,6 +461,496 @@ namespace SwitchAutoUpdater
             finally
             {
                 MainWindow.ToolRootOverrideForTestV1514 = null;
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // ---------- v1.6.1 fixes ----------
+        static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            if (root == null) yield break;
+            int n = (root is Visual || root is System.Windows.Media.Media3D.Visual3D) ? VisualTreeHelper.GetChildrenCount(root) : 0;
+            for (int i = 0; i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                var t = c as T;
+                if (t != null) yield return t;
+                foreach (var d in Descendants<T>(c)) yield return d;
+            }
+        }
+
+        static void TestV161Fixes(string sd, string tmp)
+        {
+            MainWindow win = null;
+            string cfgPath = AppSettings.Path_;
+            byte[] cfgBackup = null; bool cfgExisted = false;
+            try { cfgExisted = File.Exists(cfgPath); if (cfgExisted) cfgBackup = File.ReadAllBytes(cfgPath); } catch { }
+            try
+            {
+                // 13. Multi-Switch Profiles: double-click a profile row to make it active
+                MultiSwitchProfilesV160.ProfilesPathOverrideForTest = Path.Combine(tmp, "profiles_v161.json");
+                try { File.Delete(MultiSwitchProfilesV160.ProfilesPathOverrideForTest); } catch { }
+                var pa = MultiSwitchProfilesV160.AddOrUpdate(new SwitchProfileV160 { Name = "Main Switch", FtpHost = "192.168.1.10", FtpPort = 5000 });
+                var pb = MultiSwitchProfilesV160.AddOrUpdate(new SwitchProfileV160 { Name = "Travel V1", FtpHost = "192.168.1.30", FtpPort = 5000 });
+                MultiSwitchProfilesV160.SetActive(pa.Id, false);
+
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                var dlg = win.BuildProfilesDialogV160();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                var list = Descendants<ListBox>(dlg.Content as DependencyObject).FirstOrDefault();
+                bool hintOk = Convert.ToString(list != null ? list.ToolTip : null) == "Double-click a profile to make it active"
+                    && Descendants<TextBlock>(dlg.Content as DependencyObject).Any(t => (t.Text ?? "").Contains("Double-click a profile to make it active"));
+                bool dblOk = false; string stText = ""; string activeAfter = "";
+                if (list != null && list.Items.Count == 2)
+                {
+                    var lbi = list.ItemContainerGenerator.ContainerFromIndex(1) as ListBoxItem;
+                    list.SelectedIndex = 1;
+                    if (lbi != null)
+                    {
+                        var args = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                        { RoutedEvent = Control.MouseDoubleClickEvent };
+                        lbi.RaiseEvent(args);
+                        Pump(dlg);
+                        bool firedByDbl = MultiSwitchProfilesV160.LoadStore().ActiveId == pb.Id;
+                        if (!firedByDbl)
+                        {
+                            MultiSwitchProfilesV160.SetActive(pa.Id, false);
+                            list.SelectedIndex = 1;
+                            var down = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                            { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+                            lbi.RaiseEvent(down);   // ClickCount defaults to 1 -> must NOT activate
+                            Pump(dlg);
+                            bool singleClickIgnored = MultiSwitchProfilesV160.LoadStore().ActiveId == pa.Id;
+                            // simulate a double-click press
+                            var dblDown = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left)
+                            { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+                            var fld = typeof(System.Windows.Input.MouseButtonEventArgs).GetField("_count", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); if (fld != null) fld.SetValue(dblDown, 2);
+                            int cc = dblDown.ClickCount;
+                            lbi.RaiseEvent(dblDown);
+                            Pump(dlg);
+                            stText += " || firedByDbl=False singleIgnored=" + singleClickIgnored + " clickCount=" + cc;
+                        }
+                        else stText += " || firedByDbl=True";
+                    }
+                    activeAfter = MultiSwitchProfilesV160.LoadStore().ActiveId ?? "";
+                    stText = string.Join(" | ", Descendants<TextBlock>(dlg.Content as DependencyObject).Select(t => t.Text ?? "").ToArray());
+                    stText += " || lbi=" + (lbi != null) + " sel=" + list.SelectedIndex + " pb=" + pb.Id + " pa=" + pa.Id + " items=" + string.Join(";", list.Items.Cast<object>().Select(x => Convert.ToString(x)).ToArray());
+                    dblOk = activeAfter == pb.Id
+                        && stText.Contains("Switched active profile to 'Travel V1' and updated connection settings.")
+                        && Convert.ToString(list.Items[1]).StartsWith("[ACTIVE]")
+                        && !Convert.ToString(list.Items[0]).StartsWith("[ACTIVE]");
+                }
+                bool hiddenDlg = dlg.Opacity == 0 && dlg.Left <= -30000 && !dlg.ShowInTaskbar;
+                try { dlg.Close(); } catch { }
+                check("13. v1.6.1 Multi-Switch Profiles: double-clicking a profile row makes it active (same as 'Switch Active Profile'), shows the hint/tooltip, dialog stays hidden off-screen",
+                    list != null && hintOk && dblOk && hiddenDlg,
+                    "list=" + (list != null) + " hint=" + hintOk + " dbl=" + dblOk + " active=" + activeAfter + " hidden=" + hiddenDlg + " detail=" + stText);
+
+                // 14. SD free-space readout follows hot-plug / eject
+                Directory.CreateDirectory(Path.Combine(sd, "atmosphere"));
+                var core = win.ConnCoreForTestV1438;
+                var tb = win.SdFreeTextForTestV1514;
+                core.NoteOffline(); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string t0 = tb != null ? tb.Text : null;
+                core.NoteSd(sd); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string t1 = tb != null ? tb.Text : "";
+                core.NoteOffline(); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string t2 = tb != null ? tb.Text : null;
+                core.NoteSd(sd); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string t3 = tb != null ? tb.Text : "";
+                core.NoteFtp("192.168.1.50:5000"); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string t4 = tb != null ? tb.Text : null;
+                // removed card: state still SD but the root no longer exists -> readout clears
+                core.NoteSd(Path.Combine(tmp, "gone_sd_root")); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string t5 = tb != null ? tb.Text : null;
+                bool sdOk = tb != null && t0 == "" && t1.StartsWith("SD free:") && t1.Contains(" / ") && t2 == "" && t3.StartsWith("SD free:") && t4 == "" && t5 == "";
+                core.NoteOffline(); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                check("14. v1.6.1 SD free-space readout: shows 'SD free: X / Y' as soon as a mock SD connects (hot-plug), clears on disconnect, FTP, and removed card, and comes back on reconnect",
+                    sdOk, "start='" + t0 + "' plug='" + t1 + "' unplug='" + t2 + "' replug='" + t3 + "' ftp='" + t4 + "' removed='" + t5 + "'");
+
+                // header stays compact with the readout visible (measure at a short drive-style root, like a real SD card "F:\")
+                string sysRoot = Path.GetPathRoot(Path.GetTempPath());
+                core.NoteSd(sysRoot); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+                string tShort = win.SdFreeTextForTestV1514 != null ? win.SdFreeTextForTestV1514.Text : "";
+                var hdr = win.HeaderBorderForTestV1437;
+                win.Width = 1366; Pump(win); win.UpdateLayout();
+                double h1366 = hdr != null ? hdr.ActualHeight : -1;
+                win.Width = 1040; Pump(win); win.UpdateLayout();
+                double h1040 = hdr != null ? hdr.ActualHeight : -1;
+                bool headerOk = h1366 > 50 && h1366 <= 112.5 && h1040 > 50 && h1040 <= 230.5;
+                core.NoteOffline(); win.ApplyConnMonitorUiForTestV1438(); Pump(win);
+
+                // 15. Self-updater resolves share zip (preferred) and standalone exe fallback
+                string baseUrl = "https://github.com/twoonymice/SwitchModsAutoUpdater/releases/download/v1.6.1/";
+                var both = new AppReleaseInfo();
+                SelfUpdater.ResolveAssets(both, new List<string> { baseUrl + "SwitchModsAutoUpdater.exe", baseUrl + "SwitchModsAutoUpdater-share.zip" });
+                var exeOnly = new AppReleaseInfo();
+                SelfUpdater.ResolveAssets(exeOnly, new List<string> { baseUrl + "SwitchModsAutoUpdater.exe" });
+                var zipOnly = new AppReleaseInfo();
+                SelfUpdater.ResolveAssets(zipOnly, new List<string> { baseUrl + "SwitchModsAutoUpdater-share.zip" });
+                var none = new AppReleaseInfo();
+                SelfUpdater.ResolveAssets(none, new List<string> { baseUrl + "SwitchUpdater.ovl" });
+                bool resolveOk = both.DownloadUrl == baseUrl + "SwitchModsAutoUpdater-share.zip" && !both.UsesExeFallback && both.HasInstallPackage
+                    && exeOnly.DownloadUrl == baseUrl + "SwitchModsAutoUpdater.exe" && exeOnly.UsesExeFallback && exeOnly.HasInstallPackage
+                    && zipOnly.DownloadUrl == baseUrl + "SwitchModsAutoUpdater-share.zip" && !zipOnly.UsesExeFallback
+                    && !none.HasInstallPackage && none.DownloadUrl == "";
+
+                // Stage the standalone exe fallback from a local mock HTTP server (loopback only).
+                bool stageOk = false; string stageDetail = "";
+                System.Net.HttpListener listener = null;
+                try
+                {
+                    int port = 18700 + new Random().Next(0, 500);
+                    string prefix = "http://127.0.0.1:" + port + "/";
+                    listener = new System.Net.HttpListener();
+                    listener.Prefixes.Add(prefix);
+                    listener.Start();
+                    byte[] fakeExe = new byte[200 * 1024];
+                    fakeExe[0] = (byte)'M'; fakeExe[1] = (byte)'Z';
+                    for (int i = 2; i < fakeExe.Length; i++) fakeExe[i] = (byte)(i & 0xFF);
+                    byte[] zipBytes;
+                    using (var ms = new MemoryStream())
+                    {
+                        using (var za = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+                        {
+                            using (var es = za.CreateEntry("SwitchModsAutoUpdater.exe").Open()) es.Write(fakeExe, 0, fakeExe.Length);
+                            using (var cs = za.CreateEntry("sources_catalog.json").Open()) { var b = Encoding.UTF8.GetBytes("{\"v\":1}"); cs.Write(b, 0, b.Length); }
+                        }
+                        zipBytes = ms.ToArray();
+                    }
+                    var th = new System.Threading.Thread(() =>
+                    {
+                        try
+                        {
+                            while (listener.IsListening)
+                            {
+                                var ctx = listener.GetContext();
+                                byte[] body = ctx.Request.Url.AbsolutePath.EndsWith(".zip") ? zipBytes : fakeExe;
+                                ctx.Response.ContentLength64 = body.Length;
+                                ctx.Response.OutputStream.Write(body, 0, body.Length);
+                                ctx.Response.Close();
+                            }
+                        }
+                        catch { }
+                    });
+                    th.IsBackground = true; th.Start();
+
+                    string se, sc, er;
+                    var infoExe = new AppReleaseInfo { LatestTag = "v1.6.1" };
+                    SelfUpdater.ResolveAssets(infoExe, new List<string> { prefix + "SwitchModsAutoUpdater.exe" });
+                    bool okExe = SelfUpdater.StageRelease(infoExe, Path.Combine(tmp, "stage_exe"), out se, out sc, out er);
+                    bool exeGood = okExe && File.Exists(se) && new FileInfo(se).Length == fakeExe.Length && string.IsNullOrEmpty(sc);
+
+                    var infoZip = new AppReleaseInfo { LatestTag = "v1.6.1" };
+                    SelfUpdater.ResolveAssets(infoZip, new List<string> { prefix + "SwitchModsAutoUpdater.exe", prefix + "SwitchModsAutoUpdater-share.zip" });
+                    bool okZip = SelfUpdater.StageRelease(infoZip, Path.Combine(tmp, "stage_zip"), out se, out sc, out er);
+                    bool zipGood = okZip && File.Exists(se) && !string.IsNullOrEmpty(sc) && File.Exists(sc);
+                    stageOk = exeGood && zipGood;
+                    stageDetail = "exeFallback=" + exeGood + " zipPreferred=" + zipGood + (string.IsNullOrEmpty(er) ? "" : " err=" + er);
+                }
+                catch (Exception ex) { stageDetail = "stage exception: " + ex.Message; }
+                finally { try { if (listener != null) listener.Stop(); } catch { } }
+
+                check("15. v1.6.1 Self-updater: prefers SwitchModsAutoUpdater-share.zip, falls back to standalone SwitchModsAutoUpdater.exe when no zip is attached, stages both from a loopback mock server; header compact with SD readout visible",
+                    resolveOk && stageOk && headerOk,
+                    "resolve=" + resolveOk + " " + stageDetail + " header=" + headerOk + " shortRoot='" + tShort + "' h1366=" + h1366.ToString("0.#") + " h1040=" + h1040.ToString("0.#"));
+            }
+            catch (Exception ex) { check("v1.6.1 fixes", false, ex.ToString()); }
+            finally
+            {
+                MultiSwitchProfilesV160.ProfilesPathOverrideForTest = null;
+                try
+                {
+                    if (cfgExisted && cfgBackup != null) File.WriteAllBytes(cfgPath, cfgBackup);
+                    else if (!cfgExisted && File.Exists(cfgPath)) File.Delete(cfgPath);
+                }
+                catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // ---------- v1.6.1 Fighter Slot Grid enabled/disabled status + conflict rule ----------
+        static void MakeSlotV161(string sd, string mod, string fighter, string slot, bool disabled)
+        {
+            string d = Path.Combine(sd, "ultimate", disabled ? "disabled_mods" : "mods", mod, "fighter", fighter, "model", "body", slot);
+            Directory.CreateDirectory(d);
+            File.WriteAllBytes(Path.Combine(d, "model.numatb"), new byte[10]);
+        }
+
+        static void TestV161FighterSlotStatus(string sd)
+        {
+            MainWindow win = null;
+            try
+            {
+                // Mario c00: 1 enabled + 1 disabled  -> NOT a conflict
+                MakeSlotV161(sd, "MarioRed", "mario", "c00", false);
+                MakeSlotV161(sd, "MarioOldSkin", "mario", "c00", true);
+                // Mario c01: 2 enabled -> CONFLICT
+                MakeSlotV161(sd, "MarioBlue", "mario", "c01", false);
+                MakeSlotV161(sd, "MarioGold", "mario", "c01", false);
+                MakeSlotV161(sd, "MarioLegacy", "mario", "c01", true);
+                // Mario c02: disabled only -> muted, not active, not conflict
+                MakeSlotV161(sd, "MarioRetired", "mario", "c02", true);
+                // Mario c03: 1 enabled + 2 disabled -> NOT a conflict
+                MakeSlotV161(sd, "MarioGreen", "mario", "c03", false);
+                MakeSlotV161(sd, "MarioDisA", "mario", "c03", true);
+                MakeSlotV161(sd, "MarioDisB", "mario", "c03", true);
+
+                var all = FighterSlotsV1514.ScanAll(sd);
+                var c00 = FighterSlotsV1514.SummarizeSlot(all, "mario", "c00");
+                var c01 = FighterSlotsV1514.SummarizeSlot(all, "mario", "c01");
+                var c02 = FighterSlotsV1514.SummarizeSlot(all, "mario", "c02");
+                var c03 = FighterSlotsV1514.SummarizeSlot(all, "mario", "c03");
+                var c04 = FighterSlotsV1514.SummarizeSlot(all, "mario", "c04");
+                bool scanBoth = all.Any(e => e.ModName == "MarioOldSkin" && !e.Enabled && e.Slot == "c00") && all.Any(e => e.ModName == "MarioRed" && e.Enabled && e.Slot == "c00");
+                bool mixOk = scanBoth && c00.EnabledCount == 1 && c00.DisabledCount == 1 && !c00.IsConflict
+                    && c00.Tooltip.Contains("[ENABLED] MarioRed") && c00.Tooltip.Contains("[DISABLED] MarioOldSkin");
+                bool conflictOk = c01.EnabledCount == 2 && c01.DisabledCount == 1 && c01.IsConflict && c01.StateLabel.StartsWith("CONFLICT");
+                bool disOnlyOk = c02.EnabledCount == 0 && c02.DisabledCount == 1 && c02.DisabledOnly && !c02.IsConflict && c02.StateLabel.StartsWith("DISABLED ONLY");
+                bool mix2Ok = c03.EnabledCount == 1 && c03.DisabledCount == 2 && !c03.IsConflict;
+                bool emptyOk = c04.IsEmpty && !c04.IsConflict;
+
+                // UI: slot cells show badges and conflict state
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                var dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                var cells = Descendants<Border>(dlg.Content as DependencyObject).Where(b => Convert.ToString(b.Tag).StartsWith("FighterSlotCellV161:mario:")).ToList();
+                Func<string, Border> cell = sl => cells.FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("FighterSlotCellV161:mario:" + sl + ":"));
+                Func<Border, string> texts = b => b == null ? "" : string.Join(" | ", Descendants<TextBlock>(b).Select(t => t.Text ?? "").ToArray());
+                var u00 = cell("c00"); var u01 = cell("c01"); var u02 = cell("c02");
+                string x00 = texts(u00), x01 = texts(u01), x02 = texts(u02);
+                bool uiMix = u00 != null && Convert.ToString(u00.Tag).EndsWith(":ok") && x00.Contains("[ENABLED]") && x00.Contains("MarioRed") && x00.Contains("[DISABLED]") && x00.Contains("MarioOldSkin") && !x00.Contains("CONFLICT");
+                bool uiConflict = u01 != null && Convert.ToString(u01.Tag).EndsWith(":conflict") && x01.Contains("CONFLICT");
+                bool uiDisOnly = u02 != null && Convert.ToString(u02.Tag).EndsWith(":disabled_only") && x02.Contains("DISABLED ONLY") && x02.Contains("[DISABLED]") && !x02.Contains("CONFLICT");
+                bool hiddenDlg = dlg.Opacity == 0 && dlg.Left <= -30000 && !dlg.ShowInTaskbar;
+                try { dlg.Close(); } catch { }
+
+                // v1.6.1 shared thumbnails in Fighter Slot Grid and Stage Mod Manager
+                using (var b = new System.Drawing.Bitmap(8, 8)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.Clear(System.Drawing.Color.Red); b.Save(Path.Combine(sd, "ultimate", "mods", "MarioRed", "preview.png"), System.Drawing.Imaging.ImageFormat.Png); }
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                var fwin = new MainWindow(true); Hide(fwin); fwin.Show(); Pump(fwin);
+                var fdlg = fwin.BuildFighterSlotsDialogV1514(); Hide(fdlg); fdlg.Show(); Pump(fdlg); fdlg.UpdateLayout(); Pump(fdlg);
+                var fthumbs = Descendants<Border>(fdlg.Content as DependencyObject).Where(x => Convert.ToString(x.Tag).StartsWith("FighterSlotThumbV161")).ToList();
+                bool fighterThumbs = fthumbs.Count >= 3 && fthumbs.Any(x => Convert.ToString(x.Tag).EndsWith(":image")) && fthumbs.Any(x => Convert.ToString(x.Tag).EndsWith(":fallback"));
+                try { fdlg.Close(); } catch { }
+                string stageDir = Path.Combine(sd, "ultimate", "mods", "MarioRed", "stage", "battlefield_s");
+                Directory.CreateDirectory(stageDir);
+                var sdlg = fwin.BuildStageManagerDialogV160(); Hide(sdlg); sdlg.Show(); Pump(sdlg); sdlg.UpdateLayout(); Pump(sdlg);
+                var sthumbs = Descendants<Border>(sdlg.Content as DependencyObject).Where(x => Convert.ToString(x.Tag).StartsWith("StageModThumbV161")).ToList();
+                bool stageThumbs = sthumbs.Count >= 1;
+                bool thumbsHidden = fdlg.Opacity == 0 && sdlg.Opacity == 0 && !sdlg.ShowInTaskbar;
+                try { sdlg.Close(); } catch { }
+                try { fwin.Close(); } catch { }
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                check("19. v1.6.1 shared mod thumbnails: Fighter Slot Grid slot entries and Stage Mod Manager rows show rounded mod thumbnails (image when found, fallback badge otherwise), hidden off-screen",
+                    fighterThumbs && stageThumbs && thumbsHidden,
+                    "fighterThumbs=" + fthumbs.Count + " fighterOk=" + fighterThumbs + " stageThumbs=" + sthumbs.Count + " hidden=" + thumbsHidden);
+
+                check("16. v1.6.1 Fighter Slot Grid: scans enabled + disabled mods, labels [ENABLED]/[DISABLED]; 1 enabled + 1 disabled in the same slot is NOT a conflict, 2 enabled IS a conflict, disabled-only slots shown muted",
+                    mixOk && conflictOk && disOnlyOk && mix2Ok && emptyOk && uiMix && uiConflict && uiDisOnly && hiddenDlg,
+                    "scanBoth=" + scanBoth + " mix=" + mixOk + " conflict=" + conflictOk + " disabledOnly=" + disOnlyOk + " mix2=" + mix2Ok + " empty=" + emptyOk
+                    + " uiMix=" + uiMix + " uiConflict=" + uiConflict + " uiDisOnly=" + uiDisOnly + " hidden=" + hiddenDlg + " c00='" + x00 + "' c01='" + x01 + "'");
+            }
+            catch (Exception ex) { check("16. v1.6.1 Fighter Slot Grid", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+
+        // ---------- v1.6.1 Smash Music Track Manager built-in media player bar ----------
+        static string WriteSilentWavV161(string path, int seconds)
+        {
+            int rate = 8000, channels = 1, bits = 16;
+            int dataLen = rate * channels * (bits / 8) * seconds;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var f = File.Create(path))
+            using (var bw = new BinaryWriter(f))
+            {
+                bw.Write(Encoding.ASCII.GetBytes("RIFF")); bw.Write(36 + dataLen); bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+                bw.Write(Encoding.ASCII.GetBytes("fmt ")); bw.Write(16); bw.Write((short)1); bw.Write((short)channels);
+                bw.Write(rate); bw.Write(rate * channels * bits / 8); bw.Write((short)(channels * bits / 8)); bw.Write((short)bits);
+                bw.Write(Encoding.ASCII.GetBytes("data")); bw.Write(dataLen); bw.Write(new byte[dataLen]);
+            }
+            return path;
+        }
+
+        static void ClickV161(Button b) { b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+
+        static void TestV161MusicPlayerBar(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            try
+            {
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildMusicDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                var mp = win.MediaPlayerBarV161;
+                var root = dlg.Content as DependencyObject;
+                var all = Descendants<FrameworkElement>(root).ToList();
+                Func<string, FrameworkElement> byTag = tag => all.FirstOrDefault(x => Convert.ToString(x.Tag) == tag);
+                var bar = byTag("MusicPlayerBarV161");
+                var pp = byTag("MusicPlayerPlayPauseV161") as Button;
+                var stop = byTag("MusicPlayerStopV161") as Button;
+                var rew = byTag("MusicPlayerRewindV161") as Button;
+                var fwd = byTag("MusicPlayerForwardV161") as Button;
+                var seek = byTag("MusicPlayerSeekV161") as Slider;
+                var vol = byTag("MusicPlayerVolumeV161") as Slider;
+                var time = byTag("MusicPlayerTimeV161") as TextBlock;
+                var now = byTag("MusicPlayerNowPlayingV161") as TextBlock;
+                bool rendered = mp != null && bar != null && pp != null && stop != null && rew != null && fwd != null && seek != null && vol != null && time != null && now != null;
+                bool labels = rendered && Convert.ToString(pp.Content) == "▶ Play" && Convert.ToString(stop.Content).Contains("Stop")
+                    && Convert.ToString(rew.Content).Contains("-5s") && Convert.ToString(fwd.Content).Contains("+5s")
+                    && time.Text == "0:00 / 0:00" && (now.Text ?? "").StartsWith("Now Playing:");
+                bool volOk = rendered && Math.Abs(vol.Minimum) < 0.001 && Math.Abs(vol.Maximum - 1.0) < 0.001 && Math.Abs(vol.Value - 0.85) < 0.001;
+                bool fmtOk = MusicPreviewPlayerV161.Fmt(TimeSpan.FromSeconds(65)) == "1:05" && MusicPreviewPlayerV161.Fmt(TimeSpan.Zero) == "0:00";
+                // bar is docked at the bottom of the dialog
+                bool atBottom = false;
+                if (bar != null) { var dp = bar.Parent as DockPanel; atBottom = dp != null && DockPanel.GetDock(bar) == Dock.Bottom && dp.Children.IndexOf(bar) == 0; }
+                bool hiddenDlg = dlg.Opacity == 0 && dlg.Left <= -30000 && !dlg.ShowInTaskbar;
+
+                // v1.6.1 thumbnail box: exists, square 56x56, shows fallback when nothing is selected
+                var thumbBox = byTag("MusicPlayerThumbV161") as Border;
+                var thumbImg = byTag("MusicPlayerThumbImageV161") as System.Windows.Controls.Image;
+                bool thumbExists = thumbBox != null && thumbImg != null && byTag("MusicPlayerThumbFallbackV161") != null
+                    && Math.Abs(thumbBox.Width - 56) < 0.1 && Math.Abs(thumbBox.Height - 56) < 0.1 && mp != null && mp.ShowingFallbackForTest;
+                bool thumbSync = false; string thumbDetail = "";
+                if (thumbExists)
+                {
+                    string modA = Path.Combine(tmp, "ultimate", "mods", "MusicModA");
+                    Directory.CreateDirectory(modA);
+                    using (var b = new System.Drawing.Bitmap(8, 8)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.Clear(System.Drawing.Color.Orange); b.Save(Path.Combine(modA, "preview.png"), System.Drawing.Imaging.ImageFormat.Png); }
+                    string modB = Path.Combine(tmp, "ultimate", "mods", "MusicModB");
+                    Directory.CreateDirectory(modB);
+                    mp.SetThumbnail(modA, "MusicModA");
+                    bool aOk = !mp.ShowingFallbackForTest && mp.ThumbPathForTest.EndsWith("preview.png") && thumbImg.Source != null;
+                    mp.SetThumbnail(modB, "MusicModB");
+                    bool bOk = mp.ShowingFallbackForTest && thumbImg.Source == null;
+                    thumbSync = aOk && bOk;
+                    thumbDetail = "thumbA=" + aOk + " fallbackB=" + bOk;
+                }
+
+                // Exercise transport with a silent local wav (inaudible), then verify clean close on window close.
+                bool transportOk = false, closeOk = false; string detail = "";
+                if (rendered)
+                {
+                    string wav = WriteSilentWavV161(Path.Combine(tmp, "silent_preview.wav"), 20);
+                    bool opened = mp.Open(wav, "bgm_test — Silent");
+                    var until = DateTime.UtcNow.AddSeconds(3);
+                    while (DateTime.UtcNow < until && mp.PositionForTest < TimeSpan.FromMilliseconds(200)) { Pump(dlg); System.Threading.Thread.Sleep(50); }
+                    ClickV161(fwd); double afterFwd = mp.PositionForTest.TotalSeconds;
+                    ClickV161(rew); double afterRew = mp.PositionForTest.TotalSeconds;
+                    ClickV161(rew); ClickV161(rew); double clampedLow = mp.PositionForTest.TotalSeconds;
+                    mp.SeekTo(19.0); ClickV161(fwd); double clampedHigh = mp.PositionForTest.TotalSeconds;
+                    ClickV161(pp); bool pausedNow = mp.IsPausedForTest && Convert.ToString(pp.Content).Contains("Play");
+                    ClickV161(pp); bool resumed = !mp.IsPausedForTest && Convert.ToString(pp.Content).Contains("Pause");
+                    ClickV161(stop); bool stopped = mp.IsPausedForTest && mp.PositionForTest < TimeSpan.FromMilliseconds(500);
+                    vol.Value = 0.5;
+                    transportOk = opened && afterFwd >= 4.0 && afterRew < afterFwd && clampedLow < 0.5 && clampedHigh <= 20.05 && clampedHigh >= 19.0
+                        && pausedNow && resumed && stopped;
+                    detail = "opened=" + opened + " fwd=" + afterFwd.ToString("0.00") + " rew=" + afterRew.ToString("0.00") + " low=" + clampedLow.ToString("0.00")
+                        + " high=" + clampedHigh.ToString("0.00") + " paused=" + pausedNow + " resumed=" + resumed + " stopped=" + stopped;
+                    bool timerWasRunning = mp.TimerRunningForTest;
+                    dlg.Close(); Pump(win);
+                    closeOk = timerWasRunning && !mp.IsOpenForTest && !mp.TimerRunningForTest && !File.Exists(wav);
+                    detail += " timerWas=" + timerWasRunning + " closedMedia=" + !mp.IsOpenForTest + " timerStopped=" + !mp.TimerRunningForTest + " wavDeleted=" + !File.Exists(wav);
+                    dlg = null;
+                }
+                check("17. v1.6.1 Smash Music Track Manager: built-in media player bar renders hidden off-screen (Play/Pause, -5s, +5s, Stop, Now Playing, scrubbable seek slider, m:ss / m:ss, volume 0.85, square mod thumbnail with fallback); skip buttons clamp to 0 and track length; closing the window stops and closes the MediaPlayer and timer",
+                    rendered && labels && volOk && fmtOk && atBottom && hiddenDlg && transportOk && closeOk && thumbExists && thumbSync,
+                    "rendered=" + rendered + " labels=" + labels + " vol=" + volOk + " fmt=" + fmtOk + " bottom=" + atBottom + " hidden=" + hiddenDlg + " thumb=" + thumbExists + " " + thumbDetail + " " + detail);
+            }
+            catch (Exception ex) { check("17. v1.6.1 Smash Music player bar", false, ex.ToString()); }
+            finally
+            {
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+
+        // ---------- v1.6.1 SD Storage & Cleanup upgrade ----------
+        static void TestV161StorageCleanup(string sd)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevHook = MainWindow.ConfirmHookForTestV1514;
+            var prevExplorer = MainWindow.StorageExplorerHookForTestV161;
+            try
+            {
+                WB(Path.Combine(sd, "ultimate", "mods", "BigMod", "model.bin"), 300000);
+                WB(Path.Combine(sd, "ultimate", "mods", "SmallMod", "model.bin"), 20000);
+                WB(Path.Combine(sd, "ultimate", "disabled_mods", "OldDisabled", "model.bin"), 100000);
+                WB(Path.Combine(sd, "atmosphere", "crash_reports", "crash_001.log"), 1000);
+                WB(Path.Combine(sd, "Nintendo", "Contents", "game.bin"), 5000);
+                WB(Path.Combine(sd, "atmosphere", "package3"), 5000);
+
+                var mods = SdStorageV1514.AllMods(sd);
+                bool sorted = mods.Count == 3 && mods[0].Name == "BigMod" && mods[1].Name == "OldDisabled" && mods[1].Kind == "disabled_mod" && mods[2].Name == "SmallMod";
+                string why;
+                bool guardRoot = !SdStorageV1514.CanDeleteV161(sd, new SdStorageV1514.StorageRowV161 { Kind = "mod", Name = "root", Path = sd }, out why);
+                bool guardNintendo = !SdStorageV1514.CanDeleteV161(sd, new SdStorageV1514.StorageRowV161 { Kind = "mod", Name = "Nintendo", Path = Path.Combine(sd, "Nintendo") }, out why);
+                bool guardAtmo = !SdStorageV1514.CanDeleteV161(sd, new SdStorageV1514.StorageRowV161 { Kind = "junk", Name = "package3", Path = Path.Combine(sd, "atmosphere", "package3") }, out why);
+                bool guardModsDir = !SdStorageV1514.CanDeleteV161(sd, new SdStorageV1514.StorageRowV161 { Kind = "mod", Name = "mods", Path = Path.Combine(sd, "ultimate", "mods") }, out why);
+                bool allowMod = SdStorageV1514.CanDeleteV161(sd, mods[2], out why);
+                bool guardsOk = guardRoot && guardNintendo && guardAtmo && guardModsDir && allowMod;
+
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildStorageDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                var all = Descendants<FrameworkElement>(dlg.Content as DependencyObject).ToList();
+                var seg = all.FirstOrDefault(x => Convert.ToString(x.Tag) == "StorageSegBarV161") as Grid;
+                var legend = all.FirstOrDefault(x => Convert.ToString(x.Tag) == "StorageLegendV161") as WrapPanel;
+                var del = all.OfType<Button>().FirstOrDefault(b => Convert.ToString(b.Tag) == "StorageDeleteSelectedV161");
+                var open = all.OfType<Button>().FirstOrDefault(b => Convert.ToString(b.Tag) == "StorageOpenExplorerV161");
+                var list = Descendants<ListBox>(dlg.Content as DependencyObject).FirstOrDefault();
+                bool rendered = seg != null && seg.ColumnDefinitions.Count == 5 && legend != null && legend.Children.Count == 5 && del != null && open != null && list != null;
+                string legendText = legend != null ? string.Join(" | ", legend.Children.OfType<StackPanel>().SelectMany(sp => sp.Children.OfType<TextBlock>()).Select(t => t.Text).ToArray()) : "";
+                bool legendOk = legendText.Contains("Smash Mods") && legendText.Contains("CFW & Homebrew") && legendText.Contains("Nintendo") && legendText.Contains("Other") && legendText.Contains("Free Space") && legendText.Contains("%");
+                var modItems = list != null ? list.Items.OfType<ListBoxItem>().Where(i => i.Tag is SdStorageV1514.StorageRowV161).Select(i => (SdStorageV1514.StorageRowV161)i.Tag).ToList() : new List<SdStorageV1514.StorageRowV161>();
+                bool listOk = modItems.Count(m => m.Kind != "junk") == 3 && modItems.Any(m => m.Kind == "junk" && m.Name.EndsWith("crash_001.log"));
+                bool hiddenDlg = dlg.Opacity == 0 && dlg.Left <= -30000 && !dlg.ShowInTaskbar;
+
+                // Open in Explorer hook captures the selected path
+                string explored = "";
+                MainWindow.StorageExplorerHookForTestV161 = p => explored = p;
+                var smallItem = list.Items.OfType<ListBoxItem>().FirstOrDefault(i => i.Tag is SdStorageV1514.StorageRowV161 && ((SdStorageV1514.StorageRowV161)i.Tag).Name == "SmallMod");
+                list.SelectedItem = smallItem;
+                ClickV161(open);
+                bool explorerOk = explored.EndsWith("SmallMod");
+
+                // Delete Selected with confirmation declined -> nothing deleted; confirmed -> deleted and list refreshed
+                MainWindow.ConfirmHookForTestV1514 = () => false;
+                ClickV161(del); Pump(dlg);
+                bool declinedKept = Directory.Exists(Path.Combine(sd, "ultimate", "mods", "SmallMod"));
+                MainWindow.ConfirmHookForTestV1514 = () => true;
+                ClickV161(del); Pump(dlg); dlg.UpdateLayout();
+                bool deleted = declinedKept && !Directory.Exists(Path.Combine(sd, "ultimate", "mods", "SmallMod"))
+                    && Directory.Exists(Path.Combine(sd, "ultimate", "mods", "BigMod")) && Directory.Exists(Path.Combine(sd, "Nintendo"));
+                var after = list.Items.OfType<ListBoxItem>().Where(i => i.Tag is SdStorageV1514.StorageRowV161).Select(i => ((SdStorageV1514.StorageRowV161)i.Tag).Name).ToList();
+                bool refreshed = !after.Contains("SmallMod") && after.Contains("BigMod");
+                string statusText = string.Join(" | ", Descendants<TextBlock>(dlg.Content as DependencyObject).Select(t => t.Text ?? "").ToArray());
+                bool statusOk = statusText.Contains("Deleted SmallMod, freed");
+
+                check("18. v1.6.1 SD Storage & Cleanup: segmented color bar + legend, all mods largest-first with size bars, Delete Selected (confirm names item + size, strict guard protects SD root/Nintendo/atmosphere/mods root) deletes a selected mock mod and refreshes, Open in Explorer targets the selection; hidden off-screen",
+                    sorted && guardsOk && rendered && legendOk && listOk && hiddenDlg && explorerOk && deleted && refreshed && statusOk,
+                    "sorted=" + sorted + " guards=" + guardsOk + " rendered=" + rendered + " legend=" + legendOk + " list=" + listOk + " hidden=" + hiddenDlg
+                    + " explorer=" + explorerOk + " declinedKept=" + declinedKept + " deleted=" + deleted + " refreshed=" + refreshed + " status=" + statusOk);
+            }
+            catch (Exception ex) { check("18. v1.6.1 SD Storage & Cleanup", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ConfirmHookForTestV1514 = prevHook;
+                MainWindow.StorageExplorerHookForTestV161 = prevExplorer;
+                MainWindow.ToolRootOverrideForTestV1514 = null;
+                if (dlg != null) try { dlg.Close(); } catch { }
                 if (win != null) try { win.Close(); } catch { }
             }
         }

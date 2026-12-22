@@ -548,6 +548,7 @@ namespace SwitchAutoUpdater
                 try { AppendLog("Eject SD: " + msg); } catch { }
             }
             UpdateEjectSdButtonV154();
+            RefreshSdFreeIndicatorV161();   // v1.6.1: clear SD free-space readout right after a safe eject
         }
     }
 }

@@ -9,11 +9,15 @@ using System.IO.Compression;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
+using System.Windows.Media.Imaging;
+using System.Text.RegularExpressions;
 
 namespace SwitchAutoUpdater
 {
     public partial class MainWindow
     {
+        public MusicPreviewPlayerV161 MediaPlayerBarV161;   // v1.6.1: last built Smash Music player bar (self-test hook)
         internal void AddRound2ToolsV1514(ContextMenu cm)
         {
             Action<string, Action> add = (label, act) => { var mi = new MenuItem { Header = label }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
@@ -54,9 +58,11 @@ namespace SwitchAutoUpdater
             var list = ToolListV1514(); body.Children.Add(list);
             string root = ToolRootOrWarnV1514(status);
             var tracks = new List<BgmTrackV1514>();
-            SoundPlayer player = null; string playingWav = "";
-            Action stopPlay = () => { try { if (player != null) player.Stop(); } catch { } player = null; try { if (playingWav.Length > 0 && File.Exists(playingWav)) File.Delete(playingWav); } catch { } playingWav = ""; };
-            win.Closed += (s, e) => stopPlay();
+            // v1.6.1: built-in media player bar (WPF MediaPlayer over the vgmstream-decoded .wav).
+            var mp = new MusicPreviewPlayerV161();
+            MediaPlayerBarV161 = mp;
+            Action stopPlay = () => mp.StopAndClose();
+            win.Closed += (s, e) => mp.Dispose();
             Action refresh = () =>
             {
                 list.Items.Clear();
@@ -100,7 +106,8 @@ namespace SwitchAutoUpdater
             btns.Children.Add(ToolBtnV1514("Play", () =>
             {
                 var t = sel(); if (t == null) { status.Text = "Select a track first."; return; }
-                stopPlay();
+                stopPlay();   // switching tracks: stop + close the previous MediaPlayer and timer first
+                mp.SetThumbnail(t.ModPath, t.ModName);
                 if (!VgmstreamV1514.Installed)
                 {
                     if (Program.SelfTestRunV1422) { status.Text = "vgmstream-cli not installed (download offered on first Play)."; return; }
@@ -111,11 +118,13 @@ namespace SwitchAutoUpdater
                 string wav = Path.Combine(Path.GetTempPath(), "sua_preview_" + Guid.NewGuid().ToString("N") + ".wav");
                 string err;
                 if (VgmstreamV1514.DecodeToWav(t.FilePath, wav, out err).Length == 0) { status.Text = err; return; }
-                playingWav = wav;
-                player = new SoundPlayer(wav); player.Play();
-                status.Text = "Playing preview of " + t.TrackId + " (1 loop, 3 s fade-out).";
+                string label = t.TrackId + (string.IsNullOrEmpty(t.SongName) ? "" : " — " + t.SongName) + (string.IsNullOrEmpty(t.ModName) ? "" : " (" + t.ModName + ")");
+                if (mp.Open(wav, label)) status.Text = "Playing preview of " + t.TrackId + " (1 loop, 3 s fade-out).";
+                else status.Text = "Could not open the decoded preview audio.";
             }));
             btns.Children.Add(ToolBtnV1514("Stop", () => { stopPlay(); status.Text = "Stopped."; }));
+            DockPanel.SetDock(mp.Bar, Dock.Bottom); body.Children.Insert(0, mp.Bar);   // first child docked Bottom = very bottom of the dialog
+            list.SelectionChanged += (s, e) => { var t = sel(); if (t != null) mp.SetThumbnail(t.ModPath, t.ModName); };   // v1.6.1
             refresh();
             return win;
         }
@@ -329,6 +338,344 @@ namespace SwitchAutoUpdater
             }));
             fill();
             return win;
+        }
+    }
+
+    // v1.6.1: built-in media player bar for Smash Music Track Manager previews.
+    public sealed class MusicPreviewPlayerV161 : IDisposable
+    {
+        public const double DefaultVolume = 0.85;
+        public readonly Border Bar;
+        public readonly Button PlayPauseButton, StopButton, RewindButton, ForwardButton;
+        public readonly Slider SeekSlider, VolumeSlider;
+        public readonly TextBlock NowPlayingText, TimeText;
+        MediaPlayer media;
+        DispatcherTimer timer;
+        string wavPath = "";
+        bool dragging, paused, ended;
+        public bool IsOpenForTest { get { return media != null; } }
+        public bool TimerRunningForTest { get { return timer != null && timer.IsEnabled; } }
+        public string CurrentWavForTest { get { return wavPath; } }
+        public bool IsPausedForTest { get { return paused; } }
+        public TimeSpan PositionForTest { get { try { return media != null ? media.Position : TimeSpan.Zero; } catch { return TimeSpan.Zero; } } }
+
+        static readonly Brush Fg = Brushes.White;
+        static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
+
+        public MusicPreviewPlayerV161()
+        {
+            var root = new DockPanel { LastChildFill = true };
+            BuildThumbV161(root);   // v1.6.1: square mod thumbnail on the left
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(controls, Dock.Left);
+            PlayPauseButton = Btn("▶ Play", "MusicPlayerPlayPauseV161", "Play / pause the preview");
+            RewindButton = Btn("⏪ -5s", "MusicPlayerRewindV161", "Rewind 5 seconds");
+            ForwardButton = Btn("+5s ⏩", "MusicPlayerForwardV161", "Skip forward 5 seconds");
+            StopButton = Btn("⏹ Stop", "MusicPlayerStopV161", "Stop the preview and reset to the start");
+            controls.Children.Add(PlayPauseButton);
+            controls.Children.Add(RewindButton);
+            controls.Children.Add(ForwardButton);
+            controls.Children.Add(StopButton);
+            root.Children.Add(controls);
+
+            var vol = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            DockPanel.SetDock(vol, Dock.Right);
+            vol.Children.Add(new TextBlock { Text = "🔊", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+            VolumeSlider = new Slider { Minimum = 0.0, Maximum = 1.0, Value = DefaultVolume, Width = 90, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Preview volume", Tag = "MusicPlayerVolumeV161", IsMoveToPointEnabled = true };
+            vol.Children.Add(VolumeSlider);
+            root.Children.Add(vol);
+
+            TimeText = new TextBlock { Text = "0:00 / 0:00", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), MinWidth = 78, Tag = "MusicPlayerTimeV161" };
+            DockPanel.SetDock(TimeText, Dock.Right);
+            root.Children.Add(TimeText);
+
+            var mid = new DockPanel { Margin = new Thickness(10, 0, 0, 0) };
+            NowPlayingText = new TextBlock { Text = "Now Playing: (nothing)", Foreground = Fg, TextTrimming = TextTrimming.CharacterEllipsis, Tag = "MusicPlayerNowPlayingV161" };
+            DockPanel.SetDock(NowPlayingText, Dock.Top);
+            mid.Children.Add(NowPlayingText);
+            SeekSlider = new Slider { Minimum = 0, Maximum = 1, Value = 0, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true, ToolTip = "Drag or click to seek", Tag = "MusicPlayerSeekV161" };
+            mid.Children.Add(SeekSlider);
+            root.Children.Add(mid);
+
+            Bar = new Border { Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2C)), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 8, 0, 0), Child = root, Tag = "MusicPlayerBarV161" };
+
+            PlayPauseButton.Click += (s, e) => TogglePlayPause();
+            StopButton.Click += (s, e) => StopPlayback();
+            RewindButton.Click += (s, e) => Skip(-5);
+            ForwardButton.Click += (s, e) => Skip(5);
+            VolumeSlider.ValueChanged += (s, e) => { try { if (media != null) media.Volume = VolumeSlider.Value; } catch { } };
+
+            SeekSlider.AddHandler(System.Windows.Controls.Primitives.Thumb.DragStartedEvent, new System.Windows.Controls.Primitives.DragStartedEventHandler((s, e) => { dragging = true; }));
+            SeekSlider.AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent, new System.Windows.Controls.Primitives.DragCompletedEventHandler((s, e) => { dragging = false; SeekTo(SeekSlider.Value); }));
+            SeekSlider.PreviewMouseLeftButtonUp += (s, e) => { if (!dragging) SeekTo(SeekSlider.Value); };   // click-to-seek
+            SeekSlider.ValueChanged += (s, e) => { if (dragging) UpdateTimeText(TimeSpan.FromSeconds(SeekSlider.Value), Duration()); };
+            UpdateButtons();
+        }
+
+        Button Btn(string text, string tag, string tip)
+        {
+            return new Button { Content = text, Tag = tag, ToolTip = tip, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0), Foreground = Fg, Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x38)), BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand };
+        }
+
+        public static string Fmt(TimeSpan t)
+        {
+            if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+            return ((int)t.TotalMinutes).ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + t.Seconds.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        TimeSpan Duration()
+        {
+            try { if (media != null && media.NaturalDuration.HasTimeSpan) return media.NaturalDuration.TimeSpan; } catch { }
+            return TimeSpan.Zero;
+        }
+
+        // Opens a decoded wav and starts playing it. Any previous media/timer is stopped and closed first.
+        public bool Open(string wav, string label)
+        {
+            StopAndClose();
+            try
+            {
+                if (string.IsNullOrEmpty(wav) || !File.Exists(wav)) return false;
+                wavPath = wav;
+                media = new MediaPlayer { Volume = VolumeSlider.Value };
+                media.MediaOpened += (s, e) =>
+                {
+                    var d = Duration();
+                    SeekSlider.Maximum = Math.Max(0.1, d.TotalSeconds);
+                    UpdateTimeText(media != null ? media.Position : TimeSpan.Zero, d);
+                };
+                media.MediaEnded += (s, e) => { ended = true; paused = false; try { media.Pause(); media.Position = TimeSpan.Zero; } catch { } SeekSlider.Value = 0; UpdateTimeText(TimeSpan.Zero, Duration()); UpdateButtons(); };
+                media.MediaFailed += (s, e) => { NowPlayingText.Text = "Now Playing: (could not play preview)"; StopAndClose(); };
+                media.Open(new Uri(wav));
+                media.Play();
+                paused = false; ended = false;
+                NowPlayingText.Text = "Now Playing: " + (label ?? Path.GetFileName(wav));
+                timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
+                timer.Tick += (s, e) => Tick();
+                timer.Start();
+                UpdateButtons();
+                return true;
+            }
+            catch { StopAndClose(); return false; }
+        }
+
+        void Tick()
+        {
+            try
+            {
+                if (media == null || dragging) return;
+                var d = Duration();
+                if (d > TimeSpan.Zero && Math.Abs(SeekSlider.Maximum - d.TotalSeconds) > 0.05) SeekSlider.Maximum = d.TotalSeconds;
+                SeekSlider.Value = Math.Min(SeekSlider.Maximum, media.Position.TotalSeconds);
+                UpdateTimeText(media.Position, d);
+            }
+            catch { }
+        }
+
+        void UpdateTimeText(TimeSpan pos, TimeSpan dur) { TimeText.Text = Fmt(pos) + " / " + Fmt(dur); }
+
+        void UpdateButtons()
+        {
+            bool playing = media != null && !paused && !ended;
+            PlayPauseButton.Content = playing ? "⏸ Pause" : "▶ Play";
+        }
+
+        public void TogglePlayPause()
+        {
+            if (media == null) return;
+            try
+            {
+                if (!paused && !ended) { media.Pause(); paused = true; }
+                else { if (ended) { media.Position = TimeSpan.Zero; ended = false; } media.Play(); paused = false; }
+            }
+            catch { }
+            UpdateButtons();
+        }
+
+        public void SeekTo(double seconds)
+        {
+            if (media == null) return;
+            try
+            {
+                var d = Duration();
+                double max = d > TimeSpan.Zero ? d.TotalSeconds : Math.Max(0, seconds);
+                seconds = Math.Max(0, Math.Min(max, seconds));
+                media.Position = TimeSpan.FromSeconds(seconds);
+                ended = false;
+                SeekSlider.Value = seconds;
+                UpdateTimeText(media.Position, d);
+            }
+            catch { }
+        }
+
+        // Rewind / fast-forward by delta seconds, clamped to [0, NaturalDuration].
+        public void Skip(double delta)
+        {
+            if (media == null) return;
+            double cur;
+            try { cur = media.Position.TotalSeconds; } catch { return; }
+            SeekTo(cur + delta);
+        }
+
+        // Stop: pause and go back to the start, keeping the track loaded so Play restarts it.
+        public void StopPlayback()
+        {
+            if (media == null) return;
+            try { media.Pause(); media.Position = TimeSpan.Zero; } catch { }
+            paused = true; ended = false;
+            SeekSlider.Value = 0;
+            UpdateTimeText(TimeSpan.Zero, Duration());
+            UpdateButtons();
+        }
+
+        // Stop + close the MediaPlayer, stop the timer, and delete the temporary decoded wav.
+        public void StopAndClose()
+        {
+            try { if (timer != null) timer.Stop(); } catch { }
+            timer = null;
+            try { if (media != null) { media.Stop(); media.Close(); } } catch { }
+            media = null;
+            paused = false; ended = false;
+            try { if (wavPath.Length > 0 && File.Exists(wavPath)) File.Delete(wavPath); } catch { }
+            wavPath = "";
+            try { SeekSlider.Value = 0; UpdateTimeText(TimeSpan.Zero, TimeSpan.Zero); NowPlayingText.Text = "Now Playing: (nothing)"; UpdateButtons(); } catch { }
+        }
+
+
+        // v1.6.1: square mod thumbnail / cover art on the left of the Now Playing bar.
+        public Border ThumbBox;
+        public Image ThumbImage;
+        public TextBlock ThumbFallback;
+        public string ThumbPathForTest = "";
+        public bool ShowingFallbackForTest { get { return ThumbImage == null || ThumbImage.Source == null; } }
+
+        void BuildThumbV161(DockPanel root)
+        {
+            ThumbImage = new Image { Stretch = Stretch.UniformToFill, Tag = "MusicPlayerThumbImageV161" };
+            ThumbFallback = new TextBlock { Text = "♪", FontSize = 26, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "MusicPlayerThumbFallbackV161" };
+            var g = new Grid();
+            g.Children.Add(ThumbFallback);
+            g.Children.Add(ThumbImage);
+            var grad = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0);
+            ThumbBox = new Border
+            {
+                Width = 56, Height = 56, CornerRadius = new CornerRadius(8), Background = grad, ClipToBounds = true,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 10, 0), Child = g, Tag = "MusicPlayerThumbV161", ToolTip = "Mod thumbnail"
+            };
+            ThumbBox.SizeChanged += (s, e) => { ThumbBox.Clip = new RectangleGeometry(new Rect(0, 0, ThumbBox.ActualWidth, ThumbBox.ActualHeight), 8, 8); };
+            DockPanel.SetDock(ThumbBox, Dock.Left);
+            root.Children.Add(ThumbBox);
+        }
+
+        // Shows the mod's thumbnail (loaded fully into memory, never locking the file), or the ♪ fallback tile.
+        public void SetThumbnail(string modDir, string modName)
+        {
+            string path = ModThumbnailsV161.Resolve(modDir, modName);
+            BitmapSource bmp = path.Length > 0 ? ModThumbnailsV161.LoadNoLock(path) : null;
+            ThumbImage.Source = bmp;
+            ThumbFallback.Visibility = bmp == null ? Visibility.Visible : Visibility.Collapsed;
+            ThumbPathForTest = bmp != null ? path : "";
+            ThumbBox.ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail — showing music cover";
+        }
+
+        public void Dispose() { StopAndClose(); }
+    }
+
+    // v1.6.1: shared mod thumbnail resolver for the Music player bar, Fighter Slot Grid and Stage Mod Manager.
+    // Loads images fully into memory (BitmapCacheOption.OnLoad) so files on the SD card are never locked.
+    public static class ModThumbnailsV161
+    {
+        public static BitmapSource LoadNoLock(string path)
+        {
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                using (var ms = new MemoryStream(bytes))
+                {
+                    var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    if (dec.Frames.Count == 0) return null;
+                    var f = dec.Frames[0];
+                    f.Freeze();
+                    return f;
+                }
+            }
+            catch { return null; }
+        }
+
+        static bool IsImageExt(string p)
+        {
+            string e = (Path.GetExtension(p) ?? "").ToLowerInvariant();
+            return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".bmp" || e == ".gif" || e == ".webp";
+        }
+
+        // Order: info.toml 'preview' field, well-known preview/icon/thumb names (incl. ARCropolis preview.webp from the
+        // app's GameBanana thumbnail sync), first image in the mod root, then the app's cached GameBanana thumbnail.
+        public static string Resolve(string modDir, string modName)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(modDir) && Directory.Exists(modDir))
+                {
+                    string info = Path.Combine(modDir, "info.toml");
+                    if (File.Exists(info))
+                    {
+                        var m = Regex.Match(File.ReadAllText(info), @"(?m)^\s*preview\s*=\s*[\u0022\u0027]([^\u0022\u0027]+)[\u0022\u0027]");
+                        if (m.Success)
+                        {
+                            string rel = m.Groups[1].Value.Replace('/', '\\').TrimStart('\\');
+                            string p = Path.Combine(modDir, rel);
+                            if (File.Exists(p) && IsImageExt(p)) return p;
+                        }
+                    }
+                    foreach (var n in new[] { "preview.png", "preview.jpg", "preview.jpeg", "preview.bmp", "icon.png", "thumb.png", "thumb.jpg", "preview.webp", "thumb.webp" })
+                    {
+                        string p = Path.Combine(modDir, n);
+                        if (File.Exists(p)) return p;
+                    }
+                    var imgs = Directory.GetFiles(modDir).Where(IsImageExt)
+                        .Where(f => !Path.GetFileName(f).Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+                    if (imgs.Count > 0) return imgs[0];
+                }
+                string name = !string.IsNullOrEmpty(modName) ? modName : (!string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "");
+                if (name.Length > 0 && !string.IsNullOrEmpty(Program.BaseDir))
+                {
+                    foreach (var sub in new[] { "thumbnails", "cache\\thumbnails", "cache", "thumbs" })
+                    {
+                        string dir = Path.Combine(Program.BaseDir, sub);
+                        if (!Directory.Exists(dir)) continue;
+                        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" })
+                        {
+                            string p = Path.Combine(dir, name + ext);
+                            if (File.Exists(p)) return p;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        // Rounded thumbnail box; shows the image when found, otherwise a styled fallback badge with the glyph.
+        public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag)
+        {
+            string path = Resolve(modDir, modName);
+            BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
+            var g = new Grid();
+            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
+            else g.Children.Add(new TextBlock { Text = glyph, FontSize = Math.Max(12, h * 0.5), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            var box = new Border
+            {
+                Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
+                Background = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
+                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
+                Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+            };
+            box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+            return box;
         }
     }
 }

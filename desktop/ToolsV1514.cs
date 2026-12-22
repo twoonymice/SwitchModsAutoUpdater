@@ -324,6 +324,54 @@ namespace SwitchAutoUpdater
             return res;
         }
 
+        // v1.6.1: per fighter+slot summary. A slot is a CONFLICT only when 2+ ENABLED mods occupy it;
+        // disabled mods (ultimate/disabled_mods) are listed but never count toward a conflict.
+        public sealed class FighterSlotSummaryV161
+        {
+            public string Fighter = "", Slot = "";
+            public List<FighterSlotEntryV1514> Entries = new List<FighterSlotEntryV1514>();   // enabled first, then disabled
+            public int EnabledCount, DisabledCount;
+            public bool IsConflict { get { return EnabledCount >= 2; } }
+            public bool DisabledOnly { get { return EnabledCount == 0 && DisabledCount >= 1; } }
+            public bool IsEmpty { get { return EnabledCount == 0 && DisabledCount == 0; } }
+            public string StateLabel
+            {
+                get
+                {
+                    if (IsConflict) return "CONFLICT (" + EnabledCount + " enabled)";
+                    if (DisabledOnly) return DisabledCount == 1 ? "DISABLED ONLY" : "DISABLED ONLY (" + DisabledCount + ")";
+                    if (EnabledCount == 1) return DisabledCount > 0 ? "OK (1 enabled, " + DisabledCount + " disabled)" : "OK";
+                    return "(empty)";
+                }
+            }
+            public string Tooltip
+            {
+                get
+                {
+                    var sb = new StringBuilder();
+                    sb.Append(DisplayName(Fighter)).Append(' ').Append(Slot).Append(": ").Append(StateLabel);
+                    foreach (var e in Entries) sb.Append('\n').Append(e.Enabled ? "[ENABLED] " : "[DISABLED] ").Append(e.ModName);
+                    if (IsConflict) sb.Append("\nTwo or more enabled mods use this slot; disable or move one of them.");
+                    else if (DisabledOnly) sb.Append("\nOnly disabled mods use this slot, so nothing is active here.");
+                    else if (EnabledCount == 1 && DisabledCount > 0) sb.Append("\nDisabled mods do not conflict with the enabled mod.");
+                    return sb.ToString();
+                }
+            }
+        }
+
+        public static FighterSlotSummaryV161 SummarizeSlot(List<FighterSlotEntryV1514> all, string fighter, string slot)
+        {
+            var s = new FighterSlotSummaryV161 { Fighter = fighter ?? "", Slot = (slot ?? "").ToLowerInvariant() };
+            var occ = (all ?? new List<FighterSlotEntryV1514>())
+                .Where(e => string.Equals(e.Fighter, fighter, StringComparison.OrdinalIgnoreCase) && string.Equals(e.Slot, slot, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            s.Entries = occ.Where(e => e.Enabled).OrderBy(e => e.ModName, StringComparer.OrdinalIgnoreCase)
+                .Concat(occ.Where(e => !e.Enabled).OrderBy(e => e.ModName, StringComparer.OrdinalIgnoreCase)).ToList();
+            s.EnabledCount = occ.Count(e => e.Enabled);
+            s.DisabledCount = occ.Count(e => !e.Enabled);
+            return s;
+        }
+
         public static List<string> Fighters(string root)
         {
             return ScanAll(root).Select(e => e.Fighter).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(DisplayName).ToList();
@@ -582,10 +630,102 @@ namespace SwitchAutoUpdater
             while (v >= 1024 && i < u.Length - 1) { v /= 1024; i++; }
             return v.ToString(i == 0 ? "0" : "0.0") + " " + u[i];
         }
+        public static long DirSizeSafe(string dir) { return SdStorageV1514.DirSize(dir); }
     }
 
     public static class SdStorageV1514
     {
+
+        // v1.6.1: one selectable row in SD Storage & Cleanup (a mod folder or a verified junk item).
+        public sealed class StorageRowV161
+        {
+            public string Kind = "";      // "mod" | "disabled_mod" | "junk"
+            public string Name = "";
+            public string Path = "";
+            public long Size;
+        }
+
+        // All Smash mod folders in ultimate/mods and ultimate/disabled_mods, largest first.
+        public static List<StorageRowV161> AllMods(string root)
+        {
+            var res = new List<StorageRowV161>();
+            foreach (var pair in new[] { new[] { "mods", "mod" }, new[] { "disabled_mods", "disabled_mod" } })
+            {
+                string dir = Path.Combine(root ?? "", "ultimate", pair[0]);
+                if (!Directory.Exists(dir)) continue;
+                foreach (var d in Directory.GetDirectories(dir))
+                    res.Add(new StorageRowV161 { Kind = pair[1], Name = Path.GetFileName(d), Path = d, Size = StorageReportV1514.DirSizeSafe(d) });
+            }
+            return res.OrderByDescending(x => x.Size).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static long ItemSize(string p)
+        {
+            try
+            {
+                if (File.Exists(p)) return new FileInfo(p).Length;
+                if (Directory.Exists(p)) return StorageReportV1514.DirSizeSafe(p);
+            }
+            catch { }
+            return 0;
+        }
+
+        static bool IsUnder(string child, string parent)
+        {
+            string c = Path.GetFullPath(child).TrimEnd('\\', '/') + "\\";
+            string p = Path.GetFullPath(parent).TrimEnd('\\', '/') + "\\";
+            return c.StartsWith(p, StringComparison.OrdinalIgnoreCase) && c.Length > p.Length;
+        }
+
+        // Strict guard: only a direct child mod folder of ultimate/mods or ultimate/disabled_mods, or a verified junk item.
+        public static bool CanDeleteV161(string root, StorageRowV161 row, out string reason)
+        {
+            reason = "";
+            if (row == null || string.IsNullOrEmpty(root) || string.IsNullOrEmpty(row.Path)) { reason = "Nothing selected."; return false; }
+            string full;
+            try { full = Path.GetFullPath(row.Path); } catch { reason = "Invalid path."; return false; }
+            string rootFull = Path.GetFullPath(root).TrimEnd('\\', '/');
+            if (string.Equals(full.TrimEnd('\\', '/'), rootFull, StringComparison.OrdinalIgnoreCase)) { reason = "The SD card root can never be deleted."; return false; }
+            if (!IsUnder(full, rootFull)) { reason = "Item is outside the SD card."; return false; }
+            string rel = full.Substring(rootFull.Length).TrimStart('\\', '/').Replace('\\', '/');
+            string top = rel.Split('/')[0].ToLowerInvariant();
+            if (top == "nintendo" || top == "emummc" || top == "atmosphere" || top == "bootloader")
+            { reason = "Protected folder (" + top + ") can never be deleted from here."; return false; }
+            if (row.Kind == "mod" || row.Kind == "disabled_mod")
+            {
+                string parent = Path.GetDirectoryName(full.TrimEnd('\\', '/')) ?? "";
+                string mods = Path.GetFullPath(Path.Combine(rootFull, "ultimate", "mods")).TrimEnd('\\', '/');
+                string dis = Path.GetFullPath(Path.Combine(rootFull, "ultimate", "disabled_mods")).TrimEnd('\\', '/');
+                bool direct = string.Equals(parent.TrimEnd('\\', '/'), mods, StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(parent.TrimEnd('\\', '/'), dis, StringComparison.OrdinalIgnoreCase);
+                if (!direct || !Directory.Exists(full)) { reason = "Only individual mod folders inside ultimate/mods or ultimate/disabled_mods can be deleted."; return false; }
+                return true;
+            }
+            if (row.Kind == "junk")
+            {
+                bool verified = SdStorageV1514.FindJunk(rootFull).Any(j => string.Equals(Path.GetFullPath(j).TrimEnd('\\', '/'), full.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase));
+                if (!verified) { reason = "This item is not a verified junk file."; return false; }
+                return true;
+            }
+            reason = "Only mod folders and junk items can be deleted.";
+            return false;
+        }
+
+        public static string DeleteV161(string root, StorageRowV161 row)
+        {
+            string reason;
+            if (!CanDeleteV161(root, row, out reason)) return "Not deleted: " + reason;
+            try
+            {
+                long size = ItemSize(row.Path);
+                if (File.Exists(row.Path)) File.Delete(row.Path);
+                else if (Directory.Exists(row.Path)) Directory.Delete(row.Path, true);
+                else return "Not deleted: item no longer exists.";
+                return "Deleted " + row.Name + ", freed " + StorageReportV1514.Fmt(size) + ".";
+            }
+            catch (Exception ex) { return "Could not delete " + row.Name + ": " + ex.Message; }
+        }
+
         public static long DirSize(string dir)
         {
             long s = 0;

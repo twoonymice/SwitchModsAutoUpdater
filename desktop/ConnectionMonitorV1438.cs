@@ -168,6 +168,7 @@ namespace SwitchAutoUpdater
                 }
                 connLastCheckUtcV1438 = DateTime.UtcNow;
                 NoteConnUiStateForEjectV154();   // v1.5.4
+                RefreshSdFreeIndicatorV161();    // v1.6.1: SD scan connected/changed the SD root
             }
             catch { }
         }
@@ -176,9 +177,10 @@ namespace SwitchAutoUpdater
         {
             if (online) connCoreV1438.NoteFtp(ipPort); else connCoreV1438.NoteOffline();
             connLastCheckUtcV1438 = DateTime.UtcNow;
+            RefreshSdFreeIndicatorV161();    // v1.6.1
         }
 
-        internal void NoteConnOfflineV1438() { if (connCoreV1438.State != ConnKindV1438.Sd) { connCoreV1438.NoteOffline(); connLastCheckUtcV1438 = DateTime.UtcNow; } }
+        internal void NoteConnOfflineV1438() { if (connCoreV1438.State != ConnKindV1438.Sd) { connCoreV1438.NoteOffline(); connLastCheckUtcV1438 = DateTime.UtcNow; RefreshSdFreeIndicatorV161(); } }   // v1.6.1
 
         // ---- scheduling ----
         internal int ForcedConnCheckRequestsForTestV159;
@@ -362,6 +364,7 @@ namespace SwitchAutoUpdater
         // ---- UI ----
         internal void ApplyConnMonitorUiV1438(ConnProbeResultV1438 r)
         {
+            RefreshSdFreeIndicatorV161();    // v1.6.1: also refresh while busy (the early return below would skip it)
             if (linkText == null || ConnMonitorBusyV1438()) return;
             var st = connCoreV1438.State;
             if (st == ConnKindV1438.Sd)
@@ -391,6 +394,7 @@ namespace SwitchAutoUpdater
             }
             ConnMonitorUiUpdatesV1438++;
             NoteConnUiStateForEjectV154();   // v1.5.4: Eject SD button visibility + unexpected SD removal reminder
+            RefreshSdFreeIndicatorV161();    // v1.6.1: live SD free-space readout on hot-plug / disconnect
         }
     }
 }
