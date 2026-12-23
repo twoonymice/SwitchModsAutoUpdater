@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.6.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.5.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -825,7 +825,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.6.4";
+        public const string AppVersion = "1.6.5";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1793,7 +1793,7 @@ namespace SwitchAutoUpdater
 
             // Buttons + section filter tabs share one compact row (buttons left, tabs right; wraps on narrow windows).
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            checkBtn = MakeButton("Check for Updates", true, (s, e) => RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch));
+            checkBtn = MakeButton("Check for Updates", true, (s, e) => { OnManualRefreshV165(); RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch); });   // v1.6.5
             bar.Children.Add(checkBtn);
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install Mod from Link… (Smash Mods).
             installFromFileSmashBtnV1428 = MakeInstallFromFileButtonV1428();
@@ -1829,7 +1829,7 @@ namespace SwitchAutoUpdater
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
             bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
-            scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false));
+            scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => { OnManualRefreshV165(); RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false); });   // v1.6.5
             bar.Children.Add(scanBtn);
             // v1.4.18: Open SD Card (shown on both Switch Mods and Smash Mods pages).
             openSdCardBtn = MakeButton(OpenSdCard.ButtonLabel, false, (s, e) => OpenSwitchSdCard());
@@ -1860,6 +1860,7 @@ namespace SwitchAutoUpdater
             summaryText.Margin = new Thickness(6, 0, 6, 0);
             bar.Children.Add(summaryText);
             // v1.4.24: vertical separation between wrapped toolbar button rows so they no longer touch.
+            BuildBgPreloadIndicatorV165(bar);   // v1.6.5: subtle background preload percent readout
             toolbarBarV1424 = bar;
             foreach (FrameworkElement child in bar.Children) child.Margin = new Thickness(child.Margin.Left, child.Margin.Top, child.Margin.Right, ToolbarRowGapV1424);
             DockPanel.SetDock(bar, Dock.Top);
@@ -2536,6 +2537,7 @@ namespace SwitchAutoUpdater
             if (busy && !scanLoading) return;          // another non-scan operation is running
             FullScanCountForTest++;
             if (scanLoading) CancelActiveScan("restarted");
+            if (bgRunningV165) CancelBgPreloadV165(bgPageV165 == activePage ? "foreground scan of the same page" : "active page scan has priority", false);   // v1.6.5: never compete with the active page for SD / FTP I/O
             AppPage targetPage = activePage;
             scanPage = targetPage;
             var cts = new System.Threading.CancellationTokenSource();
@@ -2573,7 +2575,8 @@ namespace SwitchAutoUpdater
                 try
                 {
                     var settings = AppSettings.Load();
-                    fs = SwitchScanner.OpenSource(settings, modeOverride ?? scanModeOverride, log, out kind);
+                    if (BgSourceHookForTestV165 != null) { fs = BgSourceHookForTestV165(); kind = "sd"; }   // v1.6.5 test hook (isolated temp SD)
+                    else fs = SwitchScanner.OpenSource(settings, modeOverride ?? scanModeOverride, log, out kind);
                     if (token.IsCancellationRequested) return;
                     try { cv = ConsoleVersionDetector.Detect(fs); log.AddRange(cv.Log); } catch (Exception ex) { log.Add("Version detection failed: " + ex.Message); }
                     if (fs != null)
@@ -2588,6 +2591,7 @@ namespace SwitchAutoUpdater
                         ScanScope pageScope = targetPage == AppPage.Smash ? ScanScope.SmashOnly : ScanScope.SwitchOnly;
                         ProfileSync.SyncProfileFromSwitch(fs, null, log);
                         scan = SwitchScanner.Scan(fs, pageScope);
+                        if (BgAfterLocalScanHookForTestV165 != null) BgAfterLocalScanHookForTestV165(scan);   // v1.6.5 test hook
                         log.AddRange(scan.Log);
                         var ftp = fs as FtpFs;
                         if (ftp != null) { scan.FtpIp = ftp.Ip; }
@@ -2645,6 +2649,7 @@ namespace SwitchAutoUpdater
 
                 var known = ReleaseChecker.LoadKnownVersions();
                 var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 6, QueryRemote = true };
+                if (BgBeforeResolveHookForTestV165 != null) opt.BeforeResolveForTest = BgBeforeResolveHookForTestV165;   // v1.6.5 test hook
                 opt.OnTotal = total => Dispatcher.BeginInvoke(new Action(() => { if (gen == scanGeneration) SetProgressTotal(total); }));
                 var rowMapV1423 = new Dictionary<ComponentRow, ComponentRow>();
                 opt.OnLocalRow = (row, idx, total) => Dispatcher.BeginInvoke(new Action(() =>
@@ -2710,6 +2715,7 @@ namespace SwitchAutoUpdater
                     RefreshHeartbeatAsync();
                     if (publish && File.Exists(Program.ScriptPath))
                         RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
+                    OnForegroundScanFinishedV165(targetPage, true);   // v1.6.5: then quietly preload the other page
                 }));
             });
         }
@@ -2788,6 +2794,7 @@ namespace SwitchAutoUpdater
             if (busyText != null) { busyText.Text = "Cancelled"; busyText.Foreground = Amber; }
             try { BuildFilterPills(); UpdateSummary(); } catch { }
             CancelArcPresetLoadingV1426();   // v1.4.26
+            CancelBgPreloadV165("cancelled by user", false);   // v1.6.5
             AppendLog("Scan / update check cancelled by user (" + pageName + ") — background checks stopped, " + restored + " row(s) restored from cache.");
         }
 
@@ -3134,6 +3141,7 @@ namespace SwitchAutoUpdater
                 var diskCached = ModListCacheV1423.Load(target == AppPage.Smash);
                 if (diskCached.Count > 0) { ModListCacheV1423.MarkRowsLoading(diskCached); cached.AddRange(diskCached); }
             }
+            bool skipScanV165 = HandlePageSwitchV165(target);   // v1.6.5: reuse a running background preload of the target page
             ShowRows(cached);
             UpdateDisconnectedListUiV152();
             FitColumnsToWidth();
@@ -3143,6 +3151,8 @@ namespace SwitchAutoUpdater
                 StopProgress(null);
                 SetBusy(false, null);
             }
+            if (skipScanV165) { AfterPageSwitchV165(target, true); return; }   // v1.6.5
+            AfterPageSwitchV165(target, false);   // v1.6.5
             if (!hasScanned && autoScanIfNeeded && !busy)
             {
                 RunUniversalScan(isSmash ? "Check Smash Mods" : "Check Switch Mods", null, false);

@@ -165,6 +165,7 @@ namespace SwitchAutoUpdater
 
         public void EnterDisconnectedListStateV152()
         {
+            CancelBgPreloadV165("Switch disconnected", false);   // v1.6.5: stop background preload of the other page
             isSwitchDisconnectedV152 = true;
             switchRows.Clear();
             smashRows.Clear();

@@ -330,6 +330,7 @@ namespace SwitchAutoUpdater
         internal void AddAutoInjectCheckV159(Grid grid)
         {
             autoInjectEnabledV159 = AutoInjectSettingV159.Load();
+            HookAutoInjectSyncV165();   // v1.6.5: stay in sync with the Settings dialog
             autoInjectCheckV159 = new CheckBox
             {
                 Content = "Auto-inject when RCM is detected",
@@ -341,8 +342,8 @@ namespace SwitchAutoUpdater
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = "When enabled, the configured auto-inject payload (Hekate USB Tools by default, same as Inject Hekate USB SD Tool) is sent once each time a Switch freshly enters RCM with libusbK ready."
             };
-            autoInjectCheckV159.Checked += (s, e) => { autoInjectEnabledV159 = true; AutoInjectSettingV159.Save(true); };
-            autoInjectCheckV159.Unchecked += (s, e) => { autoInjectEnabledV159 = false; AutoInjectSettingV159.Save(false); };
+            autoInjectCheckV159.Checked += (s, e) => { autoInjectEnabledV159 = true; AutoInjectSettingV159.Save(true); if (!autoInjectSyncingV165) AutoInjectSyncV165.Raise(); };   // v1.6.5
+            autoInjectCheckV159.Unchecked += (s, e) => { autoInjectEnabledV159 = false; AutoInjectSettingV159.Save(false); if (!autoInjectSyncingV165) AutoInjectSyncV165.Raise(); };   // v1.6.5
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             // v1.6.2: checkbox + configured auto-inject payload name + "Choose Payload…" picker on one row (v1.6.4: "Choose Auto-Inject Payload…").
             var rowV162 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };

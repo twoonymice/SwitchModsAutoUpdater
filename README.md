@@ -9,6 +9,18 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.5
+
+- **Background preload of the other page's mod list (symmetric):** when a Switch is connected (SD card or Wi-Fi FTP), the page you are on loads first. Once that scan finishes, the other page's list is quietly preloaded in the background: fast local detection first, then GameBanana / GitHub source and update lookups.
+  - On the **Switch Mods** page, **Smash Mods** is preloaded in the background. On the **Smash Mods** page, **Switch Mods** is preloaded in the background.
+  - Switching to the other page while it is preloading shows the mods found so far and keeps loading from where it was, without restarting from 0% or scanning twice. Once it reaches 100%, switching shows the full list and source statuses instantly.
+  - If you switch pages before the current page's scan finishes, the page you switched to gets priority right away, and the page you left is preloaded afterwards.
+  - The preload also starts when a Switch connects after the app was opened offline. It is cancelled and reset when the Switch disconnects or the SD card is ejected, and a manual **Check for Updates** / **Scan** refreshes the current page and then preloads the other page again.
+  - Background preloading is read-only and never turns **Safely Eject SD Card** red.
+- **Subtle background percentage readout:** while the other page preloads, a small muted readout such as `Smash Mods: 42%` or `Switch Mods: 42%` appears in the toolbar row under the header. It shows 0% to 100% and disappears when preloading finishes or the Switch disconnects. It does not change the compact header height.
+- **Auto-inject setting in Settings:** the **Settings…** dialog now has the **Auto-inject when RCM is detected** checkbox, the saved payload readout and a **Choose Auto-Inject Payload…** button, so you can change them while the Switch is connected and the offline RCM panel is hidden. They use the same `auto_inject_rcm.json` setting as the offline RCM panel row, and a change in either place immediately updates the other. The offline RCM panel row is unchanged.
+- Self-tests: `SelfTestV160` adds check 30 (symmetric background preload, percentage readout, handoff, early page switch, refresh and disconnect) and check 31 (Settings auto-inject controls synced with the offline RCM panel).
+
 ## What's new in v1.6.4
 
 - **Offline RCM panel: three giant green buttons side by side**, left to right: **Inject Hekate** with the muted gray subtitle **(Standard)** (new: ensures/downloads the latest official Hekate and injects it unpatched, so the Switch boots the normal Hekate menu, the same way as the **Hekate (Standard)** auto-inject option), **Inject Hekate USB SD Tool** with the muted gray subtitle **(Recommended. Access SD card via USB for fastest app connection)** (renamed from *Inject Hekate USB Tools*; same behavior as before, boots straight into Hekate USB Tools → SD Card), and **Inject Custom Payload** (renamed from *Inject Payload*; opens the same payload picker / Inject Payload dialog). All three share the same height and styling, turn green when RCM + libusbK are ready and gray/disabled otherwise, and the subtitles wrap centered without clipping at 1366×768 (100% and 125% DPI). The middle button is a little wider so its longer subtitle fits.

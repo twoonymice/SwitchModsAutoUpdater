@@ -759,6 +759,7 @@ namespace SwitchAutoUpdater
         {
             AutoInjectSettingV159.SavePayload(mode, custom ?? AutoInjectSettingV159.LoadCustomPath());
             RefreshAutoInjectPayloadLabelV162();
+            AutoInjectSyncV165.Raise();   // v1.6.5: keep Settings in sync
         }
 
         void ShowAutoInjectPayloadMenuV162()

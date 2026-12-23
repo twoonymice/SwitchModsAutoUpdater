@@ -19,7 +19,7 @@ namespace SwitchAutoUpdater
         public string Id { get; set; }
     }
 
-    public class SettingsWindow : Window
+    public partial class SettingsWindow : Window
     {
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x27));
@@ -177,6 +177,8 @@ namespace SwitchAutoUpdater
             addRow.Children.Add(customRepoBox);
             addRow.Children.Add(addBtn);
             sp.Children.Add(addRow);
+
+            AddAutoInjectSettingsV165(sp);   // v1.6.5: Auto-inject when RCM is detected (same auto_inject_rcm.json as the offline RCM panel)
 
             scroll.Content = sp;
             root.Children.Add(scroll);

@@ -68,6 +68,8 @@ namespace SwitchAutoUpdater
                 TestV163AutoInjectRowAboveHint(Path.Combine(tmp, "v163_layout"));
                 TestV164ThreeGiantButtons(Path.Combine(tmp, "v164_buttons"), outDir);
                 TestV164HeaderStatusNotClipped(outDir);
+                TestV165BackgroundPreload(tmp, outDir);
+                TestV165SettingsAutoInject(tmp);
             }
             catch (Exception ex) { check("v1.6.0 self-test crashed", false, ex.ToString()); }
             finally
@@ -86,8 +88,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.4 (1.6.4.0)",
-                RemoteSources.AppVersion == "1.6.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.4.0",
+            check("1. App version is 1.6.5 (1.6.5.0)",
+                RemoteSources.AppVersion == "1.6.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.5.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -1589,7 +1591,7 @@ namespace SwitchAutoUpdater
             }
         }
 
-        // v1.6.4: offline RCM panel order: giant buttons -> Auto-inject row (checkbox + payload name + Choose Payload…) -> Hekate USB Tools instructions.
+        // v1.6.5: offline RCM panel order: giant buttons -> Auto-inject row (checkbox + payload name + Choose Payload…) -> Hekate USB Tools instructions.
         static void TestV163AutoInjectRowAboveHint(string tmp)
         {
             MainWindow win = null;
@@ -1640,11 +1642,11 @@ namespace SwitchAutoUpdater
                 bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
                 bool panelVisible = hint != null && hint.IsVisible && row != null && row.IsVisible;
 
-                check("27. v1.6.4 Offline RCM panel layout: the 'Auto-inject when RCM is detected' row (checkbox + saved payload name + 'Choose Payload\u2026') sits directly below the two giant green buttons and visually above the Hekate USB Tools instructions text; hidden off-screen",
+                check("27. v1.6.5 Offline RCM panel layout: the 'Auto-inject when RCM is detected' row (checkbox + saved payload name + 'Choose Payload\u2026') sits directly below the two giant green buttons and visually above the Hekate USB Tools instructions text; hidden off-screen",
                     sameGrid && together && rowOrder && visual && hintText && buttons && hidden && panelVisible,
                     "panelVisible=" + panelVisible + " sameGrid=" + sameGrid + " together=" + together + " rows(btn/auto/hint)=" + rBtn + "/" + rRow + "/" + rHint + " rowOrder=" + rowOrder + " y(btnBottom/injectBottom/rowTop/rowBottom/hintTop)=" + btnBottom.ToString("0.0") + "/" + injectBottom.ToString("0.0") + "/" + rowTop.ToString("0.0") + "/" + rowBottom.ToString("0.0") + "/" + hintTop.ToString("0.0") + " visual=" + visual + " hintText=" + hintText + " buttons=" + buttons + " hidden=" + hidden);
             }
-            catch (Exception ex) { check("27. v1.6.4 offline RCM panel layout", false, ex.ToString()); }
+            catch (Exception ex) { check("27. v1.6.5 offline RCM panel layout", false, ex.ToString()); }
             finally
             {
                 AutoInjectSettingV159.OverridePathForTest = prevPath;
@@ -1652,7 +1654,7 @@ namespace SwitchAutoUpdater
             }
         }
 
-        // v1.6.4 helpers
+        // v1.6.5 helpers
         static Rect RectIn164(FrameworkElement e, Visual root)
         {
             try { return e.TransformToAncestor(root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight)); }
@@ -1681,7 +1683,7 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
-        // v1.6.4: three giant buttons side by side (Inject Hekate (Standard) | Inject Hekate USB SD Tool | Inject Custom Payload)
+        // v1.6.5: three giant buttons side by side (Inject Hekate (Standard) | Inject Hekate USB SD Tool | Inject Custom Payload)
         static void TestV164ThreeGiantButtons(string tmp, string outDir)
         {
             MainWindow win = null;
@@ -1822,11 +1824,11 @@ namespace SwitchAutoUpdater
                 string detailAfter = win.EmptyRcmDetailForTestV157;
                 bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
 
-                check("28. v1.6.4 Offline RCM panel: three giant buttons side by side in order 'Inject Hekate' / '(Standard)' (left), 'Inject Hekate USB SD Tool' / '(Recommended. Access SD card via USB for fastest app connection)' (middle), 'Inject Custom Payload' (right); non-overlapping, same height, all green when RCM+libusbK ready and gray/disabled otherwise, gray subtitles; subtitles wrap centered without clipping at 1366 and 125% DPI; clicking 'Inject Hekate (Standard)' sends standard unpatched Hekate, distinct from the UMS-patched Hekate sent by 'Inject Hekate USB SD Tool'; Auto-inject row button reads 'Choose Auto-Inject Payload' and the row stays below the 3 buttons and above the instructions; hidden off-screen",
+                check("28. v1.6.5 Offline RCM panel: three giant buttons side by side in order 'Inject Hekate' / '(Standard)' (left), 'Inject Hekate USB SD Tool' / '(Recommended. Access SD card via USB for fastest app connection)' (middle), 'Inject Custom Payload' (right); non-overlapping, same height, all green when RCM+libusbK ready and gray/disabled otherwise, gray subtitles; subtitles wrap centered without clipping at 1366 and 125% DPI; clicking 'Inject Hekate (Standard)' sends standard unpatched Hekate, distinct from the UMS-patched Hekate sent by 'Inject Hekate USB SD Tool'; Auto-inject row button reads 'Choose Auto-Inject Payload' and the row stays below the 3 buttons and above the instructions; hidden off-screen",
                     labels && sameParent && giant && layoutOk && grayAll && greenAll && grayBack && graySub && greenSub && chooseOk && rowPos && usbPatched && stdUnpatched && distinct && diskSame && hidden,
                     "labels=" + labels + " sameParent=" + sameParent + " giant=" + giant + " | " + lay1366 + " | " + lay125 + " | grayAll=" + grayAll + " greenAll=" + greenAll + " grayBack=" + grayBack + " graySub=" + graySub + " greenSub=" + greenSub + " choose='" + chooseText + "' rowPos=" + rowPos + " " + rowDet + " usbPatched=" + usbPatched + " stdUnpatched=" + stdUnpatched + " distinct=" + distinct + " diskSame=" + diskSame + " detail='" + detailAfter + "' stdEnabledBefore=" + stdEnabledBefore + " clickTries=" + clickTries + " hidden=" + hidden);
             }
-            catch (Exception ex) { check("28. v1.6.4 three giant buttons", false, ex.ToString()); }
+            catch (Exception ex) { check("28. v1.6.5 three giant buttons", false, ex.ToString()); }
             finally
             {
                 AutoInjectSettingV159.OverridePathForTest = prevPath;
@@ -1878,7 +1880,250 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { return "err " + ex.Message; }
         }
 
-        // v1.6.4: top header connection status text must never be clipped on the right at 1366x768 (100% / 125% DPI).
+        // ======================= v1.6.5 =======================
+        static string MakeSdV165(string sd)
+        {
+            W(Path.Combine(sd, "atmosphere", "package3"), "pkg");
+            W(Path.Combine(sd, "bootloader", "hekate_ipl.ini"), "[config]\n");
+            string[] sys = { "sys-clk", "sys-ftpd", "sys-con", "sys-tune", "ldn_mitm", "sys-patch", "ovlSysmodules", "emuiibo" };
+            int i = 0;
+            foreach (var s in sys) { W(Path.Combine(sd, "atmosphere", "contents", "00FF0000636C6B" + (i++).ToString("D2"), "exefs.nsp"), "nsp" + s); W(Path.Combine(sd, "atmosphere", "contents", "00FF0000636C6B" + (i - 1).ToString("D2"), "toolbox.json"), "{\"name\":\"" + s + "\",\"version\":\"1.0.0\"}"); }
+            string[] plug = { "libarcropolis.nro", "libnro_hook.nro", "libnn_hid_hook.nro", "libparam_hook.nro", "libskyline_smash.nro", "libacmd_hook.nro", "libcss_slot.nro", "libimgui_smash.nro" };
+            foreach (var p in plug) WB(Path.Combine(sd, "atmosphere", "contents", "01006A800016E000", "romfs", "skyline", "plugins", p), 2048);
+            foreach (var m in new[] { "mod_alpha", "mod_beta", "mod_gamma", "mod_delta" }) W(Path.Combine(sd, "ultimate", "mods", m, "ui", "param", "database", "ui_chara_db.prc"), "prc");
+            return sd;
+        }
+
+        static void WaitV165(Window w, Func<bool> cond, int ms = 90000)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!cond() && sw.ElapsedMilliseconds < ms) { Pump(w); Thread.Sleep(25); }
+            for (int k = 0; k < 3; k++) Pump(w);
+        }
+
+        static bool HiddenV165(Window w) { return w.Opacity == 0 && w.Left <= -30000 && !w.ShowInTaskbar; }
+
+        static void TestV165BackgroundPreload(string tmp, string outDir)
+        {
+            MainWindow win = null;
+            string oldBase = Program.BaseDir;
+            try
+            {
+                string sdShortV165 = Path.Combine(Path.GetPathRoot(Path.GetTempPath()), "sua165"); try { if (Directory.Exists(sdShortV165)) Directory.Delete(sdShortV165, true); } catch { }
+                string sd = MakeSdV165(sdShortV165);   // short root keeps the connection label realistic (a long temp path would wrap the header)
+                string appdir = Path.Combine(tmp, "v165_app"); Directory.CreateDirectory(appdir);
+                Program.BaseDir = appdir;   // caches / settings written only inside the isolated temp folder
+                Func<ISwitchFs> src = () => new LocalSdFs(sd);
+                var notes = new List<string>();
+
+                // ---------- Direction 1: start on Switch Mods page ----------
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                win.EnableBgPreloadForTestV165();
+                win.BgSourceHookForTestV165 = src;
+                int delay = 220;
+                win.BgBeforeResolveHookForTestV165 = c => Thread.Sleep(delay);
+                win.BgAfterLocalScanHookForTestV165 = sc => Thread.Sleep(700);
+                var ind = win.BgPreloadTextForTestV165;
+                var hdr = win.HeaderBorderForTestV1437;
+                win.StartLaunchScanForTestV165();
+                WaitV165(win, () => win.ScanLoadingForTest && !win.BgRunningForTestV165, 5000);
+                bool fgFirst = win.ScanLoadingForTest && !win.ActivePageIsSmashForTestV165 && win.BgCountersForTestV165[0] == 0;
+                // header height baseline at 1366
+                win.UpdateLayout(); double hdrInitial = hdr.ActualHeight; double hdrBase = -1;
+                WaitV165(win, () => win.BgRunningForTestV165);
+                // connected header height once the foreground scan finished AND the header layout settled (before judging the indicator).
+                // The connected status label / details settle asynchronously, so wait until the height is unchanged across ~400 ms.
+                double prevH = -1; int stable = 0; var swB = System.Diagnostics.Stopwatch.StartNew();
+                while (stable < 8 && swB.ElapsedMilliseconds < 8000) { Pump(win); win.UpdateLayout(); double h = hdr.ActualHeight; if (Math.Abs(h - prevH) < 0.1) stable++; else { stable = 0; prevH = h; } Thread.Sleep(50); }
+                hdrBase = hdr.ActualHeight; notes.Add("hdrBaseSettleMs=" + swB.ElapsedMilliseconds + " stable=" + stable);
+                bool bgAfterFg = win.BgRunningForTestV165 && win.BgIsSmashForTestV165 && win.PageScannedForTestV165(false) && !win.ScanLoadingForTest;
+                bool indShown = false, indCompact = false, ejectGreen = true, hdrOk = true; double hdrDuring = 0;
+                var seen = new List<string>();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool midSwitched = false; int pctAtSwitch = -1; int startsAtSwitch = -1;
+                while (win.BgRunningForTestV165 && sw.ElapsedMilliseconds < 120000)
+                {
+                    Pump(win);
+                    if (ind.Visibility == Visibility.Visible) { indShown = true; if (!seen.Contains(ind.Text)) seen.Add(ind.Text); }
+                    if (win.EjectBusyWarningShownForTestV156) ejectGreen = false;
+                    if (!midSwitched && win.BgPercentForTestV165 >= 30)
+                    {
+                        prevH = -1; stable = 0; swB.Restart();
+                        while (stable < 8 && swB.ElapsedMilliseconds < 8000) { Pump(win); win.UpdateLayout(); double h2 = hdr.ActualHeight; if (Math.Abs(h2 - prevH) < 0.1) stable++; else { stable = 0; prevH = h2; } Thread.Sleep(50); }
+                        hdrDuring = hdr.ActualHeight;
+                        hdrOk = hdrInitial <= 112.5 && hdrDuring <= hdrBase + 0.5;   // compact header (<= 112) before connecting; the background indicator must not grow the settled connected header
+                        indCompact = ind.FontSize <= 12.5 && ind.ActualHeight <= 24;
+                        midSwitched = true; pctAtSwitch = win.BgPercentForTestV165; startsAtSwitch = win.BgCountersForTestV165[0];
+                        SavePng164(ind.Parent as FrameworkElement ?? ind, Path.Combine(outDir, "v165_toolbar_indicator.png"));
+                        win.SwitchPageUserForTestV165(true);   // switch to Smash Mods mid-preload
+                        Pump(win);
+                    }
+                    Thread.Sleep(20);
+                }
+                WaitV165(win, () => !win.BgRunningForTestV165 && win.PageScannedForTestV165(true));
+                var c1 = win.BgCountersForTestV165;
+                bool handoff = midSwitched && win.ActivePageIsSmashForTestV165 && c1[0] == startsAtSwitch && c1[2] >= 1 && win.PageScannedForTestV165(true) && win.PageRowsForTestV1425(true).Count > 0;
+                bool noRestart = win.FullScanCountForTest >= 1 && c1[0] == 1;
+                var hist = win.BgPercentHistoryForTestV165;
+                bool smooth = hist.Count >= 3 && hist[0] == 0 && hist[hist.Count - 1] == 100 && hist.Any(x => x > 0 && x < 100);
+                bool cleared = ind.Visibility != Visibility.Visible;
+                bool smashRowsShown = win.PageRowsForTestV1425(true).Count > 0;
+                notes.Add("D1 fgFirst=" + fgFirst + " bgAfterFg=" + bgAfterFg + " indShown=" + indShown + " seen=[" + string.Join(", ", seen.Take(8).ToArray()) + "] hdrInitial=" + hdrInitial.ToString("0.#") + " hdrBase=" + hdrBase.ToString("0.#") + " hdrDuring=" + hdrDuring.ToString("0.#") + " hdrOk=" + hdrOk + " indCompact=" + indCompact + " ejectGreen=" + ejectGreen + " pctAtSwitch=" + pctAtSwitch + " handoff=" + handoff + " starts=" + c1[0] + " promotions=" + c1[2] + " completions=" + c1[3] + " hist=" + string.Join("/", hist.Take(20).ToArray()) + " smooth=" + smooth + " cleared=" + cleared + " smashRows=" + win.PageRowsForTestV1425(true).Count + " fullScans=" + win.FullScanCountForTest + " hidden=" + HiddenV165(win));
+
+                // After completion: switch back to Switch Mods shows preloaded list instantly (no new scan), and Smash stays scanned.
+                int fullBefore = win.FullScanCountForTest;
+                win.SwitchPageUserForTestV165(false); Pump(win);
+                bool backInstant = !win.ScanLoadingForTest && win.FullScanCountForTest == fullBefore && win.PageRowsForTestV1425(false).Count > 0;
+                win.SwitchPageUserForTestV165(true); Pump(win);
+                bool smashInstant = !win.ScanLoadingForTest && win.FullScanCountForTest == fullBefore && !win.BgRunningForTestV165 && smashRowsShown;
+                notes.Add("backInstant=" + backInstant + " smashInstant=" + smashInstant);
+
+                // Manual refresh on Smash Mods resets Switch Mods and preloads it again in the background (symmetric indicator "Switch Mods: N%").
+                int startsBefore = win.BgCountersForTestV165[0];
+                win.ManualRefreshForTestV165(false);
+                bool resetOther = !win.PageScannedForTestV165(false);
+                WaitV165(win, () => win.BgRunningForTestV165 && !win.BgIsSmashForTestV165);
+                bool reverseBg = win.BgRunningForTestV165 && !win.BgIsSmashForTestV165;
+                bool reverseLabel = false; string revText = "";
+                var seen2 = new List<string>();
+                sw.Restart();
+                while (win.BgRunningForTestV165 && sw.ElapsedMilliseconds < 120000)
+                {
+                    Pump(win);
+                    if (ind.Visibility == Visibility.Visible) { revText = ind.Text; if (ind.Text.StartsWith("Switch Mods: ")) reverseLabel = true; if (!seen2.Contains(ind.Text)) seen2.Add(ind.Text); }
+                    if (win.EjectBusyWarningShownForTestV156) ejectGreen = false;
+                    Thread.Sleep(20);
+                }
+                WaitV165(win, () => win.PageScannedForTestV165(false));
+                bool reverseDone = win.PageScannedForTestV165(false) && win.BgCountersForTestV165[0] == startsBefore + 1 && ind.Visibility != Visibility.Visible;
+                notes.Add("refresh resetOther=" + resetOther + " reverseBg=" + reverseBg + " reverseLabel=" + reverseLabel + " seen2=[" + string.Join(", ", seen2.Take(8).ToArray()) + "] reverseDone=" + reverseDone);
+
+                // Disconnect cancels/resets cleanly and hides the indicator.
+                win.ManualRefreshForTestV165(true);
+                WaitV165(win, () => win.BgRunningForTestV165);
+                bool bgBeforeDisc = win.BgRunningForTestV165;
+                win.SimulateDisconnectForTestV165(); Pump(win);
+                bool discOk = bgBeforeDisc && !win.BgRunningForTestV165 && ind.Visibility != Visibility.Visible;
+                notes.Add("disconnect bgBefore=" + bgBeforeDisc + " discOk=" + discOk);
+                bool hidden1 = HiddenV165(win);
+                win.Close(); win = null;
+
+                // ---------- Direction 2: start on Smash Mods page, and early switch promotes the clicked page ----------
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                win.EnableBgPreloadForTestV165();
+                win.BgSourceHookForTestV165 = src;
+                win.BgAfterLocalScanHookForTestV165 = sc => Thread.Sleep(1500);
+                win.SwitchPageForTest(true); Pump(win);
+                win.StartLaunchScanForTestV165();
+                WaitV165(win, () => win.ScanLoadingForTest, 5000);
+                bool smashFgFirst = win.ScanLoadingForTest && win.ActivePageIsSmashForTestV165 && win.BgCountersForTestV165[0] == 0;
+                WaitV165(win, () => win.BgRunningForTestV165);
+                bool switchBg = win.BgRunningForTestV165 && !win.BgIsSmashForTestV165 && win.PageScannedForTestV165(true);
+                var ind2 = win.BgPreloadTextForTestV165;
+                bool switchLabel = false;
+                sw.Restart();
+                while (win.BgRunningForTestV165 && sw.ElapsedMilliseconds < 120000)
+                {
+                    Pump(win);
+                    if (ind2.Visibility == Visibility.Visible && ind2.Text.StartsWith("Switch Mods: ")) switchLabel = true;
+                    Thread.Sleep(20);
+                }
+                WaitV165(win, () => win.PageScannedForTestV165(false));
+                int fb = win.FullScanCountForTest;
+                win.SwitchPageUserForTestV165(false); Pump(win);
+                bool switchInstant = !win.ScanLoadingForTest && win.FullScanCountForTest == fb && win.PageScannedForTestV165(false) && win.PageRowsForTestV1425(false).Count > 0;
+                notes.Add("D2 smashFgFirst=" + smashFgFirst + " switchBg=" + switchBg + " switchLabel=" + switchLabel + " switchInstant=" + switchInstant + " switchRows=" + win.PageRowsForTestV1425(false).Count);
+                win.Close(); win = null;
+
+                // Early switch: on Switch Mods, click Smash Mods before the Switch Mods scan finishes -> Smash Mods gets priority immediately.
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                win.EnableBgPreloadForTestV165();
+                win.BgSourceHookForTestV165 = src;
+                win.BgAfterLocalScanHookForTestV165 = sc => Thread.Sleep(2500);
+                win.StartLaunchScanForTestV165();
+                WaitV165(win, () => win.ScanLoadingForTest, 5000);
+                Thread.Sleep(300); Pump(win);
+                bool wasScanningSwitch = win.ScanLoadingForTest && !win.PageScannedForTestV165(false);
+                win.SwitchPageUserForTestV165(true); Pump(win);
+                bool promotedEarly = win.ActivePageIsSmashForTestV165 && win.ScanLoadingForTest;
+                WaitV165(win, () => win.PageScannedForTestV165(true) && !win.ScanLoadingForTest);
+                bool smashDoneFirst = win.PageScannedForTestV165(true);
+                WaitV165(win, () => win.BgRunningForTestV165 || win.PageScannedForTestV165(false));
+                bool switchThenBg = (win.BgRunningForTestV165 && !win.BgIsSmashForTestV165) || win.PageScannedForTestV165(false);
+                WaitV165(win, () => !win.BgRunningForTestV165 && win.PageScannedForTestV165(false));
+                bool earlyOk = wasScanningSwitch && promotedEarly && smashDoneFirst && switchThenBg && win.PageScannedForTestV165(false);
+                notes.Add("early wasScanningSwitch=" + wasScanningSwitch + " promotedEarly=" + promotedEarly + " smashDoneFirst=" + smashDoneFirst + " switchThenBg=" + switchThenBg + " switchDone=" + win.PageScannedForTestV165(false) + " promotions=" + win.BgCountersForTestV165[2]);
+                bool hidden3 = HiddenV165(win);
+
+                bool all = fgFirst && bgAfterFg && indShown && hdrOk && indCompact && ejectGreen && handoff && noRestart && smooth && cleared
+                    && backInstant && smashInstant && resetOther && reverseBg && reverseLabel && reverseDone && discOk
+                    && smashFgFirst && switchBg && switchLabel && switchInstant && earlyOk && hidden1 && hidden3;
+                check("30. v1.6.5 Symmetric background preload: on Switch Mods the Switch scan runs first, then Smash Mods is preloaded in the background with a subtle 'Smash Mods: N%' toolbar readout (0% -> intermediate -> 100%, cleared afterwards, compact, header unchanged <= 112px at 1366, eject button stays green); switching to Smash Mods mid-preload hands off without restarting from 0%; after completion switching shows the preloaded list instantly; manual Refresh resets and re-preloads the other page, showing 'Switch Mods: N%' on the Smash page; disconnect cancels and hides the indicator; starting on Smash Mods preloads Switch Mods in the background and switching back is instant; clicking Smash Mods before the Switch scan finishes promotes Smash Mods immediately; hidden off-screen",
+                    all, string.Join(" | ", notes.ToArray()));
+            }
+            catch (Exception ex) { check("30. v1.6.5 symmetric background preload", false, ex.ToString()); }
+            finally { Program.BaseDir = oldBase; if (win != null) try { win.Close(); } catch { } }
+        }
+
+        static void TestV165SettingsAutoInject(string tmp)
+        {
+            SettingsWindow dlg = null; MainWindow win = null;
+            string oldOverride = AutoInjectSettingV159.OverridePathForTest;
+            try
+            {
+                string store = Path.Combine(tmp, "v165_settings", "auto_inject_rcm.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(store));
+                AutoInjectSettingV159.OverridePathForTest = store;
+                AutoInjectSettingV159.Save(false);
+                AutoInjectSettingV159.SavePayload("usb_tools", "");
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                win.EnterDisconnectedListStateV152(); Pump(win);
+                dlg = new SettingsWindow();
+                Hide(dlg); dlg.Show(); Pump(dlg);
+                var cb = dlg.AutoInjectCheckForTestV165; var lbl = dlg.AutoInjectLabelForTestV165; var btn = dlg.AutoInjectChooseForTestV165;
+                bool present = cb != null && lbl != null && btn != null && Convert.ToString(cb.Content) == "Auto-inject when RCM is detected" && Convert.ToString(btn.Content).StartsWith("Choose Auto-Inject Payload");
+                bool initSync = present && cb.IsChecked != true && lbl.Text.StartsWith("Payload: ");
+                string initLabel = present ? lbl.Text : "";
+                // toggle in Settings -> persisted + panel checkbox synced
+                cb.IsChecked = true; Pump(dlg); Pump(win);
+                var panelCb = win.AutoInjectCheckForTestV159;
+                bool savedOn = AutoInjectSettingV159.Load();
+                bool panelOn = panelCb != null && panelCb.IsChecked == true;
+                // payload change in Settings -> persisted + panel label synced
+                btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(dlg);
+                var menu = dlg.AutoInjectMenuForTestV165;
+                bool menuOk = menu != null && menu.Items.Count == 3;
+                if (menuOk) ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Pump(dlg); Pump(win);
+                bool modeSaved = AutoInjectSettingV159.LoadMode() == "hekate";
+                var panelLbl = win.AutoInjectPayloadLabelForTestV162;
+                bool panelLblSync = panelLbl != null && lbl.Text == panelLbl.Text;
+                string lblAfter = lbl.Text;
+                // change on the offline panel -> Settings synced
+                if (panelCb != null) panelCb.IsChecked = false;
+                Pump(win); Pump(dlg);
+                bool settingsFollowsPanel = cb.IsChecked != true && !AutoInjectSettingV159.Load() && AutoInjectSettingV159.LoadMode() == "hekate";
+                win.SetAutoInjectPayloadV162("usb_tools", null); Pump(win); Pump(dlg);
+                bool settingsFollowsPanelPayload = lbl.Text == panelLbl.Text && AutoInjectSettingV159.LoadMode() == "usb_tools";
+                bool hidden = HiddenV165(dlg) && HiddenV165(win);
+                check("31. v1.6.5 Settings dialog has 'Auto-inject when RCM is detected' + saved payload readout + 'Choose Auto-Inject Payload\u2026' (reachable while the Switch is connected); toggling / changing the payload in Settings persists to auto_inject_rcm.json and immediately syncs the offline RCM panel row, and changes on the offline panel sync back to Settings; hidden off-screen",
+                    present && initSync && savedOn && panelOn && menuOk && modeSaved && panelLblSync && settingsFollowsPanel && settingsFollowsPanelPayload && hidden,
+                    "present=" + present + " initSync=" + initSync + " initLabel='" + initLabel + "' savedOn=" + savedOn + " panelOn=" + panelOn + " menuOk=" + menuOk + " modeSaved=" + modeSaved + " panelLblSync=" + panelLblSync + " lbl='" + lblAfter + "' settingsFollowsPanel=" + settingsFollowsPanel + " settingsFollowsPanelPayload=" + settingsFollowsPanelPayload + " hidden=" + hidden);
+            }
+            catch (Exception ex) { check("31. v1.6.5 settings auto-inject", false, ex.ToString()); }
+            finally
+            {
+                AutoInjectSettingV159.OverridePathForTest = oldOverride;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // v1.6.5: top header connection status text must never be clipped on the right at 1366x768 (100% / 125% DPI).
         static void TestV164HeaderStatusNotClipped(string outDir)
         {
             MainWindow win = null;
@@ -1968,10 +2213,10 @@ namespace SwitchAutoUpdater
                     }
                 }
                 bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
-                check("29. v1.6.4 Top header connection status text (incl. the long 'Not connected \u2026 (or hotspot) and ftpsrv is running' message) is never clipped on the right at 1366x768 (100% and 125% DPI widths) on Switch + Smash pages: full text fits/wraps inside the label, stays inside the header and never overlaps adjacent header controls; header stays compact (<= 112px); hidden off-screen",
+                check("29. v1.6.5 Top header connection status text (incl. the long 'Not connected \u2026 (or hotspot) and ftpsrv is running' message) is never clipped on the right at 1366x768 (100% and 125% DPI widths) on Switch + Smash pages: full text fits/wraps inside the label, stays inside the header and never overlaps adjacent header controls; header stays compact (<= 112px); hidden off-screen",
                     allOk && hidden, "hidden=" + hidden + " | " + string.Join(" | ", notes.ToArray()));
             }
-            catch (Exception ex) { check("29. v1.6.4 header connection status clipping", false, ex.ToString()); }
+            catch (Exception ex) { check("29. v1.6.5 header connection status clipping", false, ex.ToString()); }
             finally { if (win != null) try { win.Close(); } catch { } }
         }
 
