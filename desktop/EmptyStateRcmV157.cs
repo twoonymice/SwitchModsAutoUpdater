@@ -25,6 +25,8 @@ namespace SwitchAutoUpdater
         DispatcherTimer emptyRcmTimerV157;
         RcmDeviceInfo emptyRcmDeviceV157;
         bool emptyRcmPollingV157, emptyRcmInstallingV157;
+        bool emptyRcmRepollPendingV166;
+        int emptyRcmPollGenV166;
         int emptyRcmPollCountV157;
 
         public const string EmptyRcmSdHintTextV159 = "Boots straight into Hekate USB Tools \u2192 SD Card (if your SD card doesn\u2019t have Hekate\u2019s bootloader folder yet, tap Tools \u2192 USB Tools \u2192 SD Card in Hekate).";
@@ -176,9 +178,26 @@ namespace SwitchAutoUpdater
                     return;
                 }
             }
-            if (emptyRcmPollingV157) return;
+            // v1.6.6: a forced poll that arrives while another poll is in flight is re-run afterwards, so it never gets lost
+            // (and never applies a detection that started before the forced request).
+            // v1.6.6: with a test detection hook installed, detect synchronously so a forced poll always reflects the
+            // hook's current device (no thread-pool / dispatcher latency races). Any older async result is discarded.
+            if (RcmDetector.DetectHookForTest != null)
+            {
+                emptyRcmPollGenV166++;
+                emptyRcmPollingV157 = false;
+                emptyRcmRepollPendingV166 = false;
+                RcmDeviceInfo hookDev = null;
+                try { hookDev = RcmDetector.Detect(); } catch { }
+                emptyRcmPollCountV157++;
+                emptyRcmDeviceV157 = hookDev;
+                ApplyEmptyRcmStateV157(hookDev);
+                return;
+            }
+            if (emptyRcmPollingV157) { if (force) emptyRcmRepollPendingV166 = true; return; }
             emptyRcmPollingV157 = true;
             emptyRcmPollCountV157++;
+            int genV166 = ++emptyRcmPollGenV166;
             Task.Factory.StartNew(() =>
             {
                 RcmDeviceInfo dev = null;
@@ -186,8 +205,10 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     emptyRcmPollingV157 = false;
+                    if (genV166 != emptyRcmPollGenV166) return;   // v1.6.6: superseded by a synchronous hook poll
                     emptyRcmDeviceV157 = dev;
                     ApplyEmptyRcmStateV157(dev);
+                    if (emptyRcmRepollPendingV166) { emptyRcmRepollPendingV166 = false; PollEmptyRcmV157(true); }   // v1.6.6
                 }));
             });
         }

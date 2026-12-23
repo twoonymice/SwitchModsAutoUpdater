@@ -376,7 +376,8 @@ namespace SwitchAutoUpdater
             try
             {
                 if (linkText == null) return;
-                var panel = linkText.Parent as Panel;
+                var linkHostV166 = HeaderTextHostV166(linkText);   // v1.6.6: marquee viewport sits where linkText used to be
+                var panel = linkHostV166.Parent as Panel;
                 if (panel == null) return;
                 if (targetSwitchBtnV151 == null)
                 {
@@ -413,7 +414,7 @@ namespace SwitchAutoUpdater
                             }));
                         });
                     };
-                    int idx = panel.Children.IndexOf(linkText);
+                    int idx = panel.Children.IndexOf(linkHostV166);
                     panel.Children.Insert(idx + 1, targetSwitchBtnV151);
                 }
                 bool multi = avail != null && avail.Count >= 2;

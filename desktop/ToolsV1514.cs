@@ -293,14 +293,18 @@ namespace SwitchAutoUpdater
             return "";
         }
 
-        public static List<FighterSlotEntryV1514> ScanAll(string root)
+        public static List<FighterSlotEntryV1514> ScanAll(string root, string choiceKey = null)
         {
             var res = new List<FighterSlotEntryV1514>();
+            List<ArcWorkspaceChoice> ch; ArcWorkspaceChoice act; bool hasPreset;
+            var enabledNames = ArcToolWorkspaceSyncV166.EvaluateEnabledModNames(root, choiceKey, out ch, out act, out hasPreset);
             foreach (var pair in new[] { new[] { ModsDir(root), "1" }, new[] { DisabledDir(root), "0" } })
             {
                 if (!Directory.Exists(pair[0])) continue;
                 foreach (var mod in Directory.GetDirectories(pair[0]))
                 {
+                    string modName = Path.GetFileName(mod);
+                    bool isEnabled = pair[1] == "1" && enabledNames.Contains(modName);
                     string fb = Path.Combine(mod, "fighter");
                     if (!Directory.Exists(fb)) continue;
                     foreach (var fd in Directory.GetDirectories(fb))
@@ -317,7 +321,7 @@ namespace SwitchAutoUpdater
                         }
                         catch { }
                         foreach (var s in slots)
-                            res.Add(new FighterSlotEntryV1514 { Fighter = fighter, Slot = s, ModName = Path.GetFileName(mod), ModPath = mod, Enabled = pair[1] == "1", ThumbPath = FindThumb(mod) });
+                            res.Add(new FighterSlotEntryV1514 { Fighter = fighter, Slot = s, ModName = modName, ModPath = mod, Enabled = isEnabled, ThumbPath = FindThumb(mod) });
                     }
                 }
             }
@@ -893,6 +897,8 @@ namespace SwitchAutoUpdater
             r.Add(new HealthItemV1514 { Name = "nyx.bin", Level = nyx ? "ok" : "bad", Detail = nyx ? "bootloader/sys/nyx.bin present." : "bootloader/sys/nyx.bin missing - Hekate cannot show its GUI / USB Tools." });
             bool db = File.Exists(Path.Combine(root, "switch", "daybreak.nro"));
             r.Add(new HealthItemV1514 { Name = "Daybreak", Level = db ? "ok" : "warn", Detail = db ? "switch/daybreak.nro present." : "switch/daybreak.nro missing - needed to install firmware with Daybreak." });
+            bool emuIni = File.Exists(Path.Combine(root, "emuMMC", "emummc.ini"));
+            r.Add(new HealthItemV1514 { Name = "emuMMC", Level = emuIni ? "ok" : "warn", Detail = emuIni ? "emuMMC/emummc.ini present." : "emuMMC not detected (emuMMC/emummc.ini missing) - create an emuMMC in Hekate to keep CFW separate from sysNAND." });
             return r;
         }
     }
@@ -941,6 +947,7 @@ namespace SwitchAutoUpdater
             var res = new List<RcmDongleV1514>();
             var roots = new List<string>();
             if (RootsOverrideForTest != null) roots.AddRange(RootsOverrideForTest);
+            else if (Program.SelfTestRunV1422) return res;
             else
             {
                 foreach (var d in DriveInfo.GetDrives())

@@ -23,28 +23,29 @@ namespace SwitchAutoUpdater
             try
             {
                 if (busyText == null || headerTitleRowV1437 == null || headerPushRowV1437 == null) return;
+                var busyHostV166 = HeaderTextHostV166(busyText);   // v1.6.6: marquee viewport sits where busyText used to be
                 double titleW = headerTitleRowV1437.ActualWidth;
                 if (titleW <= 0) return;
                 // v1.5.1: the status text is on its own line below the big button, so it may use the whole left column width.
-                if (busyText.Parent is StackPanel && ReferenceEquals(busyText.Parent, headerTitleRowV1437.Parent))
+                if (busyHostV166.Parent is StackPanel && ReferenceEquals(busyHostV166.Parent, headerTitleRowV1437.Parent))
                 {
-                    double full = Math.Floor(titleW - busyText.Margin.Left - busyText.Margin.Right - 12);
+                    double full = Math.Floor(titleW - busyHostV166.Margin.Left - busyHostV166.Margin.Right - 12);
                     if (full < 24) full = 24;
                     if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - full) > 0.5) busyText.MaxWidth = full;
                     SyncHeaderStatusTipV1437();
                     return;
                 }
                 // v1.5.6: the status text now shares the bottom header row with the connection label; use that row's free width.
-                if (connRowV156 != null && ReferenceEquals(busyText.Parent, connRowV156))
+                if (connRowV156 != null && ReferenceEquals(busyHostV166.Parent, connRowV156))
                 {
                     double rowW = connRowV156.ActualWidth;
                     foreach (UIElement c in connRowV156.Children)
                     {
                         var fe = c as FrameworkElement;
-                        if (fe == null || ReferenceEquals(fe, busyText) || fe.Visibility == Visibility.Collapsed) continue;
+                        if (fe == null || ReferenceEquals(fe, busyHostV166) || fe.Visibility == Visibility.Collapsed) continue;
                         rowW -= fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
                     }
-                    double a2 = Math.Floor(rowW - busyText.Margin.Left - busyText.Margin.Right - 8);
+                    double a2 = Math.Floor(rowW - busyHostV166.Margin.Left - busyHostV166.Margin.Right - 8);
                     if (a2 < 24) a2 = 24;
                     if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - a2) > 0.5) busyText.MaxWidth = a2;
                     SyncHeaderStatusTipV1437();
@@ -55,12 +56,12 @@ namespace SwitchAutoUpdater
                 double used = 0;
                 foreach (UIElement c in row.Children)
                 {
-                    if (ReferenceEquals(c, busyText)) continue;
+                    if (ReferenceEquals(c, busyHostV166)) continue;
                     var fe = c as FrameworkElement;
                     if (fe == null || fe.Visibility == Visibility.Collapsed) continue;
                     used += fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
                 }
-                double avail = Math.Floor(titleW - used - busyText.Margin.Left - busyText.Margin.Right);
+                double avail = Math.Floor(titleW - used - busyHostV166.Margin.Left - busyHostV166.Margin.Right);
                 if (avail < 24) avail = 24;
                 if (Math.Abs(busyText.MaxWidth - avail) > 0.5) busyText.MaxWidth = avail;
                 SyncHeaderStatusTipV1437();
@@ -74,6 +75,7 @@ namespace SwitchAutoUpdater
             string t = busyText.Text ?? "";
             object tip = string.IsNullOrEmpty(t) ? null : (object)t;
             if (!Equals(busyText.ToolTip, tip)) busyText.ToolTip = tip;
+            RefreshHeaderMarqueeV166();
         }
     }
 }

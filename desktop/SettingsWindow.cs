@@ -1,9 +1,11 @@
 using Microsoft.Win32;
-// Settings window: connection (Wi-Fi FTP or SD drive), remote manifest / self-update, catalog toggles and custom repos.
+// v1.6.6: 6-Tab Settings Window (Connection, RCM & Payloads, SD Card Management, Appearance & QoL, Updates & Backups, Tracked Sources).
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -26,19 +28,32 @@ namespace SwitchAutoUpdater
         static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
         static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
 
-        ComboBox modeBox, sdBox;
+        ComboBox modeBox, sdBox, startupPageBox, densityBox;
         TextBox hostBox, portBox, userBox, manifestBox, selfBox, customNameBox, customRepoBox, fwBox, ssbuBox, maxBackupCountBox, maxBackupSizeBox;
         PasswordBox passBox;
-        CheckBox clearPass;
+        CheckBox clearPass, bgPreloadChk, trayChk, autoCheckUpdateChk, rememberBoundsChk, dongleAutoPushChk;
+        Slider bgOpacitySlider;
+        TextBlock bgOpacityVal, sdInfoText;
         DataGrid catalogGrid;
         TextBlock credNote;
+        TabControl tabsV166;
         AppSettings settings;
         List<CatalogEntry> catalog;
+        bool dongleAutoPushSyncingV166;
+
+        public TabControl TabsForTestV166 { get { return tabsV166; } }
+        public CheckBox DongleAutoPushCheckForTestV166 { get { return dongleAutoPushChk; } }
+        public CheckBox BgPreloadCheckForTestV166 { get { return bgPreloadChk; } }
+        public CheckBox TrayCheckForTestV166 { get { return trayChk; } }
+        public ComboBox StartupPageBoxForTestV166 { get { return startupPageBox; } }
+        public Slider BgOpacitySliderForTestV166 { get { return bgOpacitySlider; } }
+        public Button CreateEmuMmcBtnForTestV166 { get; private set; }
+        public Button EjectSdBtnForTestV166 { get; private set; }
 
         public SettingsWindow()
         {
             Title = "Switch Mods Auto-Updater — Settings";
-            Width = 860; Height = 720; MinWidth = 720; MinHeight = 560;
+            Width = 900; Height = 720; MinWidth = 760; MinHeight = 560;
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             settings = AppSettings.Load();
@@ -46,48 +61,73 @@ namespace SwitchAutoUpdater
             Build();
         }
 
-        TextBlock L(string t) { return new TextBlock { Text = t, Foreground = Muted, Margin = new Thickness(0, 8, 0, 2) }; }
+        MainWindow OwnerMain() { return Owner as MainWindow; }
+        TextBlock L(string t) { return new TextBlock { Text = t, Foreground = Muted, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap }; }
+        TextBlock H(string t, double topMargin = 0) { return new TextBlock { Text = t, FontSize = 16.5, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, topMargin, 0, 4) }; }
         TextBox T(string v) { return new TextBox { Text = v ?? "", Padding = new Thickness(6, 4, 6, 4), Background = Panel, Foreground = Fg, BorderBrush = Muted }; }
+
+        Button ActionBtn(string label, Action onClick, string tag = null, bool enabled = true)
+        {
+            var b = new Button
+            {
+                Content = label,
+                Padding = new Thickness(12, 6, 12, 6),
+                Margin = new Thickness(0, 4, 8, 4),
+                IsEnabled = enabled,
+                Tag = tag
+            };
+            b.Click += (s, e) => { try { onClick(); } catch { } };
+            return b;
+        }
 
         void Build()
         {
-            var root = new DockPanel { Margin = new Thickness(16) };
-            var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var root = new DockPanel { Margin = new Thickness(14) };
+
+            // Bottom Save / Cancel bar
+            var bottomWrap = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
+            var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var save = new Button { Content = "Save", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
             var cancel = new Button { Content = "Cancel", Padding = new Thickness(18, 6, 18, 6), IsCancel = true };
             save.Click += (s, e) => { SaveAll(); DialogResult = true; };
             bottom.Children.Add(save); bottom.Children.Add(cancel);
-            // v1.4.18: portable config export/import (never includes FTP logins or Switch IPs).
-            var exportCfg = new Button { Content = "Export Config…", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
-            exportCfg.ToolTip = "Save Link Source overrides, GameBanana mappings, custom sources, disabled/toggle states and preferences to one shareable JSON file (no FTP logins or Switch IPs).";
-            exportCfg.Click += (s, e) => ExportPortableConfig();
-            var importCfg = new Button { Content = "Import Config…", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
-            importCfg.ToolTip = "Load a portable config file. Shows a preview, then Merge (default) or Replace. Existing config files are backed up first. The Switch is never changed.";
-            importCfg.Click += (s, e) => ImportPortableConfig();
-            bottom.HorizontalAlignment = HorizontalAlignment.Stretch;
-            var bottomWrap = new DockPanel { Margin = new Thickness(0, 12, 0, 0), LastChildFill = false };
-            bottom.Margin = new Thickness(0);
             DockPanel.SetDock(bottom, Dock.Right);
             bottomWrap.Children.Add(bottom);
-            var leftBtns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
-            leftBtns.Children.Add(exportCfg); leftBtns.Children.Add(importCfg);
-            bottomWrap.Children.Add(leftBtns);
             DockPanel.SetDock(bottomWrap, Dock.Bottom);
             root.Children.Add(bottomWrap);
 
-            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            var sp = new StackPanel();
+            // 6-Tab TabControl
+            tabsV166 = new TabControl { Background = Bg, BorderBrush = new SolidColorBrush(Color.FromRgb(0x32, 0x38, 0x48)), Tag = "SettingsTabsV166" };
+            tabsV166.Items.Add(BuildTab1Connection());
+            tabsV166.Items.Add(BuildTab2RcmPayloads());
+            tabsV166.Items.Add(BuildTab3SdManagement());
+            tabsV166.Items.Add(BuildTab4AppearanceQol());
+            tabsV166.Items.Add(BuildTab5UpdatesBackups());
+            tabsV166.Items.Add(BuildTab6TrackedSources());
+            root.Children.Add(tabsV166);
 
-            sp.Children.Add(new TextBlock { Text = "Connection", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg });
+            Content = root;
+        }
+
+        TabItem MakeTab(string header, UIElement content, string tag)
+        {
+            return new TabItem { Header = header, Content = content, Foreground = Fg, Tag = tag };
+        }
+
+        // ---------------- Tab 1: Connection ----------------
+        TabItem BuildTab1Connection()
+        {
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            sp.Children.Add(H("Connection"));
             sp.Children.Add(L("Scan source"));
-            modeBox = new ComboBox { Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+            modeBox = new ComboBox { Width = 360, HorizontalAlignment = HorizontalAlignment.Left };
             modeBox.Items.Add("Auto (SD card drive if inserted, otherwise Wi-Fi FTP)");
             modeBox.Items.Add("Wi-Fi FTP only");
             modeBox.Items.Add("SD card drive only");
             modeBox.SelectedIndex = settings.ConnectionMode == "ftp" ? 1 : settings.ConnectionMode == "sd" ? 2 : 0;
             sp.Children.Add(modeBox);
 
-            var ftpGrid = new Grid();
+            var ftpGrid = new Grid { Margin = new Thickness(0, 6, 0, 0) };
             ftpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
             ftpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
             ftpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
@@ -105,32 +145,320 @@ namespace SwitchAutoUpdater
             Grid.SetRow(passBox, 1); Grid.SetColumn(passBox, 3);
             ftpGrid.Children.Add(hostBox); ftpGrid.Children.Add(portBox); ftpGrid.Children.Add(userBox); ftpGrid.Children.Add(passBox);
             sp.Children.Add(ftpGrid);
+
             string src;
             settings.ResolveCredential(out src);
             credNote = new TextBlock { Text = "Password: leave blank to keep the current one. Currently using login from: " + src + ". Passwords are never shown or logged.", Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
             sp.Children.Add(credNote);
-            clearPass = new CheckBox { Content = "Forget the FTP login saved in Settings (fall back to ftpsrv_config.ini)", Foreground = Fg, Margin = new Thickness(0, 4, 0, 0) };
+            clearPass = new CheckBox { Content = "Forget the FTP login saved in Settings (fall back to ftpsrv_config.ini)", Foreground = Fg, Margin = new Thickness(0, 6, 0, 0) };
             sp.Children.Add(clearPass);
 
-            sp.Children.Add(L("SD card drive (used when the Switch SD card is plugged into this PC)"));
-            sdBox = new ComboBox { Width = 320, HorizontalAlignment = HorizontalAlignment.Left, IsEditable = true };
+            sp.Children.Add(L("SD card drive override (blank = auto-detect Switch SD drive)"));
+            sdBox = new ComboBox { Width = 360, HorizontalAlignment = HorizontalAlignment.Left, IsEditable = true };
             sdBox.Items.Add("");
-            foreach (var d in DriveInfo.GetDrives())
+            if (!Program.SelfTestRunV1422)
             {
-                try { if (d.IsReady) sdBox.Items.Add(d.RootDirectory.FullName + (LocalSdFs.LooksLikeSwitchSd(d.RootDirectory.FullName) ? "  (Switch SD detected)" : "")); } catch { }
+                foreach (var d in DriveInfo.GetDrives())
+                {
+                    try { if (d.IsReady) sdBox.Items.Add(d.RootDirectory.FullName + (LocalSdFs.LooksLikeSwitchSd(d.RootDirectory.FullName) ? "  (Switch SD detected)" : "")); } catch { }
+                }
             }
             sdBox.Text = settings.SdDrive;
             sp.Children.Add(sdBox);
 
-            sp.Children.Add(new TextBlock { Text = "Remote sources & app updates", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 0) });
+            var guideRow = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+            guideRow.Children.Add(ActionBtn("How to Connect…", () =>
+            {
+                var mw = OwnerMain();
+                if (mw != null) mw.OpenConnectGuide(-1);
+            }, "SettingsHowToConnectV166"));
+            sp.Children.Add(guideRow);
+
+            return MakeTab("Connection", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabConnectionV166");
+        }
+
+        // ---------------- Tab 2: RCM & Payloads ----------------
+        TabItem BuildTab2RcmPayloads()
+        {
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            AddAutoInjectSettingsV165(sp);
+
+            sp.Children.Add(H("RCM Dongle Auto-Push", 18));
+            sp.Children.Add(L("Synced with the RCM Dongle dialog. When enabled, Push Updates automatically backs up and updates assigned payload slots on a plugged-in RCM dongle."));
+            dongleAutoPushChk = new CheckBox
+            {
+                Content = "Auto-push assigned payloads to RCM dongle during Push Updates",
+                IsChecked = DongleAutoSyncSettingV162.Load(),
+                Foreground = Fg,
+                Margin = new Thickness(0, 6, 0, 6),
+                Tag = "SettingsDongleAutoPushV166"
+            };
+            dongleAutoPushChk.Checked += (s, e) => OnSettingsDongleAutoPushToggledV166(true);
+            dongleAutoPushChk.Unchecked += (s, e) => OnSettingsDongleAutoPushToggledV166(false);
+            sp.Children.Add(dongleAutoPushChk);
+            Action syncDongle = () =>
+            {
+                if (dongleAutoPushChk == null) return;
+                dongleAutoPushSyncingV166 = true;
+                try
+                {
+                    bool on = DongleAutoSyncSettingV162.Load();
+                    if ((dongleAutoPushChk.IsChecked == true) != on) dongleAutoPushChk.IsChecked = on;
+                }
+                finally { dongleAutoPushSyncingV166 = false; }
+            };
+            DongleAutoSyncSyncV166.Changed += syncDongle;
+            Closed += (s, e) => { try { DongleAutoSyncSyncV166.Changed -= syncDongle; } catch { } };
+
+            sp.Children.Add(H("Quick RCM Payload Shortcuts", 16));
+            var quickRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            quickRow.Children.Add(ActionBtn("Inject Hekate (Standard)", () =>
+            {
+                var mw = OwnerMain();
+                if (mw != null && !Program.SelfTestRunV1422) mw.StartStandardHekateFromSettingsV166();
+            }, "SettingsInjectHekateStdV166"));
+            quickRow.Children.Add(ActionBtn("Inject Hekate USB SD Tool", () =>
+            {
+                var mw = OwnerMain();
+                if (mw != null && !Program.SelfTestRunV1422) mw.StartQuickInjectFromSettingsV166();
+            }, "SettingsInjectHekateUsbV166"));
+            quickRow.Children.Add(ActionBtn("Inject Custom Payload", () =>
+            {
+                var mw = OwnerMain();
+                if (mw != null && !Program.SelfTestRunV1422) mw.OpenInjectPayloadDialogFromSettingsV166();
+            }, "SettingsInjectCustomV166"));
+            quickRow.Children.Add(ActionBtn("Open RCM Dongle Tool…", () =>
+            {
+                var mw = OwnerMain();
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildDongleDialogV1514());
+            }, "SettingsOpenRcmDongleV166"));
+            sp.Children.Add(quickRow);
+
+            return MakeTab("RCM & Payloads", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabRcmPayloadsV166");
+        }
+
+        void OnSettingsDongleAutoPushToggledV166(bool on)
+        {
+            if (dongleAutoPushSyncingV166) return;
+            DongleAutoSyncSettingV162.Save(on);
+            DongleAutoSyncSyncV166.Raise();
+        }
+
+        // ---------------- Tab 3: SD Card Management ----------------
+        TabItem BuildTab3SdManagement()
+        {
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            sp.Children.Add(H("Live SD Card Details"));
+
+            var mw = OwnerMain();
+            string sdRoot = mw != null ? mw.ToolSdRootV1514() : (MainWindow.ToolRootOverrideForTestV1514 ?? "");
+            bool hasSd = sdRoot.Length > 0 && Directory.Exists(sdRoot);
+
+            var cardBorder = new Border
+            {
+                Background = Panel,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x32, 0x38, 0x48)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 4, 0, 10)
+            };
+            sdInfoText = new TextBlock
+            {
+                Text = hasSd ? "Loading SD card details for " + sdRoot + "…" : "No Switch SD card connected. Connect via Hekate USB Tools or a card reader to manage SD card utilities.",
+                Foreground = hasSd ? Fg : Muted,
+                TextWrapping = TextWrapping.Wrap,
+                Tag = "SettingsSdInfoTextV166"
+            };
+            cardBorder.Child = sdInfoText;
+            sp.Children.Add(cardBorder);
+
+            if (hasSd)
+            {
+                string r0 = sdRoot;
+                Task.Factory.StartNew(() =>
+                {
+                    string summary = ReadSdCardSummaryV166(r0);
+                    Dispatcher.BeginInvoke(new Action(() => { if (sdInfoText != null) sdInfoText.Text = summary; }));
+                });
+            }
+
+            sp.Children.Add(H("SD Card Utilities", 6));
+            var utilWrap = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            utilWrap.Children.Add(ActionBtn("Open SD in Explorer", () =>
+            {
+                if (hasSd && !Program.SelfTestRunV1422) Process.Start("explorer.exe", "\"" + sdRoot + "\"");
+            }, "SettingsSdExplorerV166", hasSd));
+            utilWrap.Children.Add(ActionBtn("Fix Archive Bits", () =>
+            {
+                if (mw != null && hasSd) mw.RunFixArchiveBitsAsyncV162(this, sdRoot, "Settings", res => { });
+            }, "SettingsSdFixArchiveV166", hasSd));
+            utilWrap.Children.Add(ActionBtn("SD Health Check & Scan/Repair…", () =>
+            {
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildHealthDialogV1514());
+            }, "SettingsSdHealthV166", hasSd));
+            utilWrap.Children.Add(ActionBtn("SD Storage & Cleanup…", () =>
+            {
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildStorageDialogV1514());
+            }, "SettingsSdStorageV166", hasSd));
+            utilWrap.Children.Add(ActionBtn("SD-to-SD Migration…", () =>
+            {
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildSdMigrationDialogV160());
+            }, "SettingsSdMigrationV166", true));
+            utilWrap.Children.Add(ActionBtn("Hekate NAND Archiver…", () =>
+            {
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildNandArchiverDialogV160());
+            }, "SettingsSdNandArchiverV166", hasSd));
+            utilWrap.Children.Add(ActionBtn("Save-Backup Sync…", () =>
+            {
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildSaveSyncDialogV160());
+            }, "SettingsSdSaveSyncV166", hasSd));
+
+            CreateEmuMmcBtnForTestV166 = ActionBtn("Create emuMMC Walkthrough…", () =>
+            {
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildCreateEmuMmcWalkthroughV166());
+            }, "SettingsCreateEmuMmcV166", true);
+            utilWrap.Children.Add(CreateEmuMmcBtnForTestV166);
+
+            bool busyEject = mw != null && mw.EjectShowsBusyWarningV162();
+            EjectSdBtnForTestV166 = ActionBtn(busyEject ? "⚠ Busy — Do Not Unplug" : "⏏ Safely Eject SD Card", () =>
+            {
+                if (mw != null && hasSd && !mw.EjectShowsBusyWarningV162()) mw.TriggerSafeEjectFromSettingsV166();
+            }, "SettingsSdEjectV166", hasSd && !busyEject);
+            if (busyEject) EjectSdBtnForTestV166.Background = new SolidColorBrush(Color.FromRgb(0xC9, 0x3B, 0x3B));
+            utilWrap.Children.Add(EjectSdBtnForTestV166);
+
+            sp.Children.Add(utilWrap);
+            return MakeTab("SD Card Management", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabSdManagementV166");
+        }
+
+        static string ReadSdCardSummaryV166(string root)
+        {
+            try
+            {
+                string driveLabel = root, fsName = "unknown", space = "n/a", dirty = "n/a";
+                try
+                {
+                    string drvRoot = Path.GetPathRoot(root);
+                    if (!string.IsNullOrEmpty(drvRoot) && drvRoot.Length >= 2 && drvRoot[1] == ':' && root.TrimEnd('\\').Length <= 3)
+                    {
+                        var di = new DriveInfo(drvRoot);
+                        if (di.IsReady)
+                        {
+                            driveLabel = drvRoot + (string.IsNullOrEmpty(di.VolumeLabel) ? "" : " (" + di.VolumeLabel + ")");
+                            fsName = di.DriveFormat;
+                            long used = di.TotalSize - di.AvailableFreeSpace;
+                            space = StorageReportV1514.Fmt(used) + " used / " + StorageReportV1514.Fmt(di.TotalSize) + " total (" + StorageReportV1514.Fmt(di.AvailableFreeSpace) + " free)";
+                        }
+                    }
+                }
+                catch { }
+                try
+                {
+                    var dItem = SdVolumeHealthV162.CheckDirtyBit(root);
+                    if (dItem != null) dirty = dItem.Detail;
+                }
+                catch { }
+                bool hasAms = Directory.Exists(Path.Combine(root, "atmosphere"));
+                bool hasHekate = Directory.Exists(Path.Combine(root, "bootloader"));
+                bool hasEmu = File.Exists(Path.Combine(root, "emuMMC", "emummc.ini"));
+                return "Drive: " + driveLabel + "  ·  Format: " + fsName
+                    + "\nSpace: " + space
+                    + "\nDirty-bit status: " + dirty
+                    + "\nDetected: Atmosphère " + (hasAms ? "✓" : "✗")
+                    + "  ·  Hekate " + (hasHekate ? "✓" : "✗")
+                    + "  ·  emuMMC " + (hasEmu ? "✓" : "✗");
+            }
+            catch (Exception ex) { return "Could not read SD card info: " + ex.Message; }
+        }
+
+        // ---------------- Tab 4: Appearance & QoL ----------------
+        TabItem BuildTab4AppearanceQol()
+        {
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            sp.Children.Add(H("Appearance & Quality of Life"));
+
+            sp.Children.Add(L("Startup page"));
+            startupPageBox = new ComboBox { Width = 280, HorizontalAlignment = HorizontalAlignment.Left, Tag = "SettingsStartupPageV166" };
+            startupPageBox.Items.Add("Switch Mods");
+            startupPageBox.Items.Add("Smash Mods");
+            startupPageBox.Items.Add("Remember last page");
+            string stp = UiPrefsV166.StartupPage;
+            startupPageBox.SelectedIndex = stp == "smash" ? 1 : stp == "last" ? 2 : 0;
+            sp.Children.Add(startupPageBox);
+
+            bgPreloadChk = new CheckBox
+            {
+                Content = "Symmetric background preload (quietly preload the other page's mod list after foreground scan finishes)",
+                IsChecked = UiPrefsV166.BackgroundPreloadEnabled,
+                Foreground = Fg,
+                Margin = new Thickness(0, 10, 0, 4),
+                Tag = "SettingsBgPreloadV166"
+            };
+            sp.Children.Add(bgPreloadChk);
+
+            sp.Children.Add(L("Background artwork dim / glass opacity"));
+            var opRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            bgOpacitySlider = new Slider { Minimum = 0.05, Maximum = 0.85, Value = UiPrefsV166.BgArtworkOpacity, Width = 260, TickFrequency = 0.05, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center, Tag = "SettingsBgOpacitySliderV166" };
+            bgOpacityVal = new TextBlock { Text = Math.Round(bgOpacitySlider.Value * 100) + "%", Foreground = Fg, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            bgOpacitySlider.ValueChanged += (s, e) => { if (bgOpacityVal != null) bgOpacityVal.Text = Math.Round(bgOpacitySlider.Value * 100) + "%"; };
+            opRow.Children.Add(bgOpacitySlider);
+            opRow.Children.Add(bgOpacityVal);
+            sp.Children.Add(opRow);
+
+            sp.Children.Add(L("Mod-row density"));
+            densityBox = new ComboBox { Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Tag = "SettingsDensityV166" };
+            densityBox.Items.Add("Normal");
+            densityBox.Items.Add("Compact");
+            densityBox.SelectedIndex = UiPrefsV166.CompactRowDensity ? 1 : 0;
+            sp.Children.Add(densityBox);
+
+            trayChk = new CheckBox
+            {
+                Content = "Minimize to System Tray & Check for Updates (synced with Tools ▾)",
+                IsChecked = TraySettingV1514.Load(),
+                Foreground = Fg,
+                Margin = new Thickness(0, 12, 0, 4),
+                Tag = "SettingsTrayModeV166"
+            };
+            sp.Children.Add(trayChk);
+
+            autoCheckUpdateChk = new CheckBox
+            {
+                Content = "Automatically check for app updates on startup",
+                IsChecked = UiPrefsV166.AutoCheckAppUpdates,
+                Foreground = Fg,
+                Margin = new Thickness(0, 6, 0, 4),
+                Tag = "SettingsAutoCheckUpdatesV166"
+            };
+            sp.Children.Add(autoCheckUpdateChk);
+
+            rememberBoundsChk = new CheckBox
+            {
+                Content = "Remember window size and position",
+                IsChecked = UiPrefsV166.RememberWindowBounds,
+                Foreground = Fg,
+                Margin = new Thickness(0, 6, 0, 4),
+                Tag = "SettingsRememberBoundsV166"
+            };
+            sp.Children.Add(rememberBoundsChk);
+
+            return MakeTab("Appearance & QoL", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabAppearanceQolV166");
+        }
+
+        // ---------------- Tab 5: Updates & Backups ----------------
+        TabItem BuildTab5UpdatesBackups()
+        {
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            sp.Children.Add(H("Remote sources & app updates"));
             sp.Children.Add(L("Remote sources manifest URL or GitHub owner/repo (optional — refreshes sources_catalog.json)"));
             manifestBox = T(settings.ManifestUrl); sp.Children.Add(manifestBox);
             sp.Children.Add(L("App self-update repo (GitHub owner/repo, optional)"));
             selfBox = T(settings.SelfUpdateRepo); sp.Children.Add(selfBox);
 
-            sp.Children.Add(new TextBlock { Text = "Switch firmware & SSBU version", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 0) });
-            sp.Children.Add(L("Used for the top status badges and the Compatibility column. Leave blank to auto-detect: Switch firmware from /ultimate/autoupdater/console_info.txt (written by SwitchUpdater.ovl on the Switch), otherwise installed_versions.json; SSBU from installed_versions.json."));
-            var verRow = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(H("Switch firmware & SSBU version overrides", 14));
+            sp.Children.Add(L("Leave blank to auto-detect from console_info.txt / installed_versions.json."));
+            var verRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
             fwBox = T(settings.SwitchFwOverride); fwBox.Width = 140; fwBox.Margin = new Thickness(0, 0, 16, 0);
             ssbuBox = T(settings.SsbuOverride); ssbuBox.Width = 140;
             verRow.Children.Add(new TextBlock { Text = "Switch FW override", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
@@ -142,9 +470,9 @@ namespace SwitchAutoUpdater
             if (det != null)
                 sp.Children.Add(new TextBlock { Text = "Currently detected: Switch FW " + (det.Hos.Length > 0 ? det.Hos + " (" + det.HosSource + ")" : "unknown") + " · SSBU " + (det.Ssbu.Length > 0 ? det.Ssbu + " (" + det.SsbuSource + ")" : "unknown"), Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
 
-            sp.Children.Add(new TextBlock { Text = "Automatic backups", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 0) });
+            sp.Children.Add(H("Automatic backups", 14));
             sp.Children.Add(L("Oldest backup snapshots are automatically pruned after each new backup when either limit is exceeded (0 = unlimited)."));
-            var bkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
+            var bkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
             maxBackupCountBox = T(settings.MaxBackupCount.ToString()); maxBackupCountBox.Width = 90; maxBackupCountBox.Margin = new Thickness(0, 0, 16, 0);
             maxBackupSizeBox = T(settings.MaxBackupSizeMb.ToString()); maxBackupSizeBox.Width = 110;
             bkRow.Children.Add(new TextBlock { Text = "Max snapshots", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
@@ -152,46 +480,69 @@ namespace SwitchAutoUpdater
             bkRow.Children.Add(new TextBlock { Text = "Max total size (MB)", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
             bkRow.Children.Add(maxBackupSizeBox);
             sp.Children.Add(bkRow);
+
             int curBkCount; long curBkBytes;
             BackupManager.GetUsage(out curBkCount, out curBkBytes);
-            sp.Children.Add(new TextBlock { Text = "Current backups: " + curBkCount + " snapshot" + (curBkCount == 1 ? "" : "s") + " using " + BackupManager.FormatBytes(curBkBytes) + " in " + BackupManager.Root, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+            sp.Children.Add(new TextBlock { Text = "Current backups: " + curBkCount + " snapshot" + (curBkCount == 1 ? "" : "s") + " using " + BackupManager.FormatBytes(curBkBytes) + " in " + BackupManager.Root, Foreground = Muted, Margin = new Thickness(0, 4, 0, 6), TextWrapping = TextWrapping.Wrap });
 
-            sp.Children.Add(new TextBlock { Text = "Tracked components (sources_catalog.json)", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Fg, Margin = new Thickness(0, 16, 0, 4) });
-            catalogGrid = new DataGrid { AutoGenerateColumns = false, Height = 240, CanUserAddRows = false, Background = Panel, Foreground = Fg, RowBackground = Panel, HeadersVisibility = DataGridHeadersVisibility.Column };
+            var actionRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            actionRow.Children.Add(ActionBtn("Open Backups Folder", () =>
+            {
+                try { Directory.CreateDirectory(BackupManager.Root); if (!Program.SelfTestRunV1422) Process.Start("explorer.exe", "\"" + BackupManager.Root + "\""); } catch { }
+            }, "SettingsOpenBackupsV166"));
+            actionRow.Children.Add(ActionBtn("Export Config…", () => ExportPortableConfig(), "SettingsExportCfgV166"));
+            actionRow.Children.Add(ActionBtn("Import Config…", () => ImportPortableConfig(), "SettingsImportCfgV166"));
+            actionRow.Children.Add(ActionBtn("Multi-Switch Profiles…", () =>
+            {
+                var mw = OwnerMain();
+                if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildProfilesDialogV160());
+            }, "SettingsProfilesV166"));
+            sp.Children.Add(actionRow);
+
+            return MakeTab("Updates & Backups", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabUpdatesBackupsV166");
+        }
+
+        // ---------------- Tab 6: Tracked Sources ----------------
+        TabItem BuildTab6TrackedSources()
+        {
+            var dp = new DockPanel { Margin = new Thickness(12) };
+            var hdr = H("Tracked components (sources_catalog.json)");
+            DockPanel.SetDock(hdr, Dock.Top);
+            dp.Children.Add(hdr);
+
+            var addPanel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            addPanel.Children.Add(L("Add a custom component (GitHub owner/repo)"));
+            var addRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
+            customNameBox = T(""); customNameBox.Width = 220; customNameBox.Margin = new Thickness(0, 0, 8, 0);
+            customRepoBox = T(""); customRepoBox.Width = 260; customRepoBox.Margin = new Thickness(0, 0, 8, 0);
+            var addBtn = new Button { Content = "Add", Padding = new Thickness(14, 4, 14, 4) };
+            addBtn.Click += (s, e) => AddCustom();
+            addRow.Children.Add(new TextBlock { Text = "Name:", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+            addRow.Children.Add(customNameBox);
+            addRow.Children.Add(new TextBlock { Text = "owner/repo:", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+            addRow.Children.Add(customRepoBox);
+            addRow.Children.Add(addBtn);
+            addPanel.Children.Add(addRow);
+            DockPanel.SetDock(addPanel, Dock.Bottom);
+            dp.Children.Add(addPanel);
+
+            catalogGrid = new DataGrid { AutoGenerateColumns = false, CanUserAddRows = false, Background = Panel, Foreground = Fg, RowBackground = Panel, HeadersVisibility = DataGridHeadersVisibility.Column, Margin = new Thickness(0, 6, 0, 0) };
             catalogGrid.Columns.Add(new DataGridCheckBoxColumn { Header = "Track", Binding = new System.Windows.Data.Binding("Enabled") { Mode = System.Windows.Data.BindingMode.TwoWay, UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged }, Width = 60 });
             catalogGrid.Columns.Add(new DataGridTextColumn { Header = "Component", Binding = new System.Windows.Data.Binding("Name"), IsReadOnly = true, Width = 250 });
             catalogGrid.Columns.Add(new DataGridTextColumn { Header = "Category", Binding = new System.Windows.Data.Binding("Category"), IsReadOnly = true, Width = 110 });
             catalogGrid.Columns.Add(new DataGridTextColumn { Header = "GitHub repo", Binding = new System.Windows.Data.Binding("Repo") { Mode = System.Windows.Data.BindingMode.TwoWay, UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.LostFocus }, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
             catalogGrid.ItemsSource = catalog.Select(c => new CatalogToggleRow { Enabled = c.Enabled, Name = c.Name, Category = c.Category, Repo = c.Repo, Id = c.Id }).ToList();
-            sp.Children.Add(catalogGrid);
+            dp.Children.Add(catalogGrid);
 
-            sp.Children.Add(L("Add a custom component (detected by file name in the Smash plugins folder or /switch/.overlays)"));
-            var addRow = new StackPanel { Orientation = Orientation.Horizontal };
-            customNameBox = T(""); customNameBox.Width = 200; customNameBox.Margin = new Thickness(0, 0, 8, 0);
-            customRepoBox = T(""); customRepoBox.Width = 240; customRepoBox.Margin = new Thickness(0, 0, 8, 0);
-            var addBtn = new Button { Content = "Add custom repo", Padding = new Thickness(12, 4, 12, 4) };
-            addBtn.Click += (s, e) => AddCustom();
-            addRow.Children.Add(new TextBlock { Text = "Name", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-            addRow.Children.Add(customNameBox);
-            addRow.Children.Add(new TextBlock { Text = "owner/repo", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-            addRow.Children.Add(customRepoBox);
-            addRow.Children.Add(addBtn);
-            sp.Children.Add(addRow);
-
-            AddAutoInjectSettingsV165(sp);   // v1.6.5: Auto-inject when RCM is detected (same auto_inject_rcm.json as the offline RCM panel)
-
-            scroll.Content = sp;
-            root.Children.Add(scroll);
-            Content = root;
+            return MakeTab("Tracked Sources", dp, "TabTrackedSourcesV166");
         }
-
 
         // v1.4.18: portable config
         public Func<PortableRowsSnapshot> PortableRowsProvider = null;
         public bool PortableConfigChanged = false;
-        public static Func<string, string> ExportPathHookForTest = null;    // default name -> chosen path (null = cancel)
+        public static Func<string, string> ExportPathHookForTest = null;
         public static Func<string> ImportPathHookForTest = null;
-        public static Func<PortableConfigData, string> ImportChoiceHookForTest = null;   // returns "merge" | "replace" | "cancel"
+        public static Func<PortableConfigData, string> ImportChoiceHookForTest = null;
 
         PortableRowsSnapshot Rows()
         {
@@ -228,7 +579,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { MessageBox.Show(this, "Export failed: " + ex.Message, "Export Config", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 
-        public PortableImportResult ApplyPortableImport(PortableConfigData d, bool replace) 
+        public PortableImportResult ApplyPortableImport(PortableConfigData d, bool replace)
         {
             var res = PortableConfig.Import(d, replace);
             if (res.Ok) PortableConfigChanged = true;
@@ -333,6 +684,24 @@ namespace SwitchAutoUpdater
                 if (passBox.Password.Length > 0) settings.FtpPass = passBox.Password;
             }
             settings.Save();
+
+            // v1.6.6 Appearance & QoL
+            UiPrefsV166.StartupPage = startupPageBox.SelectedIndex == 1 ? "smash" : startupPageBox.SelectedIndex == 2 ? "last" : "switch";
+            UiPrefsV166.BackgroundPreloadEnabled = bgPreloadChk.IsChecked == true;
+            UiPrefsV166.BgArtworkOpacity = bgOpacitySlider.Value;
+            UiPrefsV166.CompactRowDensity = densityBox.SelectedIndex == 1;
+            UiPrefsV166.AutoCheckAppUpdates = autoCheckUpdateChk.IsChecked == true;
+            UiPrefsV166.RememberWindowBounds = rememberBoundsChk.IsChecked == true;
+            var mw = OwnerMain();
+            if (mw != null)
+            {
+                mw.SetTrayModeV1514(trayChk.IsChecked == true);
+                mw.ApplyAppearancePrefsV166();
+            }
+            else
+            {
+                TraySettingV1514.Save(trayChk.IsChecked == true);
+            }
 
             var rows = (List<CatalogToggleRow>)catalogGrid.ItemsSource;
             foreach (var r in rows)

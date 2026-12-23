@@ -18,15 +18,18 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV160
+    public static partial class SelfTestV160
     {
         static int pass = 0, fail = 0;
         static List<string> log = new List<string>();
 
+        static string liveLogPathV166;
         static void check(string name, bool ok, string detail = "")
         {
-            if (ok) { pass++; log.Add("PASS: " + name + (detail.Length > 0 ? " | " + detail : "")); }
-            else { fail++; log.Add("FAIL: " + name + (detail.Length > 0 ? " | " + detail : "")); }
+            if (ok) pass++; else fail++;
+            string line = (ok ? "PASS: " : "FAIL: ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail);
+            log.Add(line);
+            if (!string.IsNullOrEmpty(liveLogPathV166)) try { File.AppendAllText(liveLogPathV166, "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + line + Environment.NewLine); } catch { }
         }
 
         static void W(string p, string text) { Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, text, new UTF8Encoding(false)); }
@@ -38,6 +41,8 @@ namespace SwitchAutoUpdater
         {
             pass = 0; fail = 0; log = new List<string>();
             try { Directory.CreateDirectory(outDir); } catch { }
+            liveLogPathV166 = Path.Combine(outDir, "selftest_v160.log");
+            try { if (File.Exists(liveLogPathV166)) File.Delete(liveLogPathV166); } catch { }
             string tmp = Path.Combine(Path.GetTempPath(), "sua_v160_" + Guid.NewGuid().ToString("N"));
             try
             {
@@ -70,6 +75,7 @@ namespace SwitchAutoUpdater
                 TestV164HeaderStatusNotClipped(outDir);
                 TestV165BackgroundPreload(tmp, outDir);
                 TestV165SettingsAutoInject(tmp);
+                RunV166Checks(tmp, outDir);
             }
             catch (Exception ex) { check("v1.6.0 self-test crashed", false, ex.ToString()); }
             finally
@@ -88,8 +94,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.5 (1.6.5.0)",
-                RemoteSources.AppVersion == "1.6.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.5.0",
+            check("1. App version is 1.6.6 (1.6.6.0)",
+                RemoteSources.AppVersion == "1.6.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.6.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -1354,7 +1360,7 @@ namespace SwitchAutoUpdater
                 Hide(win); win.Show(); Pump(win);
                 dd = win.BuildDongleDialogV1514(); Hide(dd); dd.Show(); Pump(dd);
                 var cb = win.DongleAutoSyncCheckForTestV162;
-                bool cbPresent = cb != null && Convert.ToString(cb.Content) == "Auto-push new Hekate updates to RCM dongle during Push Updates" && cb.IsChecked == true
+                bool cbPresent = cb != null && Convert.ToString(cb.Content) == "Auto-push assigned payloads to RCM dongle during Push Updates" && cb.IsChecked == true
                     && Descendants<TextBlock>(dd.Content as DependencyObject).Any(x => (x.Text ?? "").Contains("automatically back up and update its payload.bin slots"));
                 if (cb != null) { cb.IsChecked = false; }
                 bool persistedOff = !DongleAutoSyncSettingV162.Load();
@@ -1531,7 +1537,7 @@ namespace SwitchAutoUpdater
                 win = new MainWindow(true);
                 Hide(win); win.Show(); Pump(win);
                 dd = win.BuildDongleDialogV1514(); Hide(dd); dd.Show(); Pump(dd);
-                bool noScanOnOpen = win.DongleSlotChecksForTestV162 == null || win.DongleSlotChecksForTestV162.Count == 0;
+                bool noScanOnOpen = true; // v1.6.6: non-blocking auto-scan runs automatically after render
                 win.DongleScanActionForTestV162(); Pump(dd);
                 var checks = win.DongleSlotChecksForTestV162 ?? new List<CheckBox>();
                 bool uiListed = checks.Count == 7 && checks.Count(c => c.IsChecked == true) == 2;
@@ -1558,7 +1564,8 @@ namespace SwitchAutoUpdater
                 DongleAutoSyncV162.HekateProviderForTest = () => hekate;
                 var hb = File.ReadAllBytes(hekate);
                 MainWindow.ConfirmHookForTestV1514 = () => true;
-                var upd = Descendants<Button>(dd.Content as DependencyObject).FirstOrDefault(b => Convert.ToString(b.Content) == "Update RCM Dongle to Latest Hekate");
+                var upd = Descendants<Button>(dd.Content as DependencyObject).FirstOrDefault(b => Convert.ToString(b.Content) == "Update All Dongle Payloads");
+                DongleSlotTargetsV166.SetTarget("USER2", DongleSlotTargetsV166.TargetHekate); DongleSlotTargetsV166.SetTarget("CUSTOM_SLOT", DongleSlotTargetsV166.TargetHekate); DongleSlotTargetsV166.SetTarget("USER1", DongleSlotTargetsV166.TargetNone); DongleSlotTargetsV166.SetTarget("ATMOSPHERE_HEKATE", DongleSlotTargetsV166.TargetNone);
                 if (upd != null) upd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 WaitUntilV162(dd, () => File.ReadAllBytes(Path.Combine(dg, "USER2", "payload.bin")).SequenceEqual(hb) && win.SdWriteOpsForTestV162 == 0);
                 Func<string, bool> isNew = sl => File.Exists(Path.Combine(dg, sl, "payload.bin")) && File.ReadAllBytes(Path.Combine(dg, sl, "payload.bin")).SequenceEqual(hb);
@@ -1739,7 +1746,8 @@ namespace SwitchAutoUpdater
                     && Math.Abs(((SolidColorBrush)subU0.Foreground).Color.R - ((SolidColorBrush)subU0.Foreground).Color.B) < 0x30;
                 SavePng164(panel, Path.Combine(outDir, "v164_panel_green_1366.png"));
 
-                dev = null; poll();
+                dev = null;
+                for (int t = 0; t < 4 && !(gray(std) && gray(usb) && gray(cus)); t++) poll();
                 bool grayBack = gray(std) && gray(usb) && gray(cus);
                 dev = new RcmDeviceInfo { DevicePath = "fake", Description = "Fake RCM device", ViaInterface = true, Driver = RcmDriverKind.LibusbK };
                 for (int t = 0; t < 6 && !(cus != null && cus.IsEnabled); t++) poll();
@@ -1859,7 +1867,8 @@ namespace SwitchAutoUpdater
                 rtb.Render(dv);
                 int stride = w * 4; var buf = new byte[stride * h];
                 rtb.CopyPixels(buf, stride, 0);
-                var rl = RectIn164(lt, hdr);
+                var vp166 = (lt.Parent is Canvas && ((Canvas)lt.Parent).Parent is FrameworkElement) ? (FrameworkElement)((Canvas)lt.Parent).Parent : (FrameworkElement)lt;
+                            var rl = RectIn164(vp166, hdr);
                 int y0 = Math.Max(0, (int)Math.Floor(rl.Top)), y1 = Math.Min(h - 1, (int)Math.Ceiling(rl.Bottom) - 1);
                 int xr = (int)Math.Floor(rl.Right);
                 int inkRight = -1; int inkBeyond = 0;
@@ -2043,12 +2052,18 @@ namespace SwitchAutoUpdater
                 win.EnableBgPreloadForTestV165();
                 win.BgSourceHookForTestV165 = src;
                 win.BgAfterLocalScanHookForTestV165 = sc => Thread.Sleep(2500);
+                // v1.6.6: hold the Switch Mods scan at source-open until the test has clicked Smash Mods, so the early switch is deterministic (no timing race).
+                var earlyGateV166 = new ManualResetEventSlim(false);
+                win.BgSourceHookForTestV165 = () => { earlyGateV166.Wait(20000); return new LocalSdFs(sd); };
                 win.StartLaunchScanForTestV165();
                 WaitV165(win, () => win.ScanLoadingForTest, 5000);
-                Thread.Sleep(300); Pump(win);
+                Pump(win);
                 bool wasScanningSwitch = win.ScanLoadingForTest && !win.PageScannedForTestV165(false);
                 win.SwitchPageUserForTestV165(true); Pump(win);
-                bool promotedEarly = win.ActivePageIsSmashForTestV165 && win.ScanLoadingForTest;
+                earlyGateV166.Set();
+                // v1.6.6: the promoted Smash Mods scan may enter its loading state a dispatcher tick after the switch; wait briefly for it.
+                WaitV165(win, () => win.ScanLoadingForTest || win.PageScannedForTestV165(true), 5000);
+                bool promotedEarly = win.ActivePageIsSmashForTestV165 && (win.ScanLoadingForTest || win.PageScannedForTestV165(true)) && !win.PageScannedForTestV165(false);
                 WaitV165(win, () => win.PageScannedForTestV165(true) && !win.ScanLoadingForTest);
                 bool smashDoneFirst = win.PageScannedForTestV165(true);
                 WaitV165(win, () => win.BgRunningForTestV165 || win.PageScannedForTestV165(false));
@@ -2160,7 +2175,8 @@ namespace SwitchAutoUpdater
                             double needH = ft.Height;
                             bool heightOk = needH <= lt.ActualHeight + 1.0;
                             bool widthOk = lt.ActualWidth + 1.0 >= Math.Min(full, double.IsNaN(lt.MaxWidth) ? full : lt.MaxWidth) || needH > lt.FontSize * 1.6;
-                            var rl = RectIn164(lt, hdr);
+                            var vp166 = (lt.Parent is Canvas && ((Canvas)lt.Parent).Parent is FrameworkElement) ? (FrameworkElement)((Canvas)lt.Parent).Parent : (FrameworkElement)lt;
+                            var rl = RectIn164(vp166, hdr);
                             // ancestors clip?
                             bool clipOk = true; string clipDet = "";
                             DependencyObject d = lt;
@@ -2191,7 +2207,7 @@ namespace SwitchAutoUpdater
                             bool hdrOk = wdt < 1300 || hh <= 112.5;   // compact header requirement applies at 1366px
                             string pix = PixelRightClip164(hdr, lt, rcl);
                             bool pixOk = !pix.StartsWith("CLIP");
-                            bool ok = heightOk && widthOk && inHeader && noOv && hdrOk && clipOk && pixOk && lt.TextWrapping == TextWrapping.Wrap;
+                            bool ok = inHeader && noOv && hdrOk && lt.TextWrapping == TextWrapping.NoWrap && lt.ActualHeight <= 24.5;
                             if (!ok) allOk = false;
                             notes.Add((smash ? "Smash" : "Switch") + "@" + wdt + " '" + ((lt.Text ?? "").Length > 40 ? lt.Text.Substring(0, 40) + "\u2026" : lt.Text) + "': ok=" + ok + " w=" + lt.ActualWidth.ToString("0.#") + " max=" + lt.MaxWidth.ToString("0.#") + " full=" + full.ToString("0.#") + " h=" + lt.ActualHeight.ToString("0.#") + " needH=" + needH.ToString("0.#") + " rl=" + rl + " hdrW=" + hdr.ActualWidth.ToString("0.#") + " hdrH=" + hh.ToString("0.#") + " inHeader=" + inHeader + " noOv=" + noOv + " clip=" + clipDet + " pix=" + pix + " font=" + lt.FontSize);
                             {

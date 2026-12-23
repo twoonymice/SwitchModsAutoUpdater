@@ -212,27 +212,10 @@ namespace SwitchAutoUpdater
     {
         public static readonly string[] BgmDirs = { "stream;/sound/bgm", "sound/bgm" };
 
-        // Enabled mods under the active ARCropolis preset (folder mods in ultimate/mods that the preset lists; all folder mods if no preset exists).
-        public static List<string> EnabledModDirs(string root)
+        // Enabled mods under the active ARCropolis preset (strictly synced to ARCropolis workspace presets; 0 hashes = 0 enabled mods).
+        public static List<string> EnabledModDirs(string root, string choiceKey = null)
         {
-            var res = new List<string>();
-            string mods = Path.Combine(root, "ultimate", "mods");
-            if (!Directory.Exists(mods)) return res;
-            HashSet<string> active = ReadActivePresetHashes(root);
-            var dirs = Directory.GetDirectories(mods).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
-            if (active != null && dirs.Count > 0 && !dirs.Any(d => IsActiveHash(active, Path.GetFileName(d)))) active = null;   // unknown preset format: fall back to all folder mods
-            foreach (var d in dirs)
-            {
-                if (Path.GetFileName(d).StartsWith(".")) continue;
-                if (active != null)
-                {
-                    string name = Path.GetFileName(d);
-                    bool on = IsActiveHash(active, name);
-                    if (!on) continue;
-                }
-                res.Add(d);
-            }
-            return res;
+            return ArcToolWorkspaceSyncV166.EvaluateEnabledModDirs(root, choiceKey);
         }
 
         static HashSet<string> ReadActivePresetHashes(string root)
@@ -263,10 +246,10 @@ namespace SwitchAutoUpdater
             return BgmCatalogV1514.Normalize(Path.GetFileName(file));
         }
 
-        public static List<BgmTrackV1514> Scan(string root)
+        public static List<BgmTrackV1514> Scan(string root, string choiceKey = null)
         {
             var list = new List<BgmTrackV1514>();
-            var mods = EnabledModDirs(root);
+            var mods = EnabledModDirs(root, choiceKey);
             foreach (var mod in mods)
             {
                 foreach (var rel in BgmDirs)

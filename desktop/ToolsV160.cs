@@ -548,11 +548,11 @@ namespace SwitchAutoUpdater
             return Catalog.Values.OrderByDescending(x => x.TournamentLegal).ThenBy(x => x.DisplayName).ToList();
         }
 
-        public static List<StageModEntryV160> Scan(string root)
+        public static List<StageModEntryV160> Scan(string root, string choiceKey = null)
         {
             var list = new List<StageModEntryV160>();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return list;
-            var enabledDirs = MusicManagerV1514.EnabledModDirs(root);
+            var enabledDirs = MusicManagerV1514.EnabledModDirs(root, choiceKey);
             var enabledSet = new HashSet<string>(enabledDirs, StringComparer.OrdinalIgnoreCase);
 
             Action<string, bool> scanModDir = (modDir, isEnabled) =>

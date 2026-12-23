@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.6.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.6.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -825,7 +825,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.6.5";
+        public const string AppVersion = "1.6.6";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1703,7 +1703,7 @@ namespace SwitchAutoUpdater
             // v1.4.38: the connection label now also changes in the background; keep it on one line (ellipsis + full-text tooltip)
             // so a long "Not connected — ..." label can never wrap and grow the header on narrow windows (e.g. 1040px).
             // v1.5.6: wrap instead of ellipsis so the full connection message is always shown (tooltip keeps the full text too).
-            linkText.TextWrapping = TextWrapping.Wrap;
+            linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
             var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
@@ -1732,6 +1732,7 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(headerRightCol, 2);
             hs.Children.Add(headerRightCol);
             header.Child = BuildHeaderWithConnRowV156(hs);   // v1.5.6: connection status on its own full-width row
+            InitHeaderMarqueeV166();   // v1.6.6: single-line brisk marquee/panning header status
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
             var fwHoldBanner = BuildFirmwareHoldOffBannerV150();

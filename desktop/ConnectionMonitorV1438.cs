@@ -336,27 +336,28 @@ namespace SwitchAutoUpdater
             if (linkInfoPanelV1438 == null) return;
             double avail = linkInfoPanelV1438.ActualWidth;
             if (avail <= 40) return;
-            var grp = linkText.Parent as StackPanel;
+            var grp = (ejectGroupV154 as StackPanel) ?? (linkText.Parent as StackPanel);
+            var linkVp = linkMarqueeV166 != null ? linkMarqueeV166.Viewport : null;
             if (grp != null && grp.Orientation == Orientation.Horizontal && grp != linkInfoPanelV1438)
             {
                 // (do not force the row to the full width: that would push the other status items onto extra lines and grow the header)
                 foreach (UIElement c in grp.Children)
                 {
                     var fe = c as FrameworkElement;
-                    if (fe == null || fe == linkText || fe.Visibility == Visibility.Collapsed) continue;
+                    if (fe == null || fe == linkText || fe == linkVp || fe.Visibility == Visibility.Collapsed) continue;
                     avail -= fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
                 }
             }
             // v1.5.6: on narrow windows the bottom row also holds the green status text; if the connection message would not fit
             // beside it on one line, wrap the connection message earlier so the status text keeps a usable width.
-            if (connRowV156 != null && busyText != null && ReferenceEquals(busyText.Parent, connRowV156) && avail < 1000)
+            if (connRowV156 != null && busyText != null && ReferenceEquals(HeaderTextHostV166(busyText).Parent, connRowV156) && avail < 1000)
             {
                 var ft = new FormattedText(linkText.Text ?? "", System.Globalization.CultureInfo.CurrentUICulture, linkText.FlowDirection,
                     new Typeface(linkText.FontFamily, linkText.FontStyle, linkText.FontWeight, linkText.FontStretch), linkText.FontSize, Brushes.White);
                 double reserve = 300;
                 if (ft.WidthIncludingTrailingWhitespace > avail - reserve - 8 && avail - reserve > 200) avail = avail - reserve;
             }
-            double w = avail - linkText.Margin.Left - linkText.Margin.Right;
+            double w = avail - HeaderTextHostV166(linkText).Margin.Left - HeaderTextHostV166(linkText).Margin.Right;
             // v1.6.4: the label lives in the right-aligned connection group (horizontal StackPanel). On narrow windows the group's
             // MaxWidth can be smaller than the details width used above, so the label was arranged narrower than the width it
             // wrapped for and its right edge (ends of lines) was clipped, e.g. 1366x768 at 125% DPI. Never wrap wider than the
@@ -371,15 +372,16 @@ namespace SwitchAutoUpdater
                     foreach (UIElement c in grp.Children)
                     {
                         var fe = c as FrameworkElement;
-                        if (fe == null || fe == linkText || fe.Visibility == Visibility.Collapsed) continue;
+                        if (fe == null || fe == linkText || fe == linkVp || fe.Visibility == Visibility.Collapsed) continue;
                         gw -= fe.ActualWidth + fe.Margin.Left + fe.Margin.Right;
                     }
-                    gw -= linkText.Margin.Left + linkText.Margin.Right;
+                    gw -= HeaderTextHostV166(linkText).Margin.Left + HeaderTextHostV166(linkText).Margin.Right;
                     if (gw > 40 && gw < w) w = gw;
                 }
             }
             if (w <= 40) return;
             if (double.IsNaN(linkText.MaxWidth) || Math.Abs(linkText.MaxWidth - w) > 0.5) linkText.MaxWidth = Math.Floor(w);
+            RefreshHeaderMarqueeV166();
         }
 
         // ---- UI ----

@@ -891,22 +891,26 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 0, 0, 12)
             };
             centerStack.Children.Add(uploadIcon);
-            centerStack.Children.Add(new TextBlock
+            var ddTitleV166 = new TextBlock
             {
+                Tag = "DragDropTitleV166",
                 Text = "Drop mod or file here to install",
                 FontSize = 20,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 6)
-            });
-            centerStack.Children.Add(new TextBlock
+            };
+            var ddSubV166 = new TextBlock
             {
+                Tag = "DragDropSubtitleV166",
                 Text = "ARCropolis Smash mod · Skyline .nro · Tesla .ovl · Homebrew .nro · SD-root .zip/.rar/.7z",
                 FontSize = 12.5,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xBA, 0xE6, 0xFD)),
                 HorizontalAlignment = HorizontalAlignment.Center
-            });
+            };
+            centerStack.Children.Add(ddTitleV166);
+            centerStack.Children.Add(ddSubV166);
             // v1.5.2: visible × close button in top-right of the overlay card so the user can never be trapped.
             dragDropOverlayCloseBtnV152 = new Button
             {
@@ -961,10 +965,34 @@ namespace SwitchAutoUpdater
                     SetDragDropOverlayVisibleV1428(false);
             };
 
+            Action<DragEventArgs> updateOverlayCopyV166 = de =>
+            {
+                bool payloadMode = false;
+                try
+                {
+                    if (IsDisconnectedForPayloadDropV166() && de != null && de.Data != null)
+                    {
+                        var ps = de.Data.GetData(DataFormats.FileDrop) as string[];
+                        if (ps != null && ps.Length > 0 && (ps[0] ?? "").EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) payloadMode = true;
+                    }
+                }
+                catch { }
+                if (payloadMode)
+                {
+                    ddTitleV166.Text = "Drop RCM payload (.bin) to inspect";
+                    ddSubV166.Text = "Checks size (≤ 126 KB), identifies Hekate / Fusee / Lockpick / TegraExplorer, checks for updates — never auto-injects";
+                }
+                else
+                {
+                    ddTitleV166.Text = "Drop mod or file here to install";
+                    ddSubV166.Text = "ARCropolis Smash mod · Skyline .nro · Tesla .ovl · Homebrew .nro · SD-root .zip/.rar/.7z";
+                }
+            };
             PreviewDragEnter += (s, e) =>
             {
                 if (!WriteBlockedV1435 && e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
                 {
+                    updateOverlayCopyV166(e);
                     e.Effects = DragDropEffects.Copy;
                     e.Handled = true;
                     lastDragOverUtcV152 = DateTime.UtcNow;
@@ -1006,7 +1034,10 @@ namespace SwitchAutoUpdater
                 var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (paths == null || paths.Length == 0 || string.IsNullOrEmpty(paths[0])) return;
                 e.Handled = true;
-                HandleLocalModPathV1428(paths[0]);
+                if (IsDisconnectedForPayloadDropV166() && paths[0].EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+                    HandleOfflinePayloadDropV166(paths[0]);
+                else
+                    HandleLocalModPathV1428(paths[0]);
             };
             Deactivated += (s, e) =>
             {

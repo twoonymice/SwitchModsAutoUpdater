@@ -16,30 +16,36 @@ namespace SwitchAutoUpdater
     {
         internal void AddV160ToolsMenu(ContextMenu cm)
         {
+            bool hasSd = ToolSdRootV1514().Length > 0;
             cm.Items.Add(new Separator());
-            var smashSub = new MenuItem { Header = "Smash & Mod Tools (v1.6.0)" };
-            Action<MenuItem, string, Action> addSub = (parent, label, act) =>
+            var smashSub = new MenuItem { Header = "Smash & Mod Tools", Tag = "ToolsSubSmashV166" };
+            Action<MenuItem, string, Action, bool> addSub = (parent, label, act, enabled) =>
             {
-                var mi = new MenuItem { Header = label };
+                var mi = new MenuItem { Header = label, IsEnabled = enabled };
                 mi.Click += (s, e) => act();
                 parent.Items.Add(mi);
             };
-            addSub(smashSub, "Mod-Crash Bisect Wizard…", () => ShowToolWindowV1514(BuildBisectDialogV160()));
-            addSub(smashSub, "Smash Stage Mod Manager…", () => ShowToolWindowV1514(BuildStageManagerDialogV160()));
-            addSub(smashSub, "ARCropolis & Plugin Config Editor…", () => ShowToolWindowV1514(BuildArcConfigDialogV160()));
+            addSub(smashSub, "Fighter Slots (c00–c07 grid)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()), hasSd);
+            addSub(smashSub, "Smash Music Tracks (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd);
+            addSub(smashSub, "Wi-Fi Safe Mode…", () => ShowToolWindowV1514(BuildWifiSafeDialogV1514()), hasSd);
+            addSub(smashSub, "Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()), hasSd);
+            smashSub.Items.Add(new Separator());
+            addSub(smashSub, "Mod-Crash Bisect Wizard…", () => ShowToolWindowV1514(BuildBisectDialogV160()), hasSd);
+            addSub(smashSub, "Smash Stage Mod Manager…", () => ShowToolWindowV1514(BuildStageManagerDialogV160()), hasSd);
+            addSub(smashSub, "ARCropolis & Plugin Config Editor…", () => ShowToolWindowV1514(BuildArcConfigDialogV160()), hasSd);
             cm.Items.Add(smashSub);
 
-            var sdSub = new MenuItem { Header = "SD, Saves & Backup Tools (v1.6.0)" };
-            addSub(sdSub, "Guided SD-to-SD Migration Assistant…", () => ShowToolWindowV1514(BuildSdMigrationDialogV160()));
-            addSub(sdSub, "JKSV & Checkpoint Save-Backup Sync…", () => ShowToolWindowV1514(BuildSaveSyncDialogV160()));
-            addSub(sdSub, "Hekate NAND Backup Archiver…", () => ShowToolWindowV1514(BuildNandArchiverDialogV160()));
-            addSub(sdSub, "Boot Logo Converter & Home Menu Theme Guard…", () => ShowToolWindowV1514(BuildBootLogoThemeDialogV160()));
+            var sdSub = new MenuItem { Header = "SD, Saves & Backup Tools", Tag = "ToolsSubSdV166" };
+            addSub(sdSub, "Guided SD-to-SD Migration Assistant…", () => ShowToolWindowV1514(BuildSdMigrationDialogV160()), true);
+            addSub(sdSub, "JKSV & Checkpoint Save-Backup Sync…", () => ShowToolWindowV1514(BuildSaveSyncDialogV160()), hasSd);
+            addSub(sdSub, "Hekate NAND Backup Archiver…", () => ShowToolWindowV1514(BuildNandArchiverDialogV160()), hasSd);
+            addSub(sdSub, "Boot Logo Converter & Home Menu Theme Guard…", () => ShowToolWindowV1514(BuildBootLogoThemeDialogV160()), true);
             cm.Items.Add(sdSub);
 
-            var sysSub = new MenuItem { Header = "Power-User & Diagnostics (v1.6.0)" };
-            addSub(sysSub, "Copy Privacy-Redacted Support Report…", () => ShowToolWindowV1514(BuildSupportReportDialogV160()));
-            addSub(sysSub, "Multi-Switch Profiles & TO Loadout Sync…", () => ShowToolWindowV1514(BuildProfilesDialogV160()));
-            addSub(sysSub, "emuMMC exosphere.ini & DNS MITM Auditor…", () => ShowToolWindowV1514(BuildEmummcAuditDialogV160()));
+            var sysSub = new MenuItem { Header = "Power-User & Diagnostics", Tag = "ToolsSubDiagV166" };
+            addSub(sysSub, "Copy Privacy-Redacted Support Report…", () => ShowToolWindowV1514(BuildSupportReportDialogV160()), true);
+            addSub(sysSub, "Multi-Switch Profiles & TO Loadout Sync…", () => ShowToolWindowV1514(BuildProfilesDialogV160()), true);
+            addSub(sysSub, "emuMMC exosphere.ini & DNS MITM Auditor…", () => ShowToolWindowV1514(BuildEmummcAuditDialogV160()), hasSd);
             cm.Items.Add(sysSub);
         }
 
@@ -231,7 +237,7 @@ namespace SwitchAutoUpdater
                     shown.Add(it);
                     // v1.6.1: stage mod thumbnail (shared resolver, no SD file locks) next to the row text.
                     var rowPanel = new DockPanel { Tag = "StageModRowV161" };
-                    var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161");
+                    var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161", true, it.StageFolder, null);
                     if (!it.Enabled) thumb.Opacity = 0.55;
                     DockPanel.SetDock(thumb, Dock.Left); rowPanel.Children.Add(thumb);
                     var txt = ToolTextV1514(it.Display(), 12.5, it.Enabled ? Brushes.White : Brushes.Gray);
@@ -249,6 +255,8 @@ namespace SwitchAutoUpdater
                 var pre = preStageV162; preStageV162 = null;
                 renderStages(pre ?? StageModManagerV160.Scan(root));
             };
+            ComboBox arcStageComboV166;
+            top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => { preStageV162 = null; refresh(); }, out arcStageComboV166));
             filter.TextChanged += (s, e) => refresh();
             legalOnly.Click += (s, e) => refresh();
             confOnly.Click += (s, e) => refresh();

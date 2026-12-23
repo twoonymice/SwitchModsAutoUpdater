@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.6.5 (1.6.5.0)",
-                RemoteSources.AppVersion == "1.6.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.5.0",
+            check("1. App version is 1.6.6 (1.6.6.0)",
+                RemoteSources.AppVersion == "1.6.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.6.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -969,7 +969,9 @@ namespace SwitchAutoUpdater
                             bool wideEnough = lt.ActualWidth + 1.0 >= Math.Min(full, lt.MaxWidth) || needH > lt.FontSize * 1.6;
                             bool heightOk = needH <= lt.ActualHeight + 1.0;
                             bool noTrim = lt.TextTrimming == TextTrimming.None;
-                            var rl = BoundsInV155(lt, hdr25);
+                            // v1.6.6: long status text pans inside its clipped single-line marquee viewport; judge the visible viewport, not the full-width text.
+                            var ltHostV166 = (lt.Parent is Canvas && ((Canvas)lt.Parent).Parent is Border) ? (FrameworkElement)((Canvas)lt.Parent).Parent : (FrameworkElement)lt;
+                            var rl = BoundsInV155(ltHostV166, hdr25);
                             var rh = BoundsInV155(hdr25, hdr25);
                             bool inHeader = rl.Left >= -0.5 && rl.Right <= hdr25.ActualWidth + 0.5 && rl.Bottom <= hdr25.ActualHeight + 0.5;
                             bool noOv = true;

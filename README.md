@@ -9,6 +9,28 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.6
+
+- **6-tab Settings window:** **Settings…** is reorganized into six tabs:
+  - **Connection**
+  - **RCM & Payloads**
+  - **SD Card Management:** live SD card details, a guided **Create emuMMC** walkthrough, and an emuMMC guide button in **SD Health Check**.
+  - **Appearance & QoL**
+  - **Updates & Backups**
+  - **Tracked Sources**
+- **Tools dropdown cleanup:** removed the `(v1.6.0)` tags, grouped the Smash tools under **Smash & Mod Tools**, and disabled SD/connection-only items while no Switch is connected. Tools that work offline stay enabled.
+- **RCM Dongle upgrades:**
+  - Opening the dongle view starts a background auto-scan with a loading bar.
+  - Each payload folder shows a payload fingerprint and its embedded version.
+  - Each row has **Change Payload…** and **Update** buttons, and there is a master **Update All Dongle Payloads** button.
+  - The opt-in auto-push is generalized and synced with Settings.
+- **Offline `.bin` drag-and-drop payload inspector:** drop an RCM payload `.bin` to inspect it offline. The inspector checks that the file is 126 KB or smaller and detects the payload, then runs an async upstream outdated check with a loading bar. It then offers **Inject Now**, **Use Latest Instead**, **Set as Auto-Inject Payload**, or **Cancel**. Dropping a file never injects it automatically.
+- **Unified Troubleshoot Hub & Global Safe Boot:** one Troubleshoot Hub, plus **Global Safe Boot / Disable All Mods**, which saves an Instant Restore snapshot so the previous mod state can be restored exactly.
+- **Single-line marquee header status:** when the header status text overflows, it stays on one line and scrolls horizontally at a brisk pace. When the text fits, it stays static.
+- **ARCropolis Profile / Workspace sync fix:** an empty ARCropolis profile now shows 0 enabled mods, with no fallback that marks every mod enabled. A live ARCropolis profile selector dropdown is available in Fighter Slots, Smash Music Tracks, Stage Mod Manager, and the other Smash tools.
+- **Local-first mod thumbnails:** thumbnails now come first from the mod's own files: local `preview.*` images, or the mod's custom renders stored as `.bntx` Nintendo Switch textures. A pure-C# `.bntx` decoder handles Tegra X1 block-linear deswizzling and the RGBA8, BC1, BC3 and BC7 formats. It reads character renders from `ui/replace/chara/chara_1/` and stage previews from `ui/replace/stage/stage_2/`, and it is used by Fighter Slots, Stage Mod Manager, and Smash Music Tracks. GameBanana / online thumbnails are used only when a mod has no local render.
+- Self-tests: `SelfTestV160` adds checks 32–39 for these changes. The check 30 early-page-switch scenario now holds the Switch Mods scan until the test switches pages, so it no longer depends on timing.
+
 ## What's new in v1.6.5
 
 - **Background preload of the other page's mod list (symmetric):** when a Switch is connected (SD card or Wi-Fi FTP), the page you are on loads first. Once that scan finishes, the other page's list is quietly preloaded in the background: fast local detection first, then GameBanana / GitHub source and update lookups.

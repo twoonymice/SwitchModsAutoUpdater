@@ -22,15 +22,14 @@ namespace SwitchAutoUpdater
         public Action<BgmTrackV1514> MusicCueForTestV162, MusicPlayForTestV162;   // v1.6.2: self-test hooks for single-click cue / double-click play
         internal void AddRound2ToolsV1514(ContextMenu cm)
         {
-            Action<string, Action> add = (label, act) => { var mi = new MenuItem { Header = label }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
+            bool hasSd = ToolSdRootV1514().Length > 0;
+            Action<string, Action, bool> add = (label, act, enabled) => { var mi = new MenuItem { Header = label, IsEnabled = enabled }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
             cm.Items.Add(new Separator());
-            add("Smash Music Tracks (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()));
-            add("Sysmodule RAM Budget & boot2.flag…", () => ShowToolWindowV1514(BuildSysmoduleDialogV1514()));
-            add("Hekate Boot Menu Editor…", () => ShowToolWindowV1514(BuildHekateDialogV1514()));
-            add("Wi-Fi Safe Mode…", () => ShowToolWindowV1514(BuildWifiSafeDialogV1514()));
-            add("Import Screenshots & Clips (Album)…", () => ShowToolWindowV1514(BuildAlbumDialogV1514()));
+            add("Sysmodule RAM Budget & boot2.flag…", () => ShowToolWindowV1514(BuildSysmoduleDialogV1514()), hasSd);
+            add("Hekate Boot Menu Editor…", () => ShowToolWindowV1514(BuildHekateDialogV1514()), hasSd);
+            add("Import Screenshots & Clips (Album)…", () => ShowToolWindowV1514(BuildAlbumDialogV1514()), hasSd);
             cm.Items.Add(new Separator());
-            var tray = new MenuItem { Header = "Minimize to System Tray & Check for Updates", IsCheckable = true, IsChecked = TraySettingV1514.Load() };
+            var tray = new MenuItem { Header = "Minimize to System Tray & Check for Updates", IsCheckable = true, IsChecked = TraySettingV1514.Load(), IsEnabled = true };
             tray.Click += (s, e) => SetTrayModeV1514(tray.IsChecked);
             cm.Items.Add(tray);
         }
@@ -87,6 +86,8 @@ namespace SwitchAutoUpdater
                 status.Text = tracks.Count + " music track file(s) in enabled mods. Catalog: " + BgmCatalogV1514.All().Count + " vanilla tracks.";
             };
             Func<BgmTrackV1514> sel = () => { var li = list.SelectedItem as ListBoxItem; return li != null ? li.Tag as BgmTrackV1514 : null; };
+            ComboBox arcMusicComboV166;
+            top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => { preTracksV162 = null; series.Items.Clear(); refresh(); }, out arcMusicComboV166));
             filter.TextChanged += (s, e) => refresh(); series.SelectionChanged += (s, e) => refresh(); onlyConf.Click += (s, e) => refresh();
             btns.Children.Add(ToolBtnV1514("Refresh", refresh));
             btns.Children.Add(ToolBtnV1514("Swap Slot…", () =>
@@ -398,6 +399,9 @@ namespace SwitchAutoUpdater
                 SdWriteGuardV162("Wi-Fi Safe Mode", () => { status.Text = act0 ? WifiSafeModeV1514.Restore(root) : WifiSafeModeV1514.Enable(root); });
                 fill();
             };
+            ComboBox arcWifiComboV166;
+            var wifiTopV166 = BuildArcWorkspaceBarV166(win, root, key => fill(), out arcWifiComboV166);
+            DockPanel.SetDock(wifiTopV166, Dock.Top); body.Children.Insert(0, wifiTopV166);
             if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", () => { fill(); win.Tag = "ToolLoadV162:ready"; });
             else win.Tag = "ToolLoadV162:ready";
             return win;
@@ -736,9 +740,24 @@ namespace SwitchAutoUpdater
             return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".bmp" || e == ".gif" || e == ".webp";
         }
 
-        // Order: info.toml 'preview' field, well-known preview/icon/thumb names (incl. ARCropolis preview.webp from the
-        // app's GameBanana thumbnail sync), first image in the mod root, then the app's cached GameBanana thumbnail.
+        static bool CanDecodeImage(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+            string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            if (ext != ".webp") return true;
+            return LoadNoLock(path) != null;
+        }
+
+        // v1.6.6 local-first order:
+        // 1. info.toml 'preview' field, 2. standard local image files (preview/thumbnail/icon), 3. first decodable image in mod root,
+        // 4. Smash Ultimate .bntx renders inside the mod folder (ui/replace/chara/chara_1.. or stage/stage_2..),
+        // 5. cached GameBanana/online thumbnail fallback.
         public static string Resolve(string modDir, string modName)
+        {
+            return Resolve(modDir, modName, false, null, null);
+        }
+
+        public static string Resolve(string modDir, string modName, bool preferStage, string hintName, string hintSlot)
         {
             try
             {
@@ -752,18 +771,22 @@ namespace SwitchAutoUpdater
                         {
                             string rel = m.Groups[1].Value.Replace('/', '\\').TrimStart('\\');
                             string p = Path.Combine(modDir, rel);
-                            if (File.Exists(p) && IsImageExt(p)) return p;
+                            if (File.Exists(p) && IsImageExt(p) && CanDecodeImage(p)) return p;
                         }
                     }
-                    foreach (var n in new[] { "preview.png", "preview.jpg", "preview.jpeg", "preview.bmp", "icon.png", "thumb.png", "thumb.jpg", "preview.webp", "thumb.webp" })
+                    foreach (var n in new[] { "preview.png", "preview.jpg", "preview.jpeg", "preview.bmp", "thumbnail.png", "thumbnail.jpg", "thumbnail.jpeg", "icon.png", "thumb.png", "thumb.jpg", "preview.webp", "thumb.webp" })
                     {
                         string p = Path.Combine(modDir, n);
-                        if (File.Exists(p)) return p;
+                        if (File.Exists(p) && CanDecodeImage(p)) return p;
                     }
                     var imgs = Directory.GetFiles(modDir).Where(IsImageExt)
                         .Where(f => !Path.GetFileName(f).Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase))
                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-                    if (imgs.Count > 0) return imgs[0];
+                    foreach (var f in imgs) if (CanDecodeImage(f)) return f;
+
+                    // Local Smash Ultimate .bntx render extraction (cached as PNG in %LOCALAPPDATA%\SwitchModsAutoUpdater\thumb_cache)
+                    string bntxPng = BntxDecoderV166.ResolveLocalBntxAsPng(modDir, preferStage, hintName, hintSlot);
+                    if (bntxPng.Length > 0) return bntxPng;
                 }
                 string name = !string.IsNullOrEmpty(modName) ? modName : (!string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "");
                 if (name.Length > 0 && !string.IsNullOrEmpty(Program.BaseDir))
@@ -775,7 +798,7 @@ namespace SwitchAutoUpdater
                         foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" })
                         {
                             string p = Path.Combine(dir, name + ext);
-                            if (File.Exists(p)) return p;
+                            if (File.Exists(p) && CanDecodeImage(p)) return p;
                         }
                     }
                 }
@@ -787,7 +810,12 @@ namespace SwitchAutoUpdater
         // Rounded thumbnail box; shows the image when found, otherwise a styled fallback badge with the glyph.
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag)
         {
-            string path = Resolve(modDir, modName);
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null);
+        }
+
+        public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot)
+        {
+            string path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });

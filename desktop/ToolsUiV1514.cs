@@ -100,20 +100,41 @@ namespace SwitchAutoUpdater
             Closed += (s, e) => { try { sdFreeTimerV161.Stop(); } catch { } };
         }
 
-        void ShowToolsMenuV1514()
+        public ContextMenu BuildToolsContextMenuForTestV166()
         {
             var cm = new ContextMenu();
-            Action<string, Action> add = (label, act) => { var mi = new MenuItem { Header = label }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
-            add("Crash Logs (Atmosphère crash decoder)…", () => ShowToolWindowV1514(BuildCrashLogsDialogV1514()));
-            add("Fighter Slots (c00–c07 grid)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()));
-            add("Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()));
-            add("SD Storage & Cleanup…", () => ShowToolWindowV1514(BuildStorageDialogV1514()));
-            add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()));
-            add("RCM Dongle (update to latest Hekate)…", () => ShowToolWindowV1514(BuildDongleDialogV1514()));
+            bool hasSd = ToolSdRootV1514().Length > 0;
+            bool hasFtp = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Ftp;
+            Action<string, Action, bool> add = (label, act, enabled) => { var mi = new MenuItem { Header = label, IsEnabled = enabled }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
+            add("Crash Logs (Atmosphère crash decoder)…", () => ShowToolWindowV1514(BuildCrashLogsDialogV1514()), hasSd || hasFtp);
+            add("SD Storage & Cleanup…", () => ShowToolWindowV1514(BuildStorageDialogV1514()), hasSd);
+            add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()), hasSd);
+            add("RCM Dongle…", () => ShowToolWindowV1514(BuildDongleDialogV1514()), true);
+            add("Troubleshoot…", () => ShowToolWindowV1514(BuildTroubleshootHubDialogV166()), true);
             AddRound2ToolsV1514(cm);   // v1.5.14 round two tools + tray toggle
-            AddV160ToolsMenu(cm);      // v1.6.0 tools (3 compact submenus)
+            AddV160ToolsMenu(cm);      // v1.6.6 grouped submenus
+            return cm;
+        }
+
+        void ShowToolsMenuV1514()
+        {
+            var cm = BuildToolsContextMenuForTestV166();
             cm.PlacementTarget = toolsBtnV1514;
             cm.IsOpen = true;
+        }
+
+        internal void ShowToolFromSettingsV166(Window w) { ShowToolWindowV1514(w); }
+        internal void StartQuickInjectFromSettingsV166() { StartQuickInjectV158(); }
+        internal void StartStandardHekateFromSettingsV166() { StartStandardHekateInjectV164(); }
+        internal void OpenInjectPayloadDialogFromSettingsV166() { OpenInjectPayloadDialog(); }
+        internal void TriggerSafeEjectFromSettingsV166() { if (EjectSdButtonForTestV154 != null && EjectSdButtonForTestV154.IsEnabled) EjectSdButtonForTestV154.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+        internal void ApplyAppearancePrefsV166()
+        {
+            try
+            {
+                if (pageBgImage != null) pageBgImage.Opacity = UiPrefsV166.BgArtworkOpacity;
+            }
+            catch { }
         }
 
         void ShowToolWindowV1514(Window w)
@@ -330,7 +351,7 @@ namespace SwitchAutoUpdater
                     {
                         // v1.6.1: shared mod thumbnail (no SD file locks) with fallback badge, beside the mod label.
                         var entryRow = new DockPanel { Margin = new Thickness(0, 3, 0, 0), Tag = "FighterSlotEntryV161" };
-                        var thumb = ModThumbnailsV161.MakeBox(e.ModPath, e.ModName, 44, 44, "★", "FighterSlotThumbV161");
+                        var thumb = ModThumbnailsV161.MakeBox(e.ModPath, e.ModName, 44, 44, "★", "FighterSlotThumbV161", false, fighter, slot);
                         if (!e.Enabled) thumb.Opacity = 0.55;
                         DockPanel.SetDock(thumb, Dock.Left); entryRow.Children.Add(thumb);
                         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -363,6 +384,8 @@ namespace SwitchAutoUpdater
                     grid.Children.Add(col);
                 }
             };
+            ComboBox arcFighterComboV166;
+            top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => rebuild(), out arcFighterComboV166));
             combo.SelectionChanged += (s, e) => rebuild();
             // v1.6.2: open instantly; scan the fighter list on a background thread after the window is rendered.
             if (root.Length > 0)
@@ -647,7 +670,7 @@ namespace SwitchAutoUpdater
                 }
             };
 
-            Button runBtn = null, fixBtn = null, repairBtn = null;
+            Button runBtn = null, fixBtn = null, repairBtn = null, emuGuideBtn = null;
             Action<string> setBusyUi = t =>
             {
                 status.Text = t;
@@ -675,6 +698,8 @@ namespace SwitchAutoUpdater
                 }, items =>
                 {
                     show(items);
+                    bool emuIssue = items.Any(h => h.Level != "ok" && (((h.Name ?? "").IndexOf("emuMMC", StringComparison.OrdinalIgnoreCase) >= 0) || ((h.Detail ?? "").IndexOf("emuMMC", StringComparison.OrdinalIgnoreCase) >= 0)));
+                    if (emuGuideBtn != null) emuGuideBtn.Visibility = emuIssue ? Visibility.Visible : Visibility.Collapsed;
                     int warn = items.Count(h => h.Level != "ok");
                     setBusyUi("");
                     status.Text = "Health check finished: " + items.Count + " check(s), " + warn + " warning(s)/issue(s).";
@@ -733,74 +758,197 @@ namespace SwitchAutoUpdater
             list.Items.Add(root.Length == 0 ? "Connect the Switch SD card to this PC, then click 'Run Health Check'." : "Click 'Run Health Check' to scan your SD card.");
             status.Text = root.Length == 0 ? "" : "Ready. The health check has not run yet.";
             win.Tag = "ToolLoadV162:idle";
+            emuGuideBtn = ToolBtnV1514("Create emuMMC Guide…", () => ShowToolWindowV1514(BuildCreateEmuMmcWalkthroughV166()));
+            emuGuideBtn.Tag = "HealthCreateEmuMmcBtnV166";
+            emuGuideBtn.Visibility = Visibility.Collapsed;
+            emuGuideBtn.Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x5E, 0xA8));
+            emuGuideBtn.Foreground = Brushes.White;
+            emuGuideBtn.FontWeight = FontWeights.SemiBold;
+            btns.Children.Add(emuGuideBtn);
+            HealthCreateEmuMmcButtonForTestV166 = emuGuideBtn;
             HealthRunButtonForTestV162 = runBtn; HealthRepairButtonForTestV162 = repairBtn; HealthFixArchiveButtonForTestV162 = fixBtn;
             return win;
         }
 
         // ---------- 6. Dongle ----------
+        public Button HealthCreateEmuMmcButtonForTestV166;
         public CheckBox DongleAutoSyncCheckForTestV162;
         public List<CheckBox> DongleSlotChecksForTestV162;
         public Action DongleScanActionForTestV162;
         public static Action<string> DongleExplorerHookForTestV162;
+        public static Func<string> DongleCustomPayloadPickerHookForTestV166;
         internal Window BuildDongleDialogV1514()
         {
             DockPanel body;
-            var win = ToolShellV1514("RCM Dongle Auto-Sync", 820, 560, out body);
+            var win = ToolShellV1514("RCM Dongle Manager", 900, 580, out body);
             var list = ToolListV1514();
             list.Tag = "DongleSlotListV162";
-            var status = ToolTextV1514("Plug in your RCM dongle (RCMLoader One etc.) and click Scan for RCM Dongle.", 12, Brushes.LightGray);
+
+            // Inline scanning progress bar (top)
+            var scanBarPanel = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 0, 6), Tag = "DongleScanPanelV166" };
+            var scanBarLabel = ToolTextV1514("Scanning for RCM dongle…", 12, Brushes.LightSkyBlue);
+            scanBarLabel.Tag = "DongleScanLabelV166";
+            var scanProgress = new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0, 3, 0, 0), Tag = "DongleScanProgressV166" };
+            scanBarPanel.Children.Add(scanBarLabel);
+            scanBarPanel.Children.Add(scanProgress);
+            DockPanel.SetDock(scanBarPanel, Dock.Top);
+            body.Children.Add(scanBarPanel);
+
+            var status = ToolTextV1514("Scanning for RCM dongle…", 12, Brushes.LightGray);
             DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
+
             List<RcmDongleV1514> found = new List<RcmDongleV1514>();
             var slotChecks = new List<CheckBox>();
             var slotRows = new List<DongleSlotV162>();
             Action saveSlotSelection = () => DongleAutoSyncSettingV162.SaveSlots(slotChecks.Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).ToList());
-            Action scan = () =>
+
+            Action renderDongles = null;
+            Action runScanAsync = null;
+
+            renderDongles = () =>
             {
-                found = RcmDongleSyncV1514.Detect();
                 list.Items.Clear(); slotChecks.Clear(); slotRows.Clear();
                 foreach (var d in found)
                 {
                     list.Items.Add(new ListBoxItem { Content = d.Label, IsEnabled = false, Foreground = Brushes.LightGray });
-                    // v1.6.2: every slot folder with its payload.bin state and a per-slot checkbox (persisted).
-                    foreach (var slot in DongleSlotsV162.ListSlots(d.Root))
+                    string dRoot = d.Root;
+                    foreach (var slot in DongleSlotsV162.ListSlots(dRoot))
                     {
-                        var cb = new CheckBox { Content = slot.Describe(), IsChecked = slot.Selected, Foreground = slot.HasPayload ? Brushes.White : Brushes.Gray, Tag = slot.Name, Margin = new Thickness(12, 2, 0, 2) };
+                        var sl = slot;
+                        string payloadPath = Path.Combine(sl.Path, "payload.bin");
+                        var detected = sl.HasPayload ? PayloadFingerprintV166.InspectFile(payloadPath) : new PayloadInfoV166();
+                        string assigned = DongleSlotTargetsV166.GetTarget(sl.Name);
+                        string effTarget = DongleSlotTargetsV166.ResolveEffectiveTarget(sl.Name, detected);
+                        bool updatable = DongleSlotTargetsV166.IsUpdatableTarget(effTarget);
+
+                        var rowDock = new DockPanel { LastChildFill = true, Margin = new Thickness(6, 2, 4, 2), Tag = "DongleSlotRowV166:" + sl.Name };
+                        var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+                        var changeBtn = ToolBtnV1514("Change Payload…", () =>
+                        {
+                            var cm = new ContextMenu();
+                            Action<string, string> addChoice = (hdr, targ) =>
+                            {
+                                var mi = new MenuItem { Header = hdr, IsCheckable = true, IsChecked = string.Equals(assigned, targ, StringComparison.OrdinalIgnoreCase) };
+                                mi.Click += (s2, e2) => { DongleSlotTargetsV166.SetTarget(sl.Name, targ); renderDongles(); status.Text = sl.Name + " target set to " + DongleSlotTargetsV166.DescribeTarget(targ) + "."; };
+                                cm.Items.Add(mi);
+                            };
+                            addChoice("Hekate (Latest)", DongleSlotTargetsV166.TargetHekate);
+                            addChoice("Fusee (Atmosphère Latest)", DongleSlotTargetsV166.TargetFusee);
+                            var customMi = new MenuItem { Header = "Custom .bin…" };
+                            customMi.Click += (s2, e2) =>
+                            {
+                                string picked = "";
+                                if (DongleCustomPayloadPickerHookForTestV166 != null) picked = DongleCustomPayloadPickerHookForTestV166() ?? "";
+                                else
+                                {
+                                    var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Select custom payload .bin for " + sl.Name, Filter = "Payload files (*.bin)|*.bin|All files (*.*)|*.*", CheckFileExists = true };
+                                    if (dlg.ShowDialog() == true) picked = dlg.FileName;
+                                }
+                                if (picked.Length > 0) { DongleSlotTargetsV166.SetTarget(sl.Name, DongleSlotTargetsV166.TargetCustomPrefix + picked); renderDongles(); status.Text = sl.Name + " target set to " + Path.GetFileName(picked) + "."; }
+                            };
+                            cm.Items.Add(customMi);
+                            addChoice("None / Skip", DongleSlotTargetsV166.TargetNone);
+                            cm.IsOpen = true;
+                        });
+                        changeBtn.FontSize = 11.5;
+                        changeBtn.Tag = "DongleChangePayloadBtnV166:" + sl.Name;
+                        rightBtns.Children.Add(changeBtn);
+
+                        if (updatable)
+                        {
+                            string effCopy = effTarget;
+                            var updRowBtn = ToolBtnV1514("Update", () =>
+                            {
+                                status.Text = "Updating " + sl.Name + "…";
+                                BeginSdWriteOperationV162("RCM dongle slot update");
+                                RunToolWorkAsyncV162(win, () =>
+                                {
+                                    try { return DongleSlotTargetsV166.UpdateSingleSlot(dRoot, sl.Name, effCopy); }
+                                    finally { Dispatcher.BeginInvoke(new Action(() => EndSdWriteOperationV162())); }
+                                }, msg => { status.Text = msg; renderDongles(); }, ex => { status.Text = "Slot update failed: " + ex.Message; });
+                            });
+                            updRowBtn.FontSize = 11.5;
+                            updRowBtn.Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32));
+                            updRowBtn.Foreground = Brushes.White;
+                            updRowBtn.Tag = "DongleRowUpdateBtnV166:" + sl.Name;
+                            rightBtns.Children.Add(updRowBtn);
+                        }
+
+                        DockPanel.SetDock(rightBtns, Dock.Right);
+                        rowDock.Children.Add(rightBtns);
+
+                        string badge = detected.ShortBadge();
+                        string targetNote = string.IsNullOrEmpty(assigned) ? "" : ("  [Target: " + DongleSlotTargetsV166.DescribeTarget(assigned) + "]");
+                        var cb = new CheckBox
+                        {
+                            Content = sl.Name + "  —  " + badge + targetNote,
+                            IsChecked = sl.Selected,
+                            Foreground = sl.HasPayload ? Brushes.White : Brushes.Gray,
+                            Tag = sl.Name,
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
                         cb.Checked += (s, e) => saveSlotSelection();
                         cb.Unchecked += (s, e) => saveSlotSelection();
-                        slotChecks.Add(cb); slotRows.Add(slot);
-                        list.Items.Add(new ListBoxItem { Content = cb, Tag = slot, Foreground = Brushes.White });
+                        slotChecks.Add(cb); slotRows.Add(sl);
+                        rowDock.Children.Add(cb);
+
+                        list.Items.Add(new ListBoxItem { Content = rowDock, Tag = sl, Foreground = Brushes.White, HorizontalContentAlignment = HorizontalAlignment.Stretch });
                     }
                 }
                 DongleSlotChecksForTestV162 = slotChecks;
-                status.Text = found.Count == 0 ? "No RCM dongle detected." : found.Count + " RCM dongle(s) detected, " + slotRows.Count + " slot folder(s). Tick the slots Hekate updates should go into.";
+                scanBarPanel.Visibility = Visibility.Collapsed;
+                status.Text = found.Count == 0
+                    ? "No RCM dongle detected. Plug in your RCM dongle and click Rescan."
+                    : found.Count + " RCM dongle(s) detected, " + slotRows.Count + " slot folder(s).";
+                win.Tag = "ToolLoadV162:ready";
             };
-            var btns = new WrapPanel();
+
+            Action scanSync = () =>
+            {
+                found = RcmDongleSyncV1514.Detect();
+                renderDongles();
+            };
+
+            runScanAsync = () =>
+            {
+                scanBarPanel.Visibility = Visibility.Visible;
+                scanBarLabel.Text = "Scanning for RCM dongle…";
+                status.Text = "Scanning for RCM dongle…";
+                RunToolWorkAsyncV162(win, () => RcmDongleSyncV1514.Detect(), ds => { found = ds ?? new List<RcmDongleV1514>(); renderDongles(); }, ex =>
+                {
+                    scanBarPanel.Visibility = Visibility.Collapsed;
+                    status.Text = "Scan failed: " + ex.Message;
+                    win.Tag = "ToolLoadV162:ready";
+                });
+            };
+
+            var btns = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
             DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
-            btns.Children.Add(ToolBtnV1514("Scan for RCM Dongle", () =>
+            btns.Children.Add(ToolBtnV1514("Rescan RCM Dongle", () => runScanAsync()));
+
+            var masterUpdateBtn = ToolBtnV1514("Update All Dongle Payloads", () =>
             {
-                status.Text = "Scanning…";
-                RunToolWorkAsyncV162(win, () => RcmDongleSyncV1514.Detect(), ds => { scan(); }, ex => { status.Text = "Scan failed: " + ex.Message; });
-            }));
-            btns.Children.Add(ToolBtnV1514("Update RCM Dongle to Latest Hekate", () =>
-            {
-                if (found.Count == 0) { status.Text = "Click Scan for RCM Dongle first."; return; }
-                var chosen = slotChecks.Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).ToList();
-                if (chosen.Count == 0) { status.Text = "No dongle slots selected — tick at least one slot to update."; return; }
-                if (!ConfirmV1514(win, "Back up and replace payload.bin in the selected slot(s) [" + string.Join(", ", chosen.ToArray()) + "] on " + found[0].Root + " with the latest Hekate?")) return;
+                if (found.Count == 0) { status.Text = "No RCM dongle detected."; return; }
                 string droot = found[0].Root;
-                status.Text = "Updating RCM dongle…";
-                BeginSdWriteOperationV162("RCM dongle Hekate update");
+                if (!ConfirmV1514(win, "Update every detected/assigned updatable payload slot on " + droot + " to its latest payload? Unassigned/skipped slots will be left untouched.")) return;
+                status.Text = "Updating all dongle payloads…";
+                BeginSdWriteOperationV162("RCM dongle master update");
                 RunToolWorkAsyncV162(win, () =>
                 {
-                    string hekate = "";
-                    try { hekate = DongleAutoSyncV162.HekateProviderForTest != null ? DongleAutoSyncV162.HekateProviderForTest() : HekateFreshnessV158.EnsureLatestOrCached(null); } catch { }
-                    try { return DongleSlotsV162.UpdateSelectedSlots(droot, chosen, hekate); }
+                    try { return DongleSlotTargetsV166.UpdateAllAssignedSlots(droot); }
                     finally { Dispatcher.BeginInvoke(new Action(() => EndSdWriteOperationV162())); }
-                }, msg => { status.Text = msg; scan(); }, ex => { status.Text = "Dongle update failed: " + ex.Message; });
-            }));
+                }, msg => { status.Text = msg; renderDongles(); }, ex => { status.Text = "Master update failed: " + ex.Message; });
+            });
+            masterUpdateBtn.Tag = "DongleUpdateAllBtnV166";
+            masterUpdateBtn.Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32));
+            masterUpdateBtn.Foreground = Brushes.White;
+            masterUpdateBtn.FontWeight = FontWeights.Bold;
+            btns.Children.Add(masterUpdateBtn);
+
             var openDongle = ToolBtnV1514("Open in Explorer", () =>
             {
-                if (found.Count == 0) { status.Text = "Click Scan for RCM Dongle first."; return; }
+                if (found.Count == 0) { status.Text = "No RCM dongle detected."; return; }
                 string target = found[0].Root;
                 var li = list.SelectedItem as ListBoxItem;
                 var sl = li != null ? li.Tag as DongleSlotV162 : null;
@@ -812,24 +960,42 @@ namespace SwitchAutoUpdater
             openDongle.Tag = "DongleOpenExplorerV162";
             openDongle.ToolTip = "Open the RCM dongle root, or the selected slot folder, in Windows Explorer.";
             btns.Children.Add(openDongle);
-            DongleScanActionForTestV162 = scan;
-            // v1.6.2: persisted opt-in for automatic dongle sync after Push Updates.
+
+            DongleScanActionForTestV162 = scanSync;
+
+            // v1.6.6: generalized opt-in for automatic dongle sync after Push Updates (synced with Settings -> RCM & Payloads)
             var autoSyncPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            bool syncingChk = false;
             var autoSync = new CheckBox
             {
-                Content = "Auto-push new Hekate updates to RCM dongle during Push Updates",
+                Content = "Auto-push assigned payloads to RCM dongle during Push Updates",
                 IsChecked = DongleAutoSyncSettingV162.Load(),
                 Foreground = Brushes.White,
                 Tag = "DongleAutoSyncCheckV162"
             };
-            autoSync.Checked += (s, e) => DongleAutoSyncSettingV162.Save(true);
-            autoSync.Unchecked += (s, e) => DongleAutoSyncSettingV162.Save(false);
+            autoSync.Checked += (s, e) => { if (!syncingChk) { DongleAutoSyncSettingV162.Save(true); DongleAutoSyncSyncV166.Raise(); } };
+            autoSync.Unchecked += (s, e) => { if (!syncingChk) { DongleAutoSyncSettingV162.Save(false); DongleAutoSyncSyncV166.Raise(); } };
+            Action onExtSync = () =>
+            {
+                if (!win.IsLoaded) return;
+                win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    syncingChk = true;
+                    try { bool on = DongleAutoSyncSettingV162.Load(); if ((autoSync.IsChecked == true) != on) autoSync.IsChecked = on; }
+                    finally { syncingChk = false; }
+                }));
+            };
+            DongleAutoSyncSyncV166.Changed += onExtSync;
+            win.Closed += (s, e) => { try { DongleAutoSyncSyncV166.Changed -= onExtSync; } catch { } };
+
             autoSyncPanel.Children.Add(autoSync);
-            autoSyncPanel.Children.Add(ToolTextV1514("When Push Updates installs a new Hekate release and an RCM dongle is plugged in, automatically back up and update its payload.bin slots.", 11.5, Brushes.LightGray));
+            autoSyncPanel.Children.Add(ToolTextV1514("When Push Updates installs new payload updates and an RCM dongle is plugged in, automatically back up and update its payload.bin slots.", 11.5, Brushes.LightGray));
             DockPanel.SetDock(autoSyncPanel, Dock.Bottom); body.Children.Add(autoSyncPanel);
             DongleAutoSyncCheckForTestV162 = autoSync;
             body.Children.Add(list);
-            // v1.6.2: no drive scan while opening; the user clicks Scan for RCM Dongle.
+
+            // v1.6.6: instant open, non-blocking background auto-scan immediately after render
+            win.ContentRendered += (s, e) => { runScanAsync(); };
             return win;
         }
     }

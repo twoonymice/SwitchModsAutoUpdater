@@ -1,0 +1,157 @@
+// v1.6.6: Persisted Appearance & QoL preferences stored inside ui_prefs.json without clobbering existing keys.
+using System;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SwitchAutoUpdater
+{
+    public static class UiPrefsV166
+    {
+        public static string OverridePathForTest;
+        static string Path_() { return OverridePathForTest ?? Path.Combine(Program.BaseDir ?? ".", "ui_prefs.json"); }
+
+        public static string StartupPage
+        {
+            get { return ReadString("startup_page", "switch"); }
+            set { WriteString("startup_page", string.IsNullOrEmpty(value) ? "switch" : value); }
+        }
+
+        public static string LastPage
+        {
+            get { return ReadString("last_page", "switch"); }
+            set { WriteString("last_page", value == "smash" ? "smash" : "switch"); }
+        }
+
+        public static bool BackgroundPreloadEnabled
+        {
+            get { return ReadBool("background_preload_enabled", true); }
+            set { WriteBool("background_preload_enabled", value); }
+        }
+
+        public static double BgArtworkOpacity
+        {
+            get
+            {
+                double v = ReadDouble("bg_artwork_opacity", 0.30);
+                if (v < 0.05) v = 0.05;
+                if (v > 0.85) v = 0.85;
+                return v;
+            }
+            set
+            {
+                double v = value < 0.05 ? 0.05 : value > 0.85 ? 0.85 : value;
+                WriteDouble("bg_artwork_opacity", v);
+            }
+        }
+
+        public static bool CompactRowDensity
+        {
+            get { return ReadBool("compact_mode", false); }
+            set { WriteBool("compact_mode", value); }
+        }
+
+        public static bool AutoCheckAppUpdates
+        {
+            get { return ReadBool("auto_check_app_updates", true); }
+            set { WriteBool("auto_check_app_updates", value); }
+        }
+
+        public static bool RememberWindowBounds
+        {
+            get { return ReadBool("remember_window_bounds", true); }
+            set { WriteBool("remember_window_bounds", value); }
+        }
+
+        public static double SavedWindowWidth { get { return ReadDouble("window_width", 0); } set { WriteDouble("window_width", value); } }
+        public static double SavedWindowHeight { get { return ReadDouble("window_height", 0); } set { WriteDouble("window_height", value); } }
+        public static double SavedWindowLeft { get { return ReadDouble("window_left", double.NaN); } set { WriteDouble("window_left", value); } }
+        public static double SavedWindowTop { get { return ReadDouble("window_top", double.NaN); } set { WriteDouble("window_top", value); } }
+
+        static string ReadRaw()
+        {
+            try { return File.Exists(Path_()) ? File.ReadAllText(Path_(), Encoding.UTF8) : "{}"; }
+            catch { return "{}"; }
+        }
+
+        static string ReadString(string key, string def)
+        {
+            try
+            {
+                string raw = ReadRaw();
+                var m = Regex.Match(raw, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                return m.Success ? Regex.Unescape(m.Groups[1].Value) : def;
+            }
+            catch { return def; }
+        }
+
+        static bool ReadBool(string key, bool def)
+        {
+            try
+            {
+                string raw = ReadRaw();
+                var m = Regex.Match(raw, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value.Equals("true", StringComparison.OrdinalIgnoreCase) : def;
+            }
+            catch { return def; }
+        }
+
+        static double ReadDouble(string key, double def)
+        {
+            try
+            {
+                string raw = ReadRaw();
+                var m = Regex.Match(raw, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)");
+                double v;
+                return m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : def;
+            }
+            catch { return def; }
+        }
+
+        static void UpsertToken(string key, string jsonValue)
+        {
+            try
+            {
+                string p = Path_();
+                string dir = Path.GetDirectoryName(p);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string raw = File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : "{}";
+                if (string.IsNullOrWhiteSpace(raw) || !raw.TrimStart().StartsWith("{")) raw = "{}";
+                var rx = new Regex("\"" + Regex.Escape(key) + "\"\\s*:\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|true|false|-?\\d+(?:\\.\\d+)?)", RegexOptions.IgnoreCase);
+                string pair = "\"" + key + "\": " + jsonValue;
+                string updated;
+                if (rx.IsMatch(raw))
+                {
+                    updated = rx.Replace(raw, pair, 1);
+                }
+                else
+                {
+                    int close = raw.LastIndexOf('}');
+                    if (close < 0) updated = "{\n  " + pair + "\n}\n";
+                    else
+                    {
+                        string before = raw.Substring(0, close).TrimEnd();
+                        bool empty = before.EndsWith("{");
+                        updated = before + (empty ? "\n  " : ",\n  ") + pair + "\n}\n";
+                    }
+                }
+                File.WriteAllText(p, updated, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        static void WriteString(string key, string val)
+        {
+            string esc = (val ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+            UpsertToken(key, "\"" + esc + "\"");
+        }
+
+        static void WriteBool(string key, bool val) { UpsertToken(key, val ? "true" : "false"); }
+
+        static void WriteDouble(string key, double val)
+        {
+            if (double.IsNaN(val) || double.IsInfinity(val)) return;
+            UpsertToken(key, val.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+}
