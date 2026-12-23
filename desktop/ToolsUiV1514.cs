@@ -306,12 +306,13 @@ namespace SwitchAutoUpdater
         internal Window BuildFighterSlotsDialogV1514()
         {
             DockPanel body;
-            var win = ToolShellV1514("Fighter Slots (c00–c07)", 1100, 560, out body);
+            var win = ToolShellV1514("Fighter Slots (c00–c07+)", 1100, 560, out body);
             string root = ToolSdRootV1514();
             var top = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(top, Dock.Top); body.Children.Add(top);
             top.Children.Add(ToolTextV1514("Fighter:", 13));
-            var combo = new ComboBox { Width = 220, Margin = new Thickness(8, 0, 8, 4) };
+            var combo = new ComboBox { Width = 250, Margin = new Thickness(8, 0, 8, 4) };
+            ApplyFighterStockIconsV167(combo, root);   // v1.6.7: stock icon left of each fighter name
             top.Children.Add(combo);
             var status = ToolTextV1514(root.Length == 0 ? "Connect the Switch SD card to this PC to view and change fighter slots." : "", 12, Brushes.LightGray);
             DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
@@ -319,20 +320,51 @@ namespace SwitchAutoUpdater
             var grid = new StackPanel { Orientation = Orientation.Horizontal };
             scroll.Content = grid;
             body.Children.Add(scroll);
+            // v1.6.7: extra slots (c08+) support - add button + Wi-Fi Unsafe banner
+            var addedExtraV167 = new Dictionary<string, SortedSet<string>>(StringComparer.OrdinalIgnoreCase);
+            var addExtraBtnV167 = ToolBtnV1514("+ Add Extra Slot", () => { });
+            addExtraBtnV167.Tag = "FighterAddExtraSlotV167";
+            addExtraBtnV167.ToolTip = "Add the next extra costume slot (c08, c09, ...) for this fighter so mods can be dragged into it. Extra slots beyond c00-c07 are Wi-Fi Unsafe.";
+            top.Children.Add(addExtraBtnV167);
+            var extraBannerV167 = new Border { Tag = "FighterExtraSlotBannerV167", Background = new SolidColorBrush(Color.FromArgb(0x50, 0x7C, 0x3A, 0xED)), BorderBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x84, 0xFC)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 2, 0, 6), Visibility = Visibility.Collapsed };
+            var extraBannerTextV167 = ToolTextV1514("", 12, new SolidColorBrush(Color.FromRgb(0xF5, 0xD0, 0xFE)));
+            extraBannerTextV167.TextWrapping = TextWrapping.Wrap;
+            extraBannerV167.Child = extraBannerTextV167;
+            DockPanel.SetDock(extraBannerV167, Dock.Top); body.Children.Add(extraBannerV167);
+            var extraPluginsV167 = ExtraSlotsV167.DetectExtraSlotPlugins(root);
             var fighters = new List<string>();   // v1.6.2: loaded asynchronously after the window is shown
-            foreach (var f in fighters) combo.Items.Add(new ComboBoxItem { Content = FighterSlotsV1514.DisplayName(f) + " (" + f + ")", Tag = f });
+            foreach (var f in fighters) { var fcV167 = new FighterChoiceV167 { Codename = f, Name = FighterSlotsV1514.DisplayName(f) + " (" + f + ")" }; combo.Items.Add(fcV167); LoadFighterStockIconV167(fcV167, root); }   // v1.6.7 stock icon
             Action rebuild = null;
             rebuild = () =>
             {
                 grid.Children.Clear();
-                var ci = combo.SelectedItem as ComboBoxItem; if (ci == null) return;
-                string fighter = (string)ci.Tag;
+                var ci = combo.SelectedItem as FighterChoiceV167; if (ci == null) return;
+                string fighter = ci.Codename;
                 var all = FighterSlotsV1514.ScanAll(root);
-                foreach (var slot in FighterSlotsV1514.SlotsFor(all, fighter))
+                // v1.6.7: base slots c00-c07, then detected extra slots (folders + config.json) and user-added extra slots.
+                var slotListV167 = FighterSlotsV1514.SlotsFor(all, fighter).Where(x => !ExtraSlotsV167.IsExtra(x)).ToList();
+                var extrasV167 = new SortedSet<string>(ExtraSlotsV167.ExtraSlotsFor(root, all, fighter), StringComparer.OrdinalIgnoreCase);
+                SortedSet<string> addedForFighterV167;
+                if (addedExtraV167.TryGetValue(fighter, out addedForFighterV167)) extrasV167.UnionWith(addedForFighterV167);
+                slotListV167.AddRange(extrasV167);
+                bool anyExtraV167 = extrasV167.Count > 0 || extraPluginsV167.Count > 0;
+                extraBannerV167.Visibility = anyExtraV167 ? Visibility.Visible : Visibility.Collapsed;
+                extraBannerTextV167.Text = "⚠ Wi-Fi Unsafe: extra costume slots beyond c00–c07" + (extraPluginsV167.Count > 0 ? " (extra-slot plugin detected: " + string.Join(", ", extraPluginsV167.ToArray()) + ")" : "") + " can cause online desyncs or matchmaking issues. Stick to c00–c07 for Wi-Fi-safe play.";
+                foreach (var slot in slotListV167)
                 {
-                    var col = new Border { Width = 124, Margin = new Thickness(3), Padding = new Thickness(6), Background = new SolidColorBrush(Color.FromArgb(0x90, 0x1E, 0x22, 0x2C)), CornerRadius = new CornerRadius(6) };
+                    bool extraV167 = ExtraSlotsV167.IsExtra(slot);
+                    var col = new Border { Width = extraV167 ? 136 : 124, Margin = new Thickness(3), Padding = new Thickness(6), Background = extraV167 ? new SolidColorBrush(Color.FromArgb(0x90, 0x3B, 0x1D, 0x5E)) : new SolidColorBrush(Color.FromArgb(0x90, 0x1E, 0x22, 0x2C)), CornerRadius = new CornerRadius(6) };
+                    if (extraV167) { col.BorderBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x84, 0xFC)); col.BorderThickness = new Thickness(2); }
                     var sp = new StackPanel();
-                    sp.Children.Add(ToolTextV1514(slot, 14, Brushes.White));
+                    sp.Children.Add(ToolTextV1514(slot, 14, extraV167 ? new SolidColorBrush(Color.FromRgb(0xE9, 0xD5, 0xFF)) : Brushes.White));
+                    if (extraV167)
+                    {
+                        var exBadge = new Border { Tag = "FighterExtraSlotBadgeV167", Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = ToolTextV1514("EXTRA SLOT", 10, Brushes.White) };
+                        sp.Children.Add(exBadge);
+                        var wifiBadge = new Border { Tag = "FighterExtraSlotWifiUnsafeV167", Background = new SolidColorBrush(Color.FromArgb(0x60, 0xF5, 0x9E, 0x0B)), BorderBrush = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = ToolTextV1514("⚠ Wi-Fi Unsafe", 10, new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A))) };
+                        wifiBadge.ToolTip = "Extra slots beyond c00-c07 are Wi-Fi unsafe and can cause online desyncs or matchmaking issues.";
+                        sp.Children.Add(wifiBadge);
+                    }
                     // v1.6.1: enabled/disabled badges + conflict only when 2+ ENABLED mods share the slot.
                     var sum = FighterSlotsV1514.SummarizeSlot(all, fighter, slot);
                     var occ = sum.Entries;
@@ -362,7 +394,6 @@ namespace SwitchAutoUpdater
                         nameText.ToolTip = (e.Enabled ? "[ENABLED] " : "[DISABLED] ") + e.ModName + (e.Enabled ? " (ultimate/mods)" : " (ultimate/disabled_mods)");
                         labels.Children.Add(nameText);
                         entryRow.Children.Add(labels);
-                        sp.Children.Add(entryRow);
                         var row = new WrapPanel();
                         var ee = e; string ss = slot;
                         var swap = ToolBtnV1514("Swap…", () =>
@@ -378,11 +409,29 @@ namespace SwitchAutoUpdater
                         tog.FontSize = 10.5; row.Children.Add(tog);
                         var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { SdWriteGuardV162("Uninstalling fighter slot mod", () => { status.Text = FighterSlotsV1514.Uninstall(ee, root); }); rebuild(); } });
                         un.FontSize = 10.5; row.Children.Add(un);
-                        sp.Children.Add(row);
+                        // v1.6.7: whole mod card is draggable (except buttons / thumbnail), grip handle on the right, thumbnail click = lightbox.
+                        sp.Children.Add(BuildFighterSlotCardV167(win, root, fighter, ss, ee, thumb, labels, row, t => status.Text = t, () => rebuild()));
                     }
                     col.Child = sp;
+                    AttachFighterSlotDropTargetV167(win, col, root, fighter, slot, stateText, t => status.Text = t, () => rebuild());   // v1.6.7
                     grid.Children.Add(col);
                 }
+            };
+            addExtraBtnV167.Click += (s, e) =>
+            {
+                var ci = combo.SelectedItem as FighterChoiceV167; if (ci == null) return;
+                string fighter = ci.Codename;
+                var all = FighterSlotsV1514.ScanAll(root);
+                int max = 7;
+                foreach (var x in FighterSlotsV1514.SlotsFor(all, fighter)) max = Math.Max(max, ExtraSlotsV167.SlotIndex(x));
+                foreach (var x in ExtraSlotsV167.ExtraSlotsFor(root, all, fighter)) max = Math.Max(max, ExtraSlotsV167.SlotIndex(x));
+                SortedSet<string> set;
+                if (!addedExtraV167.TryGetValue(fighter, out set)) { set = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); addedExtraV167[fighter] = set; }
+                foreach (var x in set) max = Math.Max(max, ExtraSlotsV167.SlotIndex(x));
+                string next = ExtraSlotsV167.SlotName(max + 1);
+                set.Add(next);
+                status.Text = "Added extra slot " + next + " for " + FighterSlotsV1514.DisplayName(fighter) + ". Drag a mod into it to use it. Extra slots are Wi-Fi Unsafe.";
+                rebuild();
             };
             ComboBox arcFighterComboV166;
             top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => rebuild(), out arcFighterComboV166));
@@ -396,7 +445,7 @@ namespace SwitchAutoUpdater
                     RunToolWorkAsyncV162(win, () => FighterSlotsV1514.Fighters(root), fs =>
                     {
                         fighters = fs;
-                        foreach (var f in fighters) combo.Items.Add(new ComboBoxItem { Content = FighterSlotsV1514.DisplayName(f) + " (" + f + ")", Tag = f });
+                        foreach (var f in fighters) { var fcV167 = new FighterChoiceV167 { Codename = f, Name = FighterSlotsV1514.DisplayName(f) + " (" + f + ")" }; combo.Items.Add(fcV167); LoadFighterStockIconV167(fcV167, root); }   // v1.6.7 stock icon
                         status.Text = fighters.Count + " fighter(s) with slot mods.";
                         if (combo.Items.Count > 0) combo.SelectedIndex = 0;
                         win.Tag = "ToolLoadV162:ready";
@@ -808,6 +857,7 @@ namespace SwitchAutoUpdater
             renderDongles = () =>
             {
                 list.Items.Clear(); slotChecks.Clear(); slotRows.Clear();
+                dongleRowStatusV167.Clear();   // v1.6.7
                 foreach (var d in found)
                 {
                     list.Items.Add(new ListBoxItem { Content = d.Label, IsEnabled = false, Foreground = Brushes.LightGray });
@@ -869,10 +919,41 @@ namespace SwitchAutoUpdater
                                 }, msg => { status.Text = msg; renderDongles(); }, ex => { status.Text = "Slot update failed: " + ex.Message; });
                             });
                             updRowBtn.FontSize = 11.5;
-                            updRowBtn.Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32));
-                            updRowBtn.Foreground = Brushes.White;
                             updRowBtn.Tag = "DongleRowUpdateBtnV166:" + sl.Name;
+                            var updStatusV167 = new TextBlock
+                            {
+                                Tag = "DongleRowUpdateStatusV167:" + sl.Name,
+                                FontSize = 11.5,
+                                FontWeight = FontWeights.SemiBold,
+                                VerticalAlignment = VerticalAlignment.Center,
+                                Margin = new Thickness(2, 0, 8, 0),
+                                Visibility = Visibility.Collapsed
+                            };
+                            rightBtns.Children.Add(updStatusV167);   // v1.6.7: status text right next to the Update button
                             rightBtns.Children.Add(updRowBtn);
+                            StyleDongleRowV167(updRowBtn, updStatusV167, DongleSlotStatusV167.Evaluate(effCopy, detected));
+                        }
+                        else
+                        {
+                            // v1.6.7: non-updatable slots get a clear label in the same status position.
+                            string lblV167 = null; bool legacyV167 = false;
+                            if (!sl.HasPayload || detected.Kind == PayloadKindV166.Empty) lblV167 = "Empty";
+                            else if (detected.Kind == PayloadKindV166.ReiNx || detected.Kind == PayloadKindV166.SxOs) { lblV167 = "Discontinued (legacy)"; legacyV167 = true; }
+                            else if (detected.Kind == PayloadKindV166.Custom) lblV167 = "Custom payload";
+                            else if (string.Equals(assigned, DongleSlotTargetsV166.TargetNone, StringComparison.OrdinalIgnoreCase)) lblV167 = "Skipped";
+                            if (lblV167 != null)
+                            {
+                                rightBtns.Children.Add(new TextBlock
+                                {
+                                    Tag = "DongleRowUpdateStatusV167:" + sl.Name,
+                                    Text = lblV167,
+                                    FontSize = 11.5,
+                                    FontWeight = FontWeights.SemiBold,
+                                    VerticalAlignment = VerticalAlignment.Center,
+                                    Margin = new Thickness(2, 0, 8, 0),
+                                    Foreground = legacyV167 ? new SolidColorBrush(Color.FromRgb(0xB8, 0x9A, 0x62)) : new SolidColorBrush(Color.FromRgb(0x8A, 0x90, 0x9C))
+                                });
+                            }
                         }
 
                         DockPanel.SetDock(rightBtns, Dock.Right);
@@ -897,6 +978,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 DongleSlotChecksForTestV162 = slotChecks;
+                ApplyDongleStatusStylesV167();   // v1.6.7
                 scanBarPanel.Visibility = Visibility.Collapsed;
                 status.Text = found.Count == 0
                     ? "No RCM dongle detected. Plug in your RCM dongle and click Rescan."
@@ -941,10 +1023,21 @@ namespace SwitchAutoUpdater
                 }, msg => { status.Text = msg; renderDongles(); }, ex => { status.Text = "Master update failed: " + ex.Message; });
             });
             masterUpdateBtn.Tag = "DongleUpdateAllBtnV166";
-            masterUpdateBtn.Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32));
-            masterUpdateBtn.Foreground = Brushes.White;
             masterUpdateBtn.FontWeight = FontWeights.Bold;
             btns.Children.Add(masterUpdateBtn);
+            var masterStatusV167 = new TextBlock
+            {
+                Tag = "DongleUpdateAllStatusV167",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 4),
+                Visibility = Visibility.Collapsed
+            };
+            btns.Children.Add(masterStatusV167);   // v1.6.7: status text right next to Update All Dongle Payloads
+            var rescanRefV167 = btns.Children[0] as Button;
+            if (rescanRefV167 != null) { dongleNeutralBgV167 = rescanRefV167.Background; dongleNeutralFgV167 = rescanRefV167.Foreground; }
+            ResetDongleStatusTrackingV167(masterUpdateBtn, masterStatusV167);
 
             var openDongle = ToolBtnV1514("Open in Explorer", () =>
             {

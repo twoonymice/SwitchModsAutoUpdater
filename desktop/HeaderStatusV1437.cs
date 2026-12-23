@@ -31,7 +31,7 @@ namespace SwitchAutoUpdater
                 {
                     double full = Math.Floor(titleW - busyHostV166.Margin.Left - busyHostV166.Margin.Right - 12);
                     if (full < 24) full = 24;
-                    if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - full) > 0.5) busyText.MaxWidth = full;
+                    SetBusyViewportLimitV167(full);   // v1.6.7: limit the viewport, not busyText itself
                     SyncHeaderStatusTipV1437();
                     return;
                 }
@@ -47,7 +47,7 @@ namespace SwitchAutoUpdater
                     }
                     double a2 = Math.Floor(rowW - busyHostV166.Margin.Left - busyHostV166.Margin.Right - 8);
                     if (a2 < 24) a2 = 24;
-                    if (double.IsInfinity(busyText.MaxWidth) || Math.Abs(busyText.MaxWidth - a2) > 0.5) busyText.MaxWidth = a2;
+                    SetBusyViewportLimitV167(a2);   // v1.6.7
                     SyncHeaderStatusTipV1437();
                     return;
                 }
@@ -63,7 +63,7 @@ namespace SwitchAutoUpdater
                 }
                 double avail = Math.Floor(titleW - used - busyHostV166.Margin.Left - busyHostV166.Margin.Right);
                 if (avail < 24) avail = 24;
-                if (Math.Abs(busyText.MaxWidth - avail) > 0.5) busyText.MaxWidth = avail;
+                SetBusyViewportLimitV167(avail);   // v1.6.7
                 SyncHeaderStatusTipV1437();
             }
             catch { }

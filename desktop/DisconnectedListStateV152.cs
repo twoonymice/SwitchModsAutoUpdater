@@ -184,6 +184,26 @@ namespace SwitchAutoUpdater
             ApplyDisconnectedVersionBadgesV158();   // v1.5.8
         }
 
+        // v1.6.7: a finished scan that opened the SD card / FTP source is authoritative. If the background connection monitor had
+        // marked Offline earlier (e.g. its first probe raced the launch scan while the USB SD Tools drive was still settling), the
+        // monitor state is corrected first so the v1.5.13 guard below cannot keep the disconnected overlay / grayed controls.
+        internal void ReconcileConnectedUiAfterScanV167(string kind)
+        {
+            try
+            {
+                if (kind != "sd" && kind != "ftp") return;
+                if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline)
+                {
+                    if (kind == "sd") connCoreV1438.NoteSd(connSdRootV1438 ?? "");
+                    else connCoreV1438.NoteFtp(lastFtpEndpoint);
+                }
+                if (isSwitchDisconnectedV152) ExitDisconnectedListStateV152(false);
+                else UpdateDisconnectedListUiV152();
+                ApplyBusyButtonStatesV1435();
+            }
+            catch { }
+        }
+
         public void ExitDisconnectedListStateV152(bool triggerRescan)
         {
             // v1.5.13: never hide or flicker the offline panel while the connection monitor still reports Offline.

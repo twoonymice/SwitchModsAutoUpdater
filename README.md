@@ -9,6 +9,36 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.7
+
+### Seamless looping header status marquee
+- Fixed the long "Not connected" status being cut off on the right: the available width was being applied as `MaxWidth` on the scrolling text itself, which clipped it. The width now limits only the marquee viewport.
+- The status now scrolls continuously in one direction. A synced copy of the message follows behind the end (separated by a gap), so the start glides back in with no jump, pauses about 1 second at the beginning, and continues.
+
+### Launch with the SD card already mounted
+- Fixed: when the app was launched while the Switch SD card was already mounted (Hekate USB SD Tools), the header could say connected while no mods loaded and Scan Switch, Check for Updates, Push Updates, Offline Push, Fix SD Archive Bits and Ping Switch Wi-Fi stayed grayed out.
+- The scan-dependent buttons are now refreshed after the scan flag is cleared, and a scan that finds the SD card or Wi-Fi FTP always leaves the disconnected state, even if the background connection monitor had marked the Switch offline.
+
+### Fighter Slots drag-and-drop re-slotting
+- Each mod in a slot is a card with a hand cursor. Drag it from anywhere on the card (except its buttons and thumbnail), or from the grip handle on the right, onto another slot.
+- Hovered slot cells show a translucent blue "Drop here (cXX)" overlay. Dropping moves only that mod, using the safe slot remapper, inside the SD write guard.
+- If the target slot then has 2 or more enabled mods, a conflict dialog offers **Disable** for the other mod(s), **Disable moved mod**, or **Keep both**.
+- Clicking a mod thumbnail opens the image preview lightbox.
+
+### Extra character slots (c08+)
+- Fighter Slots detects extra slots (c08 and up) from mod folders, `config.json`, and extra-slot Skyline plugins, and lists them after c00–c07. **+ Add Extra Slot** adds the next extra slot.
+- Extra slots have a purple accent with **EXTRA SLOT** and **⚠ Wi-Fi Unsafe** badges, plus a Wi-Fi Unsafe banner. Drag-and-drop and conflict warnings work on extra slots too.
+- The menu item and window title now read **Fighter Slots (c00–c07+)**.
+
+### Character stock icons in the Fighter Slots dropdown
+- The fighter dropdown shows each fighter's default (c00) stock icon to the left of its name.
+- Icons are cached in `%LocalAppData%\SwitchModsAutoUpdater\stock_icons\` and downloaded asynchronously when missing. If you are offline, the app falls back to a local `chara_2_<fighter>_00.bntx` render when one exists, or shows a subtle placeholder.
+
+- **Console-screen status lettering:** big bold status on the background Switch console screen: green CONNECTED with a vector Wi-Fi or SD card symbol, red NOT CONNECTED, and below it green RCM CONNECTED or red RCM OFF. Updates live; click-through (IsHitTestVisible = false).
+- **RCM Dongle Manager status styling:** up-to-date slots show green "✓ Already up to date" with an enabled neutral-gray Update; outdated slots show orange "Update available" with an enabled green Update. "Update All Dongle Payloads" shows green "✓ All payloads up to date" (neutral gray button) or orange "X update(s) available" (green button). Non-updatable slots are labeled "Discontinued (legacy)", "Custom payload" or "Empty".
+- **High-contrast dark tabs app-wide:** custom dark TabItem template (unselected #1E2430 / #D0DAE8, hover #283447, selected #263B59 with bold white text and a #38BDF8 accent bar), registered globally and applied to Troubleshoot Hub, Settings and the ARCropolis & Plugin Config Editor.
+- **Instant Troubleshoot Hub:** the window opens immediately; crash-log and Safe Boot snapshot scanning runs in the background with an inline "Loading diagnostics…" progress indicator.
+
 ## What's new in v1.6.6
 
 - **6-tab Settings window:** **Settings…** is reorganized into six tabs:

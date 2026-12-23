@@ -277,7 +277,7 @@ namespace SwitchAutoUpdater
             // -------- Tab 1: Switch won't boot / Atmosphere error --------
             var sp1 = new StackPanel { Margin = new Thickness(12) };
             sp1.Children.Add(new TextBlock { Text = "Switch won't boot / Atmosphère error", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 6) });
-            var crash1 = new TextBlock { Text = latestCrashPreview(), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+            var crash1 = new TextBlock { Text = "Loading diagnostics…", Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
             sp1.Children.Add(crash1);
             var row1 = new WrapPanel();
             row1.Children.Add(ToolBtnV1514("Open Crash Logs…", () => ShowToolWindowV1514(BuildCrashLogsDialogV1514())));
@@ -306,8 +306,9 @@ namespace SwitchAutoUpdater
             // -------- Tab 2: Smash Ultimate crashes / won't launch --------
             var sp2 = new StackPanel { Margin = new Thickness(12) };
             sp2.Children.Add(new TextBlock { Text = "Smash Ultimate crashes / won't launch", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 6) });
-            sp2.Children.Add(new TextBlock { Text = latestCrashPreview(), Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
-            var row2 = new WrapPanel();
+            var crash2V167 = new TextBlock { Text = "Loading diagnostics…", Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+            sp2.Children.Add(crash2V167);
+                        var row2 = new WrapPanel();
             row2.Children.Add(ToolBtnV1514("Mod Conflict Detector…", () => { try { OpenConflictDetector(null); } catch (Exception ex) { status.Text = ex.Message; } }));
             row2.Children.Add(ToolBtnV1514("Mod-Crash Bisect Wizard…", () => ShowToolWindowV1514(BuildBisectDialogV160())));
             var disSmashBtn = ToolBtnV1514("Disable All Smash Mods (with Restore)", () =>
@@ -395,7 +396,7 @@ namespace SwitchAutoUpdater
 
             sp3.Children.Add(snapInfo);
             sp3.Children.Add(row3);
-            refreshSnapUi();
+            snapInfo.Text = "Loading diagnostics…";
             tabs.Items.Add(makeTab("Global Safe Boot (Disable All)", new ScrollViewer { Content = sp3, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
 
             // -------- Tab 4: Connection / RCM / SD Card issues --------
@@ -423,6 +424,37 @@ namespace SwitchAutoUpdater
             tabs.Items.Add(makeTab("Connection / RCM / SD Issues", new ScrollViewer { Content = sp4, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
 
             body.Children.Add(tabs);
+            TabThemeV167.Apply(tabs);   // v1.6.7
+            // v1.6.7: instant open - all SD/snapshot/crash-log scanning runs in the background after the window is shown.
+            var loadRowV167 = new DockPanel { Tag = "TroubleshootLoadingV167", Margin = new Thickness(0, 0, 0, 6) };
+            var loadBarV167 = new ProgressBar { IsIndeterminate = true, Width = 140, Height = 6, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8)) };
+            DockPanel.SetDock(loadBarV167, Dock.Left);
+            loadRowV167.Children.Add(loadBarV167);
+            loadRowV167.Children.Add(new TextBlock { Text = "Loading diagnostics…", Foreground = new SolidColorBrush(Color.FromRgb(0xD0, 0xDA, 0xE8)), VerticalAlignment = VerticalAlignment.Center });
+            DockPanel.SetDock(loadRowV167, Dock.Top);
+            body.Children.Insert(0, loadRowV167);
+            win.Tag = "TroubleshootHubV166:loading";
+            Action startLoadV167 = () =>
+            {
+                System.Threading.Tasks.Task.Factory.StartNew(() =>
+                {
+                    string crashText;
+                    try { crashText = latestCrashPreview(); } catch { crashText = "Could not read crash logs."; }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            crash1.Text = crashText;
+                            crash2V167.Text = crashText;
+                            refreshSnapUi();
+                            loadRowV167.Visibility = Visibility.Collapsed;
+                            win.Tag = "TroubleshootHubV166:ready";
+                        }
+                        catch { }
+                    }));
+                });
+            };
+            win.ContentRendered += (s2, e2) => startLoadV167();
             return win;
         }
     }

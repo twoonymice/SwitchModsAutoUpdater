@@ -380,8 +380,8 @@ namespace SwitchAutoUpdater
                 }
             }
             if (w <= 40) return;
-            if (double.IsNaN(linkText.MaxWidth) || Math.Abs(linkText.MaxWidth - w) > 0.5) linkText.MaxWidth = Math.Floor(w);
-            RefreshHeaderMarqueeV166();
+            // v1.6.7: the available width limits the marquee VIEWPORT, never linkText.MaxWidth (which clipped the scrolling text).
+            SetLinkViewportLimitV167(Math.Floor(w));
         }
 
         // ---- UI ----

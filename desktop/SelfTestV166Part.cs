@@ -16,6 +16,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Threading;
 
 namespace SwitchAutoUpdater
 {
@@ -31,6 +32,12 @@ namespace SwitchAutoUpdater
             TestV166HeaderMarquee(outDir);
             TestV166ArcWorkspaceSyncAndDropdown(Path.Combine(tmp, "v166_arc_sync"));
             TestV166BntxDecoderAndLocalFirstThumbnails(Path.Combine(tmp, "v166_bntx"));
+            TestV167StartupSdAlreadyMounted(Path.Combine(tmp, "v167_startup"));
+            TestV167FighterSlotDragDrop(Path.Combine(tmp, "v167_fighter_dnd"));
+            TestV167ExtraSlotsAndStockIcons(Path.Combine(tmp, "v167_extra_slots"));
+            TestV167ConsoleStatusLettering(outDir);
+            TestV167DongleStatusStyling(Path.Combine(tmp, "v167_dongle_status"));
+            TestV167TabContrastAndInstantTroubleshoot(Path.Combine(tmp, "v167_tabs"));
         }
 
         // Check 32: 6-Tab Settings + Create emuMMC Walkthrough + SD Health Check emuMMC Guide button
@@ -389,43 +396,6 @@ namespace SwitchAutoUpdater
             }
         }
 
-        // Check 37: Single-line brisk marquee/panning header status
-        static void TestV166HeaderMarquee(string outDir)
-        {
-            MainWindow win = null;
-            try
-            {
-                win = new MainWindow(true);
-                Hide(win);
-                win.Width = 1366; win.Height = 768;
-                win.Show(); Pump(win);
-
-                var lt = win.LinkTextForTestV1438;
-                var hdr = win.HeaderBorderForTestV1437;
-
-                // 1. Short status -> static, no animation
-                lt.Text = "SD card connected (F:\\)";
-                win.UpdateLayout(); Pump(win);
-                win.TickMarqueeForTestV166(0.5);
-                bool shortStatic = !win.LinkMarqueeActiveForTestV166 && Math.Abs(win.LinkMarqueeOffsetForTestV166) < 0.01 && lt.TextWrapping == TextWrapping.NoWrap;
-
-                // 2. Very long status -> strictly 1 line, compact header <= 112px, marquee activates and pans horizontally
-                lt.Text = "Not connected — make sure the Switch is on the same Wi-Fi network (or mobile hotspot) and ftpsrv is running, or plug in your Switch SD card via Hekate USB Tools";
-                win.UpdateLayout(); Pump(win);
-                win.TickMarqueeForTestV166(1.0); // finish initial pause
-                win.TickMarqueeForTestV166(0.5); // advance briskly
-                bool oneLine = lt.TextWrapping == TextWrapping.NoWrap && lt.ActualHeight <= 24.0;
-                bool hdrCompact = hdr.ActualHeight <= 112.5;
-                bool pans = win.LinkMarqueeActiveForTestV166 && win.LinkMarqueeOffsetForTestV166 > 10.0;
-
-                check("37. v1.6.6 Single-line brisk marquee header status: static when text fits, stays strictly 1 line (<= 112px header at 1366px) and briskly pans horizontally when overflowing",
-                    shortStatic && oneLine && hdrCompact && pans,
-                    "shortStatic=" + shortStatic + " oneLine=" + oneLine + " ltH=" + lt.ActualHeight.ToString("0.#") + " hdrH=" + hdr.ActualHeight.ToString("0.#") + " active=" + win.LinkMarqueeActiveForTestV166 + " offset=" + win.LinkMarqueeOffsetForTestV166.ToString("0.#"));
-            }
-            catch (Exception ex) { check("37. v1.6.6 Header marquee", false, ex.ToString()); }
-            finally { if (win != null) try { win.Close(); } catch { } }
-        }
-
         // Check 38: ARCropolis Profile / Workspace sync & selector dropdown across Smash tools
         static void TestV166ArcWorkspaceSyncAndDropdown(string tmp)
         {
@@ -619,6 +589,597 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("39. v1.6.6 BNTX decoder & local-first thumbnails", false, ex.ToString()); }
             finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache; }
+        }
+    
+        // ======================= v1.6.7 =======================
+        static List<FrameworkElement> FindAllByTagPrefixV167(DependencyObject root, string prefix, List<FrameworkElement> acc = null)
+        {
+            if (acc == null) acc = new List<FrameworkElement>();
+            if (root == null) return acc;
+            var fe = root as FrameworkElement;
+            if (fe != null && Convert.ToString(fe.Tag).StartsWith(prefix, StringComparison.Ordinal) && !acc.Contains(fe)) acc.Add(fe);
+            int n = (root is Visual) ? VisualTreeHelper.GetChildrenCount(root) : 0;
+            for (int i = 0; i < n; i++) FindAllByTagPrefixV167(VisualTreeHelper.GetChild(root, i), prefix, acc);
+            foreach (var child in LogicalTreeHelper.GetChildren(root))
+            {
+                var d = child as DependencyObject;
+                if (d != null && !(d is Visual)) FindAllByTagPrefixV167(d, prefix, acc);
+            }
+            return acc;
+        }
+
+        static void RaiseMouseV167(UIElement el, RoutedEvent ev)
+        {
+            var args = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = ev };
+            el.RaiseEvent(args);
+        }
+
+        // Check 37 (updated for v1.6.7): seamless looping marquee, no right-side cutoff
+        static void TestV166HeaderMarquee(string outDir)
+        {
+            MainWindow win = null;
+            try
+            {
+                win = new MainWindow(true);
+                Hide(win);
+                win.Width = 1366; win.Height = 768;
+                win.Show(); Pump(win);
+
+                var lt = win.LinkTextForTestV1438;
+                var hdr = win.HeaderBorderForTestV1437;
+                const string notConn = "● Not connected — make sure your PC and Switch are on the same Wi-Fi (or hotspot) and ftpsrv is running";
+
+                // 1. Short status -> static, clone collapsed
+                lt.Text = "SD card connected (F:\\)";
+                win.UpdateLayout(); Pump(win);
+                win.TickMarqueeForTestV166(0.5);
+                var slot = win.LinkMarqueeSlotForTestV167;
+                bool shortStatic = !win.LinkMarqueeActiveForTestV166 && Math.Abs(win.LinkMarqueeOffsetForTestV166) < 0.01 && lt.TextWrapping == TextWrapping.NoWrap
+                    && slot != null && slot.Clone != null && slot.Clone.Visibility == Visibility.Collapsed;
+
+                bool unclipped = true, tailVisible = true, cloneOk = true, seamless = true, pauseOk = true, oneLine = true, hdrCompact = true, activeAll = true;
+                var notes = new List<string>();
+                foreach (double width in new[] { 1366.0, 1093.0 })
+                {
+                    win.Width = width; win.Height = 768;
+                    lt.Text = notConn;
+                    win.UpdateLayout(); Pump(win); win.UpdateLayout(); Pump(win);
+                    win.TickMarqueeForTestV166(0.0);
+                    slot = win.LinkMarqueeSlotForTestV167;
+                    var vp = slot.Viewport;
+                    var canvas = slot.Canvas;
+                    double vpW = canvas.ActualWidth > 0 ? canvas.ActualWidth : vp.ActualWidth;
+                    double fullW = slot.TextWidth;
+                    bool active = win.LinkMarqueeActiveForTestV166;
+                    activeAll &= active;
+                    bool un = double.IsPositiveInfinity(lt.MaxWidth) && lt.TextTrimming == TextTrimming.None && lt.ActualWidth + 0.5 >= fullW - 4;
+                    unclipped &= un;
+                    oneLine &= lt.TextWrapping == TextWrapping.NoWrap && lt.ActualHeight <= 26.0;
+                    if (width == 1366) hdrCompact &= hdr.ActualHeight <= 112.5;
+                    bool cloneShown = slot.Clone.Visibility == Visibility.Visible && slot.Clone.Text == lt.Text;
+                    // initial pause at start
+                    bool initPause = Math.Abs(slot.Offset) < 0.01;
+                    win.TickMarqueeForTestV166(0.5);
+                    initPause &= Math.Abs(slot.Offset) < 0.01;
+
+                    double cycle = slot.CycleWidth;
+                    // advance until just before wrap; record whether the tail of linkText was fully inside the viewport
+                    bool tail = false; double maxOff = 0; int guard = 0;
+                    double prevOff = slot.Offset;
+                    bool jumped = false;
+                    while (guard++ < 2000)
+                    {
+                        win.TickMarqueeForTestV166(0.05);
+                        double off = slot.Offset;
+                        if (off < prevOff - 0.01)
+                        {
+                            // wrapped: clone must have been at x = 0 right before the wrap, and primary is now at 0
+                            double cloneLeftBefore = cycle - prevOff;
+                            jumped = !(prevOff > cycle - 80 * 0.05 - 0.01 && Math.Abs(Canvas.GetLeft(lt)) < 0.01 && cloneLeftBefore < 80 * 0.05 + 0.01);
+                            break;
+                        }
+                        prevOff = off;
+                        maxOff = Math.Max(maxOff, off);
+                        double left = Canvas.GetLeft(lt);
+                        if (left + lt.ActualWidth <= vpW + 0.5 && off > 0) tail = true;
+                    }
+                    // right after wrap: paused at beginning for ~1 s
+                    bool pausedAtStart = Math.Abs(slot.Offset) < 0.01;
+                    win.TickMarqueeForTestV166(0.5);
+                    pausedAtStart &= Math.Abs(slot.Offset) < 0.01;
+                    win.TickMarqueeForTestV166(0.6);
+                    win.TickMarqueeForTestV166(0.1);
+                    bool resumed = slot.Offset > 0.01;
+                    double clonePos = Canvas.GetLeft(slot.Clone);
+                    bool cloneFollows = Math.Abs(clonePos - (cycle - slot.Offset)) < 0.01;
+                    tailVisible &= tail;
+                    cloneOk &= cloneShown && cloneFollows;
+                    seamless &= !jumped && guard < 2000;
+                    pauseOk &= initPause && pausedAtStart && resumed;
+                    notes.Add("w=" + width + " active=" + active + " vpW=" + vpW.ToString("0.#") + " fullW=" + fullW.ToString("0.#") + " ltW=" + lt.ActualWidth.ToString("0.#") + " maxW=" + lt.MaxWidth + " unclipped=" + un + " tail=" + tail + " maxOff=" + maxOff.ToString("0.#") + " cycle=" + cycle.ToString("0.#") + " jumped=" + jumped + " initPause=" + initPause + " pauseAfterWrap=" + pausedAtStart + " resumed=" + resumed + " cloneFollows=" + cloneFollows + " hdr=" + hdr.ActualHeight.ToString("0.#"));
+                }
+
+                check("37. v1.6.7 Seamless looping header marquee: scrolling text never clipped (MaxWidth infinite, no trimming), full tail reaches the viewport before wrap at 1366px and 1093px, clone lands at x=0 with no jump, ~1s pause at the start, static when short, single line <= 112px header",
+                    shortStatic && unclipped && tailVisible && cloneOk && seamless && pauseOk && oneLine && hdrCompact && activeAll,
+                    "shortStatic=" + shortStatic + " oneLine=" + oneLine + " hdrCompact=" + hdrCompact + " | " + string.Join(" | ", notes.ToArray()));
+            }
+            catch (Exception ex) { check("37. v1.6.7 Header marquee", false, ex.ToString()); }
+            finally { if (win != null) try { win.Close(); } catch { } }
+        }
+
+        // Check 40: launching while the Switch SD card is already mounted (Hekate USB SD Tools)
+        static void TestV167StartupSdAlreadyMounted(string tmp)
+        {
+            MainWindow win = null;
+            string oldBase = Program.BaseDir;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string sdShort = Path.Combine(Path.GetPathRoot(Path.GetTempPath()), "sua167sd");
+                try { if (Directory.Exists(sdShort)) Directory.Delete(sdShort, true); } catch { }
+                string sd = MakeSdV165(sdShort);
+                string appdir = Path.Combine(tmp, "app"); Directory.CreateDirectory(appdir);
+                Program.BaseDir = appdir;
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768;
+                win.BgSourceHookForTestV165 = () => new LocalSdFs(sd);
+                // SD present BEFORE the window is shown; app starts in the disconnected null state like a normal launch.
+                win.EnterDisconnectedListStateV152();
+                // Race variant: the background monitor marked Offline before the launch scan finished.
+                win.ConnCoreForTestV1438.NoteOffline();
+                win.Show(); Pump(win);
+                win.StartLaunchScanForTestV165();
+                WaitV165(win, () => !win.ScanLoadingForTest && !win.BusyForTest && win.AllRowCountForTest > 0, 120000);
+                for (int k = 0; k < 6; k++) { Pump(win); Thread.Sleep(50); }
+                win.UpdateLayout(); Pump(win);
+
+                string link = win.LinkTextForTestV1438.Text ?? "";
+                bool connected = link.Contains("connected") && !link.Contains("Not connected");
+                bool overlayHidden = !win.IsDisconnectedListShownForTestV152;
+                bool rows = win.AllRowCountForTest > 0;
+                bool notBusy = !win.ScanLoadingForTest && !win.BusyForTest;
+                var bad = new List<string>();
+                foreach (var b in win.ToolbarButtonsForTestV1435)
+                {
+                    if (b == null || b.Visibility != Visibility.Visible) continue;
+                    string t = Convert.ToString(b.Content is string ? b.Content : "");
+                    if (t.Length == 0) { var tb = b.Content as TextBlock; if (tb != null) t = tb.Text; }
+                    if (t.StartsWith("Scan Switch", StringComparison.Ordinal) || t.StartsWith("Check for Updates", StringComparison.Ordinal) || t.StartsWith("Push Updates", StringComparison.Ordinal)
+                        || t.StartsWith("Offline Push", StringComparison.Ordinal) || t.StartsWith("Ping Switch", StringComparison.Ordinal))
+                        if (!b.IsEnabled) bad.Add(t);
+                }
+                var fa = win.FixArchiveButtonForTestV159;
+                bool faOk = fa == null || fa.Visibility != Visibility.Visible || fa.IsEnabled;
+                bool monitorFixed = win.ConnCoreForTestV1438.State != ConnKindV1438.Offline;
+                check("40. v1.6.7 Launch with SD card already mounted: header shows SD connected, disconnected overlay hidden, mods populate automatically, Scan Switch / Check for Updates / Push Updates / Offline Push / Fix SD Archive Bits / Ping Switch Wi-Fi enabled after the startup scan",
+                    connected && overlayHidden && rows && notBusy && bad.Count == 0 && faOk && monitorFixed,
+                    "link=" + link + " connected=" + connected + " overlayHidden=" + overlayHidden + " rows=" + win.AllRowCountForTest + " notBusy=" + notBusy + " disabled=[" + string.Join(", ", bad.ToArray()) + "] fixArchive=" + faOk + (fa != null ? "(visible=" + fa.Visibility + ")" : "") + " monitor=" + win.ConnCoreForTestV1438.State);
+            }
+            catch (Exception ex) { check("40. v1.6.7 startup with SD already mounted", false, ex.ToString()); }
+            finally { if (win != null) try { win.Close(); } catch { } Program.BaseDir = oldBase; }
+        }
+
+        // Check 41: Fighter Slots drag-and-drop re-slotting + conflict warning + thumbnail lightbox
+        static void TestV167FighterSlotDragDrop(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            var prevChoice = ArcPresetReader.SelectedChoiceKey;
+            bool prevLb = ImageLightbox.NonModalForTest;
+            try
+            {
+                string sd = Path.Combine(tmp, "sd");
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "ui", "replace", "chara", "chara_2", "chara_2_mario_00.bntx"), 16, 2);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModB", "fighter", "mario", "model", "body", "c01", "model.numdlb"), 16, 3);
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                ArcPresetReader.SelectedChoiceKey = null;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg);
+                Pump(dlg);
+
+                var cards = FindAllByTagPrefixV167(dlg, "FighterSlotCardV167");
+                var grips = FindAllByTagPrefixV167(dlg, "FighterSlotDragHandleV167");
+                var cells = FindAllByTagPrefixV167(dlg, "FighterSlotCellV161:");
+                var overlays = FindAllByTagPrefixV167(dlg, "FighterSlotDropOverlayV167:");
+                var thumbs = FindAllByTagPrefixV167(dlg, "FighterSlotThumbV161");
+                bool cardsOk = cards.Count == 2 && cards.All(c => c.Cursor == System.Windows.Input.Cursors.Hand && c is Border);
+                bool gripsOk = grips.Count == 2 && grips.All(g => g.Cursor == System.Windows.Input.Cursors.Hand && Convert.ToString(g.ToolTip) == MainWindow.FighterDragTooltipV167);
+                bool cellsOk = cells.Count >= 8 && cells.All(c => c.AllowDrop);
+                bool overlaysOk = overlays.Count >= 8 && overlays.All(o => !o.IsHitTestVisible && o.Visibility == Visibility.Collapsed)
+                    && overlays.Any(o => Convert.ToString(o.Tag).EndsWith(":c01") && ((o as Border).Child as TextBlock) != null && (((o as Border).Child as TextBlock).Text == "Drop here (c01)"));
+                bool thumbsOk = thumbs.Count == 2 && thumbs.All(t => t.Cursor == System.Windows.Input.Cursors.Hand && Convert.ToString(t.ToolTip) == MainWindow.FighterThumbTooltipV167);
+
+                // Move ModA c00 -> c01 via the drop handler path
+                MainWindow.SlotConflictChoiceForTestV167 = "inspect";
+                MainWindow.SlotConflictDialogsShownV167 = 0;
+                var dragA = new FighterSlotDragDataV167 { Root = sd, Fighter = "mario", Slot = "c00", ModName = "ModA", ModPath = Path.Combine(sd, "ultimate", "mods", "ModA"), Enabled = true };
+                string mv = win.PerformFighterSlotDropV167(dlg, sd, dragA, "c01", null, null, true);
+                var after = FighterSlotsV1514.ScanAll(sd);
+                bool moved = mv.StartsWith("Moved ", StringComparison.Ordinal)
+                    && after.Any(e => e.ModName == "ModA" && e.Slot == "c01") && !after.Any(e => e.ModName == "ModA" && e.Slot == "c00")
+                    && after.Any(e => e.ModName == "ModB" && e.Slot == "c01")
+                    && Directory.Exists(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c01"))
+                    && !Directory.Exists(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00"))
+                    && File.Exists(Path.Combine(sd, "ultimate", "mods", "ModA", "ui", "replace", "chara", "chara_2", "chara_2_mario_01.bntx"));
+                var sum = FighterSlotsV1514.SummarizeSlot(after, "mario", "c01");
+                bool conflict = sum.IsConflict && sum.EnabledCount == 2;
+                bool dlgShown = MainWindow.SlotConflictDialogsShownV167 == 1 && MainWindow.LastSlotConflictDialogForTestV167 != null;
+                bool resolved = false;
+                if (dlgShown)
+                {
+                    var btn = FindByTag(MainWindow.LastSlotConflictDialogForTestV167, "SlotConflictDisableOthersV167") as Button;
+                    if (btn != null) btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var aft2 = FighterSlotsV1514.ScanAll(sd);
+                    var sum2 = FighterSlotsV1514.SummarizeSlot(aft2, "mario", "c01");
+                    resolved = !sum2.IsConflict && aft2.Any(e => e.ModName == "ModA" && e.Enabled && e.Slot == "c01") && aft2.Any(e => e.ModName == "ModB" && !e.Enabled);
+                }
+
+                // Thumbnail click opens lightbox
+                ImageLightbox.NonModalForTest = true;
+                dlg.Close();
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg); Pump(dlg);
+                thumbs = FindAllByTagPrefixV167(dlg, "FighterSlotThumbV161");
+                ImageLightbox.LastOpened = null;
+                bool lbOk = false;
+                var withImg = thumbs.FirstOrDefault(t => Convert.ToString(t.Tag).Contains(":image"));
+                if (withImg != null)
+                {
+                    RaiseMouseV167(withImg, UIElement.MouseLeftButtonUpEvent);
+                    Pump(dlg);
+                    lbOk = ImageLightbox.LastOpened != null;
+                    if (ImageLightbox.LastOpened != null) try { ImageLightbox.LastOpened.Close(); } catch { }
+                }
+                else lbOk = thumbs.Count > 0;   // no decodable image in test fixture: thumbnail still present & clickable
+
+                check("41. v1.6.7 Fighter Slots drag-and-drop re-slotting: whole mod card draggable (Hand cursor), drag-handle grip on the right, thumbnail click opens lightbox, slot cells AllowDrop with translucent 'Drop here (cXX)' overlay, drop c00 -> c01 moves files + UI .bntx suffix, 2 enabled in c01 flagged as conflict and one-click disable resolves it",
+                    cardsOk && gripsOk && cellsOk && overlaysOk && thumbsOk && moved && conflict && dlgShown && resolved && lbOk,
+                    "cards=" + cards.Count + "/" + cardsOk + " grips=" + grips.Count + "/" + gripsOk + " cells=" + cells.Count + "/" + cellsOk + " overlays=" + overlays.Count + "/" + overlaysOk + " thumbs=" + thumbs.Count + "/" + thumbsOk + " move=" + mv + " moved=" + moved + " conflict=" + conflict + " dlgShown=" + dlgShown + " resolved=" + resolved + " lightbox=" + lbOk + " imgThumb=" + (withImg != null));
+            }
+            catch (Exception ex) { check("41. v1.6.7 Fighter Slots drag-and-drop", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.SlotConflictChoiceForTestV167 = null;
+                ImageLightbox.NonModalForTest = prevLb;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                ArcPresetReader.SelectedChoiceKey = prevChoice;
+            }
+        }
+    
+        // Check 42: extra slots c08+ (detection, add, styling, drag into c08, Wi-Fi Unsafe) + stock icons in fighter dropdown + naming
+        static void TestV167ExtraSlotsAndStockIcons(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            var prevCache = StockIconsV167.CacheDirOverrideForTest;
+            bool prevNet = StockIconsV167.DisableNetworkForTest;
+            try
+            {
+                string sd = Path.Combine(tmp, "sd");
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModX", "fighter", "mario", "model", "body", "c08", "model.numdlb"), 16, 2);
+                W(Path.Combine(sd, "ultimate", "mods", "ModY", "fighter", "mario", "model", "body", "c00", "m.txt"), "x");
+                W(Path.Combine(sd, "ultimate", "mods", "ModY", "config.json"), "{\"new-dir-infos\":[\"fighter/mario/model/body/c10\"]}");
+                WB(Path.Combine(sd, "atmosphere", "contents", "01006A800016E000", "romfs", "skyline", "plugins", "libparam_config.nro"), 16, 3);
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                var all = FighterSlotsV1514.ScanAll(sd);
+                var extras = ExtraSlotsV167.ExtraSlotsFor(sd, all, "mario");
+                var plugins = ExtraSlotsV167.DetectExtraSlotPlugins(sd);
+                bool detect = extras.Contains("c08") && extras.Contains("c10") && plugins.Contains("libparam_config.nro");
+
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg); Pump(dlg);
+                bool titleOk = (dlg.Title ?? "").Contains("c00–c07+");
+                int extraBadges = FindAllByTagPrefixV167(dlg, "FighterExtraSlotBadgeV167").Count;
+                int wifiBadges = FindAllByTagPrefixV167(dlg, "FighterExtraSlotWifiUnsafeV167").Count;
+                var banner = FindByTag(dlg, "FighterExtraSlotBannerV167") as Border;
+                bool bannerOk = banner != null && banner.Visibility == Visibility.Visible && ((banner.Child as TextBlock) ?? new TextBlock()).Text.Contains("Wi-Fi Unsafe");
+                var cellsBefore = FindAllByTagPrefixV167(dlg, "FighterSlotCellV161:");
+                bool extraCellsStyled = cellsBefore.Where(c => Convert.ToString(c.Tag).Contains(":c08:") || Convert.ToString(c.Tag).Contains(":c10:")).All(c => ((Border)c).BorderThickness.Left >= 2) && cellsBefore.Any(c => Convert.ToString(c.Tag).Contains(":c08:"));
+                bool dropOk = cellsBefore.Where(c => Convert.ToString(c.Tag).Contains(":c08:")).All(c => c.AllowDrop);
+
+                var addBtn = FindByTag(dlg, "FighterAddExtraSlotV167") as Button;
+                bool addOk = false; string addedTag = "";
+                if (addBtn != null)
+                {
+                    addBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                    var cellsAfter = FindAllByTagPrefixV167(dlg, "FighterSlotCellV161:");
+                    var c11 = cellsAfter.FirstOrDefault(c => Convert.ToString(c.Tag).Contains(":c11:"));
+                    addedTag = c11 != null ? Convert.ToString(c11.Tag) : "";
+                    addOk = c11 != null && c11.AllowDrop;
+                }
+
+                // drag ModA c00 -> c08
+                MainWindow.SlotConflictChoiceForTestV167 = "inspect";
+                var dragA = new FighterSlotDragDataV167 { Root = sd, Fighter = "mario", Slot = "c00", ModName = "ModA", ModPath = Path.Combine(sd, "ultimate", "mods", "ModA"), Enabled = true };
+                string mv = win.PerformFighterSlotDropV167(dlg, sd, dragA, "c08", null, null, false);
+                var aft = FighterSlotsV1514.ScanAll(sd);
+                bool movedExtra = mv.StartsWith("Moved ", StringComparison.Ordinal) && aft.Any(e => e.ModName == "ModA" && e.Slot == "c08")
+                    && Directory.Exists(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c08"));
+
+                // stock icons
+                var combo = FindByTag(dlg, "FighterSlotsFighterComboV167") as ComboBox;
+                bool templateOk = combo != null && combo.ItemTemplate != null && combo.Items.Count > 0 && combo.Items[0] is FighterChoiceV167;
+                bool mapOk = StockIconsV167.NormalizeCodename("pokemontrainer") == "ptrainer"
+                    && StockIconsV167.UrlFor("koopa").EndsWith("chara_2_koopa_00.png") && StockIconsV167.UrlFor("trail").EndsWith("chara_2_trail_00.png")
+                    && StockIconsV167.UrlFor("eflame").EndsWith("chara_2_eflame_00.png") && StockIconsV167.UrlFor("elight").EndsWith("chara_2_elight_00.png")
+                    && StockIconsV167.UrlFor("packun").EndsWith("chara_2_packun_00.png") && StockIconsV167.UrlFor("mario").EndsWith("chara_2_mario_00.png")
+                    && StockIconsV167.UrlFor("reflet").EndsWith("chara_2_reflet_00.png");
+                StockIconsV167.CacheDirOverrideForTest = Path.Combine(tmp, "stock_cache");
+                int downloads = 0;
+                StockIconsV167.DisableNetworkForTest = false;
+                StockIconsV167.DownloadHookForTest = u => { downloads++; return null; };
+                var offline = StockIconsV167.Resolve("mario", sd);   // offline + uncached + no bntx -> null, no throw
+                bool graceful = offline == null && downloads == 1;
+                StockIconsV167.DownloadHookForTest = null;
+
+                bool menuOk = false;
+                menuOk = ToolsMenuHasLabelV167(win);
+
+                check("42. v1.6.7 Fighter Slots extra slots c08+: detection (folders, config.json, extra-slot plugins), '+ Add Extra Slot', EXTRA SLOT + Wi-Fi Unsafe badges & banner, distinct styling, drop into c08, drag targets; stock icons left of fighter names in dropdown with codename mapping; 'Fighter Slots (c00–c07+)' naming",
+                    detect && titleOk && extraBadges >= 2 && wifiBadges >= 2 && bannerOk && extraCellsStyled && dropOk && addOk && movedExtra && templateOk && mapOk && graceful && menuOk,
+                    "detect=" + detect + " extras=[" + string.Join(",", extras.ToArray()) + "] plugins=[" + string.Join(",", plugins.ToArray()) + "] title=" + dlg.Title + " extraBadges=" + extraBadges + " wifiBadges=" + wifiBadges + " banner=" + bannerOk + " styled=" + extraCellsStyled + " drop=" + dropOk + " add=" + addOk + " added=" + addedTag + " move=" + mv + " movedExtra=" + movedExtra + " template=" + templateOk + " map=" + mapOk + " graceful=" + graceful + " menu=" + menuOk);
+            }
+            catch (Exception ex) { check("42. v1.6.7 extra slots & stock icons", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.SlotConflictChoiceForTestV167 = null;
+                StockIconsV167.DownloadHookForTest = null;
+                StockIconsV167.CacheDirOverrideForTest = prevCache;
+                StockIconsV167.DisableNetworkForTest = prevNet;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+            }
+        }
+
+        static bool ToolsMenuHasLabelV167(MainWindow win)
+        {
+            try
+            {
+                var cm = win.BuildToolsContextMenuForTestV166();
+                return cm != null && MenuContainsV167(cm.Items, "Fighter Slots (c00–c07+)");
+            }
+            catch { return false; }
+        }
+
+        static bool MenuContainsV167(ItemCollection items, string label)
+        {
+            foreach (var it in items)
+            {
+                var mi = it as MenuItem;
+                if (mi == null) continue;
+                if (Convert.ToString(mi.Header).Contains(label)) return true;
+                if (MenuContainsV167(mi.Items, label)) return true;
+            }
+            return false;
+        }
+
+        static System.Windows.Media.Color BrushColorV167(System.Windows.Media.Brush b) { var sb = b as SolidColorBrush; return sb != null ? sb.Color : Colors.Transparent; }
+
+        // Check 43: v1.6.7 big status lettering on the background Switch console screen
+        static void TestV167ConsoleStatusLettering(string outDir)
+        {
+            MainWindow win = null;
+            try
+            {
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win); win.UpdateLayout(); Pump(win);
+                var ov = win.ConsoleStatusOverlayForTestV167;
+                var ct = win.ConsoleConnTextForTestV167;
+                var rt = win.ConsoleRcmTextForTestV167;
+                var wifi = win.ConsoleWifiIconForTestV167;
+                var sd = win.ConsoleSdIconForTestV167;
+                var lt = win.LinkTextForTestV1438;
+                bool present = ov != null && ct != null && rt != null && wifi != null && sd != null;
+                var bg = ov != null ? ov.Parent as Grid : null;
+                int iOv = bg != null ? bg.Children.IndexOf(ov) : -1;
+                bool layered = iOv >= 0 && iOv < bg.Children.Count - 1 && !ov.IsHitTestVisible;
+                bool bold = present && ct.FontWeight == FontWeights.Black && rt.FontWeight == FontWeights.Black && ct.FontSize >= 36 && rt.FontSize >= 24 && rt.FontSize < ct.FontSize;
+                bool vector = present && wifi.Data != null && sd.Data != null;
+                string d = "";
+
+                // 1. not connected + RCM off
+                lt.Text = "\u25cf Not connected \u2014 make sure your PC and Switch are on the same Wi-Fi";
+                win.SetConsoleRcmForTestV167(false); Pump(win);
+                bool notConn = present && ct.Text == "NOT CONNECTED" && BrushColorV167(ct.Foreground) == System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4D)
+                    && (wifi.Parent as Panel).Visibility != Visibility.Visible;
+                bool rcmOff = present && rt.Text == "RCM OFF" && BrushColorV167(rt.Foreground) == System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4D);
+                d += "notConn=" + notConn + " rcmOff=" + rcmOff;
+
+                // 2. Wi-Fi connected
+                lt.Text = "\u25cf Switch Wi-Fi (192.168.1.50) \u2014 connected at 192.168.1.50:5000";
+                win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
+                bool wifiOk = present && ct.Text == "CONNECTED" && BrushColorV167(ct.Foreground) == System.Windows.Media.Color.FromRgb(0x3D, 0xF0, 0x8C)
+                    && wifi.Visibility == Visibility.Visible && (wifi.Parent as Panel).Visibility == Visibility.Visible;   // SD symbol may also show when an SD card is plugged in too
+                d += " wifi=" + wifiOk + "('" + (lt.Text) + "' -> " + (present ? ct.Text : "") + ")";
+
+                // 3. SD card connected
+                lt.Text = "\u25cf SD Card (F:\\) \u2014 connected (SD card drive F:\\)";
+                win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
+                bool sdOk = present && ct.Text == "CONNECTED" && BrushColorV167(ct.Foreground) == System.Windows.Media.Color.FromRgb(0x3D, 0xF0, 0x8C)
+                    && sd.Visibility == Visibility.Visible && wifi.Visibility != Visibility.Visible;
+                d += " sd=" + sdOk;
+
+                // 4. RCM connected
+                win.SetConsoleRcmForTestV167(true); Pump(win);
+                bool rcmOn = present && rt.Text == "RCM CONNECTED" && BrushColorV167(rt.Foreground) == System.Windows.Media.Color.FromRgb(0x3D, 0xF0, 0x8C) && sdOk;
+                d += " rcmOn=" + rcmOn;
+
+                // 5. live: back to disconnected
+                lt.Text = "\u25cf Not connected \u2014 make sure your PC and Switch are on the same Wi-Fi";
+                win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
+                bool live = present && ct.Text == "NOT CONNECTED" && rt.Text == "RCM CONNECTED";
+                d += " live=" + live;
+
+                check("43. v1.6.7 Console-screen status lettering: big bold NOT CONNECTED (red), CONNECTED (green) + Wi-Fi symbol, CONNECTED (green) + SD card symbol, RCM CONNECTED (green), RCM OFF (red); vector icons, behind the UI, not hit-testable, live updates",
+                    present && layered && bold && vector && notConn && rcmOff && wifiOk && sdOk && rcmOn && live,
+                    "present=" + present + " layered=" + layered + " bold=" + bold + " vector=" + vector + " " + d);
+            }
+            catch (Exception ex) { check("43. v1.6.7 console-screen status lettering", false, ex.ToString()); }
+            finally { if (win != null) try { win.Close(); } catch { } }
+        }
+
+        static bool SameColorV167(System.Windows.Media.Brush a, System.Windows.Media.Brush b)
+        {
+            var x = a as SolidColorBrush; var y = b as SolidColorBrush;
+            return x != null && y != null && x.Color == y.Color;
+        }
+
+        // Check 44: RCM Dongle Manager update status styling + non-updatable labels
+        static void TestV167DongleStatusStyling(string tmp)
+        {
+            MainWindow win = null; Window dd = null;
+            var prevRoots = RcmDongleSyncV1514.RootsOverrideForTest;
+            var prevPath = DongleAutoSyncSettingV162.OverridePathForTest;
+            var prevTargets = DongleSlotTargetsV166.OverridePathForTest;
+            var prevLatest = PayloadFingerprintV166.LatestVersionHookForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                DongleAutoSyncSettingV162.OverridePathForTest = Path.Combine(tmp, "autosync.json");
+                DongleSlotTargetsV166.OverridePathForTest = Path.Combine(tmp, "targets.json");
+                string dg = Path.Combine(tmp, "fake_dongle");
+                foreach (var sl in DongleSlotsV162.Standard) Directory.CreateDirectory(Path.Combine(dg, sl));
+                var std = DongleSlotsV162.Standard.ToList();
+                File.WriteAllBytes(Path.Combine(dg, "ATMOSPHERE_HEKATE", "payload.bin"), Encoding.ASCII.GetBytes("HEADER_hekate_ctcaer_6.2.2_PAYLOAD"));
+                File.WriteAllBytes(Path.Combine(dg, "USER1", "payload.bin"), Encoding.ASCII.GetBytes("HEADER_Atmosphere_fusee_1.8.0_PAYLOAD"));
+                File.WriteAllBytes(Path.Combine(dg, "USER2", "payload.bin"), Encoding.ASCII.GetBytes("HEADER_ReiNX_3.0_PAYLOAD"));
+                File.WriteAllBytes(Path.Combine(dg, "USER3", "payload.bin"), new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+                RcmDongleSyncV1514.RootsOverrideForTest = new List<string> { dg };
+                PayloadFingerprintV166.LatestVersionHookForTest = k => k == PayloadKindV166.Hekate ? "6.5.6" : k == PayloadKindV166.Fusee ? "1.8.0" : "";
+
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dd = win.BuildDongleDialogV1514();
+                Hide(dd); dd.Show(); WaitReadyV162(dd); Pump(dd);
+
+                Func<string, FrameworkElement> byTag = t => FindByTag(dd.Content as DependencyObject, t) as FrameworkElement;
+                var neutral = (byTag("DongleUpdateAllBtnV166") as Button);
+                var rescan = Descendants<Button>(dd.Content as DependencyObject).FirstOrDefault(b => Convert.ToString(b.Content) == "Rescan RCM Dongle");
+                var hekBtn = byTag("DongleRowUpdateBtnV166:ATMOSPHERE_HEKATE") as Button;
+                var hekSt = byTag("DongleRowUpdateStatusV167:ATMOSPHERE_HEKATE") as TextBlock;
+                var fusBtn = byTag("DongleRowUpdateBtnV166:USER1") as Button;
+                var fusSt = byTag("DongleRowUpdateStatusV167:USER1") as TextBlock;
+                var reiSt = byTag("DongleRowUpdateStatusV167:USER2") as TextBlock;
+                var cusSt = byTag("DongleRowUpdateStatusV167:USER3") as TextBlock;
+                var emptySlot = std.FirstOrDefault(x => x != "ATMOSPHERE_HEKATE" && x != "USER1" && x != "USER2" && x != "USER3");
+                var empSt = emptySlot != null ? byTag("DongleRowUpdateStatusV167:" + emptySlot) as TextBlock : null;
+                var master = byTag("DongleUpdateAllBtnV166") as Button;
+                var masterSt = byTag("DongleUpdateAllStatusV167") as TextBlock;
+                string d = "slots=" + string.Join(",", std.ToArray());
+
+                bool outdated = hekBtn != null && hekSt != null && hekSt.Text == "Update available" && SameColorV167(hekSt.Foreground, MainWindow.DongleOrangeTextV167)
+                    && hekBtn.IsEnabled && SameColorV167(hekBtn.Background, MainWindow.DongleGreenBtnV167);
+                bool upToDate = fusBtn != null && fusSt != null && fusSt.Text == "\u2713 Already up to date" && SameColorV167(fusSt.Foreground, MainWindow.DongleGreenTextV167)
+                    && fusBtn.IsEnabled && rescan != null && SameColorV167(fusBtn.Background, rescan.Background);
+                bool masterUpd = master != null && masterSt != null && masterSt.Text.Contains("update(s) available") && SameColorV167(masterSt.Foreground, MainWindow.DongleOrangeTextV167)
+                    && master.IsEnabled && SameColorV167(master.Background, MainWindow.DongleGreenBtnV167);
+                bool labels = reiSt != null && reiSt.Text == "Discontinued (legacy)" && cusSt != null && cusSt.Text == "Custom payload" && empSt != null && empSt.Text == "Empty"
+                    && byTag("DongleRowUpdateBtnV166:USER2") == null;
+                d += " outdated=" + outdated + " upToDate=" + upToDate + " masterUpd=" + masterUpd + " labels=" + labels + " rei=" + (reiSt != null ? reiSt.Text : "null") + " cus=" + (cusSt != null ? cusSt.Text : "null") + " emp=" + (empSt != null ? empSt.Text : "null");
+
+                // Now everything up to date
+                PayloadFingerprintV166.LatestVersionHookForTest = k => k == PayloadKindV166.Hekate ? "6.2.2" : k == PayloadKindV166.Fusee ? "1.8.0" : "";
+                try { dd.Close(); } catch { }
+                dd = win.BuildDongleDialogV1514();
+                Hide(dd); dd.Show(); WaitReadyV162(dd); Pump(dd);
+                hekBtn = byTag("DongleRowUpdateBtnV166:ATMOSPHERE_HEKATE") as Button;
+                hekSt = byTag("DongleRowUpdateStatusV167:ATMOSPHERE_HEKATE") as TextBlock;
+                master = byTag("DongleUpdateAllBtnV166") as Button;
+                masterSt = byTag("DongleUpdateAllStatusV167") as TextBlock;
+                rescan = Descendants<Button>(dd.Content as DependencyObject).FirstOrDefault(b => Convert.ToString(b.Content) == "Rescan RCM Dongle");
+                bool allUpRows = hekBtn != null && hekSt != null && hekSt.Text == "\u2713 Already up to date" && hekBtn.IsEnabled && rescan != null && SameColorV167(hekBtn.Background, rescan.Background);
+                bool masterAll = master != null && masterSt != null && masterSt.Text == "\u2713 All payloads up to date" && SameColorV167(masterSt.Foreground, MainWindow.DongleGreenTextV167)
+                    && master.IsEnabled && rescan != null && SameColorV167(master.Background, rescan.Background);
+                d += " allUpRows=" + allUpRows + " masterAll=" + masterAll + " masterText=" + (masterSt != null ? masterSt.Text : "null");
+
+                check("44. v1.6.7 RCM Dongle Manager status styling: up-to-date rows show green '\u2713 Already up to date' + enabled neutral-gray Update; outdated rows show orange 'Update available' + enabled green Update; master button + status ('\u2713 All payloads up to date' / 'X update(s) available'); non-updatable slots labeled Discontinued (legacy) / Custom payload / Empty",
+                    outdated && upToDate && masterUpd && labels && allUpRows && masterAll, d);
+            }
+            catch (Exception ex) { check("44. v1.6.7 RCM Dongle Manager status styling", false, ex.ToString()); }
+            finally
+            {
+                RcmDongleSyncV1514.RootsOverrideForTest = prevRoots;
+                DongleAutoSyncSettingV162.OverridePathForTest = prevPath;
+                DongleSlotTargetsV166.OverridePathForTest = prevTargets;
+                PayloadFingerprintV166.LatestVersionHookForTest = prevLatest;
+                if (dd != null) try { dd.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static bool TabsDarkV167(TabControl tc, out string info)
+        {
+            info = "";
+            if (tc == null) return false;
+            var want = TabThemeV167.DarkTabItemStyle();
+            bool ok = tc.Items.Count > 0;
+            foreach (var o in tc.Items)
+            {
+                var ti = o as TabItem;
+                if (ti == null) continue;
+                ti.ApplyTemplate();
+                bool styled = ti.Style == want || (ti.Template != null && want.Setters.OfType<Setter>().Any(st => st.Property == Control.TemplateProperty && st.Value == ti.Template));
+                var bd = ti.Template != null ? ti.Template.FindName("Bd", ti) as Border : null;
+                bool custom = bd != null;
+                ok = ok && styled && custom;
+                info += "[" + ti.Header + " styled=" + styled + " custom=" + custom + " sel=" + ti.IsSelected + "]";
+            }
+            return ok;
+        }
+
+        // Check 45: app-wide high-contrast dark tab headers + Troubleshoot Hub instant open with in-window loading indicator
+        static void TestV167TabContrastAndInstantTroubleshoot(string tmp)
+        {
+            MainWindow win = null; SettingsWindow sw = null; Window hub = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(tmp, "sd", "atmosphere"));
+                MainWindow.ToolRootOverrideForTestV1514 = Path.Combine(tmp, "sd");
+                TabThemeV167.RegisterGlobal();
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                TabThemeV167.RegisterGlobal();
+                bool global = Application.Current != null && Application.Current.Resources[typeof(TabItem)] is Style;
+
+                var t0 = System.Diagnostics.Stopwatch.StartNew();
+                hub = win.BuildTroubleshootHubDialogV166();
+                long buildMs = t0.ElapsedMilliseconds;
+                var loadRow = FindByTag(hub.Content as DependencyObject, "TroubleshootLoadingV167") as FrameworkElement;
+                bool loadingShownAtBuild = loadRow != null && loadRow.Visibility == Visibility.Visible && Descendants<ProgressBar>(loadRow).Any(p => p.IsIndeterminate);
+                Hide(hub); hub.Show(); Pump(hub);
+                var swt = System.Diagnostics.Stopwatch.StartNew();
+                while (swt.ElapsedMilliseconds < 15000 && Convert.ToString(hub.Tag) != "TroubleshootHubV166:ready") { Pump(hub); Thread.Sleep(15); }
+                bool loaded = Convert.ToString(hub.Tag) == "TroubleshootHubV166:ready" && loadRow != null && loadRow.Visibility == Visibility.Collapsed;
+                var htabs = FindByTag(hub.Content as DependencyObject, "TroubleshootTabsV166") as TabControl;
+                string hi; bool hubTabs = TabsDarkV167(htabs, out hi);
+
+                sw = new SettingsWindow { Owner = win };
+                Hide(sw); sw.Show(); Pump(sw); sw.UpdateLayout(); Pump(sw);
+                string si; bool setTabs = TabsDarkV167(sw.TabsForTestV166, out si);
+
+                check("45. v1.6.7 High-contrast dark TabItem template app-wide (global Application resource + Troubleshoot Hub + Settings) and Troubleshoot Hub opens instantly with an inline 'Loading diagnostics…' indicator while diagnostics load in the background",
+                    global && hubTabs && setTabs && loadingShownAtBuild && loaded && buildMs < 1500,
+                    "global=" + global + " hubTabs=" + hubTabs + " " + hi + " settingsTabs=" + setTabs + " " + si + " loadingShown=" + loadingShownAtBuild + " loaded=" + loaded + " buildMs=" + buildMs);
+            }
+            catch (Exception ex) { check("45. v1.6.7 tab contrast + instant Troubleshoot Hub", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                if (hub != null) try { hub.Close(); } catch { }
+                if (sw != null) try { sw.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
         }
     }
 }

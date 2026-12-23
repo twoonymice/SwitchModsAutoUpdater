@@ -105,6 +105,7 @@ namespace SwitchAutoUpdater
             tabsV166.Items.Add(BuildTab5UpdatesBackups());
             tabsV166.Items.Add(BuildTab6TrackedSources());
             root.Children.Add(tabsV166);
+            TabThemeV167.Apply(tabsV166);   // v1.6.7
 
             Content = root;
         }

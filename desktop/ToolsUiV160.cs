@@ -25,7 +25,7 @@ namespace SwitchAutoUpdater
                 mi.Click += (s, e) => act();
                 parent.Items.Add(mi);
             };
-            addSub(smashSub, "Fighter Slots (c00–c07 grid)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()), hasSd);
+            addSub(smashSub, "Fighter Slots (c00–c07+)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()), hasSd);
             addSub(smashSub, "Smash Music Tracks (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd);
             addSub(smashSub, "Wi-Fi Safe Mode…", () => ShowToolWindowV1514(BuildWifiSafeDialogV1514()), hasSd);
             addSub(smashSub, "Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()), hasSd);
@@ -443,6 +443,7 @@ namespace SwitchAutoUpdater
 
             var tabs = new TabControl { Background = new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x22)), Foreground = Brushes.White };
             body.Children.Add(tabs);
+            TabThemeV167.Apply(tabs);   // v1.6.7
 
             // Tab 1: ARCropolis config.toml
             var arcPanel = new StackPanel { Margin = new Thickness(12) };

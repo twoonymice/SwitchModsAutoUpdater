@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.6.6.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.7.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.7.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -637,6 +637,8 @@ namespace SwitchAutoUpdater
 
             var app = new Application();
             UiThemeV1423.ApplyGlobal();
+            TabThemeV167.RegisterGlobal();   // v1.6.7: high-contrast dark tabs app-wide
+            MainWindow.HookGlobalTabThemeV167();
             app.DispatcherUnhandledException += (s, e) =>
             {
                 try { File.AppendAllText(Path.Combine(BaseDir, "desktop_app_error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
@@ -825,7 +827,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.6.6";
+        public const string AppVersion = "1.6.7";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2072,6 +2074,7 @@ namespace SwitchAutoUpdater
             bgRoot.Children.Add(bgBase);
             bgRoot.Children.Add(pageBgImage);
             bgRoot.Children.Add(root);
+            InitConsoleStatusV167(bgRoot);   // v1.6.7: big status lettering on the background console screen
             SetupDragDropV1428(bgRoot);   // v1.4.28: full-window blue-glowing drag-and-drop overlay + file drop handler
             Content = bgRoot;
             ApplyPageBackground();
@@ -2623,8 +2626,8 @@ namespace SwitchAutoUpdater
                         scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
                         NoteConnOfflineV1438();   // v1.4.38
                         EnterDisconnectedListStateV152();   // v1.5.2
+                        scanLoading = false;   // v1.6.7: clear before SetBusy so buttons are re-enabled correctly
                         SetBusy(false, null);
-                        scanLoading = false;   // v1.5.10: clear after busy so a read-only scan never looks like a write
                         if (targetPage == AppPage.Switch && File.Exists(Program.ScriptPath)) RunScript(label + " (backend fallback)", fallbackArgs, true);
                         else { SetLink(false, null); AppendLog(NotConnectedMsg + ", or insert the Switch SD card into this PC."); }
                     }));
@@ -2645,6 +2648,7 @@ namespace SwitchAutoUpdater
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
+                    ReconcileConnectedUiAfterScanV167(kindRef);   // v1.6.7: SD/FTP found by the scan => leave the disconnected state even if the monitor had marked Offline
                     ApplyStarterCta(missingRef, targetPage);
                 }));
 
@@ -2708,8 +2712,8 @@ namespace SwitchAutoUpdater
                     RecheckOverlayPresenceV1511();   // v1.5.11
                     checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
                     double secs = scanWatch.Elapsed.TotalSeconds;
-                    SetBusy(false, null);
-                    scanLoading = false;   // v1.5.10
+                    scanLoading = false;   // v1.6.7: clear BEFORE SetBusy so the button refresh sees the finished scan
+                    SetBusy(false, null);   // re-evaluates scan-dependent buttons (Check / Scan / Push / Offline Push / Ping) + Fix SD Archive Bits
                     StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
                     if (targetPage == AppPage.Smash) StartBackgroundConflictScan();
                     ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
