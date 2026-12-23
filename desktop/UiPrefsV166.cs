@@ -68,6 +68,9 @@ namespace SwitchAutoUpdater
         public static double SavedWindowLeft { get { return ReadDouble("window_left", double.NaN); } set { WriteDouble("window_left", value); } }
         public static double SavedWindowTop { get { return ReadDouble("window_top", double.NaN); } set { WriteDouble("window_top", value); } }
 
+        // v1.6.9: last fighter selected in the Fighter Slots (c00-c07+) dropdown; empty = none saved (first fighter).
+        public static string LastFighterSlotsFighterV169 { get { return ReadString("last_fighter_slots_fighter", ""); } set { WriteString("last_fighter_slots_fighter", value ?? ""); } }
+
         static string ReadRaw()
         {
             try { return File.Exists(Path_()) ? File.ReadAllText(Path_(), Encoding.UTF8) : "{}"; }

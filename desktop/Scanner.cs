@@ -1398,13 +1398,8 @@ namespace SwitchAutoUpdater
             string[] result;
             try
             {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + repo + "/releases/latest");
-                req.UserAgent = "SwitchAutoUpdater"; req.Accept = "application/vnd.github+json"; req.Timeout = 15000;
-                using (var r = req.GetResponse())
-                using (var sr = new StreamReader(r.GetResponseStream()))
                 {
-                    string j = sr.ReadToEnd();
+                    string j = GitHubApiCacheV169.GetString("https://api.github.com/repos/" + repo + "/releases/latest");   // v1.6.9
                     result = new[] { JsonLite.Str(j, "tag_name"), JsonLite.Str(j, "html_url"), "" };
                 }
             }

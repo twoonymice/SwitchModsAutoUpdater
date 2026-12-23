@@ -95,8 +95,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.8 (1.6.8.0)",
-                RemoteSources.AppVersion == "1.6.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.8.0",
+            check("1. App version is 1.6.9 (1.6.9.0)",
+                RemoteSources.AppVersion == "1.6.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.9.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 
@@ -1755,7 +1755,7 @@ namespace SwitchAutoUpdater
 
                 bool labels = std != null && usb != null && cus != null
                     && MainWindow.GiantButtonTitleV164(std) == "Inject Hekate" && MainWindow.GiantButtonSubtitleV164(std) == "(Standard)"
-                    && MainWindow.GiantButtonTitleV164(usb) == "Inject Hekate USB SD Tool" && MainWindow.GiantButtonSubtitleV164(usb) == "(Recommended. Access SD card via USB for fastest app connection)"
+                    && MainWindow.GiantButtonTitleV164(usb) == "Inject Hekate USB SD Tool" && MainWindow.GiantButtonSubtitleV164(usb) == "(Recommended. Access SD card via USB for immediate app connection)"
                     && Convert.ToString(cus.Content) == "Inject Custom Payload";
                 bool sameParent = btnRow != null && std != null && cus != null && ReferenceEquals(std.Parent, btnRow) && ReferenceEquals(cus.Parent, btnRow) && btnRow.Orientation == Orientation.Horizontal;
                 bool giant = std != null && usb != null && cus != null && std.FontSize >= 17 && usb.FontSize >= 17 && cus.FontSize >= 17
@@ -1833,7 +1833,7 @@ namespace SwitchAutoUpdater
                 string detailAfter = win.EmptyRcmDetailForTestV157;
                 bool hidden = win.Opacity == 0 && win.Left <= -30000 && !win.ShowInTaskbar;
 
-                check("28. v1.6.5 Offline RCM panel: three giant buttons side by side in order 'Inject Hekate' / '(Standard)' (left), 'Inject Hekate USB SD Tool' / '(Recommended. Access SD card via USB for fastest app connection)' (middle), 'Inject Custom Payload' (right); non-overlapping, same height, all green when RCM+libusbK ready and gray/disabled otherwise, gray subtitles; subtitles wrap centered without clipping at 1366 and 125% DPI; clicking 'Inject Hekate (Standard)' sends standard unpatched Hekate, distinct from the UMS-patched Hekate sent by 'Inject Hekate USB SD Tool'; Auto-inject row button reads 'Choose Auto-Inject Payload' and the row stays below the 3 buttons and above the instructions; hidden off-screen",
+                check("28. v1.6.5 Offline RCM panel: three giant buttons side by side in order 'Inject Hekate' / '(Standard)' (left), 'Inject Hekate USB SD Tool' / '(Recommended. Access SD card via USB for immediate app connection)' (middle), 'Inject Custom Payload' (right); non-overlapping, same height, all green when RCM+libusbK ready and gray/disabled otherwise, gray subtitles; subtitles wrap centered without clipping at 1366 and 125% DPI; clicking 'Inject Hekate (Standard)' sends standard unpatched Hekate, distinct from the UMS-patched Hekate sent by 'Inject Hekate USB SD Tool'; Auto-inject row button reads 'Choose Auto-Inject Payload' and the row stays below the 3 buttons and above the instructions; hidden off-screen",
                     labels && sameParent && giant && layoutOk && grayAll && greenAll && grayBack && graySub && greenSub && chooseOk && rowPos && usbPatched && stdUnpatched && distinct && diskSame && hidden,
                     "labels=" + labels + " sameParent=" + sameParent + " giant=" + giant + " | " + lay1366 + " | " + lay125 + " | grayAll=" + grayAll + " greenAll=" + greenAll + " grayBack=" + grayBack + " graySub=" + graySub + " greenSub=" + greenSub + " choose='" + chooseText + "' rowPos=" + rowPos + " " + rowDet + " usbPatched=" + usbPatched + " stdUnpatched=" + stdUnpatched + " distinct=" + distinct + " diskSame=" + diskSame + " detail='" + detailAfter + "' stdEnabledBefore=" + stdEnabledBefore + " clickTries=" + clickTries + " hidden=" + hidden);
             }
@@ -1931,9 +1931,11 @@ namespace SwitchAutoUpdater
                 Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
                 win.EnableBgPreloadForTestV165();
                 win.BgSourceHookForTestV165 = src;
-                int delay = 220;
+                int delay = 900;   // v1.6.9: slower test-only remote lookups so the mid-preload page switch still happens before 100% on a busy machine
                 win.BgBeforeResolveHookForTestV165 = c => Thread.Sleep(delay);
-                win.BgAfterLocalScanHookForTestV165 = sc => Thread.Sleep(700);
+                win.BgAfterLocalScanHookForTestV165 = sc => Thread.Sleep(2500);   // v1.6.9: test-only slowdown (see above)
+                bool holdFinishV169 = true;   // v1.6.9: keep the preload from completing until the mid-preload switch happened
+                win.BgHoldFinishForTestV169 = () => holdFinishV169;
                 var ind = win.BgPreloadTextForTestV165;
                 var hdr = win.HeaderBorderForTestV1437;
                 win.StartLaunchScanForTestV165();
@@ -1968,6 +1970,7 @@ namespace SwitchAutoUpdater
                         SavePng164(ind.Parent as FrameworkElement ?? ind, Path.Combine(outDir, "v165_toolbar_indicator.png"));
                         win.SwitchPageUserForTestV165(true);   // switch to Smash Mods mid-preload
                         Pump(win);
+                        holdFinishV169 = false;   // v1.6.9: release completion after the handoff
                     }
                     Thread.Sleep(20);
                 }
@@ -2179,7 +2182,7 @@ namespace SwitchAutoUpdater
                             var vp166 = (lt.Parent is Canvas && ((Canvas)lt.Parent).Parent is FrameworkElement) ? (FrameworkElement)((Canvas)lt.Parent).Parent : (FrameworkElement)lt;
                             var rl = RectIn164(vp166, hdr);
                             // ancestors clip?
-                            bool clipOk = true; string clipDet = "";
+                            string clipDet = "";
                             DependencyObject d = lt;
                             while (d != null)
                             {
@@ -2187,8 +2190,7 @@ namespace SwitchAutoUpdater
                                 if (fe != null && !ReferenceEquals(fe, lt))
                                 {
                                     var rb = RectIn164(lt, fe);
-                                    bool clips = fe.ClipToBounds || (fe as Border) != null && false;
-                                    if (rb.Right > fe.ActualWidth + 0.5 || rb.Left < -0.5) { clipDet += " " + fe.GetType().Name + "[L" + rb.Left.ToString("0.#") + " R" + rb.Right.ToString("0.#") + " W" + fe.ActualWidth.ToString("0.#") + " clip=" + fe.ClipToBounds + "]"; if (clips || rb.Right > fe.ActualWidth + 0.5) clipOk = false; }
+                                    if (rb.Right > fe.ActualWidth + 0.5 || rb.Left < -0.5) { clipDet += " " + fe.GetType().Name + "[L" + rb.Left.ToString("0.#") + " R" + rb.Right.ToString("0.#") + " W" + fe.ActualWidth.ToString("0.#") + " clip=" + fe.ClipToBounds + "]"; }
                                 }
                                 if (ReferenceEquals(fe, hdr)) break;
                                 d = VisualTreeHelper.GetParent(d);

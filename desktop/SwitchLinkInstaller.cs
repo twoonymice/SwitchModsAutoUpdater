@@ -126,6 +126,12 @@ namespace SwitchAutoUpdater
         public static string HttpGet(string url, out int status)
         {
             status = 0;
+            if (HttpGetHook == null && GitHubApiCacheV169.IsGitHubApi(url))
+            {
+                try { string b = GitHubApiCacheV169.GetString(url, 30000, out status); if (status == 0) status = 200; return b; }   // v1.6.9
+                catch (GitHubApiCacheV169.RateLimitedException) { status = 403; return ""; }
+                catch { return ""; }
+            }
             if (HttpGetHook != null)
             {
                 try { string b = HttpGetHook(url); status = 200; return b; }

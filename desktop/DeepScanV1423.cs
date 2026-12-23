@@ -410,16 +410,7 @@ namespace SwitchAutoUpdater
             try
             {
                 string url = "https://api.github.com/repos/" + fullRepoName.Trim('/') + "/releases/latest";
-                var req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "GET";
-                req.Timeout = 8000;
-                req.ReadWriteTimeout = 8000;
-                req.UserAgent = "SwitchAutoUpdater/" + RemoteSources.AppVersion;
-                req.Accept = "application/vnd.github+json";
-                string body = "";
-                using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                    body = sr.ReadToEnd();
+                string body = GitHubApiCacheV169.GetString(url, 8000);   // v1.6.9
 
                 foreach (Match m in Regex.Matches(body, "\"_?name\"\\s*:\\s*\"([^\"]+\\.(?:nro|ovl|zip|7z|nsp|kip))\"", RegexOptions.IgnoreCase))
                 {

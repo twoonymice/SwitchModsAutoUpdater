@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.6.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.9.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -827,7 +827,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.6.8";
+        public const string AppVersion = "1.6.9";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -882,6 +882,7 @@ namespace SwitchAutoUpdater
             if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
                 return File.ReadAllText(new Uri(url).LocalPath, Encoding.UTF8);
             if (File.Exists(url)) return File.ReadAllText(url, Encoding.UTF8);
+            if (GitHubApiCacheV169.IsGitHubApi(url)) return GitHubApiCacheV169.GetString(url);   // v1.6.9: ETag / 304 + cached fallback on rate limit
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "SwitchAutoUpdater/" + AppVersion;
@@ -1864,6 +1865,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(summaryText);
             // v1.4.24: vertical separation between wrapped toolbar button rows so they no longer touch.
             BuildBgPreloadIndicatorV165(bar);   // v1.6.5: subtle background preload percent readout
+            Closed += (cs169, ce169) => { try { StopBgPreloadOnCloseV169(); } catch { } };   // v1.6.9
             toolbarBarV1424 = bar;
             foreach (FrameworkElement child in bar.Children) child.Margin = new Thickness(child.Margin.Left, child.Margin.Top, child.Margin.Right, ToolbarRowGapV1424);
             DockPanel.SetDock(bar, Dock.Top);
@@ -4149,7 +4151,6 @@ namespace SwitchAutoUpdater
 
         // v1.5.8: while the Switch is not connected, never show cached firmware / SSBU values.
         bool versionsNotDetectedV158;
-        bool versionsAwaitFreshV158;
         internal void ApplyDisconnectedVersionBadgesV158()
         {
             versionsNotDetectedV158 = true;
@@ -4160,13 +4161,11 @@ namespace SwitchAutoUpdater
         {
             // Keep "Not detected" until a fresh scan reports versions (UpdateVersionBadges clears the flag).
             versionsNotDetectedV158 = false;
-            versionsAwaitFreshV158 = true;
         }
 
         void UpdateVersionBadges(ConsoleVersions cv)
         {
             consoleVersions = cv;
-            versionsAwaitFreshV158 = false;
             if (versionsNotDetectedV158 || isSwitchDisconnectedV152) { ApplyDisconnectedVersionBadgesV158(); return; }
             LastConsoleVersions = cv;
             fwBadgeText.Text = cv.HosBadge();

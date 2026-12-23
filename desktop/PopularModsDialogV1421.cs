@@ -28,7 +28,6 @@ namespace SwitchAutoUpdater
         readonly Action<string> log;
 
         WrapPanel modeBar;
-        StackPanel listPanel;
         ListBox listBoxV1433;   // v1.4.33: virtualized list replaces StackPanel inside an outer ScrollViewer
         readonly System.Collections.ObjectModel.ObservableCollection<UIElement> listItemsV1433 = new System.Collections.ObjectModel.ObservableCollection<UIElement>();
         TextBlock statusText, sourceBadge;
@@ -151,7 +150,6 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(statusRow, Dock.Top);
             root.Children.Add(statusRow);
 
-            listPanel = null;
             listBoxV1433 = BuildVirtualListV1433(listItemsV1433);   // v1.4.33
             listBoxV1433.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => { if (e.VerticalChange != 0) lastScrollV1431 = DateTime.UtcNow; }));
             Closed += (s, e) => { closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); };   // v1.4.31: stop background enrichment & thumbnail fetches
@@ -333,7 +331,6 @@ namespace SwitchAutoUpdater
         public int EnrichUiUpdatesForTestV1431 = 0;
         volatile bool closedV1431 = false;
         DateTime lastScrollV1431 = DateTime.MinValue;
-        ScrollViewer listScrollV1431;
 
         void EnrichAsync(PopularResult res, int seq)
         {

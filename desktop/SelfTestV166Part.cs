@@ -42,6 +42,8 @@ namespace SwitchAutoUpdater
             TestV168FighterSlotPolish(Path.Combine(tmp, "v168_polish"));
             TestV168SlotMoveProgress(Path.Combine(tmp, "v168_progress"));
             TestV168CloseWarningOnlyDuringWrites(Path.Combine(tmp, "v168_close"));
+            TestV169RememberLastFighter(Path.Combine(tmp, "v169_last_fighter"));
+            TestV169GitHubEtagCache(Path.Combine(tmp, "v169_github_etag"));
         }
 
         // Check 32: 6-Tab Settings + Create emuMMC Walkthrough + SD Health Check emuMMC Guide button
@@ -790,7 +792,7 @@ namespace SwitchAutoUpdater
                 var overlays = FindAllByTagPrefixV167(dlg, "FighterSlotDropOverlayV167:");
                 var thumbs = FindAllByTagPrefixV167(dlg, "FighterSlotThumbV161");
                 bool cardsOk = cards.Count == 2 && cards.All(c => c.Cursor == System.Windows.Input.Cursors.Hand && c is Border);
-                bool gripsOk = grips.Count == 2 && grips.All(g => g.Cursor == System.Windows.Input.Cursors.Hand && Convert.ToString(g.ToolTip) == MainWindow.FighterDragTooltipV167);
+                bool gripsOk = grips.Count == 0;   // v1.6.9: side grip removed; the whole card is the drag handle
                 bool cellsOk = cells.Count >= 8 && cells.All(c => c.AllowDrop);
                 bool overlaysOk = overlays.Count >= 8 && overlays.All(o => !o.IsHitTestVisible && o.Visibility == Visibility.Collapsed)
                     && overlays.Any(o => Convert.ToString(o.Tag).EndsWith(":c01") && ((o as Border).Child as TextBlock) != null && (((o as Border).Child as TextBlock).Text == "Drop here (c01)"));
@@ -1028,15 +1030,18 @@ namespace SwitchAutoUpdater
                 bool aligned = false;
                 if (present && ov.Visibility == Visibility.Visible)
                 {
-                    double vw = ov.ActualWidth, vh = ov.ActualHeight;
-                    double scale = Math.Max(vw / 1280.0, vh / 720.0);
-                    double ox = (vw - 1280.0 * scale) / 2, oy = (vh - 720.0 * scale) / 2;
+                    // v1.6.9: expected position from the background Image's real rendered bounds (UniformToFill, top-left placed)
+                    var bgImg = win.PageBackgroundImageForTest;
+                    double scale = Math.Max(bgImg.ActualWidth / 1280.0, bgImg.ActualHeight / 720.0);
+                    var org = bgImg.TranslatePoint(new System.Windows.Point(0, 0), ov);
+                    double ox = org.X, oy = org.Y;
+                    d += " bgImg=" + bgImg.ActualWidth.ToString("0.0") + "x" + bgImg.ActualHeight.ToString("0.0") + " org=" + ox.ToString("0.0") + "," + oy.ToString("0.0");
                     var p = bd.TranslatePoint(new System.Windows.Point(0, 0), ov);
-                    double ex = ox + 306 * scale, ey = oy + 205 * scale, ew = (974 - 306) * scale, eh = (522 - 205) * scale;
+                    double ex = ox + 343 * scale, ey = oy + 228 * scale, ew = (937 - 343) * scale, eh = (500 - 228) * scale;
                     aligned = Math.Abs(p.X - ex) < 2 && Math.Abs(p.Y - ey) < 2 && Math.Abs(bd.ActualWidth - ew) < 2 && Math.Abs(bd.ActualHeight - eh) < 2;
-                    d += " align ov=" + vw.ToString("0") + "x" + vh.ToString("0") + " p=" + p.X.ToString("0.0") + "," + p.Y.ToString("0.0") + " exp=" + ex.ToString("0.0") + "," + ey.ToString("0.0") + " size=" + bd.ActualWidth.ToString("0.0") + "x" + bd.ActualHeight.ToString("0.0") + " exp=" + ew.ToString("0.0") + "x" + eh.ToString("0.0");
+                    d += " align ov=" + ov.ActualWidth.ToString("0") + "x" + ov.ActualHeight.ToString("0") + " p=" + p.X.ToString("0.0") + "," + p.Y.ToString("0.0") + " exp=" + ex.ToString("0.0") + "," + ey.ToString("0.0") + " size=" + bd.ActualWidth.ToString("0.0") + "x" + bd.ActualHeight.ToString("0.0") + " exp=" + ew.ToString("0.0") + "x" + eh.ToString("0.0");
                 }
-                bool subtle = present && Math.Abs(ov.Opacity - win.ConsoleBgOpacityForTestV168) < 0.001 && ov.Opacity < 0.6;
+                bool subtle = present && Math.Abs(ov.Opacity - 0.85) < 0.001;   // v1.6.9: glow layer at 85%
                 bool switchOnly = present && bd.Visibility == Visibility.Visible && sb.Visibility != Visibility.Visible;
                 d += " subtle=" + subtle + "(" + ov.Opacity.ToString("0.00") + "/" + win.ConsoleBgOpacityForTestV168.ToString("0.00") + ") switchOnly=" + switchOnly;
                 d += " look=" + look + " aligned=" + aligned + " ovVis=" + (ov != null ? ov.Visibility.ToString() : "");
@@ -1075,9 +1080,10 @@ namespace SwitchAutoUpdater
                 bool smashAligned = false;
                 if (smashShown)
                 {
-                    double vw = ov.ActualWidth, vh = ov.ActualHeight;
-                    double scale = Math.Max(vw / 1280.0, vh / 720.0);
-                    double ox = (vw - 1280.0 * scale) / 2, oy = (vh - 720.0 * scale) / 2;
+                    var bgImg2 = win.PageBackgroundImageForTest;
+                    double scale = Math.Max(bgImg2.ActualWidth / 1280.0, bgImg2.ActualHeight / 720.0);
+                    var org2 = bgImg2.TranslatePoint(new System.Windows.Point(0, 0), ov);
+                    double ox = org2.X, oy = org2.Y;
                     var p2 = sb.TranslatePoint(new System.Windows.Point(0, 0), ov);
                     double ex = ox + 521 * scale, ey = oy + 83 * scale, ew = (757 - 521) * scale, eh = (306 - 83) * scale;
                     smashAligned = Math.Abs(p2.X - ex) < 2 && Math.Abs(p2.Y - ey) < 2 && Math.Abs(sb.ActualWidth - ew) < 2 && Math.Abs(sb.ActualHeight - eh) < 2
@@ -1094,7 +1100,7 @@ namespace SwitchAutoUpdater
                 win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
                 bool smashSdGreen = present && BrushColorV167(sb.BorderBrush) == green;
                 bool smashClean = present && !AnyVisibleShapeOrTextV168(ov, sb);
-                bool smashSubtle = present && Math.Abs(ov.Opacity - win.ConsoleBgOpacityForTestV168) < 0.001;
+                bool smashSubtle = present && Math.Abs(ov.Opacity - 0.85) < 0.001;
                 bool smashPulse = present && sb.HasAnimatedProperties;
                 win.SwitchPageForTest(false); Pump(win); win.UpdateLayout();
                 bool backSwitch = present && bd.Visibility == Visibility.Visible && sb.Visibility != Visibility.Visible;
@@ -1386,10 +1392,19 @@ namespace SwitchAutoUpdater
                     int iMid = kids.FindIndex(k => Convert.ToString(k.Tag) == "FighterSlotCardMiddleV168");
                     int iName = kids.FindIndex(k => System.Windows.Automation.AutomationProperties.GetItemStatus(k) == "FighterSlotCardNameV168");
                     var mid = iMid >= 0 ? kids[iMid] as Panel : null;
-                    bool thumbInMid = mid != null && FindAllByTagPrefixV167(mid, "FighterSlotThumbV161").Count == 1 && FindAllByTagPrefixV167(mid, "FighterSlotDragHandleV167").Count == 1;
+                    // v1.6.9: middle section holds ONLY the large thumbnail (no buttons, no grip, no blank squares)
+                    var midButtons = mid != null ? FindDescV168<System.Windows.Controls.Primitives.ButtonBase>(mid) : new List<System.Windows.Controls.Primitives.ButtonBase>();
+                    var midThumbs = mid != null ? FindAllByTagPrefixV167(mid, "FighterSlotThumbV161").Cast<FrameworkElement>().ToList() : new List<FrameworkElement>();
+                    bool thumbBig = midThumbs.Count == 1 && midThumbs[0].ActualWidth >= 80 && midThumbs[0].ActualHeight >= 80 && mid != null && midThumbs[0].ActualWidth >= mid.ActualWidth - 16;
+                    bool thumbInMid = mid != null && midThumbs.Count == 1 && midButtons.Count == 0 && FindAllByTagPrefixV167(mid, "FighterSlotDragHandleV167").Count == 0 && thumbBig;
+                    int iActions = kids.FindIndex(k => System.Windows.Automation.AutomationProperties.GetItemStatus(k) == "FighterSlotCardActionsV169");
+                    var actPanel = iActions >= 0 ? kids[iActions] : null;
+                    var actButtons = actPanel != null ? FindDescV168<Button>(actPanel) : new List<Button>();
+                    bool actionsOk = iActions > iName && actButtons.Count == 3 && actButtons.All(b => b.ActualWidth >= 30 && b.ActualHeight > 0 && b.Content is string && ((string)b.Content).Length > 1);
+                    if (!actionsOk || !thumbBig) d += " v169[" + iActions + "," + actButtons.Count + "," + string.Join("/", actButtons.Select(b => b.ActualWidth.ToString("0")).ToArray()) + ",thumb=" + (midThumbs.Count == 1 ? midThumbs[0].ActualWidth.ToString("0") + "x" + midThumbs[0].ActualHeight.ToString("0") : "?") + ",mid=" + (mid != null ? mid.ActualWidth.ToString("0") : "?") + ",midBtns=" + midButtons.Count + "]";
                     var nt = iName >= 0 ? kids[iName] as TextBlock : null;
                     bool wrap = nt != null && nt.TextWrapping == TextWrapping.Wrap && nt.ActualWidth > 0 && nt.ActualWidth >= card.ActualWidth - 20;
-                    if (iBadge == 0 && iMid > iBadge && iName > iMid && thumbInMid && wrap) layoutOk++;
+                    if (iBadge == 0 && iMid > iBadge && iName > iMid && thumbInMid && wrap && actionsOk) layoutOk++;
                     else d += " layout[" + iBadge + "," + iMid + "," + iName + "," + thumbInMid + "," + wrap + "," + (nt != null ? nt.ActualWidth.ToString("0") : "") + "/" + card.ActualWidth.ToString("0") + "]";
                 }
                 bool layoutAll = cards.Count >= 3 && layoutOk == cards.Count;
@@ -1524,7 +1539,7 @@ namespace SwitchAutoUpdater
                 var prog = FindByTag(dlg, "FighterSlotProgressPanelV168") as StackPanel;
                 var lbl = FindByTag(dlg, "FighterSlotProgressLabelV168") as TextBlock;
                 int shown0 = MainWindow.FighterSlotProgressShownCountV168;
-                MainWindow.FighterSlotWorkDelayMsForTestV168 = 700;
+                MainWindow.FighterSlotWorkDelayMsForTestV168 = 3000;   // v1.6.9: longer test-only delay so the 'visible during move' sample can't race the completion on a busy machine
                 bool activeDuring = false; string labelDuring = "";
                 win.RunFighterSlotWorkV168(dlg, "Moving ModA from c00 \u2192 c02\u2026",
                     () => FighterSlotsV167.MoveModToSlot(sd, FighterSlotsV1514.ScanAll(sd).First(x => x.ModName == "ModA"), "c02"),
@@ -1627,5 +1642,132 @@ namespace SwitchAutoUpdater
             }
         }
 
+
+        // Check 50: v1.6.9 Fighter Slots remembers the last-selected fighter (persisted in ui_prefs.json)
+        static void TestV169RememberLastFighter(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            var prevPrefs = UiPrefsV166.OverridePathForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string prefs = Path.Combine(tmp, "ui_prefs.json");
+                UiPrefsV166.OverridePathForTest = prefs;
+                string sd = Path.Combine(tmp, "sd");
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModB", "fighter", "eflame", "model", "body", "c00", "model.numdlb"), 16, 2);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModC", "fighter", "trail", "model", "body", "c00", "model.numdlb"), 16, 3);
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                Func<ComboBox> open = () =>
+                {
+                    dlg = win.BuildFighterSlotsDialogV1514();
+                    Hide(dlg); dlg.Show();
+                    Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg); Pump(dlg);
+                    dlg.UpdateLayout(); Pump(dlg);
+                    return FindByTag(dlg, "FighterSlotsFighterComboV167") as ComboBox;
+                };
+                Func<ComboBox, string> selCode = c => { var fc = c != null ? c.SelectedItem as FighterChoiceV167 : null; return fc != null ? fc.Codename : ""; };
+                string d = "";
+                var combo = open();
+                bool firstDefault = combo != null && combo.Items.Count >= 3 && combo.SelectedIndex == 0;
+                string first = selCode(combo);
+                d += "items=" + (combo != null ? combo.Items.Count : -1) + " first=" + first;
+                int ti = -1;
+                for (int i = 0; combo != null && i < combo.Items.Count; i++) { var fc = combo.Items[i] as FighterChoiceV167; if (fc != null && fc.Codename == "trail") ti = i; }
+                if (combo != null && ti > 0) { combo.SelectedIndex = ti; Pump(dlg); }
+                bool saved = ti > 0 && UiPrefsV166.LastFighterSlotsFighterV169 == "trail" && File.Exists(prefs) && File.ReadAllText(prefs).Contains("last_fighter_slots_fighter");
+                d += " ti=" + ti + " saved=" + saved;
+                dlg.Close(); Pump(win);
+                combo = open();
+                bool reopenSame = selCode(combo) == "trail";
+                d += " reopen=" + selCode(combo);
+                dlg.Close(); Pump(win);
+                bool diskHas = File.ReadAllText(prefs).Contains("\"trail\"");
+                combo = open();
+                bool reopenRestart = selCode(combo) == "trail";
+                dlg.Close(); Pump(win);
+                UiPrefsV166.LastFighterSlotsFighterV169 = "pikachu";
+                combo = open();
+                bool fallback = combo != null && combo.SelectedIndex == 0 && selCode(combo) == first;
+                bool kept = UiPrefsV166.LastFighterSlotsFighterV169 == "pikachu";
+                d += " disk=" + diskHas + " fallback=" + selCode(combo) + " kept=" + kept;
+                dlg.Close(); Pump(win);
+                check("50. v1.6.9 Fighter Slots remembers the last-selected fighter: choosing a fighter in the dropdown saves its codename in ui_prefs.json; reopening Fighter Slots (same session and after restart) selects that fighter again; if the saved fighter is not in the current scan the first fighter is selected as before",
+                    firstDefault && saved && reopenSame && diskHas && reopenRestart && fallback && kept, d);
+            }
+            catch (Exception ex) { check("50. v1.6.9 remember last-selected fighter", false, ex.ToString()); }
+            finally
+            {
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                UiPrefsV166.OverridePathForTest = prevPrefs;
+            }
+        }
+
+        // Check 51: v1.6.9 GitHub API ETag / If-None-Match conditional caching + 403/429 cached fallback (mock transport, no live GitHub).
+        static void TestV169GitHubEtagCache(string tmp)
+        {
+            var prevTransport = GitHubApiCacheV169.TransportForTest;
+            var prevPath = GitHubApiCacheV169.OverridePathForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string cache = Path.Combine(tmp, GitHubApiCacheV169.FileName);
+                GitHubApiCacheV169.OverridePathForTest = cache;
+                GitHubApiCacheV169.ResetMemoryForTest();
+                string urlA = "https://api.github.com/repos/example/mod-a/releases/latest";
+                string urlB = "https://api.github.com/repos/example/mod-b/releases/latest";
+                string bodyA = "{\"tag_name\":\"v2.0.0\",\"assets\":[]}";
+                int mode = 0; var seenInm = new List<string>();
+                GitHubApiCacheV169.TransportForTest = (u, inm) =>
+                {
+                    seenInm.Add(inm ?? "");
+                    var r = new GitHubApiCacheV169.RawResponse();
+                    if (mode == 0) { r.Status = 200; r.Body = bodyA; r.ETag = "\"etag-a-1\""; r.RateRemaining = "59"; }
+                    else if (mode == 1) { r.Status = 304; r.Body = ""; r.ETag = "\"etag-a-1\""; r.RateRemaining = "59"; }
+                    else if (mode == 2) { r.Status = 403; r.Body = "{\"message\":\"API rate limit exceeded\"}"; r.RateRemaining = "0"; }
+                    else if (mode == 3) { r.Status = 429; r.Body = "Too Many Requests"; r.RateRemaining = "0"; }
+                    return r;
+                };
+                string d = "";
+                mode = 0;
+                string r1 = GitHubApiCacheV169.GetString(urlA);
+                bool first = r1 == bodyA && seenInm.Count == 1 && seenInm[0] == "" && File.Exists(cache) && File.ReadAllText(cache).Contains("etag-a-1");
+                bool noTokenOnDisk = File.Exists(cache) && !File.ReadAllText(cache).ToLowerInvariant().Contains("token");
+                d += "first=" + first;
+                GitHubApiCacheV169.ResetMemoryForTest();
+                mode = 1;
+                int st;
+                string r2 = GitHubApiCacheV169.GetString(urlA, 15000, out st);
+                bool hit304 = r2 == bodyA && st == 200 && seenInm.Count == 2 && seenInm[1] == "\"etag-a-1\"" && GitHubApiCacheV169.NotModifiedHits == 1;
+                d += " inm2=" + (seenInm.Count > 1 ? seenInm[1] : "-") + " hit304=" + hit304 + " st=" + st;
+                mode = 2;
+                string r3 = GitHubApiCacheV169.GetString(urlA);
+                bool fb403 = r3 == bodyA && GitHubApiCacheV169.RateLimitFallbacks == 1;
+                mode = 3;
+                string r4 = GitHubApiCacheV169.GetString(urlA);
+                bool fb429 = r4 == bodyA && GitHubApiCacheV169.RateLimitFallbacks == 2;
+                d += " fb403=" + fb403 + " fb429=" + fb429;
+                mode = 2;
+                bool threw = false; string msg = "";
+                try { GitHubApiCacheV169.GetString(urlB); } catch (Exception ex) { threw = true; msg = ex.Message; }
+                bool friendly = threw && msg == GitHubApiCacheV169.RateLimitMessage && GitHubApiCacheV169.LastNotice == GitHubApiCacheV169.RateLimitMessage;
+                d += " uncached403Throws=" + threw;
+                bool routed = GitHubApiCacheV169.IsGitHubApi(urlA) && !GitHubApiCacheV169.IsGitHubApi("https://gamebanana.com/apiv11/x");
+                check("51. v1.6.9 GitHub API ETag caching: the first 200 response stores its ETag and body in github_etag_cache.json; after a restart the next request sends If-None-Match and a 304 Not Modified returns the cached body; HTTP 403 and 429 rate-limit responses fall back to the last cached response; a rate-limited request with no cached response throws the friendly rate-limit notice",
+                    first && noTokenOnDisk && hit304 && fb403 && fb429 && friendly && routed, d);
+            }
+            catch (Exception ex) { check("51. v1.6.9 GitHub API ETag caching", false, ex.ToString()); }
+            finally
+            {
+                GitHubApiCacheV169.TransportForTest = prevTransport;
+                GitHubApiCacheV169.OverridePathForTest = prevPath;
+                GitHubApiCacheV169.ResetMemoryForTest();
+            }
+        }
 }
 }

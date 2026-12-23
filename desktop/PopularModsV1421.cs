@@ -103,6 +103,7 @@ namespace SwitchAutoUpdater
         {
             HttpCalls++;
             if (HttpHook != null) return HttpHook(url);
+            if (github && GitHubApiCacheV169.IsGitHubApi(url)) return GitHubApiCacheV169.GetString(url, 15000);   // v1.6.9
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;

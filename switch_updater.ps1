@@ -265,15 +265,54 @@ function Compare-Versions {
 
 function Get-LatestRelease {
     param([string]$Repo)
-    $headers = @{ 'User-Agent' = 'SwitchAutoUpdater'; 'Accept' = 'application/vnd.github+json' }
+    # v1.6.9: ETag / If-None-Match conditional request + persistent cache (github_etag_cache.json next to ui_prefs.json,
+    # same format as the desktop app). A 304 Not Modified does not count against the unauthenticated rate limit; when GitHub
+    # answers 403/429 for rate limiting, the last cached response is used. Optional token: GITHUB_TOKEN env var or "github_token" in ui_prefs.json (never logged).
+    $url = "https://api.github.com/repos/$Repo/releases/latest"
+    $cacheFile = Join-Path $PSScriptRoot 'github_etag_cache.json'
+    $cache = $null
+    try { if (Test-Path $cacheFile) { $cache = Get-Content -Raw -Path $cacheFile -Encoding UTF8 | ConvertFrom-Json } } catch { $cache = $null }
+    if ($null -eq $cache -or $null -eq $cache.entries) { $cache = [pscustomobject]@{ entries = [pscustomobject]@{} } }
+    $entry = $null
+    try { $entry = $cache.entries.$url } catch {}
+    $req = [System.Net.HttpWebRequest]::Create($url)
+    $req.Method = 'GET'; $req.UserAgent = 'SwitchAutoUpdater'; $req.Accept = 'application/vnd.github+json'; $req.Timeout = 20000
+    $req.AutomaticDecompression = [System.Net.DecompressionMethods]::GZip -bor [System.Net.DecompressionMethods]::Deflate
+    if ($null -ne $entry -and $entry.etag) { $req.Headers.Add('If-None-Match', [string]$entry.etag) }
+    $tok = $env:GITHUB_TOKEN
+    if (-not $tok) { try { $pf = Join-Path $PSScriptRoot 'ui_prefs.json'; if (Test-Path $pf) { $tok = ((Get-Content -Raw -Path $pf -Encoding UTF8 | ConvertFrom-Json).github_token) } } catch {} }
+    if ($tok) { $req.Headers.Add('Authorization', 'Bearer ' + ([string]$tok).Trim()) }
+    $resp = $null; $code = 0; $errMsg = ''
     try {
-        $r = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 20
-        return [pscustomobject]@{ Ok = $true; Tag = [string]$r.tag_name; Url = [string]$r.html_url; Error = '' }
+        try { $resp = [System.Net.HttpWebResponse]$req.GetResponse() } catch [System.Net.WebException] { $resp = $_.Exception.Response; $errMsg = $_.Exception.Message; if ($null -eq $resp) { throw } }
+        $code = [int]$resp.StatusCode
+        $body = ''
+        $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+        try { $body = $sr.ReadToEnd() } finally { $sr.Dispose() }
+        $etag = [string]$resp.Headers['ETag']; $remaining = [string]$resp.Headers['X-RateLimit-Remaining']
     } catch {
-        $code = ''
-        try { $code = [int]$_.Exception.Response.StatusCode } catch {}
-        return [pscustomobject]@{ Ok = $false; Tag = ''; Url = "https://github.com/$Repo/releases"; Error = ("HTTP $code " + $_.Exception.Message).Trim() }
+        $code = 0; $errMsg = $_.Exception.Message; $body = ''; $etag = ''; $remaining = ''
+    } finally { if ($null -ne $resp) { $resp.Close() } }
+    $json = $null
+    if ($code -eq 200) {
+        $json = $body
+        if ($etag) {
+            try {
+                $newEntry = [pscustomobject]@{ etag = $etag; body = $body; saved = [DateTime]::UtcNow.Ticks }
+                if ($cache.entries.PSObject.Properties[$url]) { $cache.entries.$url = $newEntry } else { $cache.entries | Add-Member -NotePropertyName $url -NotePropertyValue $newEntry }
+                $tmp = "$cacheFile.tmp"
+                [System.IO.File]::WriteAllText($tmp, ($cache | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+                Move-Item -Force -Path $tmp -Destination $cacheFile
+            } catch {}
+        }
+    } elseif (($code -eq 304 -or $code -eq 429 -or ($code -eq 403 -and ($remaining -eq '0' -or $body -match 'rate limit'))) -and $null -ne $entry -and $entry.body) {
+        $json = [string]$entry.body
     }
+    if ($null -ne $json) {
+        try { $r = $json | ConvertFrom-Json; return [pscustomobject]@{ Ok = $true; Tag = [string]$r.tag_name; Url = [string]$r.html_url; Error = '' } } catch {}
+    }
+    if ($code -eq 403 -or $code -eq 429) { $errMsg = 'GitHub API rate limit reached and no cached response is available yet. Try again later, or set GITHUB_TOKEN.' }
+    return [pscustomobject]@{ Ok = $false; Tag = ''; Url = "https://github.com/$Repo/releases"; Error = ("HTTP $code " + $errMsg).Trim() }
 }
 
 

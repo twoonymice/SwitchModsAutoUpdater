@@ -54,11 +54,7 @@ namespace SwitchAutoUpdater
             if (ReleaseJsonHookForTest != null) return ReleaseJsonHookForTest(repo) ?? "";
             try
             {
-                System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
-                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://api.github.com/repos/" + repo + "/releases/latest");
-                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion; req.Timeout = 20000;
-                req.Accept = "application/vnd.github+json";
-                using (var r = req.GetResponse()) using (var sr = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
+                return GitHubApiCacheV169.GetString("https://api.github.com/repos/" + repo + "/releases/latest", 20000);   // v1.6.9
             }
             catch { return ""; }
         }

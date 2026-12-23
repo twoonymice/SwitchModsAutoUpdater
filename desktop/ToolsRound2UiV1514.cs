@@ -221,7 +221,7 @@ namespace SwitchAutoUpdater
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 string json;
-                using (var wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "SwitchModsAutoUpdater"; json = wc.DownloadString(VgmstreamV1514.ReleaseApi); }
+                json = GitHubApiCacheV169.GetString(VgmstreamV1514.ReleaseApi);   // v1.6.9
                 string url = VgmstreamV1514.FindWin64Asset(json);
                 if (url.Length == 0) return "Could not find vgmstream-win64.zip in the latest vgmstream release.";
                 string dir = VgmstreamV1514.ToolsDir(); Directory.CreateDirectory(dir);

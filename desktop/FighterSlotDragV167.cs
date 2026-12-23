@@ -66,6 +66,19 @@ namespace SwitchAutoUpdater
         public static int FighterDragFeedbackCountV168;
         public static int FighterCardsBuiltV168, FighterDropTargetsWiredV168;   // v1.6.8: number of drags that installed the hand-cursor GiveFeedback handler
 
+        static List<System.Windows.Controls.Primitives.ButtonBase> FindButtonsV169(DependencyObject root)
+        {
+            var list = new List<System.Windows.Controls.Primitives.ButtonBase>();
+            if (root == null) return list;
+            var bb = root as System.Windows.Controls.Primitives.ButtonBase;
+            if (bb != null) list.Add(bb);
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++) list.AddRange(FindButtonsV169(VisualTreeHelper.GetChild(root, i)));
+            if (n == 0 && root is ContentControl && ((ContentControl)root).Content is DependencyObject && !(((ContentControl)root).Content is string))
+                list.AddRange(FindButtonsV169((DependencyObject)((ContentControl)root).Content));
+            return list;
+        }
+
         static bool IsInsideV167(DependencyObject d, Func<DependencyObject, bool> match, DependencyObject stopAt)
         {
             while (d != null)
@@ -104,8 +117,10 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 4, 0, 0),
                 ToolTip = FighterDragTooltipV167
             };
-            // v1.6.8 layout: status badge on top (full width), thumbnail + action buttons + grip in the middle,
-            // mod name underneath (full width, wraps) so nothing is squeezed or cut off.
+            // v1.6.9 layout: status badge on top (full width), the middle section is filled entirely by the large
+            // thumbnail preview, mod name underneath (full width, wraps), then a bottom row of readable action buttons
+            // (Swap... / Disable|Enable / Uninstall). v1.6.8 put the buttons + grip beside the thumbnail, where the
+            // narrow slot column squeezed them into three blank squares.
             var outer = new DockPanel { LastChildFill = true };
             var stack = new StackPanel { Tag = "FighterSlotCardStackV168" };
             foreach (var el in new FrameworkElement[] { labels, buttonsRow })
@@ -138,21 +153,8 @@ namespace SwitchAutoUpdater
                 stack.Children.Add(badgeEl);
             }
 
-            // middle row: thumbnail (with hover preview overlay) | buttons | grip
-            var mid = new DockPanel { LastChildFill = true, Tag = "FighterSlotCardMiddleV168" };
-            var grip = new TextBlock
-            {
-                Text = "⠿",
-                FontSize = 16,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xB8)),
-                Cursor = Cursors.Hand,
-                ToolTip = FighterDragTooltipV167,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(4, 0, 1, 0),
-                Tag = "FighterSlotDragHandleV167"
-            };
-            DockPanel.SetDock(grip, Dock.Right);
-            mid.Children.Add(grip);
+            // middle: only the large thumbnail (with hover preview overlay); whole card stays draggable
+            var mid = new Grid { Tag = "FighterSlotCardMiddleV168" };
 
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = FighterThumbTooltipV167;
@@ -174,7 +176,13 @@ namespace SwitchAutoUpdater
             var oldDc = thumb.Parent as Decorator;
             if (oldDc != null) oldDc.Child = null;
             // v1.6.8: hover darken + centered vector eye icon signals "click to preview".
-            var thumbHost = new Grid { Tag = "FighterSlotThumbHostV168", Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            // v1.6.9: enlarge the thumbnail so it fills the middle section of the card (square, proportional)
+            const double bigThumbV169 = 96;
+            thumb.Width = bigThumbV169; thumb.Height = bigThumbV169;
+            thumb.Margin = new Thickness(0);
+            thumb.HorizontalAlignment = HorizontalAlignment.Center;
+            thumb.Clip = new System.Windows.Media.RectangleGeometry(new Rect(0, 0, bigThumbV169, bigThumbV169), 6, 6);
+            var thumbHost = new Grid { Tag = "FighterSlotThumbHostV168", Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = bigThumbV169, Height = bigThumbV169 };
             thumbHost.Children.Add(thumb);
             var eye = new System.Windows.Shapes.Path
             {
@@ -198,10 +206,7 @@ namespace SwitchAutoUpdater
             thumbHost.Children.Add(hover);
             thumbHost.MouseEnter += (s, ev) => { hover.Visibility = Visibility.Visible; };
             thumbHost.MouseLeave += (s, ev) => { hover.Visibility = Visibility.Collapsed; };
-            DockPanel.SetDock(thumbHost, Dock.Left);
             mid.Children.Add(thumbHost);
-            if (buttonsRow is FrameworkElement) { buttonsRow.VerticalAlignment = VerticalAlignment.Center; buttonsRow.Margin = new Thickness(4, 0, 0, 0); }
-            mid.Children.Add(buttonsRow);
             stack.Children.Add(mid);
 
             if (nameEl != null)
@@ -214,6 +219,23 @@ namespace SwitchAutoUpdater
                 stack.Children.Add(nameEl);
             }
             if (labelsPanel != null && labelsPanel.Children.Count > 0) stack.Children.Add(labels);
+            // v1.6.9: action buttons in a clean bottom row below the mod name, wrapping when the column is narrow
+            if (buttonsRow != null)
+            {
+                var wp = buttonsRow as WrapPanel;
+                if (wp != null) { wp.Orientation = Orientation.Horizontal; wp.HorizontalAlignment = HorizontalAlignment.Center; }
+                buttonsRow.HorizontalAlignment = HorizontalAlignment.Stretch;
+                buttonsRow.Margin = new Thickness(0, 4, 0, 0);
+                System.Windows.Automation.AutomationProperties.SetItemStatus(buttonsRow, "FighterSlotCardActionsV169");
+                foreach (var b in FindButtonsV169(buttonsRow))
+                {
+                    b.Margin = new Thickness(1, 1, 1, 1);
+                    b.Padding = new Thickness(5, 1, 5, 1);
+                    b.MinWidth = 0;
+                    b.FontSize = 10.5;
+                }
+                stack.Children.Add(buttonsRow);
+            }
             outer.Children.Add(stack);
             card.Child = outer;
             FighterCardsBuiltV168++;

@@ -781,12 +781,7 @@ namespace SwitchAutoUpdater
 
         static string DownloadLatestAtmosphereZip(string workDir, Action<string> log)
         {
-            string json;
-            using (var wc = new System.Net.WebClient())
-            {
-                wc.Headers.Add("User-Agent", "SwitchAutoUpdater/" + RemoteSources.AppVersion);
-                json = wc.DownloadString("https://api.github.com/repos/Atmosphere-NX/Atmosphere/releases/latest");
-            }
+            string json = GitHubApiCacheV169.GetString("https://api.github.com/repos/Atmosphere-NX/Atmosphere/releases/latest");   // v1.6.9
             var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
             var root = ser.DeserializeObject(json) as Dictionary<string, object>;
             var assets = root != null && root.ContainsKey("assets") ? root["assets"] as object[] : null;

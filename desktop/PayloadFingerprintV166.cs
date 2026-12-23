@@ -272,7 +272,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(repo)) return "";
             try
             {
-                string json = ""; using (var wc = new System.Net.WebClient()) { wc.Headers.Add("User-Agent", "SwitchAutoUpdater/" + RemoteSources.AppVersion); json = wc.DownloadString("https://api.github.com/repos/" + repo + "/releases/latest"); }
+                string json = ""; json = GitHubApiCacheV169.GetString("https://api.github.com/repos/" + repo + "/releases/latest");   /* v1.6.9 */
                 if (string.IsNullOrEmpty(json)) return "";
                 var m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
                 if (!m.Success) return "";
@@ -491,7 +491,7 @@ namespace SwitchAutoUpdater
             if (Program.SelfTestRunV1422) return File.Exists(cached) ? cached : "";
             try
             {
-                string json = ""; using (var wc = new System.Net.WebClient()) { wc.Headers.Add("User-Agent", "SwitchAutoUpdater/" + RemoteSources.AppVersion); json = wc.DownloadString("https://api.github.com/repos/Atmosphere-NX/Atmosphere/releases/latest"); }
+                string json = ""; json = GitHubApiCacheV169.GetString("https://api.github.com/repos/Atmosphere-NX/Atmosphere/releases/latest");   /* v1.6.9 */
                 if (!string.IsNullOrEmpty(json))
                 {
                     var m = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*fusee\\.bin)\"", RegexOptions.IgnoreCase);

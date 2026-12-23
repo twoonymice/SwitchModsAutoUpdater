@@ -1260,7 +1260,7 @@ namespace SwitchAutoUpdater
                     : "Selected custom payload not found: " + customPayloadPath;
                 return;
             }
-            string p = InjectPayloadCatalog.FindHekate();
+            string p = InjectPayloadCatalog.FindHekate() ?? "";   // v1.6.9: FindHekate returns null when no Hekate payload is downloaded yet (crashed the Start Unmodded wizard on Loaded)
             hekatePayloadText.Text = p.Length > 0
                 ? "Payload ready: " + Path.GetFileName(p) + "  (" + p + ")"
                 : "No Hekate payload downloaded yet. Clicking Inject Hekate will download the latest official Hekate automatically, or pick a local .bin with Browse .bin….";

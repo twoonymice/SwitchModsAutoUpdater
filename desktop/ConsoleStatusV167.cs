@@ -19,17 +19,21 @@ namespace SwitchAutoUpdater
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
         public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
-        // Smash Ball circle measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306.
+        // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
         public const double SmashBallLV168 = 521, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
+        // v1.6.9: glow layer opacity 85% (Eric: glows should stand out a little more than the 0.38 artwork opacity).
+        public const double ConsoleGlowLayerOpacityV169 = 0.85;
         DoubleAnimation consolePulseAnimV168;
         bool consolePulseRunningV168;
         // Kept for compatibility with older test accessors (never shown).
-        TextBlock consoleConnTextV167, consoleRcmTextV167;
+        TextBlock consoleConnTextV167 = null, consoleRcmTextV167 = null;
         bool consoleRcmDetectedV167;
 
-        // Switch screen perimeter measured on bg_switch_mods.jpg (1280x720): x 306..974, y 205..522.
+        // v1.6.9: INNER Switch display (inside the black bezel) measured on bg_switch_mods.jpg (1280x720): x 343..937, y 228..500.
+        // (v1.6.8 used x 306..974, y 205..522, which is the outer edge of the black bezel.)
         public const double ConsoleBgImageWV168 = 1280, ConsoleBgImageHV168 = 720;
-        public const double ConsoleScreenLV168 = 306, ConsoleScreenTV168 = 205, ConsoleScreenRV168 = 974, ConsoleScreenBV168 = 522;
+        public const double ConsoleScreenLV168 = 343, ConsoleScreenTV168 = 228, ConsoleScreenRV168 = 937, ConsoleScreenBV168 = 500;
+        public const double ConsoleScreenRadiusV169 = 3;   // inner display corners are nearly square
 
         public Grid ConsoleStatusOverlayForTestV167 { get { return consoleStatusOverlayV167; } }
         public Border ConsoleScreenBorderForTestV168 { get { return consoleScreenBorderV168; } }
@@ -56,7 +60,7 @@ namespace SwitchAutoUpdater
                     Tag = "ConsoleScreenGlowBorderV168",
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(4),
-                    CornerRadius = new CornerRadius(10),
+                    CornerRadius = new CornerRadius(ConsoleScreenRadiusV169),
                     BorderBrush = new SolidColorBrush(ConsoleRedBrightV168),
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Top,
@@ -91,8 +95,8 @@ namespace SwitchAutoUpdater
 
                 // v1.6.8: glow layer opacity capped by the background artwork opacity, pulsing gently
                 // between ~0.35 * bgOpacity and 1.0 * bgOpacity so it never looks brighter than the background.
-                double bgOp = pageBgImage != null ? pageBgImage.Opacity : 0.38;
-                consoleStatusOverlayV167.Opacity = bgOp;
+                // v1.6.9: glow layer at 85% opacity, pulsing gently between ~0.35 * 0.85 and 0.85.
+                consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;
                 consolePulseAnimV168 = new DoubleAnimation
                 {
                     From = 0.35, To = 1.0, Duration = TimeSpan.FromSeconds(2.4),
@@ -114,17 +118,51 @@ namespace SwitchAutoUpdater
 
                 consoleStatusOverlayV167.SizeChanged += (s, e) => LayoutConsoleScreenBorderV168();
                 bgRoot.SizeChanged += (s, e) => LayoutConsoleScreenBorderV168();
+                if (pageBgImage != null) pageBgImage.SizeChanged += (s, e) => LayoutConsoleScreenBorderV168();   // v1.6.9
 
                 linkText.TargetUpdated += (s, e) => UpdateConsoleStatusV167();
                 var dpd = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock));
-                if (dpd != null && linkText != null) dpd.AddValueChanged(linkText, (s, e) => UpdateConsoleStatusV167());
+                if (dpd != null && linkText != null)
+                {
+                    // v1.6.9: the descriptor keeps a static reference to the handler's target; detach on close so closed windows can be collected.
+                    EventHandler onLinkTextV169 = (s, e) => UpdateConsoleStatusV167();
+                    var linkTextV169 = linkText;
+                    dpd.AddValueChanged(linkTextV169, onLinkTextV169);
+                    Closed += (cs169, ce169) => { try { dpd.RemoveValueChanged(linkTextV169, onLinkTextV169); } catch { } };
+                }
                 UpdateConsoleStatusV167();
                 LayoutConsoleScreenBorderV168();
             }
             catch { }
         }
 
-        // Maps the measured screen rectangle through the UniformToFill transform of the background image.
+        // v1.6.9: WPF Image with Stretch=UniformToFill measures/arranges itself to the *scaled artwork* size (larger than
+        // its slot on the overflowing axis) and, with Stretch alignment, is placed at the TOP-LEFT of its parent Grid; the
+        // overflow is clipped on the right / bottom only. v1.6.8 assumed the overflow was centered, which shifted the glows
+        // up (or left) by half the overflow. Read the artwork element's real rendered bounds instead of assuming.
+        internal void GetConsoleBgMappingV169(out double scale, out double ox, out double oy)
+        {
+            double vw = consoleStatusOverlayV167 != null ? consoleStatusOverlayV167.ActualWidth : 0;
+            double vh = consoleStatusOverlayV167 != null ? consoleStatusOverlayV167.ActualHeight : 0;
+            scale = Math.Max(vw / ConsoleBgImageWV168, vh / ConsoleBgImageHV168);
+            ox = 0; oy = 0;
+            try
+            {
+                if (pageBgImage != null && consoleStatusOverlayV167 != null && pageBgImage.ActualWidth > 0 && pageBgImage.ActualHeight > 0)
+                {
+                    var src = pageBgImage.Source as System.Windows.Media.Imaging.BitmapSource;
+                    double iw = src != null && src.Width > 0 ? src.Width : ConsoleBgImageWV168;
+                    double ih = src != null && src.Height > 0 ? src.Height : ConsoleBgImageHV168;
+                    // UniformToFill keeps aspect: the rendered artwork scale is the larger of the element's two axis scales.
+                    scale = Math.Max(pageBgImage.ActualWidth / iw, pageBgImage.ActualHeight / ih);
+                    Point o = pageBgImage.TranslatePoint(new Point(0, 0), consoleStatusOverlayV167);
+                    ox = o.X; oy = o.Y;
+                }
+            }
+            catch { ox = 0; oy = 0; }
+        }
+
+        // Maps the measured screen rectangle through the actual UniformToFill placement of the background image.
         internal void LayoutConsoleScreenBorderV168()
         {
             try
@@ -132,12 +170,12 @@ namespace SwitchAutoUpdater
                 if (consoleStatusOverlayV167 == null || consoleScreenBorderV168 == null) return;
                 double vw = consoleStatusOverlayV167.ActualWidth, vh = consoleStatusOverlayV167.ActualHeight;
                 if (vw <= 0 || vh <= 0) return;
-                double scale = Math.Max(vw / ConsoleBgImageWV168, vh / ConsoleBgImageHV168);
-                double ox = (vw - ConsoleBgImageWV168 * scale) / 2, oy = (vh - ConsoleBgImageHV168 * scale) / 2;
+                double scale, ox, oy;
+                GetConsoleBgMappingV169(out scale, out ox, out oy);
                 consoleScreenBorderV168.Margin = new Thickness(ox + ConsoleScreenLV168 * scale, oy + ConsoleScreenTV168 * scale, 0, 0);
                 consoleScreenBorderV168.Width = (ConsoleScreenRV168 - ConsoleScreenLV168) * scale;
                 consoleScreenBorderV168.Height = (ConsoleScreenBV168 - ConsoleScreenTV168) * scale;
-                consoleScreenBorderV168.CornerRadius = new CornerRadius(Math.Max(4, 10 * scale));
+                consoleScreenBorderV168.CornerRadius = new CornerRadius(Math.Max(2, ConsoleScreenRadiusV169 * scale));
                 consoleScreenBorderV168.BorderThickness = new Thickness(Math.Max(2, 4 * scale));
                 if (consoleSmashBallBorderV168 != null)
                 {
@@ -173,7 +211,7 @@ namespace SwitchAutoUpdater
                     var ds = b.Effect as DropShadowEffect;
                     if (ds != null) ds.Color = glow;
                 }
-                if (pageBgImage != null) consoleStatusOverlayV167.Opacity = pageBgImage.Opacity;
+                consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;   // v1.6.9
                 // Switch Mods page: Switch screen border. Smash Mods page: Smash Ball perimeter.
                 consoleStatusOverlayV167.Visibility = Visibility.Visible;
                 consoleScreenBorderV168.Visibility = smash ? Visibility.Collapsed : Visibility.Visible;

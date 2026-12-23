@@ -48,6 +48,7 @@ namespace SwitchAutoUpdater
         static byte[] HttpBytes(string url)
         {
             if (HttpBytesHookForTest != null) return HttpBytesHookForTest(url);
+            if (GitHubApiCacheV169.IsGitHubApi(url)) return GitHubApiCacheV169.GetBytes(url, 30000);   // v1.6.9
             try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;

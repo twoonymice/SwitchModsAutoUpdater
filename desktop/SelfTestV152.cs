@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.6.8 (1.6.8.0)",
-                RemoteSources.AppVersion == "1.6.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.8.0",
+            check("1. App version is 1.6.9 (1.6.9.0)",
+                RemoteSources.AppVersion == "1.6.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.9.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------
@@ -432,7 +432,6 @@ namespace SwitchAutoUpdater
                 // SD connected -> visible & enabled
                 core.NoteSd("F:\\"); winEj.ApplyConnMonitorUiForTestV1438(); Pump(winEj);
                 bool visSd = eb != null && eb.Visibility == Visibility.Visible && eb.IsEnabled && IsGreenV155(eb.Background) && IsWhiteV155(eb.Foreground);
-                bool grayOff0 = false;
                 // Busy -> disabled
                 winEj.SetBusyForTestV1438(true); Pump(winEj);
                 bool disabledBusy = eb != null && !eb.IsEnabled && eb.Visibility == Visibility.Visible && IsRedV156(eb.Background);   // v1.5.6: SD + busy = red warning

@@ -25,13 +25,15 @@ namespace SwitchAutoUpdater
         bool bgPromotedV165;          // the user switched to the page that is being preloaded: show its live progress as the foreground progress
         bool bgPendingV165;           // preload requested while the active page scan was still running
         bool bgWaitingForActiveV165;
-        int bgStartsV165, bgRestartsV165, bgPromotionsV165, bgCompletionsV165;
+        int bgStartsV165, bgRestartsV165 = 0, bgPromotionsV165, bgCompletionsV165;
         readonly List<int> bgPctHistoryV165 = new List<int>();
         readonly List<string> bgTraceV165 = new List<string>();
         bool bgTestEnabledV165;
         internal Func<ISwitchFs> BgSourceHookForTestV165;          // isolated test SD
         internal Action<ScanResult> BgAfterLocalScanHookForTestV165; // lets tests slow the local phase
         internal Action<DetectedComponent> BgBeforeResolveHookForTestV165; // lets tests slow remote lookups
+        internal Func<bool> BgHoldFinishForTestV169;   // v1.6.9 test-only: hold completion so the mid-preload page switch is deterministic
+        bool bgClosedV169;
 
         bool BgAllowedV165 { get { return (!isTestMode && !Program.SelfTestRunV1422) || bgTestEnabledV165; } }
         static string PageNameV165(AppPage p) { return p == AppPage.Smash ? "Smash Mods" : "Switch Mods"; }
@@ -115,6 +117,7 @@ namespace SwitchAutoUpdater
 
         void ScheduleBgPreloadV165()
         {
+            if (bgClosedV169) return;   // v1.6.9
             if (!bgPendingV165 || bgWaitingForActiveV165) return;
             bgWaitingForActiveV165 = true;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
@@ -212,6 +215,8 @@ namespace SwitchAutoUpdater
                 try { pr = ProgressiveRowBuilder.Build(scan, known, log, opt); }
                 catch (Exception ex) { log.Add("Background progressive load failed: " + ex.Message); pr = new ProgressiveBuildResult { Rows = ReleaseChecker.BuildRows(scan, known, true, log) }; }
                 if (token.IsCancellationRequested || pr.Cancelled) return;
+                while (BgHoldFinishForTestV169 != null && BgHoldFinishForTestV169() && !token.IsCancellationRequested) Thread.Sleep(20);   // v1.6.9 test-only
+                if (token.IsCancellationRequested) return;
                 try { if (cv != null) CompatEvaluator.Apply(pr.Rows, scan, cv, true); } catch { }
                 var finalRows = pr.Rows;
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -258,6 +263,17 @@ namespace SwitchAutoUpdater
             }
             // If the user switched pages meanwhile, the (new) other page may still need preloading.
             if (ok) { bgPendingV165 = true; ScheduleBgPreloadV165(); }
+        }
+
+        // v1.6.9: stop the background preload when the main window closes so no worker keeps scanning or posting to a closed dispatcher.
+        internal void StopBgPreloadOnCloseV169()
+        {
+            bgClosedV169 = true;
+            bgPendingV165 = false;
+            if (bgCtsV165 != null) { try { bgCtsV165.Cancel(); } catch { } }
+            bgGenV165++;
+            bgRunningV165 = false;
+            bgPromotedV165 = false;
         }
 
         internal void CancelBgPreloadV165(string why, bool clearRows)

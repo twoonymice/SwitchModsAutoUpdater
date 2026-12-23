@@ -142,14 +142,7 @@ namespace SwitchAutoUpdater
         static string Fetch(string query)
         {
             if (FetchHook != null) return FetchHook(query);
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var req = (HttpWebRequest)WebRequest.Create(SearchUrl(query));
-            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-            req.Accept = "application/vnd.github+json";
-            req.Timeout = 15000; req.ReadWriteTimeout = 15000;
-            using (var resp = (HttpWebResponse)req.GetResponse())
-            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                return sr.ReadToEnd();
+            return GitHubApiCacheV169.GetString(SearchUrl(query), 15000);   // v1.6.9
         }
 
         // Never throws: network / rate-limit problems come back as Error text.

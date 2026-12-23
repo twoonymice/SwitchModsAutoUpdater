@@ -303,6 +303,24 @@ namespace SwitchAutoUpdater
         }
 
         // ---------- 2. Fighter slots ----------
+        // v1.6.9: index of the saved last-selected fighter in the dropdown, or 0 (first fighter) if none saved / not in this scan.
+        bool fighterRestoringV169;   // v1.6.9: true while the saved fighter is being restored (don't rewrite the saved value)
+        internal static int SavedFighterIndexV169(ComboBox combo)
+        {
+            try
+            {
+                string saved = (UiPrefsV166.LastFighterSlotsFighterV169 ?? "").Trim();
+                if (saved.Length == 0 || combo == null) return 0;
+                for (int i = 0; i < combo.Items.Count; i++)
+                {
+                    var fc = combo.Items[i] as FighterChoiceV167;
+                    if (fc != null && string.Equals(fc.Codename, saved, StringComparison.OrdinalIgnoreCase)) return i;
+                }
+            }
+            catch { }
+            return 0;
+        }
+
         internal Window BuildFighterSlotsDialogV1514()
         {
             DockPanel body;
@@ -538,7 +556,12 @@ namespace SwitchAutoUpdater
             };
             ComboBox arcFighterComboV166;
             top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => rebuild(), out arcFighterComboV166));
-            combo.SelectionChanged += (s, e) => rebuild();
+            combo.SelectionChanged += (s, e) =>
+            {
+                // v1.6.9: remember the fighter the user picked (persisted in ui_prefs.json).
+                try { var selV169 = combo.SelectedItem as FighterChoiceV167; if (!fighterRestoringV169 && selV169 != null && !string.IsNullOrEmpty(selV169.Codename)) UiPrefsV166.LastFighterSlotsFighterV169 = selV169.Codename; } catch { }
+                rebuild();
+            };
             // v1.6.2: open instantly; scan the fighter list on a background thread after the window is rendered.
             if (root.Length > 0)
             {
@@ -550,7 +573,7 @@ namespace SwitchAutoUpdater
                         fighters = fs;
                         foreach (var f in fighters) { var fcV167 = new FighterChoiceV167 { Codename = f, Name = FighterSlotsV1514.DisplayName(f) + " (" + f + ")" }; combo.Items.Add(fcV167); LoadFighterStockIconV167(fcV167, root); }   // v1.6.7 stock icon
                         status.Text = fighters.Count + " fighter(s) with slot mods.";
-                        if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+                        if (combo.Items.Count > 0) { fighterRestoringV169 = true; try { combo.SelectedIndex = SavedFighterIndexV169(combo); } finally { fighterRestoringV169 = false; } }   // v1.6.9: restore last-selected fighter, else first
                         win.Tag = "ToolLoadV162:ready";
                     }, ex => { status.Text = "Could not load fighter slots: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
                 });

@@ -180,9 +180,9 @@ namespace SwitchAutoUpdater
         public const string UnsafeSdRemovalTipV154 = "SD card disconnected — tip: use ⏏ Safely Eject SD Card (or Windows Safely Remove) before unplugging to help prevent Switch SD card corruption.";
 
         DockPanel connRowV156;
-        Grid connTopRowV1514;
+        Grid connTopRowV1514 = null;
         internal Grid ConnTopRowForTestV1514 { get { return connTopRowV1514; } }
-        Grid connTopWrapV1514;
+        Grid connTopWrapV1514 = null;
         internal Grid ConnTopWrapForTestV1514 { get { return connTopWrapV1514; } }
         Panel connDetailsStackV1514;   // v1.5.14: right header status details stack holding the connection status on top
         internal Panel ConnDetailsStackForTestV1514 { get { return connDetailsStackV1514; } }

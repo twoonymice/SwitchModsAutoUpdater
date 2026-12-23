@@ -254,12 +254,12 @@ namespace SwitchAutoUpdater
 namespace SwitchAutoUpdater
 {
     // v1.6.4: offline RCM panel - three giant green buttons side by side:
-    //   [Inject Hekate USB SD Tool / (Recommended. Access SD card via USB for fastest app connection)]
+    //   [Inject Hekate USB SD Tool / (Recommended. Access SD card via USB for immediate app connection)]
     //   [Inject Hekate / (Standard)]  [Inject Custom Payload]
     public partial class MainWindow
     {
         public const string UsbSdToolLabelV164 = "Inject Hekate USB SD Tool";
-        public const string UsbSdToolSubtitleV164 = "(Recommended. Access SD card via USB for fastest app connection)";
+        public const string UsbSdToolSubtitleV164 = "(Recommended. Access SD card via USB for immediate app connection)";
         public const string StandardHekateLabelV164 = "Inject Hekate";
         public const string StandardHekateSubtitleV164 = "(Standard)";
         public const string CustomPayloadLabelV164 = "Inject Custom Payload";
