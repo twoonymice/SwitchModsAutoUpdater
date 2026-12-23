@@ -44,6 +44,7 @@ namespace SwitchAutoUpdater
             TestV168CloseWarningOnlyDuringWrites(Path.Combine(tmp, "v168_close"));
             TestV169RememberLastFighter(Path.Combine(tmp, "v169_last_fighter"));
             TestV169GitHubEtagCache(Path.Combine(tmp, "v169_github_etag"));
+            TestV1610StarterEssentialsRedesign(Path.Combine(tmp, "v1610_starter"));
         }
 
         // Check 32: 6-Tab Settings + Create emuMMC Walkthrough + SD Health Check emuMMC Guide button
@@ -1767,6 +1768,179 @@ namespace SwitchAutoUpdater
                 GitHubApiCacheV169.TransportForTest = prevTransport;
                 GitHubApiCacheV169.OverridePathForTest = prevPath;
                 GitHubApiCacheV169.ResetMemoryForTest();
+            }
+        }
+
+        // Checks 52-55: v1.6.10 Starter Essentials Kit redesign — 2 target options (current connection with dynamic label + local
+        // output folder), Recommended vs Optional checklist, checked items drive the install plan, background auto-scan.
+        static void WaitStarterV1610(StarterDialog d, int maxMs)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Pump(d);
+            while (sw.ElapsedMilliseconds < maxMs && d.ScanBusyForTestV1610) { Pump(d); System.Threading.Thread.Sleep(15); }
+            for (int i = 0; i < 4; i++) { Pump(d); d.UpdateLayout(); }
+        }
+
+        static void TestV1610StarterEssentialsRedesign(string tmp)
+        {
+            var prevCand = StarterDialog.CandidateDrivesOverrideForTest;
+            int prevConnDelay = StarterDialog.ConnectionDetectDelayMsForTest;
+            int prevScanDelay = StarterDialog.ScanDelayMsForTest;
+            bool prevSkip = StarterDialog.SkipTargetScanForTest;
+            StarterDialog dlg = null;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string sdRoot = Path.Combine(tmp, "sd_usb");
+                Directory.CreateDirectory(Path.Combine(sdRoot, "atmosphere"));
+                WB(Path.Combine(sdRoot, "atmosphere", "package3"), 32, 3);   // Atmosphère already installed -> not pre-checked
+                string outFolder = Path.Combine(tmp, "local_out");
+                StarterDialog.CandidateDrivesOverrideForTest = () => new List<string>();
+
+                // ---- 52: offline -> exactly 2 options, "(No Switch connected)", defaults to Local output folder, no Scan Target button
+                dlg = new StarterDialog(null, () => null, l => { });
+                dlg.FolderBoxForTestV1610.Text = outFolder;
+                Hide(dlg);
+                var swOpen = System.Diagnostics.Stopwatch.StartNew();
+                dlg.Show();
+                swOpen.Stop();
+                long openMs = swOpen.ElapsedMilliseconds;
+                WaitStarterV1610(dlg, 20000);
+                var radios = dlg.TargetOptionsForTestV1610;
+                string curLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                string foldLabel = Convert.ToString(dlg.FolderOptionForTestV1610.Content);
+                bool two = radios.Count == 2 && radios.Contains(dlg.CurrentOptionForTestV1610) && radios.Contains(dlg.FolderOptionForTestV1610);
+                bool offlineLbl = curLabel == StarterDialog.NoSwitchConnectedLabel && !dlg.CurrentOptionForTestV1610.IsEnabled;
+                bool folderDefault = dlg.FolderOptionForTestV1610.IsChecked == true && dlg.CurrentOptionForTestV1610.IsChecked != true;
+                bool noScanBtn = !dlg.HasScanTargetButtonForTestV1610;
+                var ch = dlg.ChosenForTestV1610;
+                bool scannedFolder = ch != null && ch.Kind == "folder" && dlg.ChecksForTestV1610.Count > 0;
+                check("52. v1.6.10 Starter Essentials target picker has exactly 2 options: 'Install over current connection (...)' + 'Local output folder'; offline shows '(No Switch connected)', disables option 1 and defaults to Local output folder; standalone 'Scan Target' button removed; target auto-scanned on open",
+                    two && offlineLbl && folderDefault && noScanBtn && foldLabel.StartsWith("Local output folder") && scannedFolder,
+                    "radios=" + radios.Count + " current='" + curLabel + "' enabled1=" + dlg.CurrentOptionForTestV1610.IsEnabled + " folderChecked=" + folderDefault + " noScanTargetBtn=" + noScanBtn + " chosen=" + (ch != null ? ch.Describe : "null") + " items=" + dlg.ChecksForTestV1610.Count + " openMs=" + openMs);
+                dlg.Close(); dlg = null;
+
+                // ---- 53: dynamic current-connection labels (USB / SD and Wi-Fi FTP) and auto-select when connected
+                dlg = new StarterDialog(null, () => new LocalSdFs(sdRoot), l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_sd");
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                string sdLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                string expectSd = StarterDialog.CurrentConnectionPrefix + " (USB / SD — " + sdRoot.TrimEnd('\\') + ")";
+                bool sdOk = sdLabel.StartsWith(StarterDialog.CurrentConnectionPrefix + " (USB / SD — ") && sdLabel.EndsWith(")") && dlg.CurrentOptionForTestV1610.IsChecked == true && dlg.CurrentOptionForTestV1610.IsEnabled;
+                var chSd = dlg.ChosenForTestV1610;
+                bool sdChosen = chSd != null && chSd.Kind == "sd";
+                dlg.Close(); dlg = null;
+
+                StarterDialog.SkipTargetScanForTest = true;   // label only: never contact a network target
+                dlg = new StarterDialog(null, () => new FtpFs("192.168.137.194", 5000, null), l => { });
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                string ftpLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                bool ftpOk = ftpLabel == StarterDialog.CurrentConnectionPrefix + " (Wi-Fi FTP — 192.168.137.194)" && dlg.CurrentOptionForTestV1610.IsChecked == true;
+                dlg.Close(); dlg = null;
+                StarterDialog.SkipTargetScanForTest = false;
+
+                // mounted blank/stock SD fallback when the app has no active connection
+                string blank = Path.Combine(tmp, "blank_card");
+                Directory.CreateDirectory(blank);
+                StarterDialog.CandidateDrivesOverrideForTest = () => new List<string> { blank + "\\" };
+                dlg = new StarterDialog(null, () => null, l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_blank");
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                string blankLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                bool blankOk = blankLabel.StartsWith(StarterDialog.CurrentConnectionPrefix + " (USB / SD — ") && dlg.CurrentOptionForTestV1610.IsEnabled && dlg.CurrentOptionForTestV1610.IsChecked == true;
+                dlg.Close(); dlg = null;
+                StarterDialog.CandidateDrivesOverrideForTest = () => new List<string>();
+                check("53. v1.6.10 'Install over current connection' shows the active connection dynamically: '(USB / SD — <drive>)' for a plugged-in / USB-mounted SD card (also a mounted blank card when the app is offline) and '(Wi-Fi FTP — <ip>)' over Wi-Fi, and is auto-selected when a Switch is connected",
+                    sdOk && sdChosen && ftpOk && blankOk,
+                    "sd='" + sdLabel + "' sdChosen=" + sdChosen + " ftp='" + ftpLabel + "' blank='" + blankLabel + "' expectSd='" + expectSd + "'");
+
+                // ---- 54: checklist Recommended vs Optional (Switch kit all Recommended, no Smash-only mods; Smash kit core + optional)
+                dlg = new StarterDialog(null, () => null, l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_list");
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                var swDefs = StarterEssentials.Definitions();
+                var badges = dlg.RowBadgesForTestV1610;
+                var headers = dlg.SectionHeadersForTestV1610;
+                bool allListed = dlg.ChecksForTestV1610.Count == swDefs.Count && swDefs.All(d => dlg.ChecksForTestV1610.Any(c => c.Value.Id == d.Id));
+                bool allBadged = badges.Count == swDefs.Count && badges.All(b => b.EndsWith("=Recommended") || b.EndsWith("=Optional"));
+                bool recHeader = headers.Any(h => h.StartsWith("Recommended"));
+                bool noSmashOnly = !dlg.ChecksForTestV1610.Any(c => c.Value.Smash || c.Value.Id == "ultimate-latency");
+                bool preCheckedMissingCore = dlg.ChecksForTestV1610.Where(c => c.Value.Core).All(c => c.Key.IsChecked == true);
+                var switchBadges = string.Join(",", badges.ToArray());
+                dlg.Close(); dlg = null;
+
+                var smashDlg = new StarterDialog(null, () => null, l => { }, true);
+                smashDlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_smash");
+                Hide(smashDlg); smashDlg.Show();
+                WaitStarterV1610(smashDlg, 20000);
+                var smashDefs = SmashStarterKit.Definitions();
+                var sBadges = smashDlg.RowBadgesForTestV1610;
+                var sHeaders = smashDlg.SectionHeadersForTestV1610;
+                bool smashAll = smashDlg.ChecksForTestV1610.Count == smashDefs.Count;
+                bool smashRec = sHeaders.Any(h => h.StartsWith("Recommended")) && smashDefs.Where(d => d.Core).All(d => sBadges.Contains(d.Id + "=Recommended"));
+                bool smashOpt = sHeaders.Any(h => h.StartsWith("Optional")) && smashDefs.Where(d => !d.Core).All(d => sBadges.Contains(d.Id + "=Optional"));
+                bool smashOptUnchecked = smashDlg.ChecksForTestV1610.Where(c => !c.Value.Core).All(c => c.Key.IsChecked != true);
+                bool smashTwo = smashDlg.TargetOptionsForTestV1610.Count == 2;
+                string smashBadgeStr = string.Join(",", sBadges.ToArray());
+                smashDlg.Close();
+
+                check("54. v1.6.10 Step 2 checklist lists every Starter Essentials item with Recommended / Optional badges and section headers; the Switch kit stays Switch CFW/system components only (no Smash-only mods such as Ultimate Latency); the Smash Starter Essentials kit (same dialog, Smash Mods page) shows Recommended core + Optional add-ons (Optional unchecked) with the same 2 target options",
+                    allListed && allBadged && recHeader && noSmashOnly && preCheckedMissingCore && smashAll && smashRec && smashOpt && smashOptUnchecked && smashTwo,
+                    "switch=" + switchBadges + " headers=" + string.Join(" / ", headers.ToArray()) + " smash=" + smashBadgeStr + " smashHeaders=" + string.Join(" / ", sHeaders.ToArray()) + " smashTwo=" + smashTwo);
+
+                // ---- 55: unchecking excludes from the install plan; auto-scan on target/folder change runs in the background (open stays instant)
+                StarterDialog.ConnectionDetectDelayMsForTest = 700;
+                StarterDialog.ScanDelayMsForTest = 700;
+                dlg = new StarterDialog(null, () => new LocalSdFs(sdRoot), l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_plan");
+                Hide(dlg);
+                swOpen = System.Diagnostics.Stopwatch.StartNew();
+                dlg.Show();
+                swOpen.Stop();
+                long slowOpenMs = swOpen.ElapsedMilliseconds;
+                bool busyRightAfterOpen = dlg.ScanBusyForTestV1610;
+                WaitStarterV1610(dlg, 20000);
+                bool settled = !dlg.ScanBusyForTestV1610 && dlg.ChosenForTestV1610 != null && dlg.ChosenForTestV1610.Kind == "sd";
+                var before = dlg.SelectedIdsForTestV1610;
+                var atmo = dlg.ChecksForTestV1610.FirstOrDefault(c => c.Value.Id == "atmosphere");
+                bool atmoInstalledUnchecked = atmo.Key != null && atmo.Value.Installed && atmo.Key.IsChecked != true;
+                var hekate = dlg.ChecksForTestV1610.First(c => c.Value.Id == "hekate");
+                hekate.Key.IsChecked = false;
+                var after = dlg.SelectedIdsForTestV1610;
+                bool excluded = before.Contains("hekate") && !after.Contains("hekate") && after.Count == before.Count - 1 && !after.Contains("atmosphere");
+                // switch to Local output folder -> auto re-scan picks the new target
+                dlg.FolderOptionForTestV1610.IsChecked = true;
+                WaitStarterV1610(dlg, 20000);
+                var chFolder = dlg.ChosenForTestV1610;
+                bool rescannedFolder = chFolder != null && chFolder.Kind == "folder";
+                // edit the folder path -> auto re-scan
+                string outFolder2 = Path.Combine(tmp, "local_out_plan2");
+                dlg.FolderBoxForTestV1610.Text = outFolder2;
+                var sw2 = System.Diagnostics.Stopwatch.StartNew();
+                while (sw2.ElapsedMilliseconds < 30000 && !(dlg.ChosenForTestV1610 != null && string.Equals(dlg.ChosenForTestV1610.Root.TrimEnd('\\'), outFolder2.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && !dlg.ScanBusyForTestV1610)) { Pump(dlg); System.Threading.Thread.Sleep(20); }
+                var chFolder2 = dlg.ChosenForTestV1610;
+                bool rescannedFolder2 = chFolder2 != null && chFolder2.Kind == "folder" && string.Equals(chFolder2.Root.TrimEnd('\\'), outFolder2.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                // back to current connection
+                dlg.CurrentOptionForTestV1610.IsChecked = true;
+                WaitStarterV1610(dlg, 20000);
+                bool backSd = dlg.ChosenForTestV1610 != null && dlg.ChosenForTestV1610.Kind == "sd";
+                dlg.Close(); dlg = null;
+                check("55. v1.6.10 Install honours the checklist (unticking an item removes it from the install plan; already-installed items are not pre-checked) and auto-scan runs in the background without blocking dialog open, re-scanning when the target option or local folder path changes",
+                    slowOpenMs < 600 && busyRightAfterOpen && settled && atmoInstalledUnchecked && excluded && rescannedFolder && rescannedFolder2 && backSd,
+                    "slowOpenMs=" + slowOpenMs + " busyAfterOpen=" + busyRightAfterOpen + " settled=" + settled + " before=[" + string.Join(",", before.ToArray()) + "] after=[" + string.Join(",", after.ToArray()) + "] folder=" + rescannedFolder + " folderEdit=" + rescannedFolder2 + " chosen2=" + (chFolder2 != null ? chFolder2.Describe : "null") + " backSd=" + backSd);
+            }
+            catch (Exception ex) { check("52-55. v1.6.10 Starter Essentials redesign", false, ex.ToString()); }
+            finally
+            {
+                try { if (dlg != null) dlg.Close(); } catch { }
+                StarterDialog.CandidateDrivesOverrideForTest = prevCand;
+                StarterDialog.ConnectionDetectDelayMsForTest = prevConnDelay;
+                StarterDialog.ScanDelayMsForTest = prevScanDelay;
+                StarterDialog.SkipTargetScanForTest = prevSkip;
             }
         }
 }
