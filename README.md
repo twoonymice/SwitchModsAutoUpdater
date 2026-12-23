@@ -9,6 +9,23 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.6.8
+
+- **Fighter Slots dropdown shows fighter names again:** in v1.6.7 the stock icons appeared but the fighter names next to them were blank. The name was stored in a field, and WPF bindings can only read properties, so the name binding silently failed. Each item now shows its 22x22 stock icon on the left and the fighter's name (for example `Mario (mario)`, `Pyra (eflame)`, `Sora (trail)`) in light `#F1F5F9` text, both in the closed selection box and in every open dropdown row.
+
+- **Fighter Slots drag cursor:** dragging a mod card always shows the hand cursor, never the "no drop" stop icon.
+- **Fighter Slot card layout:** the Enabled/Disabled status sits above the thumbnail, the thumbnail, action buttons and drag grip sit in the middle, and the full mod name sits below the thumbnail and wraps instead of being cut off.
+- **Thumbnail hover preview hint:** hovering a thumbnail darkens it and shows a centered eye icon to signal that clicking opens the preview.
+- **Stock icons for every fighter:** fixed blank stock icons for folder names that had no icon of their own: `element` (Pyra/Mythra shared folder) now uses the Pyra icon, and `popo` / `nana` (Ice Climbers) use the Ice Climbers icon. Pokemon Trainer's Pokemon also map to the Pokemon Trainer icon. A subtle placeholder shows while an icon loads or if it is unavailable, and the fighter name stays to the right of the icon.
+- **Progress bar for slot moves and swaps:** moving a mod by drag-and-drop or swapping slots with Swap... shows an inline progress bar and status (for example "Moving ModA from c00 -> c02...") while the SD card work runs in the background. The Safely Eject SD Card button reflects the active write, and the conflict dialog still appears afterwards when needed.
+- **Wi-Fi Unsafe warning on + Add Extra Slot:** clicking + Add Extra Slot first asks for confirmation and explains that c08+ slots are Wi-Fi unsafe, with Add Extra Slot Anyway and Cancel.
+- **Remove extra slots:** each extra slot (c08+) card has a small X button in its top-right corner. Empty slots ask "Are you sure you want to remove extra slot cXX?". Occupied slots open a dialog listing the mods with a target slot dropdown and three choices: Move to Selected Slot & Remove, Delete Mod(s) & Remove Slot (deleted mods go to the app's backups folder), and Cancel. Mods are never deleted unless you choose Delete.
+
+- **No false "operation still running" warning when closing the app:** read-only script runs such as Ping Switch Wi-Fi, publishing status to the overlay, and push dry runs no longer count as SD writes. Closing the app now warns only while an actual SD write, push, delete, swap, repair, archive-bit fix or staging operation is running, the same condition that turns Safely Eject SD Card red.
+
+
+- **Background Switch screen status (no text, no icons):** the status lettering is gone. A glowing rounded border now traces the outline of the Switch screen in the background Switch picture and stays aligned with it at any window size. It pulses slowly (over about 2.4 seconds): green while connected over Wi-Fi or SD card, red while not connected. It is not affected by RCM state. On the Smash Mods page, the same pulsing glow traces the outline of the Smash Ball instead. Both glows are capped at the background artwork's own opacity (pulsing gently between about 35% and 100% of it) so they stay subtle.
+
 ## What's new in v1.6.7
 
 ### Seamless looping header status marquee

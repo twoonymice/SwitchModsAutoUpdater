@@ -452,7 +452,7 @@ namespace SwitchAutoUpdater
                         }
                         catch { }
                     }));
-                });
+                }, System.Threading.Tasks.TaskCreationOptions.LongRunning);
             };
             win.ContentRendered += (s2, e2) => startLoadV167();
             return win;

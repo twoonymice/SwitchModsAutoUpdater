@@ -63,6 +63,8 @@ namespace SwitchAutoUpdater
         public static string SlotConflictChoiceForTestV167;    // "others" | "moved" | "keep" | null (show dialog)
         public static Window LastSlotConflictDialogForTestV167;
         public static int SlotConflictDialogsShownV167;
+        public static int FighterDragFeedbackCountV168;
+        public static int FighterCardsBuiltV168, FighterDropTargetsWiredV168;   // v1.6.8: number of drags that installed the hand-cursor GiveFeedback handler
 
         static bool IsInsideV167(DependencyObject d, Func<DependencyObject, bool> match, DependencyObject stopAt)
         {
@@ -102,7 +104,42 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 4, 0, 0),
                 ToolTip = FighterDragTooltipV167
             };
+            // v1.6.8 layout: status badge on top (full width), thumbnail + action buttons + grip in the middle,
+            // mod name underneath (full width, wraps) so nothing is squeezed or cut off.
             var outer = new DockPanel { LastChildFill = true };
+            var stack = new StackPanel { Tag = "FighterSlotCardStackV168" };
+            foreach (var el in new FrameworkElement[] { labels, buttonsRow })
+            {
+                var lp = el != null ? el.Parent as Panel : null;
+                if (lp != null) lp.Children.Remove(el);
+                var ld = el != null ? el.Parent as Decorator : null;
+                if (ld != null) ld.Child = null;
+                var lc = el != null ? el.Parent as ContentControl : null;
+                if (lc != null) lc.Content = null;
+            }
+            var labelsPanel = labels as Panel;
+            FrameworkElement badgeEl = null, nameEl = null;
+            if (labelsPanel != null)
+            {
+                var kids = labelsPanel.Children.Cast<UIElement>().OfType<FrameworkElement>().ToList();
+                badgeEl = kids.FirstOrDefault(k => Convert.ToString(k.Tag).StartsWith("FighterSlotBadge", StringComparison.Ordinal));
+                nameEl = kids.FirstOrDefault(k => !ReferenceEquals(k, badgeEl) && k is TextBlock);
+                if (badgeEl != null) labelsPanel.Children.Remove(badgeEl);
+                if (nameEl != null) labelsPanel.Children.Remove(nameEl);
+            }
+            if (badgeEl != null)
+            {
+                badgeEl.Tag = Convert.ToString(badgeEl.Tag);   // keep enabled/disabled badge tag
+                var bt = badgeEl as TextBlock;
+                if (bt != null) { bt.TextWrapping = TextWrapping.Wrap; bt.TextAlignment = TextAlignment.Center; }
+                badgeEl.HorizontalAlignment = HorizontalAlignment.Stretch;
+                badgeEl.Margin = new Thickness(0, 0, 0, 3);
+                System.Windows.Automation.AutomationProperties.SetItemStatus(badgeEl, "FighterSlotCardStatusV168");
+                stack.Children.Add(badgeEl);
+            }
+
+            // middle row: thumbnail (with hover preview overlay) | buttons | grip
+            var mid = new DockPanel { LastChildFill = true, Tag = "FighterSlotCardMiddleV168" };
             var grip = new TextBlock
             {
                 Text = "⠿",
@@ -115,10 +152,8 @@ namespace SwitchAutoUpdater
                 Tag = "FighterSlotDragHandleV167"
             };
             DockPanel.SetDock(grip, Dock.Right);
-            outer.Children.Add(grip);
+            mid.Children.Add(grip);
 
-            var stack = new StackPanel();
-            var entryRow = new DockPanel();
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = FighterThumbTooltipV167;
             ImageSource preview = ThumbImageV167(thumb);
@@ -138,22 +173,50 @@ namespace SwitchAutoUpdater
             if (oldParent != null) oldParent.Children.Remove(thumb);
             var oldDc = thumb.Parent as Decorator;
             if (oldDc != null) oldDc.Child = null;
-            DockPanel.SetDock(thumb, Dock.Left);
-            entryRow.Children.Add(thumb);
-            foreach (var el in new FrameworkElement[] { labels, buttonsRow })
+            // v1.6.8: hover darken + centered vector eye icon signals "click to preview".
+            var thumbHost = new Grid { Tag = "FighterSlotThumbHostV168", Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            thumbHost.Children.Add(thumb);
+            var eye = new System.Windows.Shapes.Path
             {
-                var lp = el != null ? el.Parent as Panel : null;
-                if (lp != null) lp.Children.Remove(el);
-                var ld = el != null ? el.Parent as Decorator : null;
-                if (ld != null) ld.Child = null;
-                var lc = el != null ? el.Parent as ContentControl : null;
-                if (lc != null) lc.Content = null;
+                Tag = "FighterSlotThumbEyeV168",
+                Data = Geometry.Parse("M1,8 C4,3 12,3 15,8 C12,13 4,13 1,8 Z M8,5.6 A2.4,2.4 0 1 0 8,10.4 A2.4,2.4 0 1 0 8,5.6 Z"),
+                Fill = Brushes.White,
+                Stroke = Brushes.White,
+                StrokeThickness = 0.6,
+                Width = 20, Height = 14, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            var hover = new Border
+            {
+                Tag = "FighterSlotThumbHoverV168",
+                Background = new SolidColorBrush(Color.FromArgb(0x88, 0x00, 0x00, 0x00)),
+                CornerRadius = new CornerRadius(4),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false,
+                Child = eye
+            };
+            thumbHost.Children.Add(hover);
+            thumbHost.MouseEnter += (s, ev) => { hover.Visibility = Visibility.Visible; };
+            thumbHost.MouseLeave += (s, ev) => { hover.Visibility = Visibility.Collapsed; };
+            DockPanel.SetDock(thumbHost, Dock.Left);
+            mid.Children.Add(thumbHost);
+            if (buttonsRow is FrameworkElement) { buttonsRow.VerticalAlignment = VerticalAlignment.Center; buttonsRow.Margin = new Thickness(4, 0, 0, 0); }
+            mid.Children.Add(buttonsRow);
+            stack.Children.Add(mid);
+
+            if (nameEl != null)
+            {
+                var nt = nameEl as TextBlock;
+                if (nt != null) { nt.TextWrapping = TextWrapping.Wrap; nt.TextTrimming = TextTrimming.None; nt.TextAlignment = TextAlignment.Center; }
+                nameEl.HorizontalAlignment = HorizontalAlignment.Stretch;
+                nameEl.Margin = new Thickness(0, 3, 0, 0);
+                System.Windows.Automation.AutomationProperties.SetItemStatus(nameEl, "FighterSlotCardNameV168");
+                stack.Children.Add(nameEl);
             }
-            entryRow.Children.Add(labels);
-            stack.Children.Add(entryRow);
-            stack.Children.Add(buttonsRow);
+            if (labelsPanel != null && labelsPanel.Children.Count > 0) stack.Children.Add(labels);
             outer.Children.Add(stack);
             card.Child = outer;
+            FighterCardsBuiltV168++;
 
             var data = new FighterSlotDragDataV167 { Root = root, Fighter = fighter, Slot = slot, ModName = e.ModName, ModPath = e.ModPath, Enabled = e.Enabled };
             Point start = new Point();
@@ -173,7 +236,17 @@ namespace SwitchAutoUpdater
                 var p = ev.GetPosition(card);
                 if (Math.Abs(p.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(p.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                 armed = false;
+                GiveFeedbackEventHandler fb = (fs, fe) =>
+                {
+                    // v1.6.8: never show the "no drop" (stop) cursor while dragging a mod card.
+                    fe.UseDefaultCursors = false;
+                    Mouse.SetCursor(Cursors.Hand);
+                    fe.Handled = true;
+                };
+                card.GiveFeedback += fb;
+                FighterDragFeedbackCountV168++;
                 try { DragDrop.DoDragDrop(card, new DataObject(FighterSlotsV167.DragFormat, data), DragDropEffects.Move); } catch { }
+                finally { try { card.GiveFeedback -= fb; Mouse.SetCursor(null); } catch { } }
                 try { HideAllDropOverlaysV167(win); } catch { }   // drag ended (dropped or cancelled)
             };
             return card;
@@ -240,6 +313,20 @@ namespace SwitchAutoUpdater
                 else overlay.Visibility = Visibility.Collapsed;
                 ev.Handled = true;
             };
+            DragEventHandler overAny = (s, ev) =>
+            {
+                // v1.6.8: any slot cell accepts the dragged card's format with Move, so the cursor stays a hand / move cursor
+                // (never the stop icon), even over the card's own slot. The drop handler ignores same-slot / other-fighter drops.
+                if (get(ev) == null) return;
+                ev.Effects = DragDropEffects.Move;
+                ev.Handled = true;
+                over(s, ev);
+                ev.Effects = DragDropEffects.Move;
+                ev.Handled = true;
+            };
+            cell.PreviewDragEnter += overAny;
+            FighterDropTargetsWiredV168++;
+            cell.PreviewDragOver += overAny;
             cell.DragEnter += over;
             cell.DragOver += over;
             cell.DragLeave += (s, ev) => { cell.BorderBrush = origBorder; cell.BorderThickness = origThick; overlay.Visibility = Visibility.Collapsed; };
@@ -251,8 +338,187 @@ namespace SwitchAutoUpdater
                 var d = get(ev);
                 if (d == null || string.Equals(d.Slot, slot, StringComparison.OrdinalIgnoreCase)) return;
                 if (!string.Equals(d.Fighter, fighter, StringComparison.OrdinalIgnoreCase)) return;
-                PerformFighterSlotDropV167(win, root, d, slot, setStatus, rebuild, true);
+                // v1.6.8: run the move asynchronously behind the inline progress bar.
+                var dd = d; string tslot = slot;
+                RunFighterSlotWorkV168(win, "Moving " + dd.ModName + " from " + dd.Slot + " \u2192 " + tslot + "\u2026",
+                    () => PerformFighterSlotDropV167(win, root, dd, tslot, null, null, false),
+                    msg =>
+                    {
+                        if (setStatus != null) setStatus(msg);
+                        if (rebuild != null) rebuild();
+                        if (msg == null || !msg.StartsWith("Moved ", StringComparison.Ordinal)) return;
+                        var enabled = FighterSlotsV167.EnabledInSlot(root, dd.Fighter, tslot);
+                        bool movedEnabled = enabled.Any(x => string.Equals(x.ModPath, dd.ModPath, StringComparison.OrdinalIgnoreCase));
+                        if (enabled.Count >= 2 && movedEnabled)
+                            ShowSlotConflictDialogV167(win, root, dd, tslot, enabled, setStatus, rebuild);
+                    },
+                    ex => { if (setStatus != null) setStatus("Move failed: " + ex.Message); });
             };
+        }
+
+
+        // ---------------- v1.6.8: progress bar for slot moves / swaps + Wi-Fi Unsafe warning for extra slots ----------------
+        readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, StackPanel> fighterProgressPanelsV168 = new System.Runtime.CompilerServices.ConditionalWeakTable<Window, StackPanel>();
+        public static int FighterSlotProgressShownCountV168;
+        public static bool FighterSlotProgressLastActiveV168;
+        public static int FighterSlotWorkDelayMsForTestV168;
+        public static string ExtraSlotWarnChoiceForTestV168;   // "add" | "cancel" | null (show dialog)
+        public static int ExtraSlotWarningsShownV168;
+        public static Window LastExtraSlotWarningForTestV168;
+        public static int ExtraSlotRemoveRefusalsV168;
+
+        // "move" | "delete" | "cancel" | null (show dialog). Target slot for "move" from ExtraSlotOccupiedTargetForTestV168.
+        public static string ExtraSlotOccupiedChoiceForTestV168;
+        public static string ExtraSlotOccupiedTargetForTestV168;
+        public static int ExtraSlotOccupiedDialogsShownV168;
+        public static Window LastExtraSlotOccupiedDialogForTestV168;
+
+        internal void ShowOccupiedExtraSlotDialogV168(Window owner, string fighter, string slot, List<FighterSlotEntryV1514> mods, List<string> targets, out string choice, out string target)
+        {
+            ExtraSlotOccupiedDialogsShownV168++;
+            string chosen = "cancel", chosenTarget = targets.Count > 0 ? targets[0] : "c00";
+            var w = new Window
+            {
+                Title = "Remove extra slot " + slot, Width = 560, SizeToContent = SizeToContent.Height, Owner = owner,
+                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+                Background = new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x22)), Tag = "ExtraSlotOccupiedDialogV168", ResizeMode = ResizeMode.NoResize
+            };
+            var sp = new StackPanel { Margin = new Thickness(16) };
+            var title = ToolTextV1514("\u26a0 Extra slot " + slot + " still contains " + mods.Count + " mod(s)", 15, new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x4A)));
+            title.FontWeight = FontWeights.Bold;
+            sp.Children.Add(title);
+            foreach (var m in mods)
+            {
+                var t = ToolTextV1514((m.Enabled ? "[ENABLED] " : "[DISABLED] ") + m.ModName, 12.5, m.Enabled ? Brushes.White : Brushes.Gray);
+                t.TextWrapping = TextWrapping.Wrap;
+                sp.Children.Add(t);
+            }
+            var note = ToolTextV1514("Move the mod(s) to another slot, or delete them, before this extra slot can be removed. Deleted mods are moved to the app's backups folder.", 12, Brushes.LightGray);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 6, 0, 0);
+            sp.Children.Add(note);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            row.Children.Add(ToolTextV1514("Target slot:", 12.5));
+            var cb = new ComboBox { Tag = "ExtraSlotOccupiedTargetV168", Width = 110, Margin = new Thickness(8, 0, 0, 0) };
+            foreach (var t in targets) cb.Items.Add(t);
+            cb.SelectedIndex = 0;
+            row.Children.Add(cb);
+            sp.Children.Add(row);
+            var btns = new WrapPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+            var bMove = ToolBtnV1514("Move to Selected Slot & Remove", () => { chosen = "move"; chosenTarget = Convert.ToString(cb.SelectedItem); try { w.Close(); } catch { } });
+            bMove.Tag = "ExtraSlotOccupiedMoveV168";
+            var bDel = ToolBtnV1514("Delete Mod(s) & Remove Slot", () => { chosen = "delete"; try { w.Close(); } catch { } });
+            bDel.Tag = "ExtraSlotOccupiedDeleteV168";
+            bDel.Background = new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
+            bDel.Foreground = Brushes.White;
+            var bCancel = ToolBtnV1514("Cancel", () => { chosen = "cancel"; try { w.Close(); } catch { } });
+            bCancel.Tag = "ExtraSlotOccupiedCancelV168";
+            btns.Children.Add(bMove); btns.Children.Add(bDel); btns.Children.Add(bCancel);
+            sp.Children.Add(btns);
+            w.Content = sp;
+            LastExtraSlotOccupiedDialogForTestV168 = w;
+            if (ExtraSlotOccupiedChoiceForTestV168 != null)
+            {
+                chosen = ExtraSlotOccupiedChoiceForTestV168;
+                if (!string.IsNullOrEmpty(ExtraSlotOccupiedTargetForTestV168)) chosenTarget = ExtraSlotOccupiedTargetForTestV168;
+            }
+            else if (Program.SelfTestRunV1422) chosen = "cancel";   // never block a self-test on a modal
+            else if (owner != null && owner.IsVisible) w.ShowDialog(); else w.Show();
+            choice = chosen; target = chosenTarget;
+        }
+
+        public static string ExtraSlotRemoveConfirmForTestV168;   // "remove" | "cancel" | null (show dialog)
+        public static int ExtraSlotRemoveConfirmsShownV168;
+        public static Window LastExtraSlotRemoveConfirmForTestV168;
+
+        internal bool ConfirmRemoveExtraSlotV168(Window owner, string slot)
+        {
+            ExtraSlotRemoveConfirmsShownV168++;
+            var w = new Window
+            {
+                Title = "Remove extra slot " + slot, Width = 440, SizeToContent = SizeToContent.Height, Owner = owner,
+                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+                Background = new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x22)), Tag = "ExtraSlotRemoveConfirmV168", ResizeMode = ResizeMode.NoResize
+            };
+            var sp = new StackPanel { Margin = new Thickness(16) };
+            var q = ToolTextV1514("Are you sure you want to remove extra slot " + slot + "?", 14, Brushes.White);
+            q.FontWeight = FontWeights.SemiBold; q.TextWrapping = TextWrapping.Wrap;
+            sp.Children.Add(q);
+            var note = ToolTextV1514("Only empty extra slots can be removed. No SD card files are deleted.", 12, Brushes.LightGray);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 6, 0, 0);
+            sp.Children.Add(note);
+            bool result = false;
+            var btns = new WrapPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+            var bRm = ToolBtnV1514("Remove Slot", () => { result = true; try { w.Close(); } catch { } });
+            bRm.Tag = "ExtraSlotRemoveConfirmRemoveV168";
+            var bCancel = ToolBtnV1514("Cancel", () => { result = false; try { w.Close(); } catch { } });
+            bCancel.Tag = "ExtraSlotRemoveConfirmCancelV168";
+            btns.Children.Add(bRm); btns.Children.Add(bCancel);
+            sp.Children.Add(btns);
+            w.Content = sp;
+            LastExtraSlotRemoveConfirmForTestV168 = w;
+            if (ExtraSlotRemoveConfirmForTestV168 != null) return ExtraSlotRemoveConfirmForTestV168 == "remove";
+            if (Program.SelfTestRunV1422) return true;   // never block a self-test on a modal
+            if (owner != null && owner.IsVisible) w.ShowDialog(); else w.Show();
+            return result;
+        }
+
+        internal void SetFighterSlotProgressV168(Window win, bool on, string text)
+        {
+            try
+            {
+                StackPanel p;
+                if (win == null || !fighterProgressPanelsV168.TryGetValue(win, out p) || p == null) return;
+                var lbl = p.Children.OfType<TextBlock>().FirstOrDefault();
+                if (lbl != null && text != null) lbl.Text = text;
+                p.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                if (on) { FighterSlotProgressShownCountV168++; FighterSlotProgressLastActiveV168 = true; }
+            }
+            catch { }
+        }
+
+        // Runs SD-writing slot work on a background thread, showing the inline progress bar; done/failed run on the UI thread.
+        internal void RunFighterSlotWorkV168<T>(Window win, string text, Func<T> work, Action<T> done, Action<Exception> failed)
+        {
+            SetFighterSlotProgressV168(win, true, text);
+            BeginSdWriteOperationV162(text);
+            int released = 0;
+            Action release = () => { if (System.Threading.Interlocked.Exchange(ref released, 1) == 0) try { Dispatcher.BeginInvoke(new Action(() => { try { EndSdWriteOperationV162(); } catch { } })); } catch { } };
+            int delay = FighterSlotWorkDelayMsForTestV168;
+            RunToolWorkAsyncV162(win, () => { try { if (delay > 0) System.Threading.Thread.Sleep(delay); return work(); } finally { release(); } },
+                res => { release(); SetFighterSlotProgressV168(win, false, null); if (done != null) done(res); },
+                ex => { release(); SetFighterSlotProgressV168(win, false, null); if (failed != null) failed(ex); });
+        }
+
+        // Returns true if the extra slot may be added.
+        internal bool ConfirmAddExtraSlotV168(Window owner)
+        {
+            ExtraSlotWarningsShownV168++;
+            var w = new Window
+            {
+                Title = "Wi-Fi Unsafe \u2014 Extra Slot", Width = 540, SizeToContent = SizeToContent.Height, Owner = owner,
+                WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+                Background = new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x22)), Tag = "ExtraSlotWifiUnsafeWarningV168", ResizeMode = ResizeMode.NoResize
+            };
+            var sp = new StackPanel { Margin = new Thickness(16) };
+            var title = ToolTextV1514("\u26a0 Extra slots (c08+) are Wi-Fi Unsafe", 15, new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x4A)));
+            title.FontWeight = FontWeights.Bold;
+            sp.Children.Add(title);
+            var msg = ToolTextV1514("Adding and using extra costume slots c08 and above is Wi-Fi unsafe. If you pick a c08+ slot online, opponents who do not have matching extra slots can desync or crash. Extra slots also need extra-slot support, such as config.json \"new-dir-infos\" entries or ui_chara_db edits. Stick to c00\u2013c07 for Wi-Fi-safe play.", 12.5, Brushes.White);
+            msg.TextWrapping = TextWrapping.Wrap;
+            sp.Children.Add(msg);
+            bool result = false;
+            var btns = new WrapPanel { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+            var bAdd = ToolBtnV1514("Add Extra Slot Anyway", () => { result = true; try { w.Close(); } catch { } });
+            bAdd.Tag = "ExtraSlotWarnAddAnywayV168";
+            var bCancel = ToolBtnV1514("Cancel", () => { result = false; try { w.Close(); } catch { } });
+            bCancel.Tag = "ExtraSlotWarnCancelV168";
+            btns.Children.Add(bAdd); btns.Children.Add(bCancel);
+            sp.Children.Add(btns);
+            w.Content = sp;
+            LastExtraSlotWarningForTestV168 = w;
+            if (ExtraSlotWarnChoiceForTestV168 != null) return ExtraSlotWarnChoiceForTestV168 == "add";
+            if (owner != null && owner.IsVisible) w.ShowDialog(); else w.Show();
+            return result;
         }
 
         internal string PerformFighterSlotDropV167(Window win, string root, FighterSlotDragDataV167 d, string targetSlot, Action<string> setStatus, Action rebuild, bool showDialog)

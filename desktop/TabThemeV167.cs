@@ -64,7 +64,7 @@ namespace SwitchAutoUpdater
             try
             {
                 var app = Application.Current;
-                if (app == null) app = new Application();
+                if (app == null) app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources[typeof(TabItem)] = DarkTabItemStyle();
             }
             catch { }

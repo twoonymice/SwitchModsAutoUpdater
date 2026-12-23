@@ -39,6 +39,7 @@ namespace SwitchAutoUpdater
 
         public static int Run(string outDir)
         {
+            try { ThreadPool.SetMinThreads(64, 64); } catch { }
             pass = 0; fail = 0; log = new List<string>();
             try { Directory.CreateDirectory(outDir); } catch { }
             liveLogPathV166 = Path.Combine(outDir, "selftest_v160.log");
@@ -94,8 +95,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.6.7 (1.6.7.0)",
-                RemoteSources.AppVersion == "1.6.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.7.0",
+            check("1. App version is 1.6.8 (1.6.8.0)",
+                RemoteSources.AppVersion == "1.6.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.6.8.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 

@@ -18,7 +18,10 @@ namespace SwitchAutoUpdater
     public sealed class FighterChoiceV167 : System.ComponentModel.INotifyPropertyChanged
     {
         public string Codename = "";
-        public string Name = "";
+        // v1.6.8: Name must be a PROPERTY (WPF bindings cannot read fields). In 1.6.7 it was a public field, so the
+        // ItemTemplate binding "{Binding Name}" silently failed and only the stock icon was shown.
+        string name = "";
+        public string Name { get { return name; } set { name = value ?? ""; var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs("Name")); } }
         ImageSource icon;
         public ImageSource Icon { get { return icon; } set { icon = value; var h = PropertyChanged; if (h != null) h(this, new System.ComponentModel.PropertyChangedEventArgs("Icon")); } }
         public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
@@ -35,8 +38,19 @@ namespace SwitchAutoUpdater
         static readonly Dictionary<string, string> Alias = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "pokemontrainer", "ptrainer" }, { "bowser", "koopa" }, { "robin", "reflet" }, { "sora", "trail" },
-            { "pyra", "eflame" }, { "mythra", "elight" }, { "kazuya", "demon" }, { "sephiroth", "edge" }, { "piranha", "packun" }
+            { "pyra", "eflame" }, { "mythra", "elight" }, { "kazuya", "demon" }, { "sephiroth", "edge" }, { "piranha", "packun" },
+            // v1.6.8: folder names found on real SD cards that have no chara_2_<name>_00.png of their own (HTTP 404 -> blank icon in 1.6.7).
+            { "element", "eflame" },                                   // Pyra/Mythra shared "element" folder (e.g. shared swap/diver models)
+            { "popo", "ice_climber" }, { "nana", "ice_climber" }, { "iceclimber", "ice_climber" }, { "iceclimbers", "ice_climber" },
+            { "pzenigame", "ptrainer" }, { "pfushigisou", "ptrainer" }, { "plizardon", "ptrainer" },   // Pokemon Trainer's Pokemon
+            { "zenigame", "ptrainer" }, { "fushigisou", "ptrainer" }, { "lizardon", "ptrainer" },
+            { "miienemyf", "miifighter" }, { "miienemys", "miiswordsman" }, { "miienemyg", "miigunner" }
         };
+
+        // v1.6.8: every codename that exists as chara_2_<name>_00.png in the ReFramed stock icon set (verified HTTP 200).
+        public static readonly HashSet<string> KnownIconCodenamesV168 = new HashSet<string>(new[] {
+            "bayonetta","brave","buddy","captain","chrom","cloud","daisy","dedede","demon","diddy","dolly","donkey","duckhunt","edge","eflame","elight","falco","fox","gamewatch","ganon","gaogaen","gekkouga","ice_climber","ike","inkling","jack","kamui","ken","kirby","koopa","koopajr","krool","link","littlemac","lucario","lucas","lucina","luigi","mario","mariod","marth","master","metaknight","mewtwo","miifighter","miigunner","miiswordsman","murabito","ness","packun","pacman","palutena","peach","pfushigisou","pichu","pickel","pikachu","pikmin","pit","pitb","plizardon","ptrainer","purin","pzenigame","reflet","richter","ridley","robot","rockman","rosetta","roy","ryu","samus","samusd","sheik","shizue","shulk","simon","snake","sonic","szerosuit","tantan","toonlink","trail","wario","wiifit","wolf","yoshi","younglink","zelda"
+        }, StringComparer.OrdinalIgnoreCase);
 
         public static string NormalizeCodename(string codename)
         {
@@ -170,6 +184,9 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow
     {
+        internal static readonly Brush FighterNameBrushV168 = MakeFighterNameBrushV168();
+        static Brush MakeFighterNameBrushV168() { var b = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9)); b.Freeze(); return b; }
+
         // Applies the icon-on-left item template and loads stock icons asynchronously.
         internal void ApplyFighterStockIconsV167(ComboBox combo, string sdRoot)
         {
@@ -190,11 +207,32 @@ namespace SwitchAutoUpdater
                 var txt = new FrameworkElementFactory(typeof(TextBlock));
                 txt.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
                 txt.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-                txt.SetValue(TextBlock.ForegroundProperty, Brushes.White);
-                sp.AppendChild(img);
+                // v1.6.8: explicit local light foreground (#F1F5F9) so the name is always readable on the dark combo box,
+                // both in the closed selection box and in every dropdown row.
+                txt.SetValue(FrameworkElement.TagProperty, "FighterStockNameV168");
+                txt.SetValue(TextBlock.ForegroundProperty, FighterNameBrushV168);
+                txt.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, FighterNameBrushV168);
+                txt.SetValue(UIElement.VisibilityProperty, Visibility.Visible);
+                txt.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+                // v1.6.8: subtle placeholder behind the icon so a still-loading or unavailable icon is never an empty gap.
+                var ig = new FrameworkElementFactory(typeof(Grid));
+                ig.SetValue(FrameworkElement.WidthProperty, 22.0);
+                ig.SetValue(FrameworkElement.HeightProperty, 22.0);
+                ig.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+                ig.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+                ig.SetValue(FrameworkElement.TagProperty, "FighterStockIconHostV168");
+                var ph = new FrameworkElementFactory(typeof(Border));
+                ph.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+                ph.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x50, 0x6B, 0x72, 0x80)));
+                ph.SetValue(FrameworkElement.TagProperty, "FighterStockIconPlaceholderV167");
+                img.SetValue(FrameworkElement.MarginProperty, new Thickness(0));
+                ig.AppendChild(ph);
+                ig.AppendChild(img);
+                sp.AppendChild(ig);
                 sp.AppendChild(txt);
                 template.VisualTree = sp;
                 combo.ItemTemplate = template;
+                combo.Foreground = FighterNameBrushV168;
             }
             catch { }
         }

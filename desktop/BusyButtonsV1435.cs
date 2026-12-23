@@ -21,13 +21,14 @@ namespace SwitchAutoUpdater
     public partial class MainWindow
     {
         bool gridHookedV1435 = false;
-        bool externalWriteV1435 = false;          // an install started from a dialog / local file while the main window itself is not "busy"
+        bool externalWriteV1435 = false;
+        bool readOnlyBusyV168 = false;   // v1.6.8: a read-only switch_updater.ps1 run (Status / Check / dry run) is in progress          // an install started from a dialog / local file while the main window itself is not "busy"
         int externalWriteDepthV1435 = 0;
         public int ScanSupersededByWriteCountForTestV1435 { get; private set; }
         public bool ExternalWriteForTestV1435 { get { return externalWriteV1435; } }
 
         public bool ScanningOnlyV1435 { get { return scanLoading && !externalWriteV1435; } }
-        public bool MutatingBusyV1435 { get { return externalWriteV1435 || (busy && !scanLoading); } }
+        public bool MutatingBusyV1435 { get { return externalWriteV1435 || (busy && !scanLoading && !readOnlyBusyV168); } }   // v1.6.8
         // True when a NEW SD/FTP write must not start (another write is running). A running scan does not block writes.
         public bool WriteBlockedV1435 { get { return MutatingBusyV1435; } }
 

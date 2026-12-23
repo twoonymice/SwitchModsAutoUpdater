@@ -481,7 +481,7 @@ namespace SwitchAutoUpdater
 
         // v1.5.10: true only while something is actually writing to / transferring with the SD card or Switch.
         public bool IsSdWriteBusyForTestV1510 { get { return IsSdWriteBusyV1510; } }
-        internal bool IsSdWriteBusyV1510 { get { return (busy && !scanLoading) || externalWriteV1435 || ejectBusyV154; } }
+        internal bool IsSdWriteBusyV1510 { get { return (busy && !scanLoading && !readOnlyBusyV168) || externalWriteV1435 || ejectBusyV154; } }   // v1.6.8: read-only script operations (Ping, Publish status, dry run) never count as SD writes
 
         internal void StartEjectSdV154()
         {

@@ -266,7 +266,7 @@ namespace SwitchAutoUpdater
             {"simon","Simon"},{"richter","Richter"},{"krool","King K. Rool"},{"shizue","Isabelle"},{"gaogaen","Incineroar"},{"miifighter","Mii Brawler"},
             {"miiswordsman","Mii Swordfighter"},{"miigunner","Mii Gunner"},{"packun","Piranha Plant"},{"jack","Joker"},{"brave","Hero"},{"buddy","Banjo & Kazooie"},
             {"dolly","Terry"},{"master","Byleth"},{"tantan","Min Min"},{"pickel","Steve"},{"edge","Sephiroth"},{"eflame","Pyra"},{"elight","Mythra"},{"demon","Kazuya"},
-            {"trail","Sora"},{"ptrainer","Pokémon Trainer"}
+            {"trail","Sora"},{"ptrainer","Pokémon Trainer"},{"element","Pyra / Mythra"},{"popo","Ice Climbers (Popo)"},{"nana","Ice Climbers (Nana)"},{"pzenigame","Pokémon Trainer (Squirtle)"},{"pfushigisou","Pokémon Trainer (Ivysaur)"},{"plizardon","Pokémon Trainer (Charizard)"}
         };
 
         public static string DisplayName(string internalName)

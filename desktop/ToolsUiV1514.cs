@@ -319,9 +319,20 @@ namespace SwitchAutoUpdater
             var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var grid = new StackPanel { Orientation = Orientation.Horizontal };
             scroll.Content = grid;
+            // v1.6.8: inline progress bar for slot moves / swaps
+            var progPanelV168 = new StackPanel { Tag = "FighterSlotProgressPanelV168", Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 4) };
+            var progLabelV168 = ToolTextV1514("", 12, new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9)));
+            progLabelV168.Tag = "FighterSlotProgressLabelV168";
+            var progBarV168 = new ProgressBar { Tag = "FighterSlotProgressBarV168", Height = 8, IsIndeterminate = true, Minimum = 0, Maximum = 100, Foreground = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)), BorderThickness = new Thickness(0), Margin = new Thickness(0, 3, 0, 0) };
+            progPanelV168.Children.Add(progLabelV168);
+            progPanelV168.Children.Add(progBarV168);
+            DockPanel.SetDock(progPanelV168, Dock.Top); body.Children.Add(progPanelV168);
+            fighterProgressPanelsV168.Remove(win); fighterProgressPanelsV168.Add(win, progPanelV168);
+            win.Closed += (s2, e2) => { fighterProgressPanelsV168.Remove(win); };
             body.Children.Add(scroll);
             // v1.6.7: extra slots (c08+) support - add button + Wi-Fi Unsafe banner
             var addedExtraV167 = new Dictionary<string, SortedSet<string>>(StringComparer.OrdinalIgnoreCase);
+            var removedExtraV168 = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);   // v1.6.8: extra slots removed with the Remove button
             var addExtraBtnV167 = ToolBtnV1514("+ Add Extra Slot", () => { });
             addExtraBtnV167.Tag = "FighterAddExtraSlotV167";
             addExtraBtnV167.ToolTip = "Add the next extra costume slot (c08, c09, ...) for this fighter so mods can be dragged into it. Extra slots beyond c00-c07 are Wi-Fi Unsafe.";
@@ -346,8 +357,11 @@ namespace SwitchAutoUpdater
                 var extrasV167 = new SortedSet<string>(ExtraSlotsV167.ExtraSlotsFor(root, all, fighter), StringComparer.OrdinalIgnoreCase);
                 SortedSet<string> addedForFighterV167;
                 if (addedExtraV167.TryGetValue(fighter, out addedForFighterV167)) extrasV167.UnionWith(addedForFighterV167);
+                HashSet<string> removedForFighterV168;
+                if (removedExtraV168.TryGetValue(fighter, out removedForFighterV168))
+                    extrasV167.RemoveWhere(x => removedForFighterV168.Contains(x) && FighterSlotsV1514.SummarizeSlot(all, fighter, x).Entries.Count == 0);
                 slotListV167.AddRange(extrasV167);
-                bool anyExtraV167 = extrasV167.Count > 0 || extraPluginsV167.Count > 0;
+                bool anyExtraV167 = extrasV167.Count > 0 || (extraPluginsV167.Count > 0 && removedForFighterV168 == null);
                 extraBannerV167.Visibility = anyExtraV167 ? Visibility.Visible : Visibility.Collapsed;
                 extraBannerTextV167.Text = "⚠ Wi-Fi Unsafe: extra costume slots beyond c00–c07" + (extraPluginsV167.Count > 0 ? " (extra-slot plugin detected: " + string.Join(", ", extraPluginsV167.ToArray()) + ")" : "") + " can cause online desyncs or matchmaking issues. Stick to c00–c07 for Wi-Fi-safe play.";
                 foreach (var slot in slotListV167)
@@ -356,7 +370,90 @@ namespace SwitchAutoUpdater
                     var col = new Border { Width = extraV167 ? 136 : 124, Margin = new Thickness(3), Padding = new Thickness(6), Background = extraV167 ? new SolidColorBrush(Color.FromArgb(0x90, 0x3B, 0x1D, 0x5E)) : new SolidColorBrush(Color.FromArgb(0x90, 0x1E, 0x22, 0x2C)), CornerRadius = new CornerRadius(6) };
                     if (extraV167) { col.BorderBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x84, 0xFC)); col.BorderThickness = new Thickness(2); }
                     var sp = new StackPanel();
-                    sp.Children.Add(ToolTextV1514(slot, 14, extraV167 ? new SolidColorBrush(Color.FromRgb(0xE9, 0xD5, 0xFF)) : Brushes.White));
+                    var slotHeaderV168 = new DockPanel { LastChildFill = true };
+                    if (extraV167)
+                    {
+                        string rmFighterV168 = fighter, rmSlotV168 = slot;
+                        // v1.6.8: ask for confirmation first; occupied slots are never removed (mods are never deleted).
+                        Action<string> removeSlotV168 = why =>
+                        {
+                            HashSet<string> rs;
+                            if (!removedExtraV168.TryGetValue(rmFighterV168, out rs)) { rs = new HashSet<string>(StringComparer.OrdinalIgnoreCase); removedExtraV168[rmFighterV168] = rs; }
+                            rs.Add(rmSlotV168);
+                            SortedSet<string> aset;
+                            if (addedExtraV167.TryGetValue(rmFighterV168, out aset)) aset.Remove(rmSlotV168);
+                            status.Text = why;
+                            rebuild();
+                        };
+                        var rmBtnV168 = ToolBtnV1514("\u2715", () =>
+                        {
+                            var nowAll = FighterSlotsV1514.ScanAll(root);
+                            var occNow = FighterSlotsV1514.SummarizeSlot(nowAll, rmFighterV168, rmSlotV168).Entries;
+                            if (occNow.Count > 0)
+                            {
+                                // v1.6.8: occupied extra slot -> dialog offering move-out, delete, or cancel.
+                                var targets = new List<string>();
+                                for (int i = 0; i < 8; i++) targets.Add("c0" + i);
+                                foreach (var x in FighterSlotsV1514.SlotsFor(nowAll, rmFighterV168).Concat(ExtraSlotsV167.ExtraSlotsFor(root, nowAll, rmFighterV168)))
+                                    if (!targets.Contains(x.ToLowerInvariant()) && !string.Equals(x, rmSlotV168, StringComparison.OrdinalIgnoreCase)) targets.Add(x.ToLowerInvariant());
+                                SortedSet<string> addSetX;
+                                if (addedExtraV167.TryGetValue(rmFighterV168, out addSetX)) foreach (var x in addSetX) if (!targets.Contains(x) && !string.Equals(x, rmSlotV168, StringComparison.OrdinalIgnoreCase)) targets.Add(x);
+                                string choice, target;
+                                ShowOccupiedExtraSlotDialogV168(win, rmFighterV168, rmSlotV168, occNow, targets, out choice, out target);
+                                if (choice == "move")
+                                {
+                                    string tgt = target;
+                                    var mods = occNow.ToList();
+                                    RunFighterSlotWorkV168(win, "Moving " + mods.Count + " mod(s) from " + rmSlotV168 + " \u2192 " + tgt + "\u2026",
+                                        () => { var msgs = new List<string>(); foreach (var m in mods) msgs.Add(FighterSlotsV167.MoveModToSlot(root, m, tgt)); return msgs; },
+                                        msgs =>
+                                        {
+                                            bool allMoved = mods.Count > 0 && FighterSlotsV1514.SummarizeSlot(FighterSlotsV1514.ScanAll(root), rmFighterV168, rmSlotV168).Entries.Count == 0;
+                                            if (!allMoved) { status.Text = "Could not move every mod out of " + rmSlotV168 + ": " + string.Join(" ", msgs.ToArray()); rebuild(); return; }
+                                            removeSlotV168("Moved " + string.Join(", ", mods.Select(x => x.ModName).ToArray()) + " from " + rmSlotV168 + " to " + tgt + " and removed extra slot " + rmSlotV168 + ".");
+                                            var enabled = FighterSlotsV167.EnabledInSlot(root, rmFighterV168, tgt);
+                                            if (enabled.Count >= 2)
+                                            {
+                                                var movedEntry = mods.FirstOrDefault(x => x.Enabled) ?? mods[0];
+                                                var dd = new FighterSlotDragDataV167 { Root = root, Fighter = rmFighterV168, Slot = rmSlotV168, ModName = movedEntry.ModName, ModPath = movedEntry.ModPath, Enabled = movedEntry.Enabled };
+                                                ShowSlotConflictDialogV167(win, root, dd, tgt, enabled, t => status.Text = t, () => rebuild());
+                                            }
+                                        },
+                                        ex => { status.Text = "Move failed: " + ex.Message; });
+                                }
+                                else if (choice == "delete")
+                                {
+                                    var mods = occNow.ToList();
+                                    RunFighterSlotWorkV168(win, "Removing " + mods.Count + " mod(s) from " + rmSlotV168 + "\u2026",
+                                        () => { var msgs = new List<string>(); var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (var m in mods) if (done.Add(m.ModPath)) msgs.Add(FighterSlotsV1514.Uninstall(m, root)); return msgs; },
+                                        msgs =>
+                                        {
+                                            bool gone = FighterSlotsV1514.SummarizeSlot(FighterSlotsV1514.ScanAll(root), rmFighterV168, rmSlotV168).Entries.Count == 0;
+                                            if (!gone) { status.Text = "Could not remove every mod from " + rmSlotV168 + ": " + string.Join(" ", msgs.ToArray()); rebuild(); return; }
+                                            removeSlotV168("Removed " + string.Join(", ", mods.Select(x => x.ModName).Distinct().ToArray()) + " from the SD card (moved to the app's backups folder) and removed extra slot " + rmSlotV168 + ".");
+                                        },
+                                        ex => { status.Text = "Delete failed: " + ex.Message; });
+                                }
+                                else
+                                {
+                                    ExtraSlotRemoveRefusalsV168++;
+                                    status.Text = "Extra slot " + rmSlotV168 + " was not removed. It still contains " + occNow.Count + " mod(s) (" + string.Join(", ", occNow.Select(x => x.ModName).ToArray()) + ").";
+                                }
+                                return;
+                            }
+                            if (!ConfirmRemoveExtraSlotV168(win, rmSlotV168)) { status.Text = "Extra slot " + rmSlotV168 + " was not removed."; return; }
+                            removeSlotV168("Removed empty extra slot " + rmSlotV168 + " for " + FighterSlotsV1514.DisplayName(rmFighterV168) + ".");
+                        });
+                        rmBtnV168.Tag = "FighterExtraSlotRemoveV168:" + slot;
+                        rmBtnV168.FontSize = 12; rmBtnV168.FontWeight = FontWeights.Bold; rmBtnV168.MinWidth = 22;
+                        rmBtnV168.Padding = new Thickness(4, 0, 4, 0);
+                        rmBtnV168.Margin = new Thickness(4, 0, 0, 0);
+                        rmBtnV168.ToolTip = "Remove this empty extra slot from the list. Slots that still contain mods must be emptied first; no SD card files are deleted.";
+                        DockPanel.SetDock(rmBtnV168, Dock.Right);
+                        slotHeaderV168.Children.Add(rmBtnV168);
+                    }
+                    slotHeaderV168.Children.Add(ToolTextV1514(slot, 14, extraV167 ? new SolidColorBrush(Color.FromRgb(0xE9, 0xD5, 0xFF)) : Brushes.White));
+                    sp.Children.Add(slotHeaderV168);
                     if (extraV167)
                     {
                         var exBadge = new Border { Tag = "FighterExtraSlotBadgeV167", Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 1, 5, 1), Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = ToolTextV1514("EXTRA SLOT", 10, Brushes.White) };
@@ -401,8 +498,11 @@ namespace SwitchAutoUpdater
                             string target = PromptSlotV1514(win, ss);
                             if (target == null) return;
                             if (!ConfirmV1514(win, "Swap " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " <-> " + target + "?")) return;
-                            SdWriteGuardV162("Swapping fighter slots", () => { status.Text = FighterSlotsV1514.SwapSlots(root, fighter, ss, target); });
-                            rebuild();
+                            string swapTargetV168 = target;
+                            RunFighterSlotWorkV168(win, "Swapping " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " \u2194 " + swapTargetV168 + "\u2026",
+                                () => FighterSlotsV1514.SwapSlots(root, fighter, ss, swapTargetV168),
+                                msg => { status.Text = msg; rebuild(); },
+                                ex => { status.Text = "Swap failed: " + ex.Message; });
                         });
                         swap.FontSize = 10.5; row.Children.Add(swap);
                         var tog = ToolBtnV1514(e.Enabled ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { status.Text = FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root); }); rebuild(); });
@@ -420,6 +520,7 @@ namespace SwitchAutoUpdater
             addExtraBtnV167.Click += (s, e) =>
             {
                 var ci = combo.SelectedItem as FighterChoiceV167; if (ci == null) return;
+                if (!ConfirmAddExtraSlotV168(win)) { status.Text = "Extra slot not added."; return; }   // v1.6.8: Wi-Fi Unsafe warning first
                 string fighter = ci.Codename;
                 var all = FighterSlotsV1514.ScanAll(root);
                 int max = 7;
@@ -430,6 +531,8 @@ namespace SwitchAutoUpdater
                 foreach (var x in set) max = Math.Max(max, ExtraSlotsV167.SlotIndex(x));
                 string next = ExtraSlotsV167.SlotName(max + 1);
                 set.Add(next);
+                HashSet<string> rsetV168;
+                if (removedExtraV168.TryGetValue(fighter, out rsetV168)) rsetV168.Remove(next);
                 status.Text = "Added extra slot " + next + " for " + FighterSlotsV1514.DisplayName(fighter) + ". Drag a mod into it to use it. Extra slots are Wi-Fi Unsafe.";
                 rebuild();
             };

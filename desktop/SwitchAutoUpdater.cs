@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.6.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.8.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.8.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -827,7 +827,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.6.7";
+        public const string AppVersion = "1.6.8";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -3105,6 +3105,7 @@ namespace SwitchAutoUpdater
         {
             activePage = target;
             ApplyPageBackground();   // v1.3.9: swap the faint page artwork
+            try { UpdateConsoleStatusV167(); } catch { }   // v1.6.8: console screen glow only on the Switch Mods page
             bool isSmash = target == AppPage.Smash;
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
             if (conflictsCol != null) conflictsCol.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16
@@ -3999,9 +4000,18 @@ namespace SwitchAutoUpdater
             RunScript(label, args, updateTable, null);
         }
 
+        // v1.6.8 test hooks
+        internal void SetReadOnlyBusyStateForTestV168(bool on) { readOnlyBusyV168 = on; SetBusy(on, on ? "Ping Switch Wi-Fi" : null); }   // simulates a running read-only Ping / status publish
+        internal bool ReadOnlyBusyForTestV168 { get { return readOnlyBusyV168; } }
+        internal bool BusyForTestV168 { get { return busy; } }
+
         void RunScript(string label, string args, bool updateTable, Action<int, string> after)
         {
             if (busy) return;
+            // v1.6.8: Status / Check / dry-run script runs are read-only, so they must not count as SD writes
+            // (eject button stays green, closing the app does not warn). Only a real PushPlugin writes.
+            string argsV168 = args ?? "";
+            readOnlyBusyV168 = argsV168.IndexOf("PushPlugin", StringComparison.OrdinalIgnoreCase) < 0 || argsV168.IndexOf("-DryRun", StringComparison.OrdinalIgnoreCase) >= 0;
             SetBusy(true, label);
             AppendLog("=== " + label + " ===  (switch_updater.ps1 " + args + ")");
             Task.Factory.StartNew(() =>
@@ -4039,6 +4049,7 @@ namespace SwitchAutoUpdater
                     if (updateTable) ApplyTable(output);
                     ApplyLinkFromOutput(output);
                     LoadStatusFileIntoHeader();
+                    readOnlyBusyV168 = false;   // v1.6.8
                     SetBusy(false, null);
                     RefreshHeartbeatAsync();
                     if (after != null) after(exit, output);

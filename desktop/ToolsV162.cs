@@ -451,6 +451,9 @@ namespace SwitchAutoUpdater
         // Runs 'work' on a background thread; 'done' runs on the UI thread only if the window is still open.
         internal static void RunToolWorkAsyncV162<T>(Window win, Func<T> work, Action<T> done, Action<Exception> failed)
         {
+            bool closedV168 = false;   // v1.6.8: skip the callback only if the window was actually closed (IsLoaded can be false for a window that is still open)
+            EventHandler closedHandlerV168 = (cs, ce) => { closedV168 = true; };
+            try { win.Closed += closedHandlerV168; } catch { }
             Task.Factory.StartNew(() =>
             {
                 T res = default(T);
@@ -461,13 +464,13 @@ namespace SwitchAutoUpdater
                 {
                     win.Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (!win.IsLoaded) return;   // closed mid-scan
+                        if (closedV168) return;   // closed mid-scan
                         try { if (e2 != null) { if (failed != null) failed(e2); } else done(r2); }
                         catch (Exception ex) { if (failed != null) try { failed(ex); } catch { } }
                     }));
                 }
                 catch { }
-            });
+            }, TaskCreationOptions.LongRunning);
         }
 
         // Browsing tools: load on a background thread right after the window is rendered.
@@ -475,13 +478,28 @@ namespace SwitchAutoUpdater
         {
             if (status != null && loadingText != null) status.Text = loadingText;
             win.Tag = "ToolLoadV162:pending";
+            // v1.6.8: start the load once the window is shown, even if the Loaded event was missed; a short fallback timer
+            // guarantees the dialog never stays stuck on "Loading…".
+            bool startedV168 = false;
             RoutedEventHandler h = null;
-            h = (s, e) =>
+            EventHandler cr = null;
+            var fallbackV168 = new System.Windows.Threading.DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
+            Action startV168 = () =>
             {
-                win.Loaded -= h;
+                if (startedV168) return;
+                startedV168 = true;
+                try { fallbackV168.Stop(); } catch { }
+                if (h != null) win.Loaded -= h;
+                if (cr != null) win.ContentRendered -= cr;
                 win.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { try { startAsync(); } catch { } }));
             };
+            h = (s, e) => startV168();
+            cr = (s, e) => startV168();
             win.Loaded += h;
+            win.ContentRendered += cr;
+            fallbackV168.Tick += (s, e) => { startV168(); };
+            win.SourceInitialized += (s, e) => { if (!startedV168) try { fallbackV168.Start(); } catch { } };
+            win.Closed += (s, e) => { try { fallbackV168.Stop(); } catch { } };
         }
 
         internal static Button ProminentRunButtonV162(Button b, string tag)

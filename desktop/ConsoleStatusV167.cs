@@ -1,181 +1,184 @@
-// v1.6.7: big bold status lettering on the background Switch console screen.
-//  - CONNECTED (green) + Wi-Fi or SD card vector symbol, or NOT CONNECTED (red).
-//  - RCM CONNECTED (green) or RCM OFF (red) underneath.
-// Lives between the background artwork and the UI, IsHitTestVisible = false, so it never blocks foreground controls.
+// v1.6.8: background Switch console screen status = a slowly pulsing glowing border tracing the perimeter of the
+// Switch screen in the background Switch picture. Zero text, zero icons, no RCM status.
+// Green while connected (Wi-Fi or SD card), red while not connected. Lives between the background artwork and the UI,
+// IsHitTestVisible = false, so it never blocks foreground controls. Hidden on the Smash Mods page (different artwork).
 using System;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
-using System.Windows.Shapes;
-using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
     public partial class MainWindow
     {
         Grid consoleStatusOverlayV167;
+        Border consoleScreenBorderV168;
+        Border consoleSmashBallBorderV168;   // v1.6.8: same glow tracing the Smash Ball on the Smash Mods page
+        public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
+        public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
+        public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
+        // Smash Ball circle measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306.
+        public const double SmashBallLV168 = 521, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
+        DoubleAnimation consolePulseAnimV168;
+        bool consolePulseRunningV168;
+        // Kept for compatibility with older test accessors (never shown).
         TextBlock consoleConnTextV167, consoleRcmTextV167;
-        StackPanel consoleIconRowV167;
-        Path consoleWifiIconV167, consoleSdIconV167;
-        DispatcherTimer consoleRcmTimerV167;
         bool consoleRcmDetectedV167;
-        bool consoleRcmPollingV167;
+
+        // Switch screen perimeter measured on bg_switch_mods.jpg (1280x720): x 306..974, y 205..522.
+        public const double ConsoleBgImageWV168 = 1280, ConsoleBgImageHV168 = 720;
+        public const double ConsoleScreenLV168 = 306, ConsoleScreenTV168 = 205, ConsoleScreenRV168 = 974, ConsoleScreenBV168 = 522;
+
         public Grid ConsoleStatusOverlayForTestV167 { get { return consoleStatusOverlayV167; } }
+        public Border ConsoleScreenBorderForTestV168 { get { return consoleScreenBorderV168; } }
+        public DoubleAnimation ConsolePulseAnimationForTestV168 { get { return consolePulseAnimV168; } }
+        public bool ConsolePulseRunningForTestV168 { get { return consolePulseRunningV168 && consoleScreenBorderV168 != null && consoleScreenBorderV168.HasAnimatedProperties; } }
         public TextBlock ConsoleConnTextForTestV167 { get { return consoleConnTextV167; } }
         public TextBlock ConsoleRcmTextForTestV167 { get { return consoleRcmTextV167; } }
-        public Path ConsoleWifiIconForTestV167 { get { return consoleWifiIconV167; } }
-        public Path ConsoleSdIconForTestV167 { get { return consoleSdIconV167; } }
         public bool ConsoleRcmDetectedForTestV167 { get { return consoleRcmDetectedV167; } }
         public void SetConsoleRcmForTestV167(bool detected) { consoleRcmDetectedV167 = detected; UpdateConsoleStatusV167(); }
+        public bool ConsoleBorderConnectedForTestV168;
 
-        static readonly Brush ConsoleGreenV167 = FreezeBrushV167(new SolidColorBrush(Color.FromRgb(0x3D, 0xF0, 0x8C)));
-        static readonly Brush ConsoleRedV167 = FreezeBrushV167(new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x4D)));
-        static Brush FreezeBrushV167(Brush b) { b.Freeze(); return b; }
-
-        static TextBlock ConsoleLetteringV167(string tag, double size)
-        {
-            return new TextBlock
-            {
-                Tag = tag,
-                FontSize = size,
-                FontWeight = FontWeights.Black,
-                FontFamily = new FontFamily("Segoe UI, Arial"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                TextAlignment = TextAlignment.Center,
-                Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 10, ShadowDepth = 0, Opacity = 0.95 }
-            };
-        }
+        static readonly Color ConsoleGreenV168 = Color.FromRgb(0x22, 0xC5, 0x5E);
+        static readonly Color ConsoleRedV168 = Color.FromRgb(0xEF, 0x44, 0x44);
+        static readonly Color ConsoleGreenBrightV168 = Color.FromRgb(0x4A, 0xDE, 0x80);
+        static readonly Color ConsoleRedBrightV168 = Color.FromRgb(0xF8, 0x71, 0x71);
 
         internal void InitConsoleStatusV167(Grid bgRoot)
         {
             try
             {
                 if (bgRoot == null || consoleStatusOverlayV167 != null) return;
-                consoleConnTextV167 = ConsoleLetteringV167("ConsoleConnTextV167", 46);
-                consoleRcmTextV167 = ConsoleLetteringV167("ConsoleRcmTextV167", 30);
-                consoleRcmTextV167.Margin = new Thickness(0, 10, 0, 0);
-
-                consoleWifiIconV167 = new Path
+                consoleScreenBorderV168 = new Border
                 {
-                    Tag = "ConsoleWifiIconV167",
-                    Data = Geometry.Parse("M2,9 A15,15 0 0 1 30,9 M7,14 A9,9 0 0 1 25,14 M12,19 A3.5,3.5 0 0 1 20,19 M16,23.5 m-1.8,0 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0"),
-                    StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                    Width = 32, Height = 26, Stretch = Stretch.Uniform, Margin = new Thickness(6, 0, 6, 0),
-                    Fill = ConsoleGreenV167
+                    Tag = "ConsoleScreenGlowBorderV168",
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(4),
+                    CornerRadius = new CornerRadius(10),
+                    BorderBrush = new SolidColorBrush(ConsoleRedBrightV168),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false,
+                    SnapsToDevicePixels = false,
+                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = 28, ShadowDepth = 0, Opacity = 0.95 }
                 };
-                consoleSdIconV167 = new Path
-                {
-                    Tag = "ConsoleSdIconV167",
-                    Data = Geometry.Parse("M6,1 L17,1 L23,7 L23,27 L6,27 Z M9,4 L9,10 M12,4 L12,10 M15,4 L15,10 M18.5,6 L18.5,10"),
-                    StrokeThickness = 2.2, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                    Width = 24, Height = 28, Stretch = Stretch.Uniform, Margin = new Thickness(6, 0, 6, 0),
-                    Fill = Brushes.Transparent
-                };
-                consoleIconRowV167 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0), Tag = "ConsoleIconRowV167" };
-                consoleIconRowV167.Children.Add(consoleWifiIconV167);
-                consoleIconRowV167.Children.Add(consoleSdIconV167);
-
-                var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                stack.Children.Add(consoleConnTextV167);
-                stack.Children.Add(consoleIconRowV167);
-                stack.Children.Add(consoleRcmTextV167);
-
                 consoleStatusOverlayV167 = new Grid
                 {
                     Tag = "ConsoleStatusOverlayV167",
                     IsHitTestVisible = false,
-                    Opacity = 0.82,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    ClipToBounds = false
                 };
-                // Keep the lettering centered on the console screen (center of the artwork) and scaled with the window.
-                var vb = new Viewbox { Stretch = Stretch.Uniform, Width = 560, Height = 230, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = stack };
-                consoleStatusOverlayV167.Children.Add(vb);
+                consoleSmashBallBorderV168 = new Border
+                {
+                    Tag = "ConsoleSmashBallGlowBorderV168",
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(4),
+                    BorderBrush = new SolidColorBrush(ConsoleRedBrightV168),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed,
+                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = 28, ShadowDepth = 0, Opacity = 0.95 }
+                };
+                consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
+                consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);
                 int idx = bgRoot.Children.IndexOf(pageBgImage);
                 if (idx >= 0) bgRoot.Children.Insert(idx + 1, consoleStatusOverlayV167); else bgRoot.Children.Insert(0, consoleStatusOverlayV167);
+
+                // v1.6.8: glow layer opacity capped by the background artwork opacity, pulsing gently
+                // between ~0.35 * bgOpacity and 1.0 * bgOpacity so it never looks brighter than the background.
+                double bgOp = pageBgImage != null ? pageBgImage.Opacity : 0.38;
+                consoleStatusOverlayV167.Opacity = bgOp;
+                consolePulseAnimV168 = new DoubleAnimation
+                {
+                    From = 0.35, To = 1.0, Duration = TimeSpan.FromSeconds(2.4),
+                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                };
+                consoleScreenBorderV168.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
+                if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
+                consolePulseRunningV168 = true;
+                Closed += (cs, ce) =>
+                {
+                    try
+                    {
+                        if (consoleScreenBorderV168 != null) consoleScreenBorderV168.BeginAnimation(UIElement.OpacityProperty, null);
+                        if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.BeginAnimation(UIElement.OpacityProperty, null);
+                    }
+                    catch { }
+                };
+
+                consoleStatusOverlayV167.SizeChanged += (s, e) => LayoutConsoleScreenBorderV168();
+                bgRoot.SizeChanged += (s, e) => LayoutConsoleScreenBorderV168();
 
                 linkText.TargetUpdated += (s, e) => UpdateConsoleStatusV167();
                 var dpd = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock));
                 if (dpd != null && linkText != null) dpd.AddValueChanged(linkText, (s, e) => UpdateConsoleStatusV167());
-
-                consoleRcmTimerV167 = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(3) };
-                consoleRcmTimerV167.Tick += (s, e) => PollConsoleRcmV167();
-                if (!isTestMode && !Program.SelfTestRunV1422) { consoleRcmTimerV167.Start(); PollConsoleRcmV167(); }
-                Closed += (s, e) => { try { consoleRcmTimerV167.Stop(); } catch { } };
                 UpdateConsoleStatusV167();
+                LayoutConsoleScreenBorderV168();
             }
             catch { }
         }
 
-        void PollConsoleRcmV167()
+        // Maps the measured screen rectangle through the UniformToFill transform of the background image.
+        internal void LayoutConsoleScreenBorderV168()
         {
-            if (consoleRcmPollingV167) return;
-            consoleRcmPollingV167 = true;
-            Task.Factory.StartNew(() =>
+            try
             {
-                bool det = false;
-                try { det = RcmDetector.Detect() != null; } catch { det = false; }
-                try
+                if (consoleStatusOverlayV167 == null || consoleScreenBorderV168 == null) return;
+                double vw = consoleStatusOverlayV167.ActualWidth, vh = consoleStatusOverlayV167.ActualHeight;
+                if (vw <= 0 || vh <= 0) return;
+                double scale = Math.Max(vw / ConsoleBgImageWV168, vh / ConsoleBgImageHV168);
+                double ox = (vw - ConsoleBgImageWV168 * scale) / 2, oy = (vh - ConsoleBgImageHV168 * scale) / 2;
+                consoleScreenBorderV168.Margin = new Thickness(ox + ConsoleScreenLV168 * scale, oy + ConsoleScreenTV168 * scale, 0, 0);
+                consoleScreenBorderV168.Width = (ConsoleScreenRV168 - ConsoleScreenLV168) * scale;
+                consoleScreenBorderV168.Height = (ConsoleScreenBV168 - ConsoleScreenTV168) * scale;
+                consoleScreenBorderV168.CornerRadius = new CornerRadius(Math.Max(4, 10 * scale));
+                consoleScreenBorderV168.BorderThickness = new Thickness(Math.Max(2, 4 * scale));
+                if (consoleSmashBallBorderV168 != null)
                 {
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        consoleRcmPollingV167 = false;
-                        if (consoleRcmDetectedV167 != det) { consoleRcmDetectedV167 = det; UpdateConsoleStatusV167(); }
-                    }));
+                    consoleSmashBallBorderV168.Margin = new Thickness(ox + SmashBallLV168 * scale, oy + SmashBallTV168 * scale, 0, 0);
+                    double bw = (SmashBallRV168 - SmashBallLV168) * scale, bh = (SmashBallBV168 - SmashBallTV168) * scale;
+                    consoleSmashBallBorderV168.Width = bw;
+                    consoleSmashBallBorderV168.Height = bh;
+                    consoleSmashBallBorderV168.CornerRadius = new CornerRadius(Math.Max(bw, bh) / 2);
+                    consoleSmashBallBorderV168.BorderThickness = new Thickness(Math.Max(2, 4 * scale));
                 }
-                catch { consoleRcmPollingV167 = false; }
-            });
+            }
+            catch { }
         }
 
-        public void UpdateConsoleStatusV167PublicForTest() { UpdateConsoleStatusV167(); }
+        public void UpdateConsoleStatusV167PublicForTest() { UpdateConsoleStatusV167(); LayoutConsoleScreenBorderV168(); }
 
         internal void UpdateConsoleStatusV167()
         {
             try
             {
-                if (consoleStatusOverlayV167 == null || linkText == null) return;
+                if (consoleStatusOverlayV167 == null || linkText == null || consoleScreenBorderV168 == null) return;
                 string t = linkText.Text ?? "";
                 bool connected = t.IndexOf("connected", StringComparison.OrdinalIgnoreCase) >= 0 && t.IndexOf("Not connected", StringComparison.OrdinalIgnoreCase) < 0
                     && t.IndexOf("Checking", StringComparison.OrdinalIgnoreCase) < 0;
-                // The header text names the active transport ("SD Card (F:\) — connected" / "Switch Wi-Fi (ip) — connected at ...").
-                bool sd, wifi;
-                if (t.IndexOf("SD Card", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("SD card", StringComparison.OrdinalIgnoreCase) >= 0) { sd = connected; wifi = false; }
-                else if (t.IndexOf("Wi-Fi", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("connected at", StringComparison.OrdinalIgnoreCase) >= 0) { sd = false; wifi = connected; }
-                else { sd = connected && connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd; wifi = connected && !sd; }
-                // Both transports available: show both symbols, active one first.
-                bool bothSd = false;
-                try { bothSd = wifi && ConsoleSdProbeV167.FindSwitchSdDrivesCachedV167(); } catch { }
-
-                if (connected)
+                ConsoleBorderConnectedForTestV168 = connected;
+                var stroke = connected ? ConsoleGreenBrightV168 : ConsoleRedBrightV168;
+                var glow = connected ? ConsoleGreenV168 : ConsoleRedV168;
+                bool smash = activePage == AppPage.Smash;
+                foreach (var b in new[] { consoleScreenBorderV168, consoleSmashBallBorderV168 })
                 {
-                    consoleConnTextV167.Text = "CONNECTED";
-                    consoleConnTextV167.Foreground = ConsoleGreenV167;
-                    consoleIconRowV167.Visibility = Visibility.Visible;
-                    consoleWifiIconV167.Visibility = (wifi || bothSd) ? Visibility.Visible : Visibility.Collapsed;
-                    consoleSdIconV167.Visibility = (sd || bothSd) ? Visibility.Visible : Visibility.Collapsed;
-                    consoleWifiIconV167.Stroke = ConsoleGreenV167;
-                    consoleSdIconV167.Stroke = ConsoleGreenV167;
-                    consoleWifiIconV167.Opacity = wifi ? 1.0 : 0.7;
-                    consoleSdIconV167.Opacity = sd ? 1.0 : 0.7;
+                    if (b == null) continue;
+                    b.BorderBrush = new SolidColorBrush(stroke);
+                    var ds = b.Effect as DropShadowEffect;
+                    if (ds != null) ds.Color = glow;
                 }
-                else
-                {
-                    consoleConnTextV167.Text = "NOT CONNECTED";
-                    consoleConnTextV167.Foreground = ConsoleRedV167;
-                    consoleIconRowV167.Visibility = Visibility.Collapsed;
-                }
-                if (consoleRcmDetectedV167)
-                {
-                    consoleRcmTextV167.Text = "RCM CONNECTED";
-                    consoleRcmTextV167.Foreground = ConsoleGreenV167;
-                }
-                else
-                {
-                    consoleRcmTextV167.Text = "RCM OFF";
-                    consoleRcmTextV167.Foreground = ConsoleRedV167;
-                }
+                if (pageBgImage != null) consoleStatusOverlayV167.Opacity = pageBgImage.Opacity;
+                // Switch Mods page: Switch screen border. Smash Mods page: Smash Ball perimeter.
+                consoleStatusOverlayV167.Visibility = Visibility.Visible;
+                consoleScreenBorderV168.Visibility = smash ? Visibility.Collapsed : Visibility.Visible;
+                if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
+                LayoutConsoleScreenBorderV168();
             }
             catch { }
         }

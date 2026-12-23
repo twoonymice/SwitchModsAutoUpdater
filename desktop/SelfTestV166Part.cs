@@ -38,6 +38,10 @@ namespace SwitchAutoUpdater
             TestV167ConsoleStatusLettering(outDir);
             TestV167DongleStatusStyling(Path.Combine(tmp, "v167_dongle_status"));
             TestV167TabContrastAndInstantTroubleshoot(Path.Combine(tmp, "v167_tabs"));
+            TestV168FighterDropdownNames(Path.Combine(tmp, "v168_fighter_names"));
+            TestV168FighterSlotPolish(Path.Combine(tmp, "v168_polish"));
+            TestV168SlotMoveProgress(Path.Combine(tmp, "v168_progress"));
+            TestV168CloseWarningOnlyDuringWrites(Path.Combine(tmp, "v168_close"));
         }
 
         // Check 32: 6-Tab Settings + Create emuMMC Walkthrough + SD Health Check emuMMC Guide button
@@ -887,6 +891,7 @@ namespace SwitchAutoUpdater
 
                 var addBtn = FindByTag(dlg, "FighterAddExtraSlotV167") as Button;
                 bool addOk = false; string addedTag = "";
+                MainWindow.ExtraSlotWarnChoiceForTestV168 = "add";   // v1.6.8: bypass the Wi-Fi Unsafe confirmation
                 if (addBtn != null)
                 {
                     addBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -965,7 +970,31 @@ namespace SwitchAutoUpdater
 
         static System.Windows.Media.Color BrushColorV167(System.Windows.Media.Brush b) { var sb = b as SolidColorBrush; return sb != null ? sb.Color : Colors.Transparent; }
 
-        // Check 43: v1.6.7 big status lettering on the background Switch console screen
+        static bool VisibleTextInV168(DependencyObject root)
+        {
+            if (root == null) return false;
+            var tb = root as TextBlock;
+            if (tb != null && tb.IsVisible && !string.IsNullOrWhiteSpace(tb.Text)) return true;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++) if (VisibleTextInV168(VisualTreeHelper.GetChild(root, i))) return true;
+            return false;
+        }
+
+        static bool AnyVisibleShapeOrTextV168(DependencyObject root, DependencyObject except)
+        {
+            if (root == null) return false;
+            if (!ReferenceEquals(root, except))
+            {
+                var tb = root as TextBlock;
+                if (tb != null && tb.IsVisible && !string.IsNullOrWhiteSpace(tb.Text)) return true;
+                if ((root is System.Windows.Shapes.Shape || root is System.Windows.Controls.Image) && ((UIElement)root).IsVisible) return true;
+            }
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++) if (AnyVisibleShapeOrTextV168(VisualTreeHelper.GetChild(root, i), except)) return true;
+            return false;
+        }
+
+        // Check 43: v1.6.8 background Switch console screen - glowing pulsing border tracing the Switch screen perimeter
         static void TestV167ConsoleStatusLettering(string outDir)
         {
             MainWindow win = null;
@@ -974,57 +1003,108 @@ namespace SwitchAutoUpdater
                 win = new MainWindow(true);
                 Hide(win); win.Show(); Pump(win); win.UpdateLayout(); Pump(win);
                 var ov = win.ConsoleStatusOverlayForTestV167;
-                var ct = win.ConsoleConnTextForTestV167;
-                var rt = win.ConsoleRcmTextForTestV167;
-                var wifi = win.ConsoleWifiIconForTestV167;
-                var sd = win.ConsoleSdIconForTestV167;
+                var bd = win.ConsoleScreenBorderForTestV168;
+                var sb = win.ConsoleSmashBallBorderForTestV168;
                 var lt = win.LinkTextForTestV1438;
-                bool present = ov != null && ct != null && rt != null && wifi != null && sd != null;
+                bool present = ov != null && bd != null && lt != null && sb != null;
                 var bg = ov != null ? ov.Parent as Grid : null;
                 int iOv = bg != null ? bg.Children.IndexOf(ov) : -1;
                 bool layered = iOv >= 0 && iOv < bg.Children.Count - 1 && !ov.IsHitTestVisible;
-                bool bold = present && ct.FontWeight == FontWeights.Black && rt.FontWeight == FontWeights.Black && ct.FontSize >= 36 && rt.FontSize >= 24 && rt.FontSize < ct.FontSize;
-                bool vector = present && wifi.Data != null && sd.Data != null;
                 string d = "";
+                var green = System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80);
+                var red = System.Windows.Media.Color.FromRgb(0xF8, 0x71, 0x71);
 
-                // 1. not connected + RCM off
+                // pulse animation
+                var anim = win.ConsolePulseAnimationForTestV168;
+                bool pulse = present && win.ConsolePulseRunningForTestV168 && anim != null && anim.AutoReverse
+                    && anim.RepeatBehavior == System.Windows.Media.Animation.RepeatBehavior.Forever
+                    && anim.Duration.HasTimeSpan && anim.Duration.TimeSpan.TotalSeconds >= 2.2 && anim.Duration.TimeSpan.TotalSeconds <= 2.6
+                    && Math.Abs((anim.From ?? -1) - 0.35) < 0.001 && Math.Abs((anim.To ?? -1) - 1.0) < 0.001;
+                d += "pulse=" + pulse;
+
+                // border look + alignment to the Switch screen in the background picture (UniformToFill mapping)
+                bool look = present && bd.Background == System.Windows.Media.Brushes.Transparent || (present && BrushColorV167(bd.Background).A == 0);
+                look = look && present && bd.BorderThickness.Left > 0 && bd.CornerRadius.TopLeft > 0 && bd.Effect is System.Windows.Media.Effects.DropShadowEffect;
+                bool aligned = false;
+                if (present && ov.Visibility == Visibility.Visible)
+                {
+                    double vw = ov.ActualWidth, vh = ov.ActualHeight;
+                    double scale = Math.Max(vw / 1280.0, vh / 720.0);
+                    double ox = (vw - 1280.0 * scale) / 2, oy = (vh - 720.0 * scale) / 2;
+                    var p = bd.TranslatePoint(new System.Windows.Point(0, 0), ov);
+                    double ex = ox + 306 * scale, ey = oy + 205 * scale, ew = (974 - 306) * scale, eh = (522 - 205) * scale;
+                    aligned = Math.Abs(p.X - ex) < 2 && Math.Abs(p.Y - ey) < 2 && Math.Abs(bd.ActualWidth - ew) < 2 && Math.Abs(bd.ActualHeight - eh) < 2;
+                    d += " align ov=" + vw.ToString("0") + "x" + vh.ToString("0") + " p=" + p.X.ToString("0.0") + "," + p.Y.ToString("0.0") + " exp=" + ex.ToString("0.0") + "," + ey.ToString("0.0") + " size=" + bd.ActualWidth.ToString("0.0") + "x" + bd.ActualHeight.ToString("0.0") + " exp=" + ew.ToString("0.0") + "x" + eh.ToString("0.0");
+                }
+                bool subtle = present && Math.Abs(ov.Opacity - win.ConsoleBgOpacityForTestV168) < 0.001 && ov.Opacity < 0.6;
+                bool switchOnly = present && bd.Visibility == Visibility.Visible && sb.Visibility != Visibility.Visible;
+                d += " subtle=" + subtle + "(" + ov.Opacity.ToString("0.00") + "/" + win.ConsoleBgOpacityForTestV168.ToString("0.00") + ") switchOnly=" + switchOnly;
+                d += " look=" + look + " aligned=" + aligned + " ovVis=" + (ov != null ? ov.Visibility.ToString() : "");
+
+                // disconnected -> red
                 lt.Text = "\u25cf Not connected \u2014 make sure your PC and Switch are on the same Wi-Fi";
                 win.SetConsoleRcmForTestV167(false); Pump(win);
-                bool notConn = present && ct.Text == "NOT CONNECTED" && BrushColorV167(ct.Foreground) == System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4D)
-                    && (wifi.Parent as Panel).Visibility != Visibility.Visible;
-                bool rcmOff = present && rt.Text == "RCM OFF" && BrushColorV167(rt.Foreground) == System.Windows.Media.Color.FromRgb(0xFF, 0x4D, 0x4D);
-                d += "notConn=" + notConn + " rcmOff=" + rcmOff;
+                bool offRed = present && BrushColorV167(bd.BorderBrush) == red;
+                bool clean1 = present && !AnyVisibleShapeOrTextV168(ov, bd);
+                // disconnected + RCM detected -> still red (no RCM state)
+                win.SetConsoleRcmForTestV167(true); Pump(win);
+                bool rcmIgnored = present && BrushColorV167(bd.BorderBrush) == red && !AnyVisibleShapeOrTextV168(ov, bd);
+                d += " offRed=" + offRed + " rcmIgnored=" + rcmIgnored;
 
-                // 2. Wi-Fi connected
+                // Wi-Fi connected -> green
                 lt.Text = "\u25cf Switch Wi-Fi (192.168.1.50) \u2014 connected at 192.168.1.50:5000";
                 win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
-                bool wifiOk = present && ct.Text == "CONNECTED" && BrushColorV167(ct.Foreground) == System.Windows.Media.Color.FromRgb(0x3D, 0xF0, 0x8C)
-                    && wifi.Visibility == Visibility.Visible && (wifi.Parent as Panel).Visibility == Visibility.Visible;   // SD symbol may also show when an SD card is plugged in too
-                d += " wifi=" + wifiOk + "('" + (lt.Text) + "' -> " + (present ? ct.Text : "") + ")";
+                bool wifiGreen = present && BrushColorV167(bd.BorderBrush) == green;
+                bool clean2 = present && !AnyVisibleShapeOrTextV168(ov, bd);
 
-                // 3. SD card connected
+                // SD connected -> green
                 lt.Text = "\u25cf SD Card (F:\\) \u2014 connected (SD card drive F:\\)";
                 win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
-                bool sdOk = present && ct.Text == "CONNECTED" && BrushColorV167(ct.Foreground) == System.Windows.Media.Color.FromRgb(0x3D, 0xF0, 0x8C)
-                    && sd.Visibility == Visibility.Visible && wifi.Visibility != Visibility.Visible;
-                d += " sd=" + sdOk;
+                bool sdGreen = present && BrushColorV167(bd.BorderBrush) == green;
+                bool clean3 = present && !AnyVisibleShapeOrTextV168(ov, bd);
 
-                // 4. RCM connected
-                win.SetConsoleRcmForTestV167(true); Pump(win);
-                bool rcmOn = present && rt.Text == "RCM CONNECTED" && BrushColorV167(rt.Foreground) == System.Windows.Media.Color.FromRgb(0x3D, 0xF0, 0x8C) && sdOk;
-                d += " rcmOn=" + rcmOn;
-
-                // 5. live: back to disconnected
+                // back to disconnected -> red
                 lt.Text = "\u25cf Not connected \u2014 make sure your PC and Switch are on the same Wi-Fi";
-                win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
-                bool live = present && ct.Text == "NOT CONNECTED" && rt.Text == "RCM CONNECTED";
-                d += " live=" + live;
+                win.SetConsoleRcmForTestV167(false); Pump(win);
+                bool backRed = present && BrushColorV167(bd.BorderBrush) == red;
+                d += " wifiGreen=" + wifiGreen + " sdGreen=" + sdGreen + " backRed=" + backRed + " clean=" + clean1 + clean2 + clean3;
 
-                check("43. v1.6.7 Console-screen status lettering: big bold NOT CONNECTED (red), CONNECTED (green) + Wi-Fi symbol, CONNECTED (green) + SD card symbol, RCM CONNECTED (green), RCM OFF (red); vector icons, behind the UI, not hit-testable, live updates",
-                    present && layered && bold && vector && notConn && rcmOff && wifiOk && sdOk && rcmOn && live,
-                    "present=" + present + " layered=" + layered + " bold=" + bold + " vector=" + vector + " " + d);
+                // Smash Mods page: Smash Ball perimeter glow, same pulse / colors / subtle opacity
+                win.SwitchPageForTest(true); Pump(win); win.UpdateLayout(); Pump(win);
+                bool smashShown = present && ov.Visibility == Visibility.Visible && sb.Visibility == Visibility.Visible && bd.Visibility != Visibility.Visible;
+                bool smashAligned = false;
+                if (smashShown)
+                {
+                    double vw = ov.ActualWidth, vh = ov.ActualHeight;
+                    double scale = Math.Max(vw / 1280.0, vh / 720.0);
+                    double ox = (vw - 1280.0 * scale) / 2, oy = (vh - 720.0 * scale) / 2;
+                    var p2 = sb.TranslatePoint(new System.Windows.Point(0, 0), ov);
+                    double ex = ox + 521 * scale, ey = oy + 83 * scale, ew = (757 - 521) * scale, eh = (306 - 83) * scale;
+                    smashAligned = Math.Abs(p2.X - ex) < 2 && Math.Abs(p2.Y - ey) < 2 && Math.Abs(sb.ActualWidth - ew) < 2 && Math.Abs(sb.ActualHeight - eh) < 2
+                        && sb.CornerRadius.TopLeft >= Math.Min(sb.ActualWidth, sb.ActualHeight) / 2 - 1;
+                    d += " smash p=" + p2.X.ToString("0.0") + "," + p2.Y.ToString("0.0") + " exp=" + ex.ToString("0.0") + "," + ey.ToString("0.0");
+                }
+                lt.Text = "\u25cf Not connected \u2014 make sure your PC and Switch are on the same Wi-Fi";
+                win.SetConsoleRcmForTestV167(true); Pump(win);
+                bool smashRed = present && BrushColorV167(sb.BorderBrush) == red;
+                lt.Text = "\u25cf Switch Wi-Fi (192.168.1.50) \u2014 connected at 192.168.1.50:5000";
+                win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
+                bool smashWifiGreen = present && BrushColorV167(sb.BorderBrush) == green;
+                lt.Text = "\u25cf SD Card (F:\\) \u2014 connected (SD card drive F:\\)";
+                win.UpdateConsoleStatusV167PublicForTest(); Pump(win);
+                bool smashSdGreen = present && BrushColorV167(sb.BorderBrush) == green;
+                bool smashClean = present && !AnyVisibleShapeOrTextV168(ov, sb);
+                bool smashSubtle = present && Math.Abs(ov.Opacity - win.ConsoleBgOpacityForTestV168) < 0.001;
+                bool smashPulse = present && sb.HasAnimatedProperties;
+                win.SwitchPageForTest(false); Pump(win); win.UpdateLayout();
+                bool backSwitch = present && bd.Visibility == Visibility.Visible && sb.Visibility != Visibility.Visible;
+                d += " smashShown=" + smashShown + " smashAligned=" + smashAligned + " smashRed=" + smashRed + " smashWifiGreen=" + smashWifiGreen + " smashSdGreen=" + smashSdGreen + " smashClean=" + smashClean + " smashSubtle=" + smashSubtle + " smashPulse=" + smashPulse + " backSwitch=" + backSwitch;
+
+                check("43. v1.6.8 Console-screen status: zero text, zero icons, no RCM indicator on the background Switch picture; glowing rounded border tracing the Switch screen perimeter (aligned through the UniformToFill background mapping) with a slow pulse (35% <-> 100% of the layer opacity, ~2.4 s, autoreverse, forever); green when connected over Wi-Fi or SD, red when not connected (RCM state ignored); Smash Mods page shows the same pulsing glow tracing the Smash Ball circle with the same colors; glow layer opacity capped at the background artwork opacity; behind the UI, not hit-testable",
+                    present && layered && pulse && look && aligned && offRed && rcmIgnored && wifiGreen && sdGreen && backRed && clean1 && clean2 && clean3 && subtle && switchOnly && smashShown && smashAligned && smashRed && smashWifiGreen && smashSdGreen && smashClean && smashSubtle && smashPulse && backSwitch,
+                    "present=" + present + " layered=" + layered + " " + d);
             }
-            catch (Exception ex) { check("43. v1.6.7 console-screen status lettering", false, ex.ToString()); }
+            catch (Exception ex) { check("43. v1.6.8 console-screen glow border", false, ex.ToString()); }
             finally { if (win != null) try { win.Close(); } catch { } }
         }
 
@@ -1181,5 +1261,371 @@ namespace SwitchAutoUpdater
                 if (win != null) try { win.Close(); } catch { }
             }
         }
-    }
+    
+        // Check 46: v1.6.8 Fighter Slots dropdown shows BOTH the stock icon and the fighter name (light, readable)
+        static List<T> FindDescV168<T>(DependencyObject root, List<T> acc = null) where T : DependencyObject
+        {
+            if (acc == null) acc = new List<T>();
+            if (root == null) return acc;
+            var t = root as T; if (t != null) acc.Add(t);
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++) FindDescV168<T>(VisualTreeHelper.GetChild(root, i), acc);
+            return acc;
+        }
+
+        static void TestV168FighterDropdownNames(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                string sd = Path.Combine(tmp, "sd");
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModB", "fighter", "eflame", "model", "body", "c00", "model.numdlb"), 16, 2);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModC", "fighter", "trail", "model", "body", "c00", "model.numdlb"), 16, 3);
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show();
+                Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg); Pump(dlg);
+                dlg.UpdateLayout(); Pump(dlg);
+                var combo = FindByTag(dlg, "FighterSlotsFighterComboV167") as ComboBox;
+                bool propOk = typeof(FighterChoiceV167).GetProperty("Name") != null;
+                int items = combo != null ? combo.Items.Count : 0;
+                string d = "items=" + items;
+                // closed selection box
+                bool selOk = false;
+                if (combo != null && combo.SelectedIndex >= 0)
+                {
+                    var sel = combo.Items[combo.SelectedIndex] as FighterChoiceV167;
+                    var names = FindDescV168<TextBlock>(combo).Where(t => Convert.ToString(t.Tag) == "FighterStockNameV168").ToList();
+                    var imgs = FindDescV168<System.Windows.Controls.Image>(combo).Where(t => Convert.ToString(t.Tag) == "FighterStockIconV167").ToList();
+                    selOk = sel != null && names.Any(t => t.Text == sel.Name && !string.IsNullOrEmpty(t.Text) && t.IsVisible && t.ActualWidth > 0 && LightFgV168(t))
+                        && imgs.Count > 0;
+                    d += " sel='" + (sel != null ? sel.Name : "") + "' selNames=[" + string.Join("|", names.Select(t => t.Text + "/" + t.IsVisible + "/" + t.ActualWidth.ToString("0") + "/" + BrushColorV167(t.Foreground)).ToArray()) + "] selImgs=" + imgs.Count;
+                }
+                // open dropdown rows
+                int rowsOk = 0, rows = 0;
+                if (combo != null)
+                {
+                    combo.IsDropDownOpen = true; Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                    for (int i = 0; i < items; i++)
+                    {
+                        var cbi = combo.ItemContainerGenerator.ContainerFromIndex(i) as ComboBoxItem;
+                        var fc = combo.Items[i] as FighterChoiceV167;
+                        if (cbi == null || fc == null) { d += " row" + i + "=nocontainer"; continue; }
+                        rows++;
+                        cbi.ApplyTemplate(); cbi.UpdateLayout();
+                        var names = FindDescV168<TextBlock>(cbi).Where(t => Convert.ToString(t.Tag) == "FighterStockNameV168").ToList();
+                        var imgs = FindDescV168<System.Windows.Controls.Image>(cbi).Where(t => Convert.ToString(t.Tag) == "FighterStockIconV167").ToList();
+                        bool ok = !string.IsNullOrEmpty(fc.Name) && names.Count == 1 && names[0].Text == fc.Name && names[0].IsVisible && names[0].ActualWidth > 0 && LightFgV168(names[0]) && imgs.Count == 1;
+                        if (ok) rowsOk++;
+                        d += " [" + fc.Name + "->" + (names.Count > 0 ? names[0].Text : "<none>") + " fg=" + (names.Count > 0 ? BrushColorV167(names[0].Foreground).ToString() : "") + " img=" + imgs.Count + " ok=" + ok + "]";
+                    }
+                    combo.IsDropDownOpen = false; Pump(dlg);
+                }
+                check("46. v1.6.8 Fighter Slots dropdown: every item shows BOTH the 22x22 stock icon and a visible non-empty fighter name TextBlock with light #F1F5F9 foreground, in the closed selection box and in every open dropdown row",
+                    combo != null && propOk && items >= 3 && selOk && rows == items && rowsOk == items,
+                    "tag=" + Convert.ToString(dlg.Tag) + " loaded=" + dlg.IsLoaded + " " + "prop=" + propOk + " selOk=" + selOk + " rows=" + rows + " rowsOk=" + rowsOk + " " + d);
+            }
+            catch (Exception ex) { check("46. v1.6.8 Fighter Slots dropdown names", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        static bool LightFgV168(TextBlock t)
+        {
+            var c = BrushColorV167(t.Foreground);
+            return c.A > 0xC0 && c.R >= 0xC0 && c.G >= 0xC0 && c.B >= 0xC0;
+        }
+
+
+        // Check 47: v1.6.8 Fighter Slots polish - drag cursor, card layout, thumbnail hover eye, stock icon mapping,
+        // progress bar for moves/swaps, Wi-Fi Unsafe warning on + Add Extra Slot, extra slot remove button.
+        static void TestV168FighterSlotPolish(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            string pWarn = MainWindow.ExtraSlotWarnChoiceForTestV168, pRm = MainWindow.ExtraSlotRemoveConfirmForTestV168;
+            try
+            {
+                string sd = Path.Combine(tmp, "sd");
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                WB(Path.Combine(sd, "ultimate", "mods", "A Very Long Mario Skin Mod Name That Used To Get Cut Off", "fighter", "mario", "model", "body", "c02", "model.numdlb"), 16, 2);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModX", "fighter", "mario", "model", "body", "c08", "model.numdlb"), 16, 3);
+                W(Path.Combine(sd, "ultimate", "mods", "ModY", "fighter", "mario", "model", "body", "c00", "m.txt"), "x");
+                W(Path.Combine(sd, "ultimate", "mods", "ModY", "config.json"), "{\"new-dir-infos\":[\"fighter/mario/model/body/c10\"]}");
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                MainWindow.FighterCardsBuiltV168 = 0; MainWindow.FighterDropTargetsWiredV168 = 0;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show();
+                Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg); Pump(dlg);
+                dlg.UpdateLayout(); Pump(dlg);
+                string d = "";
+
+                // (a) drag cursor wiring
+                bool cursorOk = MainWindow.FighterCardsBuiltV168 > 0 && MainWindow.FighterDropTargetsWiredV168 > 0;
+                d += "cards=" + MainWindow.FighterCardsBuiltV168 + " targets=" + MainWindow.FighterDropTargetsWiredV168;
+
+                // (b) layout: status above thumbnail, name below thumbnail, name wraps
+                var cards = FindAllByTagPrefixV167(dlg, "FighterSlotCardV167").Cast<Border>().ToList();
+                int layoutOk = 0;
+                foreach (var card in cards)
+                {
+                    var stack = FindDescV168<StackPanel>(card).FirstOrDefault(x => Convert.ToString(x.Tag) == "FighterSlotCardStackV168");
+                    if (stack == null) continue;
+                    var kids = stack.Children.OfType<FrameworkElement>().ToList();
+                    int iBadge = kids.FindIndex(k => Convert.ToString(k.Tag).StartsWith("FighterSlotBadge", StringComparison.Ordinal));
+                    int iMid = kids.FindIndex(k => Convert.ToString(k.Tag) == "FighterSlotCardMiddleV168");
+                    int iName = kids.FindIndex(k => System.Windows.Automation.AutomationProperties.GetItemStatus(k) == "FighterSlotCardNameV168");
+                    var mid = iMid >= 0 ? kids[iMid] as Panel : null;
+                    bool thumbInMid = mid != null && FindAllByTagPrefixV167(mid, "FighterSlotThumbV161").Count == 1 && FindAllByTagPrefixV167(mid, "FighterSlotDragHandleV167").Count == 1;
+                    var nt = iName >= 0 ? kids[iName] as TextBlock : null;
+                    bool wrap = nt != null && nt.TextWrapping == TextWrapping.Wrap && nt.ActualWidth > 0 && nt.ActualWidth >= card.ActualWidth - 20;
+                    if (iBadge == 0 && iMid > iBadge && iName > iMid && thumbInMid && wrap) layoutOk++;
+                    else d += " layout[" + iBadge + "," + iMid + "," + iName + "," + thumbInMid + "," + wrap + "," + (nt != null ? nt.ActualWidth.ToString("0") : "") + "/" + card.ActualWidth.ToString("0") + "]";
+                }
+                bool layoutAll = cards.Count >= 3 && layoutOk == cards.Count;
+                d += " layoutOk=" + layoutOk + "/" + cards.Count;
+
+                // (c) thumbnail hover scrim + eye
+                var hovers = FindAllByTagPrefixV167(dlg, "FighterSlotThumbHoverV168").Cast<Border>().ToList();
+                var hosts = FindAllByTagPrefixV167(dlg, "FighterSlotThumbHostV168").ToList();
+                bool hoverOk = hovers.Count > 0 && hovers.Count == hosts.Count && hovers.All(h => h.Visibility == Visibility.Collapsed && !h.IsHitTestVisible
+                    && BrushColorV167(h.Background) == System.Windows.Media.Color.FromArgb(0x88, 0, 0, 0)
+                    && FindDescV168<System.Windows.Shapes.Path>(h).Any(pp => Convert.ToString(pp.Tag) == "FighterSlotThumbEyeV168" && pp.Data != null));
+                if (hosts.Count > 0)
+                {
+                    hosts[0].RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+                    Pump(dlg);
+                    hoverOk = hoverOk && hovers[0].Visibility == Visibility.Visible;
+                    hosts[0].RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
+                    Pump(dlg);
+                    hoverOk = hoverOk && hovers[0].Visibility == Visibility.Collapsed;
+                }
+                d += " hover=" + hoverOk + "(" + hovers.Count + ")";
+
+                // (d) stock icon mapping
+                var codes = new[] { "eflame", "elight", "element", "ptrainer", "pokemontrainer", "pzenigame", "pfushigisou", "plizardon", "samusd", "pitb", "daisy", "lucina", "chrom", "ken", "richter", "packun", "jack", "brave", "buddy", "dolly", "master", "tantan", "pickel", "edge", "demon", "trail", "miifighter", "miiswordsman", "miigunner", "popo", "nana", "mario" };
+                var bad = codes.Where(c => !StockIconsV167.KnownIconCodenamesV168.Contains(StockIconsV167.NormalizeCodename(c))).ToList();
+                bool mapOk = bad.Count == 0 && StockIconsV167.UrlFor("element").EndsWith("chara_2_eflame_00.png") && StockIconsV167.UrlFor("popo").EndsWith("chara_2_ice_climber_00.png")
+                    && StockIconsV167.UrlFor("nana").EndsWith("chara_2_ice_climber_00.png") && StockIconsV167.UrlFor("trail").EndsWith("chara_2_trail_00.png");
+                var combo = FindByTag(dlg, "FighterSlotsFighterComboV167") as ComboBox;
+                bool listedOk = combo != null && combo.Items.Cast<FighterChoiceV167>().All(f => StockIconsV167.KnownIconCodenamesV168.Contains(StockIconsV167.NormalizeCodename(f.Codename)));
+                int placeholders = FindAllByTagPrefixV167(combo, "FighterStockIconPlaceholderV167").Count + (combo != null ? FindDescV168<Border>(combo).Count(b => Convert.ToString(b.Tag) == "FighterStockIconPlaceholderV167") : 0);
+                d += " map=" + mapOk + " bad=[" + string.Join(",", bad.ToArray()) + "] listed=" + listedOk + " fighters=" + (combo != null ? string.Join(",", combo.Items.Cast<FighterChoiceV167>().Select(f => f.Codename).ToArray()) : "");
+
+                // progress bar exists, idle collapsed
+                var prog = FindByTag(dlg, "FighterSlotProgressPanelV168") as StackPanel;
+                var progBar = FindByTag(dlg, "FighterSlotProgressBarV168") as ProgressBar;
+                bool progIdle = prog != null && progBar != null && prog.Visibility == Visibility.Collapsed && progBar.IsIndeterminate;
+
+                // extra slot remove button: top-right X
+                var rm08 = FindByTag(dlg, "FighterExtraSlotRemoveV168:c08") as Button;
+                var rm10 = FindByTag(dlg, "FighterExtraSlotRemoveV168:c10") as Button;
+                bool rmPresent = rm08 != null && rm10 != null && Convert.ToString(rm08.Content) == "\u2715" && DockPanel.GetDock(rm08) == Dock.Right;
+
+                // occupied c08: occupied-slot dialog -> cancel -> refuses, files untouched
+                int filesBefore = Directory.GetFiles(sd, "*", SearchOption.AllDirectories).Length;
+                MainWindow.ExtraSlotOccupiedChoiceForTestV168 = "cancel";
+                int occBefore = MainWindow.ExtraSlotOccupiedDialogsShownV168;
+                int confBefore = MainWindow.ExtraSlotRemoveConfirmsShownV168, refBefore = MainWindow.ExtraSlotRemoveRefusalsV168;
+                if (rm08 != null) rm08.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(dlg); dlg.UpdateLayout();
+                bool refused = rm08 != null && MainWindow.ExtraSlotOccupiedDialogsShownV168 == occBefore + 1 && MainWindow.ExtraSlotRemoveRefusalsV168 == refBefore + 1
+                    && FindByTag(dlg, "FighterExtraSlotRemoveV168:c08") != null && Directory.GetFiles(sd, "*", SearchOption.AllDirectories).Length == filesBefore
+                    && File.Exists(Path.Combine(sd, "ultimate", "mods", "ModX", "fighter", "mario", "model", "body", "c08", "model.numdlb"));
+                d += " rmPresent=" + rmPresent + " refused=" + refused;
+
+                // add extra slot: cancel -> nothing added; add -> added
+                var addBtn = FindByTag(dlg, "FighterAddExtraSlotV167") as Button;
+                int warnBefore = MainWindow.ExtraSlotWarningsShownV168;
+                MainWindow.ExtraSlotWarnChoiceForTestV168 = "cancel";
+                if (addBtn != null) addBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(dlg); dlg.UpdateLayout();
+                bool cancelOk = addBtn != null && MainWindow.ExtraSlotWarningsShownV168 == warnBefore + 1 && !FindAllByTagPrefixV167(dlg, "FighterSlotCellV161:").Any(c => Convert.ToString(c.Tag).Contains(":c11:"));
+                var warnDlg = MainWindow.LastExtraSlotWarningForTestV168;
+                bool warnUi = warnDlg != null && FindByTag(warnDlg, "ExtraSlotWarnAddAnywayV168") != null && FindByTag(warnDlg, "ExtraSlotWarnCancelV168") != null;
+                MainWindow.ExtraSlotWarnChoiceForTestV168 = "add";
+                if (addBtn != null) addBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(dlg); dlg.UpdateLayout();
+                bool addOk = MainWindow.ExtraSlotWarningsShownV168 == warnBefore + 2 && FindAllByTagPrefixV167(dlg, "FighterSlotCellV161:").Any(c => Convert.ToString(c.Tag).Contains(":c11:"));
+                d += " cancel=" + cancelOk + " warnUi=" + warnUi + " add=" + addOk;
+
+                // empty c11: cancel keeps it, confirm removes it; banner hides when no extra slots remain
+                var rm11 = FindByTag(dlg, "FighterExtraSlotRemoveV168:c11") as Button;
+                MainWindow.ExtraSlotRemoveConfirmForTestV168 = "cancel";
+                if (rm11 != null) rm11.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(dlg); dlg.UpdateLayout();
+                bool rmCancel = rm11 != null && FindByTag(dlg, "FighterExtraSlotRemoveV168:c11") != null;
+                MainWindow.ExtraSlotRemoveConfirmForTestV168 = "remove";
+                rm11 = FindByTag(dlg, "FighterExtraSlotRemoveV168:c11") as Button;
+                if (rm11 != null) rm11.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(dlg); dlg.UpdateLayout();
+                bool rmEmpty = rm11 != null && FindByTag(dlg, "FighterExtraSlotRemoveV168:c11") == null && !FindAllByTagPrefixV167(dlg, "FighterSlotCellV161:").Any(c => Convert.ToString(c.Tag).Contains(":c11:"));
+                d += " rmCancel=" + rmCancel + " rmEmpty=" + rmEmpty + " progIdle=" + progIdle;
+
+                // occupied extra slot dialog: move out (c08 -> c05), then re-occupy and delete
+                var occDlg = MainWindow.LastExtraSlotOccupiedDialogForTestV168;
+                bool occUi = occDlg != null && FindByTag(occDlg, "ExtraSlotOccupiedMoveV168") != null && FindByTag(occDlg, "ExtraSlotOccupiedDeleteV168") != null
+                    && FindByTag(occDlg, "ExtraSlotOccupiedCancelV168") != null && FindByTag(occDlg, "ExtraSlotOccupiedTargetV168") is ComboBox
+                    && ((ComboBox)FindByTag(occDlg, "ExtraSlotOccupiedTargetV168")).Items.Cast<object>().Select(Convert.ToString).Take(8).SequenceEqual(new[] { "c00", "c01", "c02", "c03", "c04", "c05", "c06", "c07" });
+                MainWindow.ExtraSlotOccupiedChoiceForTestV168 = "move";
+                MainWindow.ExtraSlotOccupiedTargetForTestV168 = "c05";
+                rm08 = FindByTag(dlg, "FighterExtraSlotRemoveV168:c08") as Button;
+                if (rm08 != null) rm08.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i = 0; i < 80; i++) { Pump(dlg); Thread.Sleep(50); if (FindByTag(dlg, "FighterExtraSlotRemoveV168:c08") == null && File.Exists(Path.Combine(sd, "ultimate", "mods", "ModX", "fighter", "mario", "model", "body", "c05", "model.numdlb"))) break; }
+                dlg.UpdateLayout(); Pump(dlg);
+                bool moveOut = rm08 != null && File.Exists(Path.Combine(sd, "ultimate", "mods", "ModX", "fighter", "mario", "model", "body", "c05", "model.numdlb"))
+                    && !File.Exists(Path.Combine(sd, "ultimate", "mods", "ModX", "fighter", "mario", "model", "body", "c08", "model.numdlb"))
+                    && FindByTag(dlg, "FighterExtraSlotRemoveV168:c08") == null;
+                d += " occUi=" + occUi + " moveOut=" + moveOut;
+
+                check("47. v1.6.8 Fighter Slots polish: hand-cursor drag feedback + Move effects wired, card layout (status above thumbnail, thumbnail + buttons + grip in middle, wrapping mod name below), thumbnail hover scrim + eye icon, stock icon mapping for every fighter incl. element/popo/nana, idle progress bar, Wi-Fi Unsafe warning on + Add Extra Slot (cancel/add), extra-slot X remove (confirm; occupied slot opens move/delete/cancel dialog; cancel keeps everything; Move to Selected Slot & Remove moves mods out and removes the slot; removes empty slot)",
+                    cursorOk && layoutAll && hoverOk && mapOk && listedOk && progIdle && rmPresent && refused && cancelOk && warnUi && addOk && rmCancel && rmEmpty && occUi && moveOut, d);
+            }
+            catch (Exception ex) { check("47. v1.6.8 Fighter Slots polish", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                MainWindow.ExtraSlotWarnChoiceForTestV168 = pWarn;
+                MainWindow.ExtraSlotRemoveConfirmForTestV168 = pRm;
+                MainWindow.ExtraSlotOccupiedChoiceForTestV168 = null;
+                MainWindow.ExtraSlotOccupiedTargetForTestV168 = null;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+        // Check 48: v1.6.8 progress bar activates during an async slot move and hides afterwards
+        static void TestV168SlotMoveProgress(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                string sd = Path.Combine(tmp, "sd");
+                WB(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                WB(Path.Combine(sd, "ultimate", "mods", "ModB", "fighter", "mario", "model", "body", "c03", "model.numdlb"), 16, 2);
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show();
+                Pump(dlg); dlg.UpdateLayout(); Pump(dlg); WaitReadyV162(dlg); Pump(dlg);
+                dlg.UpdateLayout(); Pump(dlg);
+                var prog = FindByTag(dlg, "FighterSlotProgressPanelV168") as StackPanel;
+                var lbl = FindByTag(dlg, "FighterSlotProgressLabelV168") as TextBlock;
+                int shown0 = MainWindow.FighterSlotProgressShownCountV168;
+                MainWindow.FighterSlotWorkDelayMsForTestV168 = 700;
+                bool activeDuring = false; string labelDuring = "";
+                win.RunFighterSlotWorkV168(dlg, "Moving ModA from c00 \u2192 c02\u2026",
+                    () => FighterSlotsV167.MoveModToSlot(sd, FighterSlotsV1514.ScanAll(sd).First(x => x.ModName == "ModA"), "c02"),
+                    (string msg) => { }, ex => { });
+                Pump(dlg);
+                activeDuring = prog != null && prog.Visibility == Visibility.Visible;
+                labelDuring = lbl != null ? lbl.Text : "";
+                for (int i = 0; i < 80 && prog != null && prog.Visibility == Visibility.Visible; i++) { Pump(dlg); Thread.Sleep(50); }
+                MainWindow.FighterSlotWorkDelayMsForTestV168 = 0;
+                dlg.UpdateLayout();
+                bool hiddenAfter = prog != null && prog.Visibility == Visibility.Collapsed;
+                bool moved = File.Exists(Path.Combine(sd, "ultimate", "mods", "ModA", "fighter", "mario", "model", "body", "c02", "model.numdlb"));
+                bool counted = MainWindow.FighterSlotProgressShownCountV168 == shown0 + 1;
+                check("48. v1.6.8 Fighter Slots progress bar: inline indeterminate progress bar + status label ('Moving <Mod> from cXX -> cYY...') shows while an async slot move runs off the UI thread and hides afterwards; move completes",
+                    prog != null && activeDuring && labelDuring.StartsWith("Moving ModA", StringComparison.Ordinal) && hiddenAfter && moved && counted,
+                    "loaded=" + dlg.IsLoaded + " tag=" + Convert.ToString(dlg.Tag) + " " + "active=" + activeDuring + " label='" + labelDuring + "' hiddenAfter=" + hiddenAfter + " moved=" + moved + " counted=" + counted);
+            }
+            catch (Exception ex) { check("48. v1.6.8 slot move progress", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.FighterSlotWorkDelayMsForTestV168 = 0;
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                if (dlg != null) try { dlg.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
+
+        // Check 49: v1.6.8 closing the app warns only during actual SD writes (same condition as the red eject button)
+        static void TestV168CloseWarningOnlyDuringWrites(string tmp)
+        {
+            MainWindow win = null;
+            var prevHook = MainWindow.CloseConfirmHookForTestV159;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                var core = win.ConnCoreForTestV1438;
+                try { core.NoteSd("F:\\"); win.ApplyConnMonitorUiForTestV1438(); Pump(win); } catch { }
+                int asks = 0;
+                MainWindow.CloseConfirmHookForTestV159 = () => { asks++; return false; };
+                string d = "";
+
+                // idle
+                win.Close(); Pump(win);
+                bool idleOk = asks == 0 && !win.IsSdWriteBusyForTestV1510;
+                d += "idle asks=" + asks;
+
+                if (idleOk)
+                {
+                    win = new MainWindow(true);
+                    Hide(win); win.Show(); Pump(win);
+                }
+                // read-only scan
+                win.BeginScanStateForTestV1425(false); Pump(win);
+                int a0 = asks;
+                win.Close(); Pump(win);
+                bool scanOk = asks == a0 && !win.IsSdWriteBusyForTestV1510;
+                d += " scan asks=" + (asks - a0);
+
+                // read-only Ping Switch Wi-Fi (script Status mode)
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                win.SetReadOnlyBusyStateForTestV168(true); Pump(win); win.UpdateLayout();
+                bool pingBusy = win.BusyForTestV168 && win.ReadOnlyBusyForTestV168;
+                bool pingNotWrite = !win.IsSdWriteBusyForTestV1510 && !win.EjectBusyWarningShownForTestV156;
+                a0 = asks;
+                win.Close(); Pump(win);
+                bool pingOk = asks == a0;
+                d += " ping busy=" + pingBusy + " notWrite=" + pingNotWrite + " asks=" + (asks - a0);
+                win.SetReadOnlyBusyStateForTestV168(false); Pump(win);
+                bool pingDone = !win.BusyForTestV168 && !win.ReadOnlyBusyForTestV168;
+                d += " pingDone=" + pingDone;
+
+                // actual write: eject red and close warns
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                win.BeginExternalWriteV1435("Installing mod"); Pump(win); win.UpdateLayout();
+                bool writeBusy = win.IsSdWriteBusyForTestV1510;
+                a0 = asks;
+                win.Close(); Pump(win);
+                bool writeWarn = asks == a0 + 1 && win.IsVisible;
+                d += " write busy=" + writeBusy + " warn=" + writeWarn;
+                win.EndExternalWriteV1435(); Pump(win);
+                a0 = asks;
+                win.Close(); Pump(win);
+                bool afterOk = asks == a0;
+                d += " after asks=" + (asks - a0);
+
+                check("49. v1.6.8 Close-app SD warning only during actual SD writes: closing while idle, during a read-only scan, or during read-only Ping Switch Wi-Fi / status publishing (eject button green) never asks; closing during an active SD write (eject button red) asks and is blocked when declined; no warning after the write ends",
+                    idleOk && scanOk && pingBusy && pingNotWrite && pingOk && pingDone && writeBusy && writeWarn && afterOk, d);
+            }
+            catch (Exception ex) { check("49. v1.6.8 close-app SD warning", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.CloseConfirmHookForTestV159 = prevHook ?? (() => true);
+                if (win != null) try { MainWindow.CloseConfirmHookForTestV159 = () => true; win.Close(); } catch { }
+                MainWindow.CloseConfirmHookForTestV159 = prevHook;
+            }
+        }
+
+}
 }
