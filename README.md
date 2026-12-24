@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.8
+
+- Fighter Slot swaps cover more layouts found by scanning 442 more real mods: `cXX_index` ui_chara_db keys, announcer-call values under their own key, filename slot tokens inside moved folders, the `movie/fighter/<fighter>/cXX` final-smash tree, `motion_list.yml` self-references, `.dds` portraits, and CSK `database/*.json` color_start_index.
+- The `.nro` plugin warning no longer fires for plugins that derive their slot at runtime (singleslot/CSK/smashline) — those follow the swap automatically.
+
 ## What's new in v1.7.7
 
 - Fighter Slot swaps now move locale-suffix voice files (`vc_<fighter>_cXX+us_en.nus3audio`) and the `camera/<fighter>/cXX` layout (no `fighter/` segment), in folders and `config.json`. Both were found by re-testing 64 real mods after v1.7.6.

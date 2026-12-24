@@ -790,7 +790,7 @@ namespace SwitchAutoUpdater
                     foreach (var file in Directory.GetFiles(uiDir, "*", SearchOption.AllDirectories))
                     {
                         string name = Path.GetFileName(file);
-                        var m = Regex.Match(name, @"^(chara_\d+_([a-z0-9_]+)_)(\d{2,3})(\.(?:bntx|nutexb|png|bftex))$", RegexOptions.IgnoreCase);
+                        var m = Regex.Match(name, @"^(chara_\d+_([a-z0-9_]+)_)(\d{2,3})(\.(?:bntx|nutexb|png|bftex|dds))$", RegexOptions.IgnoreCase);
                         if (!m.Success) continue;
                         string fighter = m.Groups[2].Value.ToLowerInvariant();
                         Dictionary<string, string> fMap;
@@ -833,6 +833,33 @@ namespace SwitchAutoUpdater
                 }
                 res.RenamedAudioFiles = ExecuteTwoPhaseFileMoves(audioMoves, tokenPrefix + "snd_");
                 if (res.RenamedAudioFiles > 0) res.Log.Add("Remapped " + res.RenamedAudioFiles + " per-slot audio file(s).");
+
+                // ---- C2. v1.7.8: filename _cXX token under the moved fighter's tree
+                // (gray_ha_col_c01.nutexb inside the renamed slot dir, etc.) ----
+                var fileTokenMoves = new List<KeyValuePair<string, string>>();
+                foreach (var kv in byFighter)
+                {
+                    string fTree = Path.Combine(modRoot, "fighter", kv.Key);
+                    if (!Directory.Exists(fTree)) continue;
+                    foreach (var file in Directory.GetFiles(fTree, "*", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileName(file);
+                        string newName = name;
+                        foreach (var slotKv in kv.Value)
+                        {
+                            newName = Regex.Replace(newName,
+                                "(?<![A-Za-z0-9])" + Regex.Escape(slotKv.Key) + "(?![A-Za-z0-9])",
+                                "__SMU_FILE_TOK_" + slotKv.Value + "__", RegexOptions.IgnoreCase);
+                        }
+                        if (newName == name) continue;
+                        foreach (var slotKv in kv.Value)
+                            newName = newName.Replace("__SMU_FILE_TOK_" + slotKv.Value + "__", slotKv.Value);
+                        fileTokenMoves.Add(new KeyValuePair<string, string>(file,
+                            Path.Combine(Path.GetDirectoryName(file), newName)));
+                    }
+                }
+                int renamedFileTokens = ExecuteTwoPhaseFileMoves(fileTokenMoves, tokenPrefix + "filetok_");
+                if (renamedFileTokens > 0) res.Log.Add("Remapped " + renamedFileTokens + " filename slot token(s).");
 
                 // ---- D. Two-phase token rewrite of config.json ----
                 string cfgPath = Path.Combine(modRoot, "config.json");
@@ -956,6 +983,24 @@ namespace SwitchAutoUpdater
                         }
                     }
                 }
+                // v1.7.8: movie/fighter/<fighter>/**/cXX final-smash movie dirs
+                string movieBase = Path.Combine(modRoot, "movie", "fighter");
+                if (Directory.Exists(movieBase))
+                {
+                    foreach (var kv in byFighter)
+                    {
+                        string fDir = Path.Combine(movieBase, kv.Key);
+                        if (!Directory.Exists(fDir)) continue;
+                        foreach (var d in Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
+                            .OrderByDescending(d => d.Length))
+                        {
+                            string toSlot;
+                            if (!kv.Value.TryGetValue(Path.GetFileName(d), out toSlot)) continue;
+                            cameraDirMoves.Add(new KeyValuePair<string, string>(d,
+                                Path.Combine(Path.GetDirectoryName(d), toSlot)));
+                        }
+                    }
+                }
                 int renamedCameraDirs = ExecuteTwoPhaseDirMoves(cameraDirMoves, tokenPrefix + "camdir_");
                 if (renamedCameraDirs > 0) res.Log.Add("Remapped " + renamedCameraDirs + " camera slot directory(ies).");
 
@@ -966,7 +1011,9 @@ namespace SwitchAutoUpdater
                 var unchangedSpecial = new List<string>();
                 foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
                     .Where(f => f.EndsWith(".prcxml", StringComparison.OrdinalIgnoreCase)
-                             || f.EndsWith(".xmsbt", StringComparison.OrdinalIgnoreCase))
+                             || f.EndsWith(".xmsbt", StringComparison.OrdinalIgnoreCase)
+                             || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)
+                             || f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase))
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
                     byte[] raw = File.ReadAllBytes(file);
@@ -1007,7 +1054,10 @@ namespace SwitchAutoUpdater
                             || ext.Equals(".nro", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".nus3bank", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".nus3audio", StringComparison.OrdinalIgnoreCase)
-                            || ext.Equals(".sli", StringComparison.OrdinalIgnoreCase);
+                            || ext.Equals(".sli", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".motdiff", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".tonelabel", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".patch3audio", StringComparison.OrdinalIgnoreCase);
                     })
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToList();
@@ -1041,7 +1091,17 @@ namespace SwitchAutoUpdater
                                 res.PatchedStringFiles++;
                                 res.Log.Add("Patched " + patched + " slot string(s) in " + rel + ".");
                             }
-                            if (ext == ".nro") unresolved.Add(rel);
+                            if (ext == ".nro")
+                            {
+                                // v1.7.8: plugins deriving slot at runtime follow the
+                                // swap automatically; only warn for opaque plugins.
+                                string ascii = Encoding.ASCII.GetString(data);
+                                bool derives = ascii.IndexOf("singleslot", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || ascii.IndexOf("color_start_index", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || ascii.IndexOf("fighter_color", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || ascii.IndexOf("smashline", StringComparison.OrdinalIgnoreCase) >= 0;
+                                if (!derives) unresolved.Add(rel);
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -1068,6 +1128,32 @@ namespace SwitchAutoUpdater
                     res.Log.Add("WARNING: " + warning);
                 }
 
+                // v1.7.8: CSK database/*.json added-slot definitions
+                string dbDir = Path.Combine(modRoot, "database");
+                if (Directory.Exists(dbDir))
+                {
+                    foreach (var jf in Directory.GetFiles(dbDir, "*.json"))
+                    {
+                        string orig = File.ReadAllText(jf, Encoding.UTF8);
+                        string updated = orig;
+                        foreach (var r in active)
+                        {
+                            int fromIdx, toIdx;
+                            if (!int.TryParse(r.FromSlot.Substring(1), out fromIdx)) continue;
+                            if (!int.TryParse(r.ToSlot.Substring(1), out toIdx)) continue;
+                            updated = Regex.Replace(updated,
+                                "(\"color_start_index\"\\s*:\\s*)" + fromIdx + "\\b",
+                                "${1}__SMU_CSK_" + toIdx + "__");
+                        }
+                        updated = Regex.Replace(updated, "__SMU_CSK_(\\d+)__", "$1");
+                        if (updated != orig)
+                        {
+                            File.WriteAllText(jf, updated, new UTF8Encoding(false));
+                            res.Log.Add("Updated color_start_index in " + RelativeModPath(modRoot, jf) + ".");
+                        }
+                    }
+                }
+
                 // v1.7.6 safety net: warn about files whose name still carries the
                 // old slot for the moved fighter but were not renamed/patched.
                 var leftovers = new List<string>();
@@ -1077,7 +1163,11 @@ namespace SwitchAutoUpdater
                     foreach (var r in active)
                     {
                         if (r.FromSlot == r.ToSlot) continue;
-                        if (name.Contains(r.Fighter) && Regex.IsMatch(name, "(?<![a-z0-9])" + Regex.Escape(r.FromSlot) + "(?![a-z0-9])"))
+                        // swap pair: old slot is another request's target, so a
+                        // file now carrying it is correct, not a leftover
+                        if (active.Any(o => o.ToSlot == r.FromSlot && o.FromSlot != r.FromSlot)) continue;
+                        if ((name.Contains(r.Fighter) || name.Contains("-for-" + r.FromSlot) || name.Contains("_for_" + r.FromSlot) || name.Contains("for" + r.FromSlot))
+                            && Regex.IsMatch(name, "((?<![a-z0-9])|(?<=for))" + Regex.Escape(r.FromSlot) + "(?![a-z0-9])"))
                         {
                             leftovers.Add(RelativeModPath(modRoot, file));
                             break;
@@ -1214,8 +1304,17 @@ namespace SwitchAutoUpdater
                 string cameraPattern = @"(?<![A-Za-z0-9_])(camera(?:\\/|/)(?:fighter(?:\\/|/))?" + fEsc + @"(?:\\/|/)(?:[^""]*?(?:\\/|/))?)" + sEsc + @"(?=(?:\\/|/|""|$))";
                 result = Regex.Replace(result, cameraPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
+                // v1.7.8: filename _cXX token later in a fighter/<fighter>/ path
+                // (dir segment already tokenized above, so this hits the filename)
+                string fileTokPattern = @"(fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)[^""]*?_)" + sEsc + @"(?=[_.\""\\/|]|$)";
+                result = Regex.Replace(result, fileTokPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // v1.7.8: movie/fighter/<fighter>/.../<cXX> final-smash movie tree
+                string moviePattern = @"(?<![A-Za-z0-9_])(movie(?:\\/|/)fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)(?:[^""]*?(?:\\/|/))?)" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, moviePattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
                 // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
-                string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb|png|bftex))";
+                string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb|png|bftex|dds))";
                 result = Regex.Replace(result, uiPattern, "$1" + numTok, RegexOptions.IgnoreCase);
 
                 slotTokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
@@ -1297,6 +1396,8 @@ namespace SwitchAutoUpdater
                 string slotTok = "__SMU_KEY_SLOT_TOK_" + i + "__";
                 string numTok = "__SMU_KEY_NUM_TOK_" + i + "__";
                 result = Regex.Replace(result, @"\b(n)" + Regex.Escape(fromNum) + @"(_index)\b", "$1" + numTok + "$2", RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"\b" + Regex.Escape(r.FromSlot) + @"(_index)\b", slotTok + "$1", RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"\b(characall_label(?:_article)?_)" + Regex.Escape(r.FromSlot) + @"\b([^<]*>)(\s*vc_narration_characall_" + Regex.Escape(r.Fighter) + @"_)" + Regex.Escape(r.FromSlot) + @"\b", "$1" + slotTok + "$2$3" + slotTok, RegexOptions.IgnoreCase);
                 result = Regex.Replace(result, @"\b(characall_label(?:_article)?_)" + Regex.Escape(r.FromSlot) + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);
                 result = Regex.Replace(result, @"\b(ui_series_id_)" + Regex.Escape(r.FromSlot) + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);
                 tokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
@@ -1312,6 +1413,7 @@ namespace SwitchAutoUpdater
             {
                 string num = r.FromSlot.Substring(1);
                 if (Regex.IsMatch(text, @"\bn" + num + @"_index\b", RegexOptions.IgnoreCase)) return true;
+                if (Regex.IsMatch(text, @"\b" + r.FromSlot + @"_index\b", RegexOptions.IgnoreCase)) return true;
                 if (Regex.IsMatch(text, @"\bcharacall_label(?:_article)?_" + r.FromSlot + @"\b", RegexOptions.IgnoreCase)) return true;
                 if (Regex.IsMatch(text, @"nam_(?:chr\d+|stage_name)_" + num + @"_" + Regex.Escape(r.Fighter) + @"\b", RegexOptions.IgnoreCase)) return true;
             }

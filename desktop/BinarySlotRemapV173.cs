@@ -54,6 +54,7 @@ namespace SwitchAutoUpdater
         {
             string num = slot.Substring(1);
             yield return "n" + num + "_index";
+            yield return slot + "_index";
             yield return "ui_series_id_" + slot;
             yield return "characall_label_" + slot;
             yield return "characall_label_article_" + slot;
@@ -397,7 +398,31 @@ namespace SwitchAutoUpdater
                         ulong to;
                         if (map.TryGetValue(key, out to) && to != key) { key = to; changed++; }
                     }
-                    changed += TransformPrc(e.Value, map, active, markers, markerNames, scoped, childScope);
+                    // v1.7.8: vc_narration_characall_<fighter>_cXX value only under
+                    // its own characall_label_cXX key (group labels stay put).
+                    bool characallHandled = false;
+                    if (childScope)
+                    {
+                        var vh = e.Value as PrcHash;
+                        if (vh != null)
+                        {
+                            foreach (var r in active)
+                            {
+                                if (e.Key != Hash40("characall_label_" + r.FromSlot)
+                                    && e.Key != Hash40("characall_label_article_" + r.FromSlot)) continue;
+                                foreach (var suffix in new[] { "", "_article" })
+                                {
+                                    if (vh.Value == Hash40("vc_narration_characall_" + r.Fighter + "_" + r.FromSlot + suffix))
+                                    {
+                                        vh.Value = Hash40("vc_narration_characall_" + r.Fighter + "_" + r.ToSlot + suffix);
+                                        changed++; characallHandled = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!characallHandled)
+                        changed += TransformPrc(e.Value, map, active, markers, markerNames, scoped, childScope);
                     st.Entries[i] = new KeyValuePair<ulong, PrcNode>(key, e.Value);
                 }
             }
