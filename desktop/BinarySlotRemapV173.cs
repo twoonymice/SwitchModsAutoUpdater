@@ -495,13 +495,15 @@ namespace SwitchAutoUpdater
                             off += 1 + len + 4;
                         }
                     }
+                    int labelChanges = 0;
                     var renamed = labels.Select(l =>
                     {
                         string updated = ModLinkEngine.RewriteSlotText(l.Key, active);
-                        if (updated != l.Key) changes++;
+                        if (updated != l.Key) labelChanges++;
                         return new KeyValuePair<string, uint>(updated, l.Value);
                     }).ToList();
-                    if (changes > 0)
+                    changes += labelChanges;
+                    if (labelChanges > 0)
                     {
                         var buckets = new List<KeyValuePair<string, uint>>[bucketCount];
                         for (int b = 0; b < bucketCount; b++) buckets[b] = new List<KeyValuePair<string, uint>>();
