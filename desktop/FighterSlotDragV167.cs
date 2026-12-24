@@ -422,7 +422,10 @@ namespace SwitchAutoUpdater
             if (r != null && r.Ok)
             {
                 e.Slot = to;
-                return "Moved " + e.ModName + " (" + FighterSlotsV1514.DisplayName(e.Fighter) + ") from " + from + " to " + to + ".";
+                string msg = "Moved " + e.ModName + " (" + FighterSlotsV1514.DisplayName(e.Fighter) + ") from " + from + " to " + to + ".";
+                // v1.7.2: surface raw-binary slot warnings (the move itself still succeeded).
+                if (r.Warnings.Count > 0) msg += " WARNING: " + string.Join(" ", r.Warnings.ToArray());
+                return msg;
             }
             return "Could not move " + e.ModName + " to " + to + ": " + (r != null ? r.Error : "failed");
         }

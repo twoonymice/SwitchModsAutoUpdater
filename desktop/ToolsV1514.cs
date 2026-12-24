@@ -400,7 +400,7 @@ namespace SwitchAutoUpdater
             var mods = all.Where(e => string.Equals(e.Fighter, fighter, StringComparison.OrdinalIgnoreCase) && (e.Slot == from || e.Slot == to))
                           .Select(e => e.ModPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (mods.Count == 0) return "No mods occupy " + from + " or " + to + " for " + DisplayName(fighter) + ".";
-            int ok = 0; var errs = new List<string>();
+            int ok = 0; var errs = new List<string>(); var warns = new List<string>();   // v1.7.2: per-mod raw-binary slot warnings
             foreach (var m in mods)
             {
                 var mine = all.Where(e => string.Equals(e.ModPath, m, StringComparison.OrdinalIgnoreCase) && string.Equals(e.Fighter, fighter, StringComparison.OrdinalIgnoreCase)).Select(e => e.Slot).ToList();
@@ -408,9 +408,12 @@ namespace SwitchAutoUpdater
                 if (mine.Contains(from)) reqs.Add(new SlotRemapRequest { Fighter = fighter, FromSlot = from, ToSlot = to });
                 if (mine.Contains(to)) reqs.Add(new SlotRemapRequest { Fighter = fighter, FromSlot = to, ToSlot = from });
                 var r = ModLinkEngine.ApplySlotRemaps(m, reqs);
-                if (r != null && r.Ok) ok++; else errs.Add(Path.GetFileName(m) + ": " + (r != null ? r.Error : "failed"));
+                if (r != null && r.Ok) { ok++; foreach (var w in r.Warnings) warns.Add(Path.GetFileName(m) + ": " + w); }
+                else errs.Add(Path.GetFileName(m) + ": " + (r != null ? r.Error : "failed"));
             }
-            return "Swapped " + DisplayName(fighter) + " " + from + " <-> " + to + " in " + ok + " mod(s)." + (errs.Count > 0 ? " Errors: " + string.Join("; ", errs.ToArray()) : "");
+            return "Swapped " + DisplayName(fighter) + " " + from + " <-> " + to + " in " + ok + " mod(s)."
+                + (warns.Count > 0 ? " WARNING: " + string.Join("; ", warns.ToArray()) : "")
+                + (errs.Count > 0 ? " Errors: " + string.Join("; ", errs.ToArray()) : "");
         }
 
         public static string SetEnabled(FighterSlotEntryV1514 e, bool enable, string root)

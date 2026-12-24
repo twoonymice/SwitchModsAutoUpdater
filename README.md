@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.2
+
+- **Deeper Fighter Slot swaps:** moving or swapping a fighter mod between slots (Fighter Slots drag-and-drop, **Swap...**, and Install Mod from Link re-slotting) now goes beyond model, UI portrait and audio renames. Effect folders (`effect/fighter/<fighter>/**/cXX`) and effect files (`ef_<fighter>_cXX.*`) are renamed, plain-text slot entries in `.prcxml` / `.xmsbt` files (such as `ui_chara_db.prcxml` and `msg_name.xmsbt`, including `nam_chr` name entries) are remapped, and `config.json` effect references are rewritten. Everything stays fighter-scoped and swap-safe, so a c02 <-> c03 exchange keeps both payloads and other fighters are never touched.
+- **Raw binary slot warning:** if a moved mod contains raw binary `.prc`, `.msbt` or `.nro` files, which may hardcode the original slot and cannot be rewritten as text, the move still completes but now surfaces a clear warning naming the files, so you know the moved slot may not work correctly until those are updated with a param/message editor or a rebuilt plugin.
+
 ## What's new in v1.7.1
 
 - **Separate Tools and Help dropdowns:** the toolbar now has separate **Tools ▾** and **Help ▾** buttons side by side. **Tools ▾** holds the regular tools (SD Health Check, SD Storage, RCM Dongle, Sysmodule RAM Budget, Hekate Boot Menu Editor, Album, tray toggle, Smash & Mod Tools, SD, Saves & Backup Tools), and **Help ▾** holds Crash Logs, Power user diagnostics, Troubleshoot and Feedback (the **More Tools ▸** submenu is gone).

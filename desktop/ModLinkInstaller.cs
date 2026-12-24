@@ -95,6 +95,11 @@ namespace SwitchAutoUpdater
         public int RenamedUiFiles = 0;
         public int RenamedAudioFiles = 0;
         public bool RewroteConfigJson = false;
+        public int RenamedEffectDirs = 0;    // v1.7.2: effect/fighter/<fighter>/**/cXX directories
+        public int RenamedEffectFiles = 0;   // v1.7.2: ef_<fighter>_cXX.* effect files
+        public int RewroteTextFiles = 0;     // v1.7.2: .prcxml / .xmsbt plain-text slot entries
+        public List<string> Warnings = new List<string>();      // v1.7.2: non-fatal warnings (e.g. raw binary slot data)
+        public List<string> BinaryFiles = new List<string>();   // v1.7.2: relative paths of raw .prc/.msbt/.nro files found
         public List<string> Log = new List<string>();
     }
 
@@ -676,6 +681,9 @@ namespace SwitchAutoUpdater
 
         // 7. Pure, deterministic, conflict-safe two-phase ARCropolis character slot remapper.
         // Handles swaps like c02 <-> c03 cleanly without collisions. Never modifies .nro files or unrelated fighters.
+        // v1.7.2: deeper swaps — effect folders/files, plain-text .prcxml/.xmsbt slot entries and
+        // config.json effect references are remapped too, and raw binary .prc/.msbt/.nro files
+        // (which may hardcode the original slot) surface a clear warning instead of failing.
         public static SlotRemapResult ApplySlotRemaps(string modRoot, List<SlotRemapRequest> requests)
         {
             var res = new SlotRemapResult();
@@ -744,26 +752,8 @@ namespace SwitchAutoUpdater
                     }
                 }
 
-                if (dirMoves.Count > 0)
-                {
-                    var dirTemps = new List<KeyValuePair<string, string>>();
-                    int idx = 0;
-                    foreach (var mv in dirMoves)
-                    {
-                        string parent = Path.GetDirectoryName(mv.Key);
-                        string tmp = Path.Combine(parent, tokenPrefix + (idx++) + "__");
-                        Directory.Move(mv.Key, tmp);
-                        dirTemps.Add(new KeyValuePair<string, string>(tmp, mv.Value));
-                    }
-                    foreach (var mv in dirTemps)
-                    {
-                        if (Directory.Exists(mv.Value))
-                            throw new IOException("Target directory already exists: " + mv.Value);
-                        Directory.Move(mv.Key, mv.Value);
-                        res.RenamedDirs++;
-                    }
-                    res.Log.Add("Remapped " + res.RenamedDirs + " fighter slot directory(ies).");
-                }
+                res.RenamedDirs = ExecuteTwoPhaseDirMoves(dirMoves, tokenPrefix);
+                if (res.RenamedDirs > 0) res.Log.Add("Remapped " + res.RenamedDirs + " fighter slot directory(ies).");
 
                 // ---- B. Two-phase rename of UI portrait files (ui/replace[_patch]/chara/chara_*/chara_*_<fighter>_XX.(bntx|nutexb)) ----
                 var uiMoves = new List<KeyValuePair<string, string>>();
@@ -827,6 +817,96 @@ namespace SwitchAutoUpdater
                     }
                 }
 
+                // ---- E. v1.7.2: two-phase rename of effect files (effect/**/ef_<fighter>_c0X.*) ----
+                // Runs before the effect directory renames so the collected file paths stay valid.
+                var effectFileMoves = new List<KeyValuePair<string, string>>();
+                string effectBase = Path.Combine(modRoot, "effect");
+                if (Directory.Exists(effectBase))
+                {
+                    foreach (var file in Directory.GetFiles(effectBase, "*", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileName(file);
+                        var m = Regex.Match(name, @"^(ef_([a-z0-9_]+)_)(c\d{2,3})(\..+)$", RegexOptions.IgnoreCase);
+                        if (!m.Success) continue;
+                        string fighter = m.Groups[2].Value.ToLowerInvariant();
+                        Dictionary<string, string> fMap;
+                        if (!byFighter.TryGetValue(fighter, out fMap)) continue;
+                        string fromSlot = m.Groups[3].Value.ToLowerInvariant();
+                        string toSlot;
+                        if (!fMap.TryGetValue(fromSlot, out toSlot)) continue;
+                        string newName = m.Groups[1].Value + toSlot + m.Groups[4].Value;
+                        effectFileMoves.Add(new KeyValuePair<string, string>(file, Path.Combine(Path.GetDirectoryName(file), newName)));
+                    }
+                }
+                res.RenamedEffectFiles = ExecuteTwoPhaseFileMoves(effectFileMoves, tokenPrefix + "eff_");
+                if (res.RenamedEffectFiles > 0) res.Log.Add("Remapped " + res.RenamedEffectFiles + " effect file(s).");
+
+                // ---- F. v1.7.2: two-phase rename of effect slot directories (effect/fighter/<fighter>/**/c0X) ----
+                var effectDirMoves = new List<KeyValuePair<string, string>>();
+                string effectFighterBase = Path.Combine(modRoot, "effect", "fighter");
+                if (Directory.Exists(effectFighterBase))
+                {
+                    foreach (var kv in byFighter)
+                    {
+                        string fDir = Path.Combine(effectFighterBase, kv.Key);
+                        if (!Directory.Exists(fDir)) continue;
+                        var allDirs = Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
+                            .OrderByDescending(d => d.Length)
+                            .ToList();
+                        foreach (var d in allDirs)
+                        {
+                            string name = Path.GetFileName(d);
+                            string toSlot;
+                            if (kv.Value.TryGetValue(name, out toSlot))
+                            {
+                                string parent = Path.GetDirectoryName(d);
+                                effectDirMoves.Add(new KeyValuePair<string, string>(d, Path.Combine(parent, toSlot)));
+                            }
+                        }
+                    }
+                }
+                res.RenamedEffectDirs = ExecuteTwoPhaseDirMoves(effectDirMoves, tokenPrefix + "effdir_");
+                if (res.RenamedEffectDirs > 0) res.Log.Add("Remapped " + res.RenamedEffectDirs + " effect slot directory(ies).");
+
+                // ---- G. v1.7.2: plain-text slot entries in .prcxml / .xmsbt (ui_chara_db.prcxml, msg_name.xmsbt, ...) ----
+                foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
+                    .Where(f => f.EndsWith(".prcxml", StringComparison.OrdinalIgnoreCase)
+                             || f.EndsWith(".xmsbt", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                {
+                    string orig = File.ReadAllText(file, Encoding.UTF8);
+                    string updated = RewriteSlotText(orig, active);
+                    if (!string.Equals(orig, updated, StringComparison.Ordinal))
+                    {
+                        File.WriteAllText(file, updated, new UTF8Encoding(false));
+                        res.RewroteTextFiles++;
+                        res.Log.Add("Updated slot references in " + RelativeModPath(modRoot, file) + ".");
+                    }
+                }
+
+                // ---- I. v1.7.2: warn about raw binary files that may hardcode the original slot ----
+                // (.prcxml/.xmsbt are plain text and were rewritten above; they never trigger this.)
+                var binaryFiles = Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
+                    .Where(f =>
+                    {
+                        string ext = Path.GetExtension(f);
+                        return ext.Equals(".prc", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".msbt", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".nro", StringComparison.OrdinalIgnoreCase);
+                    })
+                    .Select(f => RelativeModPath(modRoot, f))
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (binaryFiles.Count > 0)
+                {
+                    res.BinaryFiles.AddRange(binaryFiles);
+                    string shown = string.Join(", ", binaryFiles.Take(5).ToArray());
+                    if (binaryFiles.Count > 5) shown += ", +" + (binaryFiles.Count - 5) + " more";
+                    string warning = "this mod contains " + binaryFiles.Count + " raw binary file(s) (.prc/.msbt/.nro) that may hardcode the original slot and were NOT rewritten: " + shown + ". The moved slot may not work correctly until those are updated with a param/message editor or rebuilt plugin.";
+                    res.Warnings.Add(warning);
+                    res.Log.Add("WARNING: " + warning);
+                }
+
                 res.Ok = true;
                 return res;
             }
@@ -837,6 +917,41 @@ namespace SwitchAutoUpdater
                 res.Log.Add(res.Error);
                 return res;
             }
+        }
+
+        // v1.7.2: shared two-phase directory rename (fighter slot dirs + effect slot dirs).
+        static int ExecuteTwoPhaseDirMoves(List<KeyValuePair<string, string>> moves, string tmpPrefix)
+        {
+            if (moves.Count == 0) return 0;
+            var temps = new List<KeyValuePair<string, string>>();
+            int idx = 0;
+            foreach (var mv in moves)
+            {
+                string parent = Path.GetDirectoryName(mv.Key);
+                string tmp = Path.Combine(parent, tmpPrefix + (idx++) + "__");
+                Directory.Move(mv.Key, tmp);
+                temps.Add(new KeyValuePair<string, string>(tmp, mv.Value));
+            }
+            int count = 0;
+            foreach (var mv in temps)
+            {
+                if (Directory.Exists(mv.Value))
+                    throw new IOException("Target directory already exists: " + mv.Value);
+                Directory.Move(mv.Key, mv.Value);
+                count++;
+            }
+            return count;
+        }
+
+        // v1.7.2: mod-root-relative path with forward slashes, for logs and warnings.
+        static string RelativeModPath(string modRoot, string fullPath)
+        {
+            string root = Path.GetFullPath(modRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string full = Path.GetFullPath(fullPath);
+            string rel = full.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+                ? full.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                : Path.GetFileName(full);
+            return rel.Replace('\\', '/');
         }
 
         static int ExecuteTwoPhaseFileMoves(List<KeyValuePair<string, string>> moves, string tmpPrefix)
@@ -880,6 +995,14 @@ namespace SwitchAutoUpdater
                 string slotTok = "__SMU_SLOT_TOK_" + i + "__";
                 string numTok = "__SMU_NUM_TOK_" + i + "__";
 
+                // v1.7.2: match ef_<fighter>_<cXX>. effect file references
+                string effectFilePattern = @"(?<![A-Za-z0-9_])(ef_" + fEsc + @"_)" + sEsc + @"(?=\.)";
+                result = Regex.Replace(result, effectFilePattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // v1.7.2: match effect/fighter/<fighter>/.../<cXX>(/|\/|"|$) effect path references
+                string effectPattern = @"(?<![A-Za-z0-9_])(effect(?:\\/|/)fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)(?:[^""]*?(?:\\/|/))?)" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, effectPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
                 // Match fighter/<fighter>/<anything>/<cXX>(/|\/|"|$)
                 string fighterPattern = @"(fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)[^""]*?(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
                 result = Regex.Replace(result, fighterPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
@@ -891,6 +1014,54 @@ namespace SwitchAutoUpdater
                 // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
                 string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb))";
                 result = Regex.Replace(result, uiPattern, "$1" + numTok, RegexOptions.IgnoreCase);
+
+                slotTokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
+                numTokens.Add(new KeyValuePair<string, string>(numTok, toNum));
+            }
+
+            // Phase 2: substitute temporary tokens with final target slots
+            foreach (var kv in slotTokens) result = result.Replace(kv.Key, kv.Value);
+            foreach (var kv in numTokens) result = result.Replace(kv.Key, kv.Value);
+            return result;
+        }
+
+        // v1.7.2: two-phase token rewrite of plain-text slot entries (.prcxml / .xmsbt, e.g.
+        // ui_chara_db.prcxml and msg_name.xmsbt). Fighter-scoped: only the remapped fighter's
+        // entries change, and swaps like c02 <-> c03 stay conflict-safe through the tokens.
+        public static string RewriteSlotText(string text, List<SlotRemapRequest> active)
+        {
+            if (string.IsNullOrEmpty(text) || active == null || active.Count == 0) return text;
+            string result = text;
+            var slotTokens = new List<KeyValuePair<string, string>>();
+            var numTokens = new List<KeyValuePair<string, string>>();
+
+            // Phase 1: replace all matched fighter+fromSlot occurrences with unique temporary tokens
+            for (int i = 0; i < active.Count; i++)
+            {
+                var r = active[i];
+                string fEsc = Regex.Escape(r.Fighter);
+                string sEsc = Regex.Escape(r.FromSlot);
+                string fromNum = r.FromSlot.Substring(1);
+                string toNum = r.ToSlot.Substring(1);
+                string slotTok = "__SMU_SLOT_TOK_" + i + "__";
+                string numTok = "__SMU_NUM_TOK_" + i + "__";
+
+                // Match ef_<fighter>_<cXX>.
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(ef_" + fEsc + @"_)" + sEsc + @"(?=\.)", "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // Match effect/fighter/<fighter>/.../<cXX> and fighter/<fighter>/.../<cXX> path segments
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(effect[/\\]fighter[/\\]" + fEsc + @"[/\\](?:[^""'<\r\n]*?[/\\])?)" + sEsc + @"(?=[/\\""'<\s]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(fighter[/\\]" + fEsc + @"[/\\](?:[^""'<\r\n]*?[/\\])?)" + sEsc + @"(?=[/\\""'<\s]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // Match nam_chr<digit>_<NN>_<fighter> (msg_name.xmsbt name entries)
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(nam_chr\d+_)" + Regex.Escape(fromNum) + @"(_" + fEsc + @")(?![A-Za-z0-9_])", "$1" + numTok + "$2", RegexOptions.IgnoreCase);
+
+                // Match ui_chara_<fighter>_<NN>
+                result = Regex.Replace(result, @"\b(ui_chara_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"\b", "$1" + numTok, RegexOptions.IgnoreCase);
+
+                // Match <fighter>_<cXX> and <cXX>_<fighter> tokens
+                result = Regex.Replace(result, @"\b(" + fEsc + @"_)" + sEsc + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"\b" + sEsc + @"(_" + fEsc + @")\b", slotTok + "$1", RegexOptions.IgnoreCase);
 
                 slotTokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
                 numTokens.Add(new KeyValuePair<string, string>(numTok, toNum));
