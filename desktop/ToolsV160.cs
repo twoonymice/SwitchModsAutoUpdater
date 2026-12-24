@@ -667,7 +667,7 @@ namespace SwitchAutoUpdater
     {
         public static string DefaultDestRoot()
         {
-            return @"C:\SwitchModding\SaveBackups";
+            return Directory.Exists(@"C:\SwitchModding") ? @"C:\SwitchModding\SaveBackups" : Path.Combine(Program.BaseDir, "SaveBackups");
         }
 
         public static List<SaveSourceV160> ScanSources(string sdRoot)

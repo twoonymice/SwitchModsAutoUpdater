@@ -161,6 +161,7 @@ namespace SwitchAutoUpdater
                     connSdDescV1438 = d;
                     connSdRootV1438 = d.StartsWith("SD card drive ", StringComparison.Ordinal) ? d.Substring(14).Trim() : "";
                     connCoreV1438.NoteSd(connSdRootV1438);
+                    if (connSdRootV1438.Length > 0) SdDirtyWarningV171.NoteSdRoot(this, connSdRootV1438);   // v1.7.1: background dirty-bit check (once per drive per session)
                 }
                 else if (kind == "ftp")
                 {

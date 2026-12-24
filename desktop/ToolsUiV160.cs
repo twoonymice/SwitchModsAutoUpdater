@@ -596,7 +596,7 @@ namespace SwitchAutoUpdater
             DockPanel body;
             var win = ToolShellV1514("Hekate NAND Backup Archiver", 800, 520, out body);
             var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var destBox = new TextBox { Text = @"C:\SwitchModding\NANDBackups", Width = 380, Margin = new Thickness(4, 0, 8, 0) };
+            var destBox = new TextBox { Text = Directory.Exists(@"C:\SwitchModding") ? @"C:\SwitchModding\NANDBackups" : Path.Combine(Program.BaseDir, "NANDBackups"), Width = 380, Margin = new Thickness(4, 0, 8, 0) };
             var removeAfter = new CheckBox { Content = "Delete from SD ONLY after SHA-256 verification passes", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 4, 0, 4) };
             top.Children.Add(ToolTextV1514("PC Archive Folder:")); top.Children.Add(destBox);
             top.Children.Add(ToolBtnV1514("Browse…", () =>

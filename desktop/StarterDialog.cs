@@ -429,8 +429,19 @@ namespace SwitchAutoUpdater
                 var badge = Badge(e.Core);
                 DockPanel.SetDock(badge, Dock.Right); row.Children.Add(badge);
                 rowBadges.Add(e.Id + "=" + (e.Core ? "Recommended" : "Optional"));
+                // v1.7.1: mod name, then the installed-list open-in-browser icon, then a compact Details button (neither toggles the checkbox).
                 var st = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
-                st.Inlines.Add(new Run(e.Name + "   ") { Foreground = Fg, FontWeight = FontWeights.SemiBold });
+                st.Inlines.Add(new Run(e.Name) { Foreground = Fg, FontWeight = FontWeights.SemiBold });
+                string srcUrlV171 = EssentialsSourceV171.UrlFor(e);
+                if (srcUrlV171.Length > 0)
+                {
+                    st.Inlines.Add(new InlineUIContainer(EssentialsSourceV171.MakeBrowserIcon(srcUrlV171, e.Id)) { BaselineAlignment = BaselineAlignment.Center });
+                    var detV171 = EssentialsSourceV171.MakeDetailsButton(e.Id);
+                    var itemV171 = e;
+                    detV171.Click += (sd, ed) => { ed.Handled = true; new EssentialsDetailsDialogV171(this, itemV171).ShowDialog(); };
+                    st.Inlines.Add(new InlineUIContainer(detV171) { BaselineAlignment = BaselineAlignment.Center });
+                }
+                st.Inlines.Add(new Run("   "));
                 st.Inlines.Add(new Run(e.Installed ? "Already installed" + (e.Version.Length > 0 ? " (" + e.Version + ")" : "") + "  — /" + e.DetectedAt : (e.Core ? "Missing — will install" : "Not installed")) { Foreground = e.Installed ? Green : (e.Core ? Amber : Muted) });
                 row.Children.Add(st);
                 listPanel.Children.Add(row);

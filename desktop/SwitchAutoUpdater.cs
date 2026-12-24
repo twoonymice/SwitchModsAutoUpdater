@@ -226,7 +226,7 @@ namespace SwitchAutoUpdater
         public static int Main(string[] args)
         {
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
-            BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : @"C:\SwitchModding\AutoUpdater";
+            BaseDir = File.Exists(Path.Combine(exeDir, "switch_updater.ps1")) ? exeDir : exeDir.TrimEnd('\\', '/');   // portable: standalone release runs from its own folder
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
@@ -1324,6 +1324,7 @@ namespace SwitchAutoUpdater
             };
             Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };   // v1.5.14: optional tray mode
             Loaded += (s, e) => { try { StartMoonyModsSiteCheckV171(); } catch { } };   // v1.7.1: background MoonyMods.com live + ownership check
+            Loaded += (s, e) => { if (!isTestMode) StartSdDirtyWarningV171(); };   // v1.7.1: SD card dirty-bit warning with Scan and Repair
 
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
@@ -1869,10 +1870,12 @@ namespace SwitchAutoUpdater
             bar.Children.Add(MakeButton("Backups…", false, (s, e) => OpenBackups()));
             AddFixArchiveButtonV159(bar);   // v1.5.9
             AddToolsMenuV1514(bar);   // v1.5.14: Tools menu (crash logs, fighter slots, loadouts, SD storage, SD health, RCM dongle)
-            bar.Children.Add(MakeButton("Open C:\\SwitchModding", false, (s, e) =>
+            var openAppFolderBtn = MakeButton("Open App Folder", false, (s, e) =>
             {
-                try { Process.Start("explorer.exe", "\"C:\\SwitchModding\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
-            }));
+                try { Process.Start("explorer.exe", "\"" + Program.BaseDir + "\""); } catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
+            });
+            openAppFolderBtn.ToolTip = "Open the app's folder in Windows File Explorer.";
+            bar.Children.Add(openAppFolderBtn);
             summaryText = MakeText("", 12, Muted);
             summaryText.Margin = new Thickness(6, 0, 6, 0);
             bar.Children.Add(summaryText);

@@ -53,7 +53,7 @@ namespace SwitchAutoUpdater
             if (b == pageSwitchBtn || b == appUpdateBtn) return true;
             if (b == creditsBtnV1436) return true;   // v1.4.36: Credits is read-only and always available
             string t = ButtonTextV1435(b);
-            return t == "Settings…" || t == "Backups…" || t == "Open C:\\SwitchModding" || t.StartsWith("How to Connect", StringComparison.Ordinal)
+            return t == "Settings…" || t == "Backups…" || t == "Open App Folder" || t == "Open C:\\SwitchModding" || t.StartsWith("How to Connect", StringComparison.Ordinal)
                 || t == "Open Settings…" || t == "Starter Essentials…" || t.StartsWith("Support Me", StringComparison.Ordinal)
                 || t.StartsWith("GitHub:", StringComparison.Ordinal) || t.StartsWith("Discord:", StringComparison.Ordinal);
         }
