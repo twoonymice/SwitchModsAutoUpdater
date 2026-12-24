@@ -529,7 +529,9 @@ namespace SwitchAutoUpdater
                 var mSnd = Regex.Match(low, @"^sound/bank/fighter/(?:se|vc)_([a-z0-9_]+)_(c\d{2,3})\.");
                 if (mSnd.Success)
                 {
-                    addSlot(mSnd.Groups[1].Value, mSnd.Groups[2].Value, "sound/");
+                    string sndFighter = mSnd.Groups[1].Value;
+                    if (sndFighter.EndsWith("_cheer")) sndFighter = sndFighter.Substring(0, sndFighter.Length - 6);
+                    addSlot(sndFighter, mSnd.Groups[2].Value, "sound/");
                 }
             }
 
@@ -754,18 +756,25 @@ namespace SwitchAutoUpdater
                     }
                 }
 
-                // v1.7.4: Kirby copy-cap slot dirs (fighter/kirby/model/copy_<fighter>_cap/cXX)
+                // v1.7.6: Kirby copy-ability slot dirs, any variant and both trees
+                // (fighter/kirby/(model|motion)/copy_<fighter>_<cap|sphere|...>/cXX)
                 foreach (var kv in byFighter)
                 {
-                    string capDir = Path.Combine(fighterBase, "kirby", "model", "copy_" + kv.Key + "_cap");
-                    if (!Directory.Exists(capDir)) continue;
-                    foreach (var d in Directory.GetDirectories(capDir, "*", SearchOption.AllDirectories)
-                        .OrderByDescending(d => d.Length))
+                    foreach (var tree in new[] { "model", "motion" })
                     {
-                        string toSlot;
-                        if (!kv.Value.TryGetValue(Path.GetFileName(d), out toSlot)) continue;
-                        dirMoves.Add(new KeyValuePair<string, string>(d,
-                            Path.Combine(Path.GetDirectoryName(d), toSlot)));
+                        string treeDir = Path.Combine(fighterBase, "kirby", tree);
+                        if (!Directory.Exists(treeDir)) continue;
+                        foreach (var copyDir in Directory.GetDirectories(treeDir, "copy_" + kv.Key + "_*"))
+                        {
+                            foreach (var d in Directory.GetDirectories(copyDir, "*", SearchOption.AllDirectories)
+                                .OrderByDescending(d => d.Length))
+                            {
+                                string toSlot;
+                                if (!kv.Value.TryGetValue(Path.GetFileName(d), out toSlot)) continue;
+                                dirMoves.Add(new KeyValuePair<string, string>(d,
+                                    Path.Combine(Path.GetDirectoryName(d), toSlot)));
+                            }
+                        }
                     }
                 }
 
@@ -809,7 +818,12 @@ namespace SwitchAutoUpdater
                         if (!m.Success) continue;
                         string fighter = m.Groups[2].Value.ToLowerInvariant();
                         Dictionary<string, string> fMap;
-                        if (!byFighter.TryGetValue(fighter, out fMap)) continue;
+                        if (!byFighter.TryGetValue(fighter, out fMap))
+                        {
+                            // v1.7.6: vc_<fighter>_cheer_cXX crowd-cheer audio
+                            if (!fighter.EndsWith("_cheer")) continue;
+                            if (!byFighter.TryGetValue(fighter.Substring(0, fighter.Length - 6), out fMap)) continue;
+                        }
                         string fromSlot = m.Groups[3].Value.ToLowerInvariant();
                         string toSlot;
                         if (!fMap.TryGetValue(fromSlot, out toSlot)) continue;
@@ -1036,6 +1050,32 @@ namespace SwitchAutoUpdater
                     res.Log.Add("WARNING: " + warning);
                 }
 
+                // v1.7.6 safety net: warn about files whose name still carries the
+                // old slot for the moved fighter but were not renamed/patched.
+                var leftovers = new List<string>();
+                foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileName(file).ToLowerInvariant();
+                    foreach (var r in active)
+                    {
+                        if (r.FromSlot == r.ToSlot) continue;
+                        if (name.Contains(r.Fighter) && Regex.IsMatch(name, "(?<![a-z0-9])" + Regex.Escape(r.FromSlot) + "(?![a-z0-9])"))
+                        {
+                            leftovers.Add(RelativeModPath(modRoot, file));
+                            break;
+                        }
+                    }
+                }
+                if (leftovers.Count > 0)
+                {
+                    leftovers.Sort(StringComparer.OrdinalIgnoreCase);
+                    string shownLeft = string.Join(", ", leftovers.Take(5).ToArray());
+                    if (leftovers.Count > 5) shownLeft += ", +" + (leftovers.Count - 5) + " more";
+                    string leftWarning = leftovers.Count + " file(s) still have the old slot in their name and were not renamed: " + shownLeft + ". Check those by hand.";
+                    res.Warnings.Add(leftWarning);
+                    res.Log.Add("WARNING: " + leftWarning);
+                }
+
                 res.Ok = true;
                 return res;
             }
@@ -1141,7 +1181,7 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, directPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // v1.7.4: Kirby copy-cap paths fighter/kirby/model/copy_<fighter>_cap/cXX
-                string kirbyPattern = @"(fighter(?:\\/|/)kirby(?:\\/|/)model(?:\\/|/)copy_" + fEsc + @"_cap(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
+                string kirbyPattern = @"(fighter(?:\\/|/)kirby(?:\\/|/)(?:model|motion)(?:\\/|/)copy_" + fEsc + @"_[a-z]+(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
                 result = Regex.Replace(result, kirbyPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // v1.7.4: _cXX path segments under effect/fighter/<fighter>/ (trail_cXX/, ...)
@@ -1149,7 +1189,7 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, trailPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match (se|vc)_<fighter>_<cXX>.
-                string audioPattern = @"((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=[.\s""'<]|$)";
+                string audioPattern = @"((?:se|vc)_" + fEsc + @"(?:_cheer)?_)" + sEsc + @"(?=[.\s""'<]|$)";
                 result = Regex.Replace(result, audioPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
@@ -1204,7 +1244,7 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, @"\b(ui_chara_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"\b", "$1" + numTok, RegexOptions.IgnoreCase);
 
                 // v1.7.4: (se|vc)_<fighter>_<cXX> audio names (may end the string, e.g. in .nro)
-                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=[.\s""'<]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])((?:se|vc)_" + fEsc + @"(?:_cheer)?_)" + sEsc + @"(?=[.\s""'<]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match <fighter>_<cXX> and <cXX>_<fighter> tokens
                 result = Regex.Replace(result, @"\b(" + fEsc + @"_)" + sEsc + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);

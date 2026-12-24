@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.6
+
+- Fighter Slot swaps now move crowd-cheer audio (`vc_<fighter>_cheer_cXX`) with the rest of the voice files — found by testing 50 more real mods.
+- Kirby copy-ability paths are generalized: any variant (`copy_<fighter>_cap`, `copy_<fighter>_sphere`, ...) under both `model/` and `motion/` now remaps in folders and `config.json`.
+- Safety net: after a swap, any file still carrying the old slot in its name is named in a warning instead of being left behind silently.
+
 ## What's new in v1.7.5
 
 - **Slot string patching fix:** `ef_<fighter>_cXX`, `se_<fighter>_cXX` and `vc_<fighter>_cXX` references are now remapped even when they end a string with no file extension (as found inside `.nro` plugins), not only before a `.` extension.
