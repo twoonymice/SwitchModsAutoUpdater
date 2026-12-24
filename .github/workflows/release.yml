@@ -1,1 +1,125 @@
+# Automatic Windows build + release.
+#
+# - Every push to main compiles SwitchModsAutoUpdater.exe with the .NET
+#   Framework csc (same command as README "Building from source") and runs
+#   the v1.7.2 self-test, uploading the exe + share zip as a workflow artifact.
+# - A push whose commit message starts with a version (e.g. "v1.7.2: ...")
+#   also publishes a GitHub release for that version with
+#   SwitchModsAutoUpdater.exe and SwitchModsAutoUpdater-share.zip attached,
+#   unless that tag already exists.
+# - workflow_dispatch can rebuild/republish a version manually.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. v1.7.2). Leave blank to only build + test."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-and-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $version = ""
+          if ($env:INPUT_VERSION -and $env:INPUT_VERSION.Trim()) {
+            $version = $env:INPUT_VERSION.Trim()
+          } elseif ($env:COMMIT_MESSAGE -match '^(v\d+\.\d+\.\d+):') {
+            $version = $Matches[1]
+          }
+          if ($version -and $version -notmatch '^v\d+\.\d+\.\d+$') {
+            Write-Error "Version '$version' must look like v1.7.2"
+            exit 1
+          }
+          $exists = "false"
+          if ($version) {
+            git ls-remote --exit-code --tags origin "refs/tags/$version" *> $null
+            if ($LASTEXITCODE -eq 0) { $exists = "true" }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag_exists=$exists" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: '$version' (tag already exists: $exists)"
+
+      - name: Build SwitchModsAutoUpdater.exe
+        shell: pwsh
+        run: |
+          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg /resource:desktop\assets\moonysb_avatar.gif,moonysb_avatar.gif desktop\*.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item SwitchModsAutoUpdater.exe | Select-Object Name, Length
+
+      - name: Run v1.7.2 self-test
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "selftest-v172"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $p = Start-Process -FilePath .\SwitchModsAutoUpdater.exe -ArgumentList "--test-v172", $work -Wait -PassThru
+          $log = Get-ChildItem $work -Recurse -Filter "selftest_v172.log" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($log) { Get-Content $log.FullName }
+          Write-Host "Self-test exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+
+      - name: Package share zip (exe + sources_catalog.json for the in-app updater)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path SwitchModsAutoUpdater.exe, sources_catalog.json -DestinationPath SwitchModsAutoUpdater-share.zip -Force
+          Get-Item SwitchModsAutoUpdater-share.zip | Select-Object Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwitchModsAutoUpdater-${{ steps.version.outputs.version || github.sha }}
+          path: |
+            SwitchModsAutoUpdater.exe
+            SwitchModsAutoUpdater-share.zip
+          if-no-files-found: error
+
+      - name: Extract release notes from README
+        if: steps.version.outputs.version != '' && steps.version.outputs.tag_exists == 'false'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $readme = Get-Content README.md -Raw
+          $pattern = "(?ms)^## What's new in " + [regex]::Escape($env:VERSION) + "\s*\r?\n(.*?)(?=^## |\z)"
+          $m = [regex]::Match($readme, $pattern)
+          if ($m.Success) {
+            $notes = $m.Groups[1].Value.Trim()
+          } else {
+            $notes = "Switch Mods Auto-Updater $env:VERSION. Download SwitchModsAutoUpdater.exe below (or SwitchModsAutoUpdater-share.zip for the in-app updater)."
+          }
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+          Get-Content release-notes.md
+
+      - name: Publish release with exe + share zip
+        if: steps.version.outputs.version != '' && steps.version.outputs.tag_exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Switch Mods Auto-Updater ${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          files: |
+            SwitchModsAutoUpdater.exe
+            SwitchModsAutoUpdater-share.zip
+          fail_on_unmatched_files: true
 
