@@ -1,4 +1,4 @@
-// v1.7.7: Self-tests (--test-v177) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// v1.7.7: Self-tests (--test-v176) for the 50-mod findings: vc_<fighter>_cheer_cXX
 // crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
 // motion, and the leftover old-slot filename safety-net warning.
 // Strictly local: temp staging folders only. NEVER touches a real Switch.
@@ -9,7 +9,7 @@ using System.Text;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV177
+    public static class SelfTestV176
     {
         static void W(string root, string rel, string text)
         {
@@ -114,14 +114,14 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("4. clean move, no false warning", false, ex.ToString()); }
             }
-            catch (Exception ex) { check("v1.7.7 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.7.6 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
             }
 
-            log.Add("v1.7.7 self-test: " + passed + " passed, " + failed + " failed.");
-            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v177.log"), log.ToArray()); } catch { }
+            log.Add("v1.7.6 self-test: " + passed + " passed, " + failed + " failed.");
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v176.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v174.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v173.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
