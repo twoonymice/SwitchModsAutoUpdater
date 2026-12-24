@@ -2009,7 +2009,8 @@ namespace SwitchAutoUpdater
                 var rr = b.DataContext as ComponentRow;
                 if (rr != null)
                 {
-                    if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr);   // v1.7.1
+                    if (SwitchModDetailsV171.ShowDetails(rr)) OpenSwitchModDetailsV171(rr);   // v1.7.1: Switch Mods page rows
+                    else if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr);   // v1.7.1
                     else OpenSmashModDetailsV170(rr);
                 }
             }));
@@ -2235,6 +2236,7 @@ namespace SwitchAutoUpdater
                 "<Setter Property='Background' Value='#1B2A4A'/><Setter Property='BorderBrush' Value='#3B5BDB'/><Setter Property='Foreground' Value='#CFE0FF'/>" +
                 "<Style.Triggers>" +
                 "<DataTrigger Binding='{Binding ShowDetailsButtonV170}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +
+                "<DataTrigger Binding='{Binding ShowSwitchDetailsV171}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +   // v1.7.1: every Switch Mods page row
                 "<Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#253B66'/><Setter Property='BorderBrush' Value='#6E9BFF'/></Trigger>" +
                 "</Style.Triggers>" +
                 "</Style></Button.Style></Button>" +
@@ -3162,6 +3164,7 @@ namespace SwitchAutoUpdater
         void SwitchPage(AppPage target, bool autoScanIfNeeded)
         {
             activePage = target;
+            RefreshSwitchDetailsButtonsV171();   // v1.7.1: Details button on every Switch Mods page row
             ApplyPageBackground();   // v1.3.9: swap the faint page artwork
             try { UpdateConsoleStatusV167(); } catch { }   // v1.6.8: console screen glow only on the Switch Mods page
             bool isSmash = target == AppPage.Smash;
