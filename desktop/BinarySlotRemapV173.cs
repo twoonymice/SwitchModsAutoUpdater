@@ -56,6 +56,8 @@ namespace SwitchAutoUpdater
             yield return "n" + num + "_index";
             yield return "ui_series_id_" + slot;
             yield return "characall_label_" + slot;
+            yield return "characall_label_article_" + slot;
+            yield return "nam_stage_name_" + num + "_" + fighter;
             yield return "characall_" + slot;
             yield return fighter + "_" + slot;
             yield return slot + "_" + fighter;
@@ -281,19 +283,22 @@ namespace SwitchAutoUpdater
 
             // Assign ref offsets, deduplicating identical strings/tables.
             int refOffset = 0;
-            for (int i = 0; i < refs.Count; i++)
+            var seenRefs = new Dictionary<string, int>();
+            foreach (var r in refs)
             {
-                bool dup = false;
-                for (int j = i - 1; j >= 0; j--)
+                string key = r.Str != null ? "s:" + r.Str
+                    : "t:" + string.Join(",", r.Table.Select(e => e.Key + ":" + e.Value).ToArray());
+                int existing;
+                if (seenRefs.TryGetValue(key, out existing))
                 {
-                    bool same = (refs[j].Str != null && refs[j].Str == refs[i].Str)
-                        || (refs[j].Table != null && refs[i].Table != null && refs[j].Table.SequenceEqual(refs[i].Table));
-                    if (same) { refs[i].Duplicate = true; refs[i].RefOffset = refs[j].RefOffset; dup = true; break; }
+                    r.Duplicate = true;
+                    r.RefOffset = existing;
                 }
-                if (!dup)
+                else
                 {
-                    refs[i].RefOffset = refOffset;
-                    refOffset += refs[i].Str != null ? refs[i].Str.Length + 1 : 8 * refs[i].Table.Count;
+                    r.RefOffset = refOffset;
+                    seenRefs[key] = refOffset;
+                    refOffset += r.Str != null ? r.Str.Length + 1 : 8 * r.Table.Count;
                 }
             }
 

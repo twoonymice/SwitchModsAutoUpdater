@@ -754,6 +754,21 @@ namespace SwitchAutoUpdater
                     }
                 }
 
+                // v1.7.4: Kirby copy-cap slot dirs (fighter/kirby/model/copy_<fighter>_cap/cXX)
+                foreach (var kv in byFighter)
+                {
+                    string capDir = Path.Combine(fighterBase, "kirby", "model", "copy_" + kv.Key + "_cap");
+                    if (!Directory.Exists(capDir)) continue;
+                    foreach (var d in Directory.GetDirectories(capDir, "*", SearchOption.AllDirectories)
+                        .OrderByDescending(d => d.Length))
+                    {
+                        string toSlot;
+                        if (!kv.Value.TryGetValue(Path.GetFileName(d), out toSlot)) continue;
+                        dirMoves.Add(new KeyValuePair<string, string>(d,
+                            Path.Combine(Path.GetDirectoryName(d), toSlot)));
+                    }
+                }
+
                 res.RenamedDirs = ExecuteTwoPhaseDirMoves(dirMoves, tokenPrefix);
                 if (res.RenamedDirs > 0) res.Log.Add("Remapped " + res.RenamedDirs + " fighter slot directory(ies).");
 
@@ -766,7 +781,7 @@ namespace SwitchAutoUpdater
                     foreach (var file in Directory.GetFiles(uiDir, "*", SearchOption.AllDirectories))
                     {
                         string name = Path.GetFileName(file);
-                        var m = Regex.Match(name, @"^(chara_\d+_([a-z0-9_]+)_)(\d{2,3})(\.(?:bntx|nutexb))$", RegexOptions.IgnoreCase);
+                        var m = Regex.Match(name, @"^(chara_\d+_([a-z0-9_]+)_)(\d{2,3})(\.(?:bntx|nutexb|png|bftex))$", RegexOptions.IgnoreCase);
                         if (!m.Success) continue;
                         string fighter = m.Groups[2].Value.ToLowerInvariant();
                         Dictionary<string, string> fMap;
@@ -912,19 +927,38 @@ namespace SwitchAutoUpdater
                 int renamedCameraDirs = ExecuteTwoPhaseDirMoves(cameraDirMoves, tokenPrefix + "camdir_");
                 if (renamedCameraDirs > 0) res.Log.Add("Remapped " + renamedCameraDirs + " camera slot directory(ies).");
 
-                // ---- G. v1.7.2: plain-text slot entries in .prcxml / .xmsbt (ui_chara_db.prcxml, msg_name.xmsbt, ...) ----
+                // ---- G. v1.7.2/v1.7.4: plain-text slot entries in .prcxml / .xmsbt ----
+                // Real .xmsbt files are usually UTF-16LE with BOM; decode by BOM and
+                // write back in the same encoding. .prcxml slot keys are scoped to
+                // the moved fighter's entry (see RewritePrcXml).
+                var unchangedSpecial = new List<string>();
                 foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
                     .Where(f => f.EndsWith(".prcxml", StringComparison.OrdinalIgnoreCase)
                              || f.EndsWith(".xmsbt", StringComparison.OrdinalIgnoreCase))
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
-                    string orig = File.ReadAllText(file, Encoding.UTF8);
-                    string updated = RewriteSlotText(orig, active);
+                    byte[] raw = File.ReadAllBytes(file);
+                    bool utf16 = raw.Length >= 2 && raw[0] == 0xFF && raw[1] == 0xFE;
+                    bool utf8Bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+                    string orig = utf16 ? Encoding.Unicode.GetString(raw, 2, raw.Length - 2)
+                        : Encoding.UTF8.GetString(raw, utf8Bom ? 3 : 0, raw.Length - (utf8Bom ? 3 : 0));
+                    string updated = file.EndsWith(".prcxml", StringComparison.OrdinalIgnoreCase)
+                        ? RewritePrcXml(orig, active)
+                        : RewriteSlotText(orig, active);
                     if (!string.Equals(orig, updated, StringComparison.Ordinal))
                     {
-                        File.WriteAllText(file, updated, new UTF8Encoding(false));
+                        byte[] body = utf16 ? Encoding.Unicode.GetBytes(updated) : Encoding.UTF8.GetBytes(updated);
+                        byte[] outBytes;
+                        if (utf16) { outBytes = new byte[body.Length + 2]; outBytes[0] = 0xFF; outBytes[1] = 0xFE; Array.Copy(body, 0, outBytes, 2, body.Length); }
+                        else if (utf8Bom) { outBytes = new byte[body.Length + 3]; outBytes[0] = 0xEF; outBytes[1] = 0xBB; outBytes[2] = 0xBF; Array.Copy(body, 0, outBytes, 3, body.Length); }
+                        else outBytes = body;
+                        File.WriteAllBytes(file, outBytes);
                         res.RewroteTextFiles++;
                         res.Log.Add("Updated slot references in " + RelativeModPath(modRoot, file) + ".");
+                    }
+                    else if (HasSlotKeyText(orig, active))
+                    {
+                        unchangedSpecial.Add(RelativeModPath(modRoot, file));
                     }
                 }
 
@@ -935,6 +969,9 @@ namespace SwitchAutoUpdater
                         string ext = Path.GetExtension(f);
                         return ext.Equals(".prc", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".msbt", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".prcx", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".stdat", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".stprm", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".nro", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".nus3bank", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".nus3audio", StringComparison.OrdinalIgnoreCase)
@@ -950,10 +987,10 @@ namespace SwitchAutoUpdater
                     try
                     {
                         byte[] data = File.ReadAllBytes(file);
-                        if (ext == ".prc" || ext == ".msbt")
+                        if (ext == ".prc" || ext == ".prcx" || ext == ".stdat" || ext == ".stprm" || ext == ".msbt")
                         {
                             int changes;
-                            byte[] updated = ext == ".prc"
+                            byte[] updated = ext != ".msbt"
                                 ? BinarySlotRemap.RemapPrc(data, active, out changes)
                                 : BinarySlotRemap.RemapMsbt(data, active, out changes);
                             if (updated != null)
@@ -982,6 +1019,14 @@ namespace SwitchAutoUpdater
                     }
                 }
                 res.BinaryFiles.AddRange(binaryFiles.Select(f => RelativeModPath(modRoot, f)));
+                if (unchangedSpecial.Count > 0)
+                {
+                    string shownSpecial = string.Join(", ", unchangedSpecial.Take(5).ToArray());
+                    if (unchangedSpecial.Count > 5) shownSpecial += ", +" + (unchangedSpecial.Count - 5) + " more";
+                    string specialWarning = unchangedSpecial.Count + " special file(s) mention the old slot but nothing in them could be safely remapped (entry could not be matched to the moved fighter): " + shownSpecial + ". Check those by hand.";
+                    res.Warnings.Add(specialWarning);
+                    res.Log.Add("WARNING: " + specialWarning);
+                }
                 if (unresolved.Count > 0)
                 {
                     string shown = string.Join(", ", unresolved.Take(5).ToArray());
@@ -1091,12 +1136,24 @@ namespace SwitchAutoUpdater
                 string fighterPattern = @"(fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)[^""]*?(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
                 result = Regex.Replace(result, fighterPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
+                // v1.7.4: fighter/<fighter>/cXX with no intermediate folder (new-dir-files keys)
+                string directPattern = @"(fighter(?:\\/|/)" + fEsc + @"(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, directPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // v1.7.4: Kirby copy-cap paths fighter/kirby/model/copy_<fighter>_cap/cXX
+                string kirbyPattern = @"(fighter(?:\\/|/)kirby(?:\\/|/)model(?:\\/|/)copy_" + fEsc + @"_cap(?:\\/|/))" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, kirbyPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // v1.7.4: _cXX path segments under effect/fighter/<fighter>/ (trail_cXX/, ...)
+                string trailPattern = @"(?<![A-Za-z0-9_])(effect(?:\\/|/)fighter(?:\\/|/)" + fEsc + @"(?:\\/|/)[^""]*?_)" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, trailPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
                 // Match (se|vc)_<fighter>_<cXX>.
                 string audioPattern = @"((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=\.)";
                 result = Regex.Replace(result, audioPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
-                string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb))";
+                string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb|png|bftex))";
                 result = Regex.Replace(result, uiPattern, "$1" + numTok, RegexOptions.IgnoreCase);
 
                 slotTokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
@@ -1137,6 +1194,9 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(effect[/\\]fighter[/\\]" + fEsc + @"[/\\](?:[^""'<\r\n]*?[/\\])?)" + sEsc + @"(?=[/\\""'<\s]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
                 result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(fighter[/\\]" + fEsc + @"[/\\](?:[^""'<\r\n]*?[/\\])?)" + sEsc + @"(?=[/\\""'<\s]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
 
+                // v1.7.4: nam_stage_name_<NN>_<fighter> (Boxing Ring title entries)
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(nam_stage_name_)" + Regex.Escape(fromNum) + @"(_" + fEsc + @")(?![A-Za-z0-9_])", "$1" + numTok + "$2", RegexOptions.IgnoreCase);
+
                 // Match nam_chr<digit>_<NN>_<fighter> (msg_name.xmsbt name entries)
                 result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(nam_chr\d+_)" + Regex.Escape(fromNum) + @"(_" + fEsc + @")(?![A-Za-z0-9_])", "$1" + numTok + "$2", RegexOptions.IgnoreCase);
 
@@ -1155,6 +1215,94 @@ namespace SwitchAutoUpdater
             foreach (var kv in slotTokens) result = result.Replace(kv.Key, kv.Value);
             foreach (var kv in numTokens) result = result.Replace(kv.Key, kv.Value);
             return result;
+        }
+
+        // v1.7.4: slot-key patterns that are NOT fighter-scoped by themselves
+        // (nXX_index, characall_label_cXX, ...). Only applied inside a .prcxml
+        // entry block matched to the moved fighter, or when exactly one entry
+        // in the file carries them (patch-style ui_chara_db.prcxml).
+        static string RewriteSlotKeys(string text, List<SlotRemapRequest> active)
+        {
+            string result = text;
+            var tokens = new List<KeyValuePair<string, string>>();
+            for (int i = 0; i < active.Count; i++)
+            {
+                var r = active[i];
+                string fromNum = r.FromSlot.Substring(1);
+                string slotTok = "__SMU_KEY_SLOT_TOK_" + i + "__";
+                string numTok = "__SMU_KEY_NUM_TOK_" + i + "__";
+                result = Regex.Replace(result, @"\b(n)" + Regex.Escape(fromNum) + @"(_index)\b", "$1" + numTok + "$2", RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"\b(characall_label(?:_article)?_)" + Regex.Escape(r.FromSlot) + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"\b(ui_series_id_)" + Regex.Escape(r.FromSlot) + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);
+                tokens.Add(new KeyValuePair<string, string>(slotTok, r.ToSlot));
+                tokens.Add(new KeyValuePair<string, string>(numTok, r.ToSlot.Substring(1)));
+            }
+            foreach (var kv in tokens) result = result.Replace(kv.Key, kv.Value);
+            return result;
+        }
+
+        static bool HasSlotKeyText(string text, List<SlotRemapRequest> active)
+        {
+            foreach (var r in active)
+            {
+                string num = r.FromSlot.Substring(1);
+                if (Regex.IsMatch(text, @"\bn" + num + @"_index\b", RegexOptions.IgnoreCase)) return true;
+                if (Regex.IsMatch(text, @"\bcharacall_label(?:_article)?_" + r.FromSlot + @"\b", RegexOptions.IgnoreCase)) return true;
+                if (Regex.IsMatch(text, @"nam_(?:chr\d+|stage_name)_" + num + @"_" + Regex.Escape(r.Fighter) + @"\b", RegexOptions.IgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        // v1.7.4: .prcxml rewrite. Fighter-scoped patterns apply everywhere;
+        // slot keys apply only inside entry blocks (<struct index="N">...</struct>)
+        // that mention the moved fighter, or the single block carrying slot keys
+        // in a patch-style file. A full ui_chara_db with no identifiable entry
+        // is left alone for slot keys (caller warns).
+        public static string RewritePrcXml(string text, List<SlotRemapRequest> active)
+        {
+            if (string.IsNullOrEmpty(text) || active == null || active.Count == 0) return text;
+            string result = RewriteSlotText(text, active);
+
+            var blocks = new List<KeyValuePair<int, int>>(); // (start, length)
+            var startMatches = Regex.Matches(result, @"<struct\s+index=""\d+""\s*>");
+            foreach (Match m in startMatches)
+            {
+                int depth = 1;
+                int pos = m.Index + m.Length;
+                while (pos < result.Length && depth > 0)
+                {
+                    int nextOpen = result.IndexOf("<struct", pos, StringComparison.OrdinalIgnoreCase);
+                    int nextClose = result.IndexOf("</struct>", pos, StringComparison.OrdinalIgnoreCase);
+                    if (nextClose < 0) break;
+                    if (nextOpen >= 0 && nextOpen < nextClose) { depth++; pos = nextOpen + 7; }
+                    else { depth--; pos = nextClose + 9; }
+                }
+                if (depth == 0) blocks.Add(new KeyValuePair<int, int>(m.Index, pos - m.Index));
+            }
+            if (blocks.Count == 0)
+            {
+                // No entry blocks: patch fragment; slot keys are unambiguous.
+                return RewriteSlotKeys(result, active);
+            }
+
+            var fighters = active.Select(r => r.Fighter).Distinct().ToList();
+            Func<string, bool> mentionsFighter = block =>
+                fighters.Any(f => Regex.IsMatch(block, @"(?<![A-Za-z0-9])" + Regex.Escape(f) + @"(?![A-Za-z0-9])", RegexOptions.IgnoreCase));
+            var keyBlocks = blocks.Where(b => HasSlotKeyText(result.Substring(b.Key, b.Value), active)).ToList();
+            var targetBlocks = keyBlocks.Where(b => mentionsFighter(result.Substring(b.Key, b.Value))).ToList();
+            if (targetBlocks.Count == 0 && keyBlocks.Count == 1) targetBlocks = keyBlocks;
+            if (targetBlocks.Count == 0) return result;
+
+            var sb = new StringBuilder();
+            int cursor = 0;
+            foreach (var b in targetBlocks.OrderBy(b => b.Key))
+            {
+                sb.Append(result, cursor, b.Key - cursor);
+                sb.Append(RewriteSlotKeys(result.Substring(b.Key, b.Value), active));
+                cursor = b.Key + b.Value;
+            }
+            sb.Append(result, cursor, result.Length - cursor);
+            return sb.ToString();
         }
 
         // 8. Sanitize destination folder name for FAT32 / Switch SD card.
