@@ -802,6 +802,7 @@ The overlay still makes no network calls: it only reads and writes small files o
 - **Desktop app** (`desktop/*.cs`): compile with the .NET Framework C# compiler, e.g.
   `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg /resource:desktop\assets\moonysb_avatar.gif,moonysb_avatar.gif desktop\*.cs` (the `/resource` options embed the page background artwork and the MoonySB Discord avatar; keep the output name `SwitchModsAutoUpdater.exe`)
 - **Overlay** (`overlay/src`): devkitPro devkitA64 + libnx and `ppkantorski/libultrahand`; run `make` in `overlay/src` (see `overlay/src/BUILD_NOTES.md`).
+- **Automatic build:** pushes to `main` compile the desktop app and run the v1.7.2 self-test on GitHub Actions (`.github/workflows/release.yml`); a commit message starting with a version such as `v1.7.2:` also publishes that release with `SwitchModsAutoUpdater.exe` and `SwitchModsAutoUpdater-share.zip` attached.
 
 ## Artwork & Attribution
 
