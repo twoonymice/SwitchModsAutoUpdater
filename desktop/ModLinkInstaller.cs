@@ -1125,7 +1125,7 @@ namespace SwitchAutoUpdater
                 string numTok = "__SMU_NUM_TOK_" + i + "__";
 
                 // v1.7.2: match ef_<fighter>_<cXX>. effect file references
-                string effectFilePattern = @"(?<![A-Za-z0-9_])(ef_" + fEsc + @"_)" + sEsc + @"(?=\.)";
+                string effectFilePattern = @"(?<![A-Za-z0-9_])(ef_" + fEsc + @"_)" + sEsc + @"(?=[.\s""'<]|$)";
                 result = Regex.Replace(result, effectFilePattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // v1.7.2: match effect/fighter/<fighter>/.../<cXX>(/|\/|"|$) effect path references
@@ -1149,7 +1149,7 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, trailPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match (se|vc)_<fighter>_<cXX>.
-                string audioPattern = @"((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=\.)";
+                string audioPattern = @"((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=[.\s""'<]|$)";
                 result = Regex.Replace(result, audioPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
@@ -1188,7 +1188,7 @@ namespace SwitchAutoUpdater
                 string numTok = "__SMU_NUM_TOK_" + i + "__";
 
                 // Match ef_<fighter>_<cXX>.
-                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(ef_" + fEsc + @"_)" + sEsc + @"(?=\.)", "$1" + slotTok, RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(ef_" + fEsc + @"_)" + sEsc + @"(?=[.\s""'<]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match effect/fighter/<fighter>/.../<cXX> and fighter/<fighter>/.../<cXX> path segments
                 result = Regex.Replace(result, @"(?<![A-Za-z0-9_])(effect[/\\]fighter[/\\]" + fEsc + @"[/\\](?:[^""'<\r\n]*?[/\\])?)" + sEsc + @"(?=[/\\""'<\s]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
@@ -1202,6 +1202,9 @@ namespace SwitchAutoUpdater
 
                 // Match ui_chara_<fighter>_<NN>
                 result = Regex.Replace(result, @"\b(ui_chara_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"\b", "$1" + numTok, RegexOptions.IgnoreCase);
+
+                // v1.7.4: (se|vc)_<fighter>_<cXX> audio names (may end the string, e.g. in .nro)
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])((?:se|vc)_" + fEsc + @"_)" + sEsc + @"(?=[.\s""'<]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match <fighter>_<cXX> and <cXX>_<fighter> tokens
                 result = Regex.Replace(result, @"\b(" + fEsc + @"_)" + sEsc + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);
