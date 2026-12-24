@@ -21,6 +21,8 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Details for installed Skyline plugins:** installed Smash plugin rows (enabled or temporarily disabled) now show the Installed-column **Details** button. The plugin Details modal shows the display name, .nro filename and path, installed vs latest version, enabled / temporarily-disabled status, the catalog description and a clickable source link.
 - **Details modal tab strip:** **Metadata** and **Sounds (N)** are now a horizontal tab strip above the content, with the active tab highlighted.
 - **Details modal quick actions:** under the thumbnail, fighter mods show a fighter/slot badge (for example "Mario · c02") plus **Open in Slot Manager** (opens Fighter Slots with that fighter pre-selected), **Open Mod Folder** and **Open on GameBanana** (when a GameBanana id exists); stage mods get **Open Stage Mod Manager**, **Open Mod Folder** and **Open on GameBanana**.
+- **Starter Essentials Kit and Smasher Essentials Kit checklists:** all Recommended items are now checked by default, while Optional items stay unchecked by default. The Recommended and Optional section headers each have a **Check all** / **Uncheck all** button that toggles only the items in its own section.
+- **Ultimate Latency removed from Smasher Essentials Kit:** Ultimate Latency is a fork of SSBU Online Deluxe and conflicts with it, so it is no longer listed. **SSBU Online Deluxe** and **SSBU PIA Manager** remain as two separate Optional items.
 
 ## What's new in v1.7.0
 

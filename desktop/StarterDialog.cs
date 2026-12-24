@@ -85,7 +85,7 @@ namespace SwitchAutoUpdater
             var root = new StackPanel { Margin = new Thickness(18) };
             scroll.Content = root;
             root.Children.Add(new TextBlock { Text = smash ? "Smasher Essentials Kit" : "Starter Essentials Kit", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Fg });
-            root.Children.Add(new TextBlock { Text = "For a brand-new, stock, or partially modded Switch SD card. The target is scanned automatically and only the missing Recommended essentials are pre-checked; Optional items start unchecked. Existing personal configs are never overwritten, and existing files are backed up automatically before being replaced.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
+            root.Children.Add(new TextBlock { Text = "For a brand-new, stock, or partially modded Switch SD card. The target is scanned automatically and all Recommended essentials are checked by default; Optional items start unchecked. Existing personal configs are never overwritten, and existing files are backed up automatically before being replaced.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
 
             // ---- 1. Target: exactly two options ----
             var tp = new StackPanel();
@@ -383,7 +383,7 @@ namespace SwitchAutoUpdater
                     preflightPanel.Children.Clear();
                     preflightPanel.Children.Add(Preflight.Render(pf));
                     int missing = items.Count(x => !x.Installed && x.Core);
-                    status.Text = missing == 0 ? "All Recommended Starter Essentials are already installed on this target. Tick any item to reinstall it." : missing + " Recommended essential(s) missing and pre-checked. Untick anything you don't want, or tick Optional items to add them.";
+                    status.Text = missing == 0 ? "All Recommended Starter Essentials are already installed on this target and checked (installing will reinstall them). Untick anything you don't want." : missing + " Recommended essential(s) missing. All Recommended items are checked by default. Untick anything you don't want, or tick Optional items to add them.";
                     installBtn.IsEnabled = !pf.Blocked;
                 }));
             });
@@ -404,6 +404,7 @@ namespace SwitchAutoUpdater
         void RenderChecklist(List<StarterEssential> items)
         {
             listPanel.Children.Clear(); checks.Clear(); sectionHeaders.Clear(); rowBadges.Clear();
+            checkAllRecommendedV171 = null; checkAllOptionalV171 = null;
             string prefix = smash ? "Smash " : "";
             bool coreHeader = false, optHeader = false;
             foreach (var e in items.OrderByDescending(x => x.Core))
@@ -411,18 +412,18 @@ namespace SwitchAutoUpdater
                 if (e.Core && !coreHeader)
                 {
                     coreHeader = true;
-                    string h = "Recommended — Core " + prefix + "Essentials (pre-checked when missing)";
+                    string h = "Recommended — Core " + prefix + "Essentials (checked by default)";
                     sectionHeaders.Add(h);
-                    listPanel.Children.Add(new TextBlock { Text = h, FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 2, 0, 2), Tag = "StarterSectionRecommendedV1610" });
+                    listPanel.Children.Add(SectionHeaderRow(h, true, new Thickness(0, 2, 0, 2)));
                 }
                 if (!e.Core && !optHeader)
                 {
                     optHeader = true;
                     string h = "Optional — " + prefix + "Add-ons (unchecked — tick any you want)";
                     sectionHeaders.Add(h);
-                    listPanel.Children.Add(new TextBlock { Text = h, FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 8, 0, 2), Tag = "StarterSectionOptionalV1610" });
+                    listPanel.Children.Add(SectionHeaderRow(h, false, new Thickness(0, 8, 0, 2)));
                 }
-                var cb = new CheckBox { IsChecked = e.PreChecked && (e.Id != "switchupdater-ovl" || OverlayInstallOptionV1511.Include), Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center, Tag = "StarterItemV1610:" + e.Id };
+                var cb = new CheckBox { IsChecked = DefaultCheckedV171(e), Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center, Tag = "StarterItemV1610:" + e.Id };
                 var row = new DockPanel();
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb);
                 var badge = Badge(e.Core);
@@ -435,7 +436,54 @@ namespace SwitchAutoUpdater
                 listPanel.Children.Add(row);
                 if (!e.Core && !string.IsNullOrEmpty(e.ManualNote) && string.IsNullOrEmpty(e.Repo))
                     listPanel.Children.Add(new TextBlock { Text = e.ManualNote, Foreground = Muted, FontSize = 11, Margin = new Thickness(22, 0, 0, 2), TextWrapping = TextWrapping.Wrap });
+                cb.Checked += (s2, e2) => { if (!syncingSectionV171) RefreshSectionButtonsV171(); };
+                cb.Unchecked += (s2, e2) => { if (!syncingSectionV171) RefreshSectionButtonsV171(); };
                 checks.Add(new KeyValuePair<CheckBox, StarterEssential>(cb, e));
+            }
+            RefreshSectionButtonsV171();
+        }
+
+        // v1.7.1: all Recommended (core) items are checked by default — including already-installed ones (reinstall) — while
+        // Optional items stay unchecked by default. The SwitchUpdater.ovl opt-out from the overlay install option is kept.
+        static bool DefaultCheckedV171(StarterEssential e) { return e.Core && (e.Id != "switchupdater-ovl" || OverlayInstallOptionV1511.Include); }
+
+        Button checkAllRecommendedV171, checkAllOptionalV171;
+        bool syncingSectionV171;
+
+        // v1.7.1: section header with a "Check all" toggle button on the right (flips to "Uncheck all" when every item in the section is checked).
+        DockPanel SectionHeaderRow(string h, bool core, Thickness margin)
+        {
+            var row = new DockPanel { Margin = margin, LastChildFill = true };
+            var b = new Button { Content = "Check all", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(10, 0, 0, 0), FontSize = 12, Foreground = Fg, Background = Panel2, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center,
+                Tag = core ? "StarterCheckAllRecommendedV171" : "StarterCheckAllOptionalV171", ToolTip = (core ? "Check or uncheck every Recommended item" : "Check or uncheck every Optional item") };
+            b.Click += (s, e) => ToggleSectionV171(core);
+            if (core) checkAllRecommendedV171 = b; else checkAllOptionalV171 = b;
+            DockPanel.SetDock(b, Dock.Right); row.Children.Add(b);
+            row.Children.Add(new TextBlock { Text = h, FontWeight = FontWeights.Bold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Tag = core ? "StarterSectionRecommendedV1610" : "StarterSectionOptionalV1610" });
+            return row;
+        }
+
+        List<CheckBox> SectionChecksV171(bool core) { return checks.Where(c => c.Value.Core == core).Select(c => c.Key).ToList(); }
+
+        void ToggleSectionV171(bool core)
+        {
+            var list = SectionChecksV171(core);
+            if (list.Count == 0) return;
+            bool all = list.All(c => c.IsChecked == true);
+            syncingSectionV171 = true;
+            try { foreach (var c in list) c.IsChecked = !all; } finally { syncingSectionV171 = false; }
+            RefreshSectionButtonsV171();
+        }
+
+        void RefreshSectionButtonsV171()
+        {
+            foreach (bool core in new[] { true, false })
+            {
+                var b = core ? checkAllRecommendedV171 : checkAllOptionalV171;
+                if (b == null) continue;
+                var list = SectionChecksV171(core);
+                b.IsEnabled = list.Count > 0;
+                b.Content = list.Count > 0 && list.All(c => c.IsChecked == true) ? "Uncheck all" : "Check all";
             }
         }
 
@@ -464,6 +512,8 @@ namespace SwitchAutoUpdater
         public bool InstallEnabledForTestV1610 { get { return installBtn.IsEnabled; } }
         public string StatusForTestV1610 { get { return status.Text; } }
         public string StepTwoTitleForTestV1610 { get { return "2. Essentials on this target"; } }
+        public Button CheckAllRecommendedForTestV171 { get { return checkAllRecommendedV171; } }
+        public Button CheckAllOptionalForTestV171 { get { return checkAllOptionalV171; } }
         public bool IsSmashForTestV1610 { get { return smash; } }
         public void RescanForTestV1610() { DetectConnectionAsync(true); }
         static Button FindButton(DependencyObject d, string text)
