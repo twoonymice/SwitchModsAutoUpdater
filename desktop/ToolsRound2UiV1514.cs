@@ -82,7 +82,7 @@ namespace SwitchAutoUpdater
                     var catEntry = BgmCatalogV1514.Lookup(t.TrackId);
                     string stageHint = catEntry != null && !string.IsNullOrWhiteSpace(catEntry.Stage) ? catEntry.Stage : null;
                     var rowPanel = new DockPanel { Tag = "MusicTrackRowV170" };
-                    var thumb = ModThumbnailsV161.MakeBox(t.ModPath, t.ModName, 40, 28, "♪", "MusicTrackThumbV170", true, stageHint, null);
+                    var thumb = ModThumbnailsV161.MakeMusicBoxV171(t.ModPath, t.ModName, 40, 28, "♪", "MusicTrackThumbV170");   // v1.7.1: only this mod's own preview image
                     ModThumbnailsV161.AttachPreview(thumb, win, t.Display());
                     DockPanel.SetDock(thumb, Dock.Left);
                     rowPanel.Children.Add(thumb);
@@ -713,7 +713,7 @@ namespace SwitchAutoUpdater
         // Shows the mod's thumbnail (loaded fully into memory, never locking the file), or the ♪ fallback tile.
         public void SetThumbnail(string modDir, string modName)
         {
-            string path = ModThumbnailsV161.Resolve(modDir, modName);
+            string path = ModThumbnailsV161.ResolveMusicThumbV171(modDir, modName);   // v1.7.1: own preview only, same as the track rows
             BitmapSource bmp = path.Length > 0 ? ModThumbnailsV161.LoadNoLock(path) : null;
             ThumbImage.Source = bmp;
             ThumbFallback.Visibility = bmp == null ? Visibility.Visible : Visibility.Collapsed;
@@ -780,7 +780,7 @@ namespace SwitchAutoUpdater
                         var m = Regex.Match(File.ReadAllText(info), @"(?m)^\s*preview\s*=\s*[\u0022\u0027]([^\u0022\u0027]+)[\u0022\u0027]");
                         if (m.Success)
                         {
-                            string rel = m.Groups[1].Value.Replace('/', '\\').TrimStart('\\');
+                        string rel = m.Groups[1].Value.Replace('/', '\\');
                             string p = Path.Combine(modDir, rel);
                             if (File.Exists(p) && IsImageExt(p) && CanDecodeImage(p)) return p;
                         }
@@ -818,7 +818,65 @@ namespace SwitchAutoUpdater
             return "";
         }
 
-        // Rounded thumbnail box; shows the image when found, otherwise a styled fallback badge with the glyph.
+        // v1.7.1: music track rows show ONLY the mod's own preview image (info.toml preview or preview/thumbnail/icon files in
+        // that mod's own folder). The generic resolver fell back to the first .bntx stage render inside the mod folder; for a
+        // multi-stage pack such as SmashWaveV2 ModPack that is stage_2_75m (the Donkey Kong 75m stage picture), and the music
+        // stage hint from the BGM catalog ("Battle stage track") never matches a stage file, so every music row showed the same
+        // Donkey Kong picture. Music rows never use stage/character .bntx renders or arbitrary images; no preview -> ♪ placeholder.
+        public static string ResolveMusicThumbV171(string modDir, string modName)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return "";
+                string fullMod = Path.GetFullPath(modDir).TrimEnd('\\', '/') + "\\";
+                string info = Path.Combine(modDir, "info.toml");
+                if (File.Exists(info))
+                {
+                    var m = Regex.Match(File.ReadAllText(info), @"(?m)^\s*preview\s*=\s*[\u0022\u0027]([^\u0022\u0027]+)[\u0022\u0027]");
+                    if (m.Success)
+                    {
+                        string rel = m.Groups[1].Value.Replace('/', '\\');
+                        string p = "";
+                        try { p = Path.GetFullPath(Path.Combine(modDir, rel.TrimStart('\\'))); } catch { p = ""; }
+                        if (p.Length > 0 && p.StartsWith(fullMod, StringComparison.OrdinalIgnoreCase) && File.Exists(p) && IsImageExt(p) && CanDecodeImage(p) && LoadNoLock(p) != null) return p;
+                    }
+                }
+                foreach (var n in new[] { "preview.png", "preview.jpg", "preview.jpeg", "preview.bmp", "Preview.png", "thumbnail.png", "thumbnail.jpg", "icon.png", "thumb.png", "thumb.jpg", "preview.webp", "Preview.webp", "thumb.webp" })
+                {
+                    string p = Path.Combine(modDir, n);
+                    if (File.Exists(p) && CanDecodeImage(p) && LoadNoLock(p) != null) return p;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        public static Border MakeMusicBoxV171(string modDir, string modName, double w, double h, string glyph, string tag)
+        {
+            string path = ResolveMusicThumbV171(modDir, modName);
+            return MakeBoxFromPathV171(path, w, h, glyph, tag);
+        }
+
+        static Border MakeBoxFromPathV171(string path, double w, double h, string glyph, string tag)
+        {
+            BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
+            var g = new Grid();
+            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
+            else g.Children.Add(new TextBlock { Text = glyph, FontSize = Math.Max(12, h * 0.5), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            var box = new Border
+            {
+                Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
+                Background = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
+                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
+                Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+            };
+            box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+            return box;
+        }
+
+
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag)
         {
             return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null);
@@ -862,7 +920,7 @@ namespace SwitchAutoUpdater
             return direct != null ? direct.Source : null;
         }
 
-        public static void AttachPreview(Border box, Window owner, string caption, Func<ImageSource> getSource = null, Func<string> getCaption = null)
+        public static void AttachPreview(Border box, Window owner, string caption, Func<ImageSource> getSource = null, Func<string> getCaption = null, Action customOpen = null)
         {
             if (box == null) return;
             Func<ImageSource> resolveSrc = () => getSource != null ? getSource() : ExtractImageSource(box);
@@ -922,6 +980,7 @@ namespace SwitchAutoUpdater
                 {
                     string cap = getCaption != null ? (getCaption() ?? caption ?? "") : (caption ?? "");
                     Window w = owner ?? Window.GetWindow(box);
+                    if (customOpen != null) { customOpen(); return; }   // v1.7.1: stage full-view loader
                     ImageLightbox.Show(w, cap, "", src);
                 }
                 catch { }

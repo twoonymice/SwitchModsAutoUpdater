@@ -431,7 +431,7 @@ namespace SwitchAutoUpdater
         }
     }
 
-    public sealed class SmashModDetailsDialogV170 : Window
+    public partial class SmashModDetailsDialogV170 : Window
     {
         public static SmashModDetailsDialogV170 LastOpenedForTest = null;
         public static bool NonModalForTest = false;
@@ -486,20 +486,16 @@ namespace SwitchAutoUpdater
             FontFamily = new FontFamily("Segoe UI");
             WindowStartupLocation = owner != null && owner.IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
             if (owner != null && owner.IsVisible) Owner = owner;
+            ownerWindowV171 = owner;   // v1.7.1: keep the main window reference for under-thumbnail quick actions
             UiThemeV1423.ApplyToWindow(this);
 
             var root = new DockPanel { Margin = new Thickness(14), LastChildFill = true };
 
             // Header bar with mod title + Metadata / Sounds view switcher
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var switchPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            metadataTabBtn = MakeViewButton("Metadata", true);
-            soundsTabBtn = MakeViewButton("Sounds (" + sounds.Count + ")", false);
-            metadataTabBtn.Margin = new Thickness(0, 0, 6, 0);
-            switchPanel.Children.Add(metadataTabBtn);
-            switchPanel.Children.Add(soundsTabBtn);
-            DockPanel.SetDock(switchPanel, Dock.Right);
-            header.Children.Add(switchPanel);
+            // v1.7.1: Metadata / Sounds are a real tab strip above the content (built below), not floating header buttons.
+            metadataTabBtn = MakeTabButtonV171("Metadata", true);
+            soundsTabBtn = MakeTabButtonV171("Sounds (" + sounds.Count + ")", false);
 
             var titleStack = new StackPanel();
             titleStack.Children.Add(new TextBlock
@@ -555,6 +551,22 @@ namespace SwitchAutoUpdater
             };
             DockPanel.SetDock(loadingPanel, Dock.Top);
             root.Children.Add(loadingPanel);
+
+            var tabStripV171 = new Border
+            {
+                Tag = "ModDetailsTabStripV171",
+                BorderBrush = B(0x3A, 0x4A, 0x6E),
+                BorderThickness = new Thickness(0, 0, 0, 2),
+                Margin = new Thickness(0, 0, 0, 10),
+                Background = Brushes.Transparent
+            };
+            var tabRowV171 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 0, -2) };
+            tabRowV171.Children.Add(metadataTabBtn);
+            tabRowV171.Children.Add(soundsTabBtn);
+            tabStripV171.Child = tabRowV171;
+            DockPanel.SetDock(tabStripV171, Dock.Top);
+            root.Children.Add(tabStripV171);
+            TabStripForTestV171 = tabStripV171;
 
             // Bottom close button bar
             var footer = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -617,6 +629,7 @@ namespace SwitchAutoUpdater
             var leftStack = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
             leftStack.Children.Add(thumbBorder);
             leftStack.Children.Add(thumbSourceText);
+            AddUnderThumbActionsV171(leftStack);   // v1.7.1: fighter / stage quick actions under the thumbnail
             Grid.SetColumn(leftStack, 0);
             metaGrid.Children.Add(leftStack);
 
@@ -761,8 +774,8 @@ namespace SwitchAutoUpdater
         {
             metadataPanel.Visibility = showSounds ? Visibility.Collapsed : Visibility.Visible;
             soundsPanel.Visibility = showSounds ? Visibility.Visible : Visibility.Collapsed;
-            StyleViewButton(metadataTabBtn, !showSounds);
-            StyleViewButton(soundsTabBtn, showSounds);
+            StyleTabButtonV171(metadataTabBtn, !showSounds);
+            StyleTabButtonV171(soundsTabBtn, showSounds);
         }
 
         void ApplyDataToUi()
@@ -937,6 +950,63 @@ namespace SwitchAutoUpdater
             return val;
         }
 
+        public Border TabStripForTestV171;
+
+        // v1.7.1: tab styling — rounded top corners only, active tab highlighted and joined to the content surface with a
+        // bottom accent indicator; inactive tabs muted and flat.
+        Button MakeTabButtonV171(string text, bool active)
+        {
+            var btn = new Button
+            {
+                Content = text,
+                Padding = new Thickness(18, 6, 18, 6),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Cursor = Cursors.Hand,
+                BorderThickness = new Thickness(1, 1, 1, 0),
+                Margin = new Thickness(0, 0, 2, 0),
+                Tag = "ModDetailsTabV171"
+            };
+            var tpl = new ControlTemplate(typeof(Button));
+            var bd = new FrameworkElementFactory(typeof(Border), "tabBorderV171");
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7, 7, 0, 0));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var dock = new FrameworkElementFactory(typeof(DockPanel));
+            var accent = new FrameworkElementFactory(typeof(Border), "tabAccentV171");
+            accent.SetValue(DockPanel.DockProperty, Dock.Bottom);
+            accent.SetValue(Border.HeightProperty, 3.0);
+            accent.SetValue(Border.MarginProperty, new Thickness(-18, 4, -18, -6));
+            accent.SetValue(Border.BackgroundProperty, active ? (Brush)B(0x5B, 0x8C, 0xFF) : Brushes.Transparent);
+            dock.AppendChild(accent);
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            dock.AppendChild(cp);
+            bd.AppendChild(dock);
+            tpl.VisualTree = bd;
+            btn.Template = tpl;
+            StyleTabButtonV171(btn, active);
+            return btn;
+        }
+
+        static void StyleTabButtonV171(Button btn, bool active)
+        {
+            btn.Background = active ? B(0x1F, 0x2C, 0x4A) : B(0x12, 0x17, 0x26);
+            btn.BorderBrush = active ? B(0x4C, 0x6F, 0xB8) : B(0x24, 0x2C, 0x40);
+            btn.Foreground = active ? Brushes.White : B(0x8E, 0x9A, 0xB5);
+            btn.FontWeight = active ? FontWeights.Bold : FontWeights.SemiBold;
+            try
+            {
+                btn.ApplyTemplate();
+                var accent = btn.Template != null ? btn.Template.FindName("tabAccentV171", btn) as Border : null;
+                if (accent != null) accent.Background = active ? (Brush)B(0x5B, 0x8C, 0xFF) : Brushes.Transparent;
+            }
+            catch { }
+        }
+
         static Button MakeViewButton(string text, bool active)
         {
             var btn = new Button
@@ -970,6 +1040,143 @@ namespace SwitchAutoUpdater
             btn.Background = active ? B(0x25, 0x4E, 0xA8) : B(0x1B, 0x22, 0x35);
             btn.BorderBrush = active ? B(0x5B, 0x8C, 0xFF) : B(0x36, 0x42, 0x5E);
             btn.Foreground = active ? Brushes.White : B(0xC0, 0xCB, 0xE0);
+        }
+    }
+
+    // v1.7.1: quick actions under the thumbnail of the Installed Details modal.
+    public partial class SmashModDetailsDialogV170
+    {
+        public Border FighterSlotBadgeForTestV171;
+        public Button OpenSlotManagerBtnForTestV171, OpenModFolderBtnForTestV171, OpenGameBananaBtnForTestV171, OpenStageManagerBtnForTestV171;
+        public Window LastSlotManagerForTestV171, LastStageManagerForTestV171;
+        public string LastOpenedFolderForTestV171 = "", LastOpenedUrlForTestV171 = "";
+
+        Window ownerWindowV171;
+
+        Button ActionBtnV171(string text, string tag)
+        {
+            var b = new Button
+            {
+                Content = text, Tag = tag, FontSize = 12, FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0),
+                Width = 216, Cursor = Cursors.Hand,
+                Background = B(0x1B, 0x22, 0x35), Foreground = B(0xE6, 0xEE, 0xFF),
+                BorderBrush = B(0x36, 0x42, 0x5E), BorderThickness = new Thickness(1)
+            };
+            var tpl = new ControlTemplate(typeof(Button));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            b.Template = tpl;
+            return b;
+        }
+
+        internal static List<string> DetectFighterSlotsV171(string modDir, string fighter)
+        {
+            var slots = new List<string>();
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || string.IsNullOrEmpty(fighter)) return slots;
+                string fd = Path.Combine(modDir, "fighter", fighter);
+                if (!Directory.Exists(fd)) return slots;
+                foreach (var model in Directory.GetDirectories(fd))
+                    foreach (var c in Directory.GetDirectories(model))
+                    {
+                        string n = Path.GetFileName(c) ?? "";
+                        if (Regex.IsMatch(n, @"^c\d{2,3}$", RegexOptions.IgnoreCase) && !slots.Contains(n.ToLowerInvariant())) slots.Add(n.ToLowerInvariant());
+                    }
+                slots.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+            catch { }
+            return slots;
+        }
+
+        void AddUnderThumbActionsV171(StackPanel leftStack)
+        {
+            try
+            {
+                bool fighter = !string.IsNullOrWhiteSpace(data.DetectedFighter);
+                bool stage = !fighter && !string.IsNullOrWhiteSpace(data.DetectedStage);
+                bool localDir = !string.IsNullOrEmpty(data.ModDir) && Directory.Exists(data.ModDir);
+                string gbId = data.GameBananaId ?? "";
+                var mw = (Owner as MainWindow) ?? (ownerWindowV171 as MainWindow);
+
+                if (fighter)
+                {
+                    var slots = DetectFighterSlotsV171(data.ModDir, data.DetectedFighter);
+                    string name = FighterSlotsV1514.DisplayName(data.DetectedFighter);
+                    string text = slots.Count > 0 ? name + " · " + string.Join(", ", slots.ToArray()) : "Fighter: " + name;
+                    var badgeText = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+                    var badge = new Border
+                    {
+                        Tag = "ModDetailsFighterSlotBadgeV171", Child = badgeText,
+                        Background = B(0x25, 0x3A, 0x6B), BorderBrush = B(0x5B, 0x8C, 0xFF), BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 8, 0, 0),
+                        HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 216
+                    };
+                    FighterSlotBadgeForTestV171 = badge;
+                    leftStack.Children.Add(badge);
+
+                    var openSlots = ActionBtnV171("Open in Slot Manager", "ModDetailsOpenSlotManagerV171");
+                    openSlots.Background = B(0x25, 0x4E, 0xA8);
+                    openSlots.ToolTip = "Open Fighter Slots with " + name + " pre-selected.";
+                    string codename = data.DetectedFighter;
+                    openSlots.Click += (s, e) =>
+                    {
+                        try
+                        {
+                            if (mw == null) return;
+                            if (!string.IsNullOrEmpty(codename)) MainWindow.PendingFighterSlotsFighterV171 = codename;   // pre-select without changing the remembered fighter
+                            var w = mw.BuildFighterSlotsDialogV1514();
+                            LastSlotManagerForTestV171 = w;
+                            mw.ShowToolFromSettingsV166(w);
+                        }
+                        catch { }
+                    };
+                    OpenSlotManagerBtnForTestV171 = openSlots;
+                    leftStack.Children.Add(openSlots);
+                }
+                if (stage)
+                {
+                    var openStage = ActionBtnV171("Open Stage Mod Manager", "ModDetailsOpenStageManagerV171");
+                    openStage.Click += (s, e) =>
+                    {
+                        try { if (mw == null) return; var w = mw.BuildStageManagerDialogV160(); LastStageManagerForTestV171 = w; mw.ShowToolFromSettingsV166(w); } catch { }
+                    };
+                    OpenStageManagerBtnForTestV171 = openStage;
+                    leftStack.Children.Add(openStage);
+                }
+                if ((fighter || stage) && localDir)
+                {
+                    var folder = ActionBtnV171("Open Mod Folder", "ModDetailsOpenModFolderV171");
+                    string dir = data.ModDir;
+                    folder.Click += (s, e) =>
+                    {
+                        LastOpenedFolderForTestV171 = dir;
+                        if (Program.SelfTestRunV1422) return;
+                        try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); } catch { }
+                    };
+                    OpenModFolderBtnForTestV171 = folder;
+                    leftStack.Children.Add(folder);
+                }
+                if ((fighter || stage) && gbId.Length > 0)
+                {
+                    var gb = ActionBtnV171("Open on GameBanana", "ModDetailsOpenGameBananaV171");
+                    string url = "https://gamebanana.com/mods/" + gbId;
+                    gb.Click += (s, e) => { LastOpenedUrlForTestV171 = url; if (!Program.SelfTestRunV1422) BrowserLinks.Open(url); };
+                    OpenGameBananaBtnForTestV171 = gb;
+                    leftStack.Children.Add(gb);
+                }
+            }
+            catch { }
         }
     }
 

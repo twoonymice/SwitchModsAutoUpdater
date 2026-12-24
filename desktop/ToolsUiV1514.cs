@@ -16,6 +16,9 @@ namespace SwitchAutoUpdater
     public partial class MainWindow
     {
         Button toolsBtnV1514;
+        Button helpBtnV171;
+        public Button HelpButtonForTestV171 { get { return helpBtnV171; } }
+        public ContextMenu LastToolsMenuForTestV171, LastHelpMenuForTestV171;
         TextBlock sdFreeTextV1514;
         public Button ToolsButtonForTestV1514 { get { return toolsBtnV1514; } }
         public TextBlock SdFreeTextForTestV1514 { get { return sdFreeTextV1514; } }
@@ -26,9 +29,13 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                toolsBtnV1514 = MakeButton("Help ▾", false, (s, e) => ShowToolsMenuV1514());   // v1.7.0: Tools ▾ renamed to Help ▾
-                toolsBtnV1514.Tag = "HelpMenuButtonV170";
-                toolsBtnV1514.ToolTip = "Help: Crash Logs, Power user diagnostics, Troubleshoot, Feedback. Other tools are under More Tools.";
+                // v1.7.1: separate "Tools ▾" and "Help ▾" toolbar buttons, side by side (Eric: keep them separate).
+                toolsBtnV1514 = MakeButton("Tools ▾", false, (s, e) => ShowToolsMenuV1514());
+                toolsBtnV1514.Tag = "ToolsMenuButtonV171";
+                toolsBtnV1514.ToolTip = "Tools: SD Health Check, SD Storage & Cleanup, RCM Dongle, Sysmodule RAM Budget, Hekate Boot Menu Editor, Album importer, Smash & Mod Tools, SD, Saves & Backup Tools.";
+                helpBtnV171 = MakeButton("Help ▾", false, (s, e) => ShowHelpMenuV171());
+                helpBtnV171.Tag = "HelpMenuButtonV170";
+                helpBtnV171.ToolTip = "Help: Crash Logs, Power user diagnostics, Troubleshoot, Feedback.";
                 sdFreeTextV1514 = MakeText("", 12, Muted);
                 sdFreeTextV1514.VerticalAlignment = VerticalAlignment.Center;
                 sdFreeTextV1514.Margin = new Thickness(4, 0, 6, ToolbarRowGapV1424);
@@ -38,9 +45,10 @@ namespace SwitchAutoUpdater
                     var b = bar.Children[i] as Button;
                     if (b != null && Convert.ToString(b.Content) == "Backups…") { idx = i; break; }
                 }
-                if (idx >= 0) { bar.Children.Insert(idx + 1, toolsBtnV1514); bar.Children.Insert(idx + 2, sdFreeTextV1514); }
-                else { bar.Children.Add(toolsBtnV1514); bar.Children.Add(sdFreeTextV1514); }
+                if (idx >= 0) { bar.Children.Insert(idx + 1, toolsBtnV1514); bar.Children.Insert(idx + 2, helpBtnV171); bar.Children.Insert(idx + 3, sdFreeTextV1514); }
+                else { bar.Children.Add(toolsBtnV1514); bar.Children.Add(helpBtnV171); bar.Children.Add(sdFreeTextV1514); }
                 toolsBtnV1514.Margin = new Thickness(toolsBtnV1514.Margin.Left, toolsBtnV1514.Margin.Top, toolsBtnV1514.Margin.Right, ToolbarRowGapV1424);
+                helpBtnV171.Margin = toolsBtnV1514.Margin;
                 UpdateSdFreeIndicatorV1514();
             }
             catch { }
@@ -119,8 +127,17 @@ namespace SwitchAutoUpdater
 
         void ShowToolsMenuV1514()
         {
-            var cm = BuildHelpContextMenuV170();   // v1.7.0: Help dropdown
+            var cm = BuildToolsOnlyContextMenuV171();   // v1.7.1: separate Tools dropdown
+            LastToolsMenuForTestV171 = cm;
             cm.PlacementTarget = toolsBtnV1514;
+            cm.IsOpen = true;
+        }
+
+        void ShowHelpMenuV171()
+        {
+            var cm = BuildHelpContextMenuV170();   // v1.7.1: separate Help dropdown
+            LastHelpMenuForTestV171 = cm;
+            cm.PlacementTarget = helpBtnV171;
             cm.IsOpen = true;
         }
 
@@ -322,6 +339,34 @@ namespace SwitchAutoUpdater
             return 0;
         }
 
+        internal static string PendingFighterSlotsFighterV171 = "";   // v1.7.1: fighter to pre-select when Fighter Slots opens from Details
+
+        // v1.7.1: select the requested fighter once the async fighter list is loaded (adds it if the scan did not list it).
+        void SelectPendingFighterV171(ComboBox combo)
+        {
+            try
+            {
+                string want = (PendingFighterSlotsFighterV171 ?? "").Trim();
+                if (want.Length == 0 || combo == null) return;
+                PendingFighterSlotsFighterV171 = "";
+                int idx = -1;
+                for (int i = 0; i < combo.Items.Count; i++)
+                {
+                    var fc = combo.Items[i] as FighterChoiceV167;
+                    if (fc != null && string.Equals(fc.Codename, want, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                }
+                if (idx < 0)
+                {
+                    var add = new FighterChoiceV167 { Codename = want, Name = FighterSlotsV1514.DisplayName(want) + " (" + want + ")" };
+                    combo.Items.Add(add);
+                    idx = combo.Items.Count - 1;
+                }
+                fighterRestoringV169 = true;
+                try { combo.SelectedIndex = idx; } finally { fighterRestoringV169 = false; }
+            }
+            catch { }
+        }
+
         internal Window BuildFighterSlotsDialogV1514()
         {
             DockPanel body;
@@ -330,7 +375,7 @@ namespace SwitchAutoUpdater
             var top = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(top, Dock.Top); body.Children.Add(top);
             top.Children.Add(ToolTextV1514("Fighter:", 13));
-            var combo = new ComboBox { Width = 250, Margin = new Thickness(8, 0, 8, 4) };
+            var combo = new ComboBox { Width = 250, Margin = new Thickness(8, 0, 8, 4), Tag = "FighterSlotsFighterComboV171" };
             ApplyFighterStockIconsV167(combo, root);   // v1.6.7: stock icon left of each fighter name
             top.Children.Add(combo);
             var status = ToolTextV1514(root.Length == 0 ? "Connect the Switch SD card to this PC to view and change fighter slots." : "", 12, Brushes.LightGray);
@@ -356,6 +401,14 @@ namespace SwitchAutoUpdater
             addExtraBtnV167.Tag = "FighterAddExtraSlotV167";
             addExtraBtnV167.ToolTip = "Add the next extra costume slot (c08, c09, ...) for this fighter so mods can be dragged into it. Extra slots beyond c00-c07 are Wi-Fi Unsafe.";
             top.Children.Add(addExtraBtnV167);
+            // v1.7.1: subtle muted hint right beside "+ Add Extra Slot" on the same row.
+            var dragHintV171 = ToolTextV1514("Drag and drop mods to any slot", 12, Muted);
+            dragHintV171.Tag = "FighterSlotsDragHintV171";
+            dragHintV171.FontStyle = FontStyles.Italic;
+            dragHintV171.VerticalAlignment = VerticalAlignment.Center;
+            dragHintV171.Margin = new Thickness(4, 0, 8, 4);
+            dragHintV171.TextWrapping = TextWrapping.NoWrap;
+            top.Children.Add(dragHintV171);
             var extraBannerV167 = new Border { Tag = "FighterExtraSlotBannerV167", Background = new SolidColorBrush(Color.FromArgb(0x50, 0x7C, 0x3A, 0xED)), BorderBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x84, 0xFC)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 2, 0, 6), Visibility = Visibility.Collapsed };
             var extraBannerTextV167 = ToolTextV1514("", 12, new SolidColorBrush(Color.FromRgb(0xF5, 0xD0, 0xFE)));
             extraBannerTextV167.TextWrapping = TextWrapping.Wrap;
@@ -577,11 +630,12 @@ namespace SwitchAutoUpdater
                         foreach (var f in fighters) { var fcV167 = new FighterChoiceV167 { Codename = f, Name = FighterSlotsV1514.DisplayName(f) + " (" + f + ")" }; combo.Items.Add(fcV167); LoadFighterStockIconV167(fcV167, root); }   // v1.6.7 stock icon
                         status.Text = fighters.Count + " fighter(s) with slot mods.";
                         if (combo.Items.Count > 0) { fighterRestoringV169 = true; try { combo.SelectedIndex = SavedFighterIndexV169(combo); } finally { fighterRestoringV169 = false; } }   // v1.6.9: restore last-selected fighter, else first
+                        SelectPendingFighterV171(combo);   // v1.7.1: "Open in Slot Manager" from the Details modal
                         win.Tag = "ToolLoadV162:ready";
                     }, ex => { status.Text = "Could not load fighter slots: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
                 });
             }
-            else win.Tag = "ToolLoadV162:ready";
+            else { SelectPendingFighterV171(combo); win.Tag = "ToolLoadV162:ready"; }   // v1.7.1: still honour "Open in Slot Manager" pre-selection without an SD card
             return win;
         }
 

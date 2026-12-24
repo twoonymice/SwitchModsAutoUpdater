@@ -301,7 +301,8 @@ namespace SwitchAutoUpdater
                 Hide(win);
                 win.Show(); Pump(win);
                 var tb = win.ToolsButtonForTestV1514;
-                bool tools = tb != null && Convert.ToString(tb.Content).StartsWith("Help");   // v1.7.0: "Tools ▾" renamed to "Help ▾"
+                var hbV171 = win.HelpButtonForTestV171;
+                bool tools = tb != null && Convert.ToString(tb.Content) == "Tools ▾" && hbV171 != null && Convert.ToString(hbV171.Content) == "Help ▾";   // v1.7.1: separate "Tools ▾" and "Help ▾" buttons
                 var hdr = win.HeaderBorderForTestV1437;
                 bool inHeader = tb != null && hdr != null && IsDescendant(tb, hdr);
                 win.Width = 1366; Pump(win); win.UpdateLayout();

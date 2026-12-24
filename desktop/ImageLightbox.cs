@@ -179,7 +179,7 @@ namespace SwitchAutoUpdater
         }
     }
 
-    public class ImageLightboxDialog : Window
+    public partial class ImageLightboxDialog : Window
     {
         readonly Image image;
         readonly Border frame, backdrop, closeBtn;

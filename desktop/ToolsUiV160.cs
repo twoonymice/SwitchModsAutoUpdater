@@ -26,12 +26,12 @@ namespace SwitchAutoUpdater
                 parent.Items.Add(mi);
             };
             addSub(smashSub, "Fighter Slots (c00–c07+)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()), hasSd);
+            addSub(smashSub, "Smash Stage Mod Manager…", () => ShowToolWindowV1514(BuildStageManagerDialogV160()), hasSd);   // v1.7.1: grouped right below Fighter Slots
             addSub(smashSub, "Smash Music Tracks (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd);
             addSub(smashSub, "Wi-Fi Safe Mode…", () => ShowToolWindowV1514(BuildWifiSafeDialogV1514()), hasSd);
             addSub(smashSub, "Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()), hasSd);
             smashSub.Items.Add(new Separator());
             addSub(smashSub, "Mod-Crash Bisect Wizard…", () => ShowToolWindowV1514(BuildBisectDialogV160()), hasSd);
-            addSub(smashSub, "Smash Stage Mod Manager…", () => ShowToolWindowV1514(BuildStageManagerDialogV160()), hasSd);
             addSub(smashSub, "ARCropolis & Plugin Config Editor…", () => ShowToolWindowV1514(BuildArcConfigDialogV160()), hasSd);
             cm.Items.Add(smashSub);
 
@@ -238,7 +238,7 @@ namespace SwitchAutoUpdater
                     // v1.6.1: stage mod thumbnail (shared resolver, no SD file locks) next to the row text.
                     var rowPanel = new DockPanel { Tag = "StageModRowV161" };
                     var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161", true, it.StageFolder, null);
-                    ModThumbnailsV161.AttachPreview(thumb, win, it.Display());   // v1.7.0: click stage thumbnail to preview
+                    StageFullViewV171.AttachStageFullView(thumb, win, it.Display(), it.ModPath, it.ModName, it.StageFolder);   // v1.7.1: expanded view loads highest-res local image + GameBanana fallback
                     if (!it.Enabled) thumb.Opacity = 0.55;
                     DockPanel.SetDock(thumb, Dock.Left); rowPanel.Children.Add(thumb);
                     var txt = ToolTextV1514(it.Display(), 12.5, it.Enabled ? Brushes.White : Brushes.Gray);

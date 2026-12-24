@@ -559,9 +559,16 @@ namespace SwitchAutoUpdater
             add("Troubleshoot…", "HelpTroubleshootV170", () => ShowToolWindowV1514(BuildTroubleshootHubDialogV166()), true);
             add("Feedback…", "HelpFeedbackV170", () => OpenFeedbackDialogV170(), true);
 
-            // Everything else from the old Tools menu, kept reachable under "More Tools ▸" (Crash Logs, Troubleshoot and the
-            // diagnostics submenu are skipped because they are already at the top level of Help).
-            var more = new MenuItem { Header = "More Tools ▸", Tag = "HelpMoreToolsV170" };
+            // v1.7.1: no "More Tools ▸" here; the regular tools live in the separate "Tools ▾" toolbar button again.
+            return cm;
+        }
+
+        // v1.7.1: separate "Tools ▾" menu = the 1.6.9 Tools menu minus the items that now live in "Help ▾"
+        // (Crash Logs, Troubleshoot, and the Power-User & Diagnostics submenu).
+        public ContextMenu BuildToolsOnlyContextMenuV171()
+        {
+            var full = BuildToolsContextMenuForTestV166();
+            var cm = new ContextMenu();
             var rest = new List<object>();
             foreach (var it in full.Items) rest.Add(it);
             full.Items.Clear();
@@ -571,13 +578,11 @@ namespace SwitchAutoUpdater
                 if (mi != null)
                 {
                     string h = Convert.ToString(mi.Header) ?? "";
-                    if (h.StartsWith("Crash Logs") || h.StartsWith("Troubleshoot") || ReferenceEquals(mi, oldDiag)) continue;
+                    if (h.StartsWith("Crash Logs") || h.StartsWith("Troubleshoot") || h == "Power-User & Diagnostics") continue;
                 }
-                more.Items.Add(it);
+                cm.Items.Add(it);
             }
-            while (more.Items.Count > 0 && more.Items[0] is Separator) more.Items.RemoveAt(0);
-            cm.Items.Add(new Separator());
-            cm.Items.Add(more);
+            while (cm.Items.Count > 0 && cm.Items[0] is Separator) cm.Items.RemoveAt(0);
             return cm;
         }
 

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -73,7 +73,7 @@ namespace SwitchAutoUpdater
         public System.Windows.Media.Brush ConflictBrush { get { return ModConflictDetector.BrushForLevel(conflictLevel); } }
         public bool IsConflictClickable { get { return conflictLevel == "conflict"; } }
         public string Compat { get { return compat; } set { Set(ref compat, value, "Compat"); } }
-        public string Category { get { return category; } set { Set(ref category, value, "Category", "Section"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
+        public string Category { get { return category; } set { Set(ref category, value, "Category", "Section", "ShowDetailsButtonV170"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod
         public string SwitchPath { get { return switchPath; } set { Set(ref switchPath, value, "SwitchPath"); } }
         public string CatalogId { get { return catalogId; } set { Set(ref catalogId, value, "CatalogId"); } }
         public string Repo { get { return repo; } set { Set(ref repo, value, "Repo", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }   // v1.4.18
@@ -85,7 +85,7 @@ namespace SwitchAutoUpdater
         {
             get
             {
-                if (!IsCosmeticMod) return false;
+                if (!IsCosmeticMod && !PluginDetailsLoaderV171.IsSkylinePluginRow(this)) return false;   // v1.7.1: installed Skyline plugins too
                 string inst = (Installed ?? "").Trim();
                 if (inst.Length == 0 || inst.Equals("Not installed", StringComparison.OrdinalIgnoreCase) || inst == "—" || inst == "-") return false;
                 return true;
@@ -838,7 +838,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.0";
+        public const string AppVersion = "1.7.1";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1323,6 +1323,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => CheckMultiSourceTargetsV151(true)));   // v1.5.1
             };
             Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };   // v1.5.14: optional tray mode
+            Loaded += (s, e) => { try { StartMoonyModsSiteCheckV171(); } catch { } };   // v1.7.1: background MoonyMods.com live + ownership check
 
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
@@ -1713,8 +1714,8 @@ namespace SwitchAutoUpdater
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
             Grid.SetColumn(right, 1);
             linkText = MakeText("Checking Switch Wi-Fi connection…", 13, Muted, FontWeights.SemiBold);
-            linkText.HorizontalAlignment = HorizontalAlignment.Right;
-            linkText.TextAlignment = TextAlignment.Right;
+            linkText.HorizontalAlignment = HorizontalAlignment.Left;   // v1.7.1: left-aligned with the lines below
+            linkText.TextAlignment = TextAlignment.Left;
             // v1.4.38: the connection label now also changes in the background; keep it on one line (ellipsis + full-text tooltip)
             // so a long "Not connected — ..." label can never wrap and grow the header on narrow windows (e.g. 1040px).
             // v1.5.6: wrap instead of ellipsis so the full connection message is always shown (tooltip keeps the full text too).
@@ -2003,7 +2004,11 @@ namespace SwitchAutoUpdater
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "ModDetails") return;
                 e2.Handled = true;
                 var rr = b.DataContext as ComponentRow;
-                if (rr != null) OpenSmashModDetailsV170(rr);
+                if (rr != null)
+                {
+                    if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr);   // v1.7.1
+                    else OpenSmashModDetailsV170(rr);
+                }
             }));
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));

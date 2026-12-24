@@ -16,6 +16,8 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Threading;
 
 namespace SwitchAutoUpdater
@@ -46,6 +48,14 @@ namespace SwitchAutoUpdater
             TestV169GitHubEtagCache(Path.Combine(tmp, "v169_github_etag"));
             TestSmasherEssentialsKit(Path.Combine(tmp, "smasher_essentials_kit"));   // Checks 62-64
             TestV1610StarterEssentialsRedesign(Path.Combine(tmp, "v1610_starter"));   // Checks 65-68 (Starter Essentials Kit redesign from c91e942)
+            TestV171ConnStatusLeftAligned(tmp);   // Check 69 (v1.7.1 connected status left-aligned + marquee)
+            TestV171MoonyModsButton(tmp);         // Check 70 (v1.7.1 hidden MoonyMods.com placeholder)
+            TestV171FighterSlotsDragHint(Path.Combine(tmp, "v171_slots_hint"));   // Check 71 (v1.7.1 Fighter Slots drag hint)
+            TestV171MusicTrackOwnThumbnails(Path.Combine(tmp, "v171_music_thumbs"));   // Check 72
+            TestV171StageFullView(Path.Combine(tmp, "v171_stage_full"));               // Check 73
+            TestV171PluginDetails(Path.Combine(tmp, "v171_plugin_details"));           // Check 74
+            TestV171DetailsTabStrip(Path.Combine(tmp, "v171_tab_strip"));              // Check 75
+            TestV171DetailsFighterActions(Path.Combine(tmp, "v171_fighter_actions"));  // Check 76
         }
 
         // Check 32: 6-Tab Settings + Create emuMMC Walkthrough + SD Health Check emuMMC Guide button
@@ -1966,7 +1976,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("58. v1.7.0 picture preview outside-click close", false, ex.ToString()); }
             finally { ImageLightbox.NonModalForTest = prevLbNonModal; }
 
-            // Check 59: v1.7.0 Help dropdown replaces Tools dropdown; remaining tools kept under More Tools.
+            // Check 59 (v1.7.1): separate "Tools ▾" and "Help ▾" toolbar buttons side by side.
             MainWindow hw59 = null;
             string prevRoot59 = MainWindow.ToolRootOverrideForTestV1514;
             try
@@ -1974,24 +1984,66 @@ namespace SwitchAutoUpdater
                 hw59 = new MainWindow(true);
                 Hide(hw59); hw59.Show(); Pump(hw59);
                 MainWindow.ToolRootOverrideForTestV1514 = tmp;
-                var hb = hw59.ToolsButtonForTestV1514;
-                bool labelOk = hb != null && Convert.ToString(hb.Content) == "Help ▾";
+                var tb59 = hw59.ToolsButtonForTestV1514;
+                var hb59 = hw59.HelpButtonForTestV171;
+                bool labelOk = tb59 != null && Convert.ToString(tb59.Content) == "Tools ▾" && hb59 != null && Convert.ToString(hb59.Content) == "Help ▾";
                 var hm = hw59.BuildHelpContextMenuV170();
                 var top = hm.Items.OfType<MenuItem>().ToList();
                 var topHeaders = top.Select(m => Convert.ToString(m.Header)).ToList();
-                bool orderOk = topHeaders.Count == 5 && topHeaders[0].StartsWith("Crash Logs") && topHeaders[1] == "Power user diagnostics"
-                    && topHeaders[2].StartsWith("Troubleshoot") && topHeaders[3].StartsWith("Feedback") && topHeaders[4].StartsWith("More Tools");
+                bool orderOk = topHeaders.Count == 4 && topHeaders[0].StartsWith("Crash Logs") && topHeaders[1] == "Power user diagnostics"
+                    && topHeaders[2].StartsWith("Troubleshoot") && topHeaders[3].StartsWith("Feedback");
+                bool noMore = !MenuContainsV167(hm.Items, "More Tools") && !hm.Items.OfType<Separator>().Any();
                 var diag = top.FirstOrDefault(m => Convert.ToString(m.Header) == "Power user diagnostics");
                 bool diagOk = diag != null && diag.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("Copy Privacy-Redacted Support Report"))
                     && diag.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("emuMMC exosphere.ini"));
-                var more = top.FirstOrDefault(m => (Convert.ToString(m.Header) ?? "").StartsWith("More Tools"));
-                bool moreOk = more != null && MenuContainsV167(more.Items, "Fighter Slots (c00–c07+)") && MenuContainsV167(more.Items, "SD Storage")
-                    && MenuContainsV167(more.Items, "SD Health Check") && MenuContainsV167(more.Items, "RCM Dongle") && MenuContainsV167(more.Items, "Smash Music Tracks")
-                    && MenuContainsV167(more.Items, "Minimize to System Tray") && !more.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("Crash Logs") || Convert.ToString(m.Header).StartsWith("Troubleshoot"));
-                check("59. v1.7.0 Help dropdown: toolbar button reads 'Help ▾' and opens Crash Logs, Power user diagnostics (support report, profiles, emuMMC auditor), Troubleshoot and Feedback; all other former Tools items stay reachable under 'More Tools ▸'",
-                    labelOk && orderOk && diagOk && moreOk, "label=" + labelOk + " order=" + orderOk + " [" + string.Join(" | ", topHeaders.ToArray()) + "] diag=" + diagOk + " more=" + moreOk);
+                var tm = hw59.BuildToolsOnlyContextMenuV171();
+                var toolsHeaders = tm.Items.OfType<MenuItem>().Select(m => Convert.ToString(m.Header)).ToList();
+                bool toolsOk = MenuContainsV167(tm.Items, "SD Storage") && MenuContainsV167(tm.Items, "SD Health Check") && MenuContainsV167(tm.Items, "RCM Dongle")
+                    && MenuContainsV167(tm.Items, "Sysmodule RAM Budget") && MenuContainsV167(tm.Items, "Hekate Boot Menu Editor") && MenuContainsV167(tm.Items, "Import Screenshots & Clips")
+                    && MenuContainsV167(tm.Items, "Minimize to System Tray") && MenuContainsV167(tm.Items, "Fighter Slots (c00–c07+)") && MenuContainsV167(tm.Items, "Smash Music Tracks")
+                    && MenuContainsV167(tm.Items, "Wi-Fi Safe Mode") && MenuContainsV167(tm.Items, "Export / Import Loadout")
+                    && toolsHeaders.Contains("Smash & Mod Tools") && toolsHeaders.Contains("SD, Saves & Backup Tools")
+                    && !MenuContainsV167(tm.Items, "Crash Logs") && !MenuContainsV167(tm.Items, "Troubleshoot") && !toolsHeaders.Contains("Power-User & Diagnostics")
+                    && !MenuContainsV167(tm.Items, "Feedback");
+                // v1.7.1: Fighter Slots -> Smash Stage Mod Manager -> Smash Music Tracks consecutive order.
+                var smashSub59 = tm.Items.OfType<MenuItem>().FirstOrDefault(m => Convert.ToString(m.Header) == "Smash & Mod Tools");
+                var smashList59 = smashSub59 != null ? smashSub59.Items.OfType<MenuItem>().Select(m => Convert.ToString(m.Header)).ToList() : new List<string>();
+                int iF = smashList59.FindIndex(h => h.StartsWith("Fighter Slots"));
+                bool orderTrio = iF >= 0 && iF + 2 < smashList59.Count && smashList59[iF + 1].StartsWith("Smash Stage Mod Manager") && smashList59[iF + 2].StartsWith("Smash Music Tracks");
+                // Clicking each toolbar button opens its own menu.
+                bool clickOk = false;
+                if (tb59 != null && hb59 != null)
+                {
+                    tb59.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(hw59);
+                    var tcm = hw59.LastToolsMenuForTestV171;
+                    hb59.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(hw59);
+                    var hcm = hw59.LastHelpMenuForTestV171;
+                    clickOk = tcm != null && MenuContainsV167(tcm.Items, "SD Health Check") && !MenuContainsV167(tcm.Items, "Feedback")
+                        && hcm != null && MenuContainsV167(hcm.Items, "Feedback") && !MenuContainsV167(hcm.Items, "More Tools");
+                    if (tcm != null) tcm.IsOpen = false;
+                    if (hcm != null) hcm.IsOpen = false;
+                }
+                // Toolbar fit on both pages at 1366px and 1093px (1093 = 1366 at 125% DPI).
+                bool fitOk = true; var fitNotes = new List<string>();
+                foreach (bool smash in new[] { false, true })
+                {
+                    hw59.SwitchPageForTest(smash);
+                    foreach (double width in new[] { 1366.0, 1093.0 })
+                    {
+                        hw59.Width = width; hw59.UpdateLayout(); Pump(hw59); hw59.UpdateLayout();
+                        string note;
+                        bool ok = ToolbarPairFitsV171(tb59, hb59, out note);
+                        fitOk &= ok;
+                        fitNotes.Add((smash ? "smash" : "switch") + "@" + width + " " + note);
+                    }
+                }
+                bool styleOk = tb59 != null && hb59 != null && Equals(tb59.Background, hb59.Background) && Equals(tb59.Foreground, hb59.Foreground)
+                    && tb59.Padding == hb59.Padding && Math.Abs(tb59.ActualHeight - hb59.ActualHeight) < 0.5 && tb59.FontWeight == hb59.FontWeight;
+                check("59. v1.7.1 Separate Tools and Help dropdowns: 'Tools ▾' and 'Help ▾' are separate visible toolbar buttons side by side; 'Help ▾' opens Crash Logs, Power user diagnostics, Troubleshoot and Feedback (no 'More Tools'); 'Tools ▾' opens the regular tools (SD Storage, SD Health Check, RCM Dongle, Sysmodule RAM Budget, Hekate Boot Menu Editor, Album, tray toggle, Smash & Mod Tools, SD, Saves & Backup Tools) without the Help items; both fit without clipping or overlap on Switch and Smash pages at 1366px and 1093px with matching toolbar styling",
+                    labelOk && orderOk && noMore && diagOk && toolsOk && orderTrio && clickOk && fitOk && styleOk,
+                    "label=" + labelOk + " help=[" + string.Join(" | ", topHeaders.ToArray()) + "] order=" + orderOk + " noMore=" + noMore + " diag=" + diagOk + " tools=[" + string.Join(" | ", toolsHeaders.ToArray()) + "] toolsOk=" + toolsOk + " trioOrder=" + orderTrio + " smashSub=[" + string.Join(" > ", smashList59.ToArray()) + "] click=" + clickOk + " style=" + styleOk + " fit=" + fitOk + " | " + string.Join(" | ", fitNotes.ToArray()));
             }
-            catch (Exception ex) { check("59. v1.7.0 Help dropdown", false, ex.ToString()); }
+            catch (Exception ex) { check("59. v1.7.1 Separate Tools and Help dropdowns", false, ex.ToString()); }
             finally { MainWindow.ToolRootOverrideForTestV1514 = prevRoot59; if (hw59 != null) try { hw59.Close(); } catch { } }
 
             // Check 60: v1.7.0 Feedback dialog: validation, local aggregation, GitHub issue URL labels, optional API path, redaction.
@@ -2063,7 +2115,7 @@ namespace SwitchAutoUpdater
 
                 check("60. v1.7.0 Feedback: empty/short input rejected; submissions aggregate in feedback_submissions.json; Submit opens pre-filled GitHub new-issue URL with label bug / enhancement; optional configured token posts via Issues API (mock) and is never stored; passwords, tokens and personal paths are redacted; summary lists all submissions",
                     emptyRejected && shortRejected && bugOk && redacted && envOk && aggOk && featOk && apiOk && noTokenStored && summaryOk,
-                    "empty=" + emptyRejected + " short=" + shortRejected + " bug=" + bugOk + " redacted=" + redacted + " env=" + envOk + " agg=" + aggOk + " feat=" + featOk + " api=" + apiOk + " noTok=" + noTokenStored + " sum=" + summaryOk);
+                    "empty=" + emptyRejected + " short=" + shortRejected + " bug=" + bugOk + " redacted=" + redacted + " env=" + envOk + " agg=" + aggOk + " feat=" + featOk + " api=" + apiOk + " [e3=" + (e3 != null ? e3.SendStatus + "/" + e3.IssueUrl : "null") + " posted=" + (postedJson != null) + " opened=" + opened.Count + " saved=" + saved3.Count + ":" + string.Join(",", saved3.ConvertAll(x => x.SendStatus).ToArray()) + "]" + " noTok=" + noTokenStored + " sum=" + summaryOk);
             }
             catch (Exception ex) { check("60. v1.7.0 Feedback", false, ex.ToString()); }
             finally
@@ -2262,6 +2314,574 @@ namespace SwitchAutoUpdater
                 if (win != null) try { win.Close(); } catch { }
             }
         }
+        static Rect RectInV171(FrameworkElement el, Visual root)
+        {
+            var t = el.TransformToAncestor(root);
+            return t.TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+        }
+
+        static bool ToolbarPairFitsV171(Button tb, Button hb, out string note)
+        {
+            note = "";
+            if (tb == null || hb == null) { note = "missing button"; return false; }
+            var bar = tb.Parent as FrameworkElement;
+            if (bar == null || !ReferenceEquals(hb.Parent, bar)) { note = "different parents"; return false; }
+            bool vis = tb.IsVisible && hb.IsVisible && tb.Visibility == Visibility.Visible && hb.Visibility == Visibility.Visible;
+            var rt = RectInV171(tb, bar);
+            var rh = RectInV171(hb, bar);
+            bool inside = rt.Left >= -0.5 && rh.Left >= -0.5 && rt.Right <= bar.ActualWidth + 0.5 && rh.Right <= bar.ActualWidth + 0.5
+                && rt.Top >= -0.5 && rh.Bottom <= bar.ActualHeight + 0.5;
+            bool sized = tb.ActualWidth > 30 && hb.ActualWidth > 30 && tb.ActualWidth + 0.5 >= tb.DesiredSize.Width - tb.Margin.Left - tb.Margin.Right && hb.ActualWidth + 0.5 >= hb.DesiredSize.Width - hb.Margin.Left - hb.Margin.Right;
+            var inter = Rect.Intersect(rt, rh);
+            bool noOverlap = inter.IsEmpty || inter.Width < 0.5 || inter.Height < 0.5;
+            bool adjacent = hb.Parent is Panel && ((Panel)hb.Parent).Children.IndexOf(hb) == ((Panel)tb.Parent).Children.IndexOf(tb) + 1;
+            bool sameRow = Math.Abs(rt.Top - rh.Top) < 0.5;
+            note = "vis=" + vis + " inside=" + inside + " sized=" + sized + " noOverlap=" + noOverlap + " adjacent=" + adjacent + " sameRow=" + sameRow
+                + " tools=[" + rt.Left.ToString("0.#") + "," + rt.Top.ToString("0.#") + " " + rt.Width.ToString("0.#") + "x" + rt.Height.ToString("0.#") + "]"
+                + " help=[" + rh.Left.ToString("0.#") + "," + rh.Top.ToString("0.#") + " " + rh.Width.ToString("0.#") + "x" + rh.Height.ToString("0.#") + "]"
+                + " bar=" + bar.ActualWidth.ToString("0.#") + "x" + bar.ActualHeight.ToString("0.#");
+            return vis && inside && sized && noOverlap && adjacent;
+        }
+
+        // Check 69 (v1.7.1): top-right connected status left-aligned with the lines below + marquee still scrolls when overflowing.
+        static void TestV171ConnStatusLeftAligned(string tmp)
+        {
+            MainWindow win = null;
+            try
+            {
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                var lt = win.LinkTextForTestV1438;
+                var hb = win.HeartbeatTextForTestV158;
+                var details = win.ConnDetailsStackForTestV1514;
+                var hdr = win.HeaderBorderForTestV1437;
+                const string shortTxt = "● SD card connected (F:\\)";
+                const string notConn = "● Not connected — make sure your PC and Switch are on the same Wi-Fi (or hotspot) and ftpsrv is running";
+                bool alignAll = true, marqueeAll = true;
+                var notes = new List<string>();
+                foreach (bool smash in new[] { false, true })
+                {
+                    win.SwitchPageForTest(smash);
+                    foreach (double width in new[] { 1366.0, 1093.0 })
+                    {
+                        win.Width = width; win.Height = 768;
+                        lt.Text = shortTxt;
+                        for (int k = 0; k < 3; k++) { win.UpdateLayout(); Pump(win); }
+                        win.TickMarqueeForTestV166(0.5);
+                        win.UpdateLayout();
+                        var host = lt.Parent as FrameworkElement;   // marquee canvas
+                        var vp = host != null ? host.Parent as FrameworkElement : null;   // marquee viewport border
+                        double bulletX = lt.TranslatePoint(new System.Windows.Point(0, 0), win).X;
+                        double vpX = vp != null ? vp.TranslatePoint(new System.Windows.Point(0, 0), win).X : -1;
+                        double hbX = hb.TranslatePoint(new System.Windows.Point(0, 0), win).X;
+                        double detX = details != null ? details.TranslatePoint(new System.Windows.Point(0, 0), win).X : -1;
+                        bool leftAligned = Math.Abs(bulletX - hbX) <= 1.5 && lt.TextAlignment == TextAlignment.Left;
+                        bool stat = !win.LinkMarqueeActiveForTestV166 && Math.Abs(win.LinkMarqueeOffsetForTestV166) < 0.01;
+                        alignAll &= leftAligned;
+
+                        lt.Text = notConn;
+                        for (int k = 0; k < 3; k++) { win.UpdateLayout(); Pump(win); }
+                        win.TickMarqueeForTestV166(0.0);
+                        var slot = win.LinkMarqueeSlotForTestV167;
+                        double bulletLongX = lt.TranslatePoint(new System.Windows.Point(0, 0), win).X;
+                        double hbLongX = hb.TranslatePoint(new System.Windows.Point(0, 0), win).X;
+                        bool longLeft = Math.Abs(bulletLongX - hbLongX) <= 1.5;
+                        bool active = win.LinkMarqueeActiveForTestV166;
+                        bool pause = Math.Abs(slot.Offset) < 0.01;
+                        win.TickMarqueeForTestV166(0.5);
+                        pause &= Math.Abs(slot.Offset) < 0.01;
+                        win.TickMarqueeForTestV166(0.5);
+                        win.TickMarqueeForTestV166(0.5);
+                        double moved = slot.Offset;
+                        bool scrolled = moved > 0.5 && Canvas.GetLeft(lt) < -0.5;
+                        bool unclipped = double.IsPositiveInfinity(lt.MaxWidth) && lt.TextTrimming == TextTrimming.None && lt.TextWrapping == TextWrapping.NoWrap;
+                        bool clone = slot.Clone != null && slot.Clone.Visibility == Visibility.Visible;
+                        bool hdrOk = hdr.ActualHeight <= 112.5;
+                        marqueeAll &= active && pause && scrolled && unclipped && clone;
+                        alignAll &= longLeft;
+                        notes.Add((smash ? "smash" : "switch") + "@" + width + " short: bulletX=" + bulletX.ToString("0.#") + " vpX=" + vpX.ToString("0.#") + " heartbeatX=" + hbX.ToString("0.#") + " detailsX=" + detX.ToString("0.#") + " leftAligned=" + leftAligned + " static=" + stat
+                            + " | long: bulletX=" + bulletLongX.ToString("0.#") + " heartbeatX=" + hbLongX.ToString("0.#") + " longLeft=" + longLeft + " active=" + active + " pause=" + pause + " offsetAfterScroll=" + moved.ToString("0.#") + " canvasLeft=" + Canvas.GetLeft(lt).ToString("0.#") + " unclipped=" + unclipped + " clone=" + clone + " hdr=" + hdr.ActualHeight.ToString("0.#") + " hdrOk=" + hdrOk);
+                    }
+                }
+                check("69. v1.7.1 Top-right connected status left-aligned: the '●' bullet of the connected status line starts on the left aligned with the left edge of the lines below (Smash Heartbeat) for short and long text on Switch and Smash pages at 1366px and 1093px, and the sideways marquee still runs when the status overflows (active, ~1s start pause, scrolls left, unclipped, clone visible)",
+                    alignAll && marqueeAll, "align=" + alignAll + " marquee=" + marqueeAll + " | " + string.Join(" | ", notes.ToArray()));
+            }
+            catch (Exception ex) { check("69. v1.7.1 connected status left-aligned + marquee", false, ex.ToString()); }
+            finally { if (win != null) try { win.Close(); } catch { } }
+        }
+
+        // Check 70 (v1.7.1): hidden MoonyMods.com placeholder button + ownership verification.
+        static void TestV171MoonyModsButton(string tmp)
+        {
+            MainWindow win = null;
+            try
+            {
+                win = new MainWindow(true);
+                Hide(win); win.Width = 1366; win.Height = 768; win.Show(); Pump(win);
+                var btn = win.MoonyModsButtonForTestV171;
+                var col = win.HeaderRightColumnForTestV171;
+                var gh = win.GitHubBadgeForTestV1433;
+                var dc = win.DiscordBadgeForTestV1432;
+                var lbl = btn != null ? btn.Child as TextBlock : null;
+                bool exists = btn != null && col != null && lbl != null && lbl.Text == "MoonyMods.com";
+                bool startsCollapsed = btn != null && btn.Visibility == Visibility.Collapsed && !btn.IsVisible;
+                bool belowDiscord = exists && col.Children.IndexOf(btn) == col.Children.IndexOf(dc) + 1 && col.Children.IndexOf(dc) == col.Children.IndexOf(gh) + 1;
+                double baseH = col != null ? col.ActualHeight : -1;
+                double baseHdr = win.HeaderBorderForTestV1437.ActualHeight;
+                double baseW = col != null ? col.ActualWidth : -1;
+
+                var V = new Func<int, string, string, bool>(MoonyModsSiteCheckV171.IsVerifiedMoonyModsSite);
+                bool accept1 = V(200, "<html><title>MoonyMods</title><body>Switch mods</body></html>", "moonymods.com");
+                bool accept2 = V(200, "Welcome to MoonyTwice mods", "www.moonymods.com");
+                bool accept3 = V(200, "maintained by twoonymice", "moonymods.com");
+                bool rejPark1 = !V(200, "MoonyMods - This domain is for sale! Buy this domain", "moonymods.com");
+                bool rejPark2 = !V(200, "moonymods.com is parked free, courtesy of GoDaddy.com", "moonymods.com");
+                bool rejPark3 = !V(200, "MoonyMods sedoparking afternic", "moonymods.com");
+                bool rejUnrelated = !V(200, "<html><body>Welcome to nginx! Example site</body></html>", "moonymods.com");
+                bool rej404 = !V(404, "MoonyMods", "moonymods.com");
+                bool rejHost = !V(200, "MoonyMods", "parking.example.com");
+                bool rejEmpty = !V(200, "", "moonymods.com");
+                bool wkOk = MoonyModsSiteCheckV171.IsVerifiedWellKnown(200, "owner=twoonymice", "moonymods.com") && !MoonyModsSiteCheckV171.IsVerifiedWellKnown(404, "twoonymice", "moonymods.com") && !MoonyModsSiteCheckV171.IsVerifiedWellKnown(200, "someone else", "moonymods.com");
+                bool verifyOk = accept1 && accept2 && accept3 && rejPark1 && rejPark2 && rejPark3 && rejUnrelated && rej404 && rejHost && rejEmpty && wkOk;
+
+                // Shown: all three badges fit inside the unchanged corner column.
+                bool fitAll = true; var notes = new List<string>();
+                foreach (double width in new[] { 1366.0, 1093.0 })
+                {
+                    win.Width = width; win.UpdateLayout(); Pump(win);
+                    double h0 = col.ActualHeight, w0 = col.ActualWidth, hdr0 = win.HeaderBorderForTestV1437.ActualHeight;
+                    win.SetMoonyModsButtonVisibleV171(true);
+                    for (int k = 0; k < 3; k++) { win.UpdateLayout(); Pump(win); }
+                    bool vis = btn.Visibility == Visibility.Visible && btn.IsVisible;
+                    double h1 = col.ActualHeight, w1 = col.ActualWidth, hdr1 = win.HeaderBorderForTestV1437.ActualHeight;
+                    var rc = RectInV171(col, win);
+                    var rg = RectInV171(gh, win); var rd = RectInV171(dc, win); var rb = RectInV171(btn, win);
+                    Func<Rect, bool> inCol = r => r.Top >= rc.Top - 0.5 && r.Bottom <= rc.Bottom + 0.5 && r.Left >= rc.Left - 0.5 && r.Right <= rc.Right + 0.5;
+                    bool contained = inCol(rg) && inCol(rd) && inCol(rb) && gh.IsVisible && dc.IsVisible;
+                    bool order = rd.Top >= rg.Bottom - 0.5 && rb.Top >= rd.Bottom - 0.5;
+                    bool noGrow = h1 <= h0 + 0.5 && w1 <= w0 + 0.5 && hdr1 <= hdr0 + 0.5;
+                    bool notClipped = btn.ActualWidth + 0.5 >= btn.DesiredSize.Width - btn.Margin.Left - btn.Margin.Right && btn.ActualHeight + 0.5 >= btn.DesiredSize.Height - btn.Margin.Top - btn.Margin.Bottom && lbl.ActualWidth + 0.5 >= lbl.DesiredSize.Width - lbl.Margin.Left - lbl.Margin.Right;
+                    fitAll &= vis && contained && order && noGrow && notClipped;
+                    notes.Add("@" + width + " vis=" + vis + " contained=" + contained + " order=" + order + " noGrow=" + noGrow + " notClipped=" + notClipped
+                        + " colH " + h0.ToString("0.#") + "->" + h1.ToString("0.#") + " colW " + w0.ToString("0.#") + "->" + w1.ToString("0.#") + " hdr " + hdr0.ToString("0.#") + "->" + hdr1.ToString("0.#")
+                        + " gh=" + rg.Height.ToString("0.#") + " dc=" + rd.Height.ToString("0.#") + " mm=" + rb.Height.ToString("0.#") + " mmBottom=" + rb.Bottom.ToString("0.#") + " colBottom=" + rc.Bottom.ToString("0.#"));
+                    win.SetMoonyModsButtonVisibleV171(false);
+                    for (int k = 0; k < 3; k++) { win.UpdateLayout(); Pump(win); }
+                    bool restored = btn.Visibility == Visibility.Collapsed && Math.Abs(col.ActualHeight - h0) < 0.5;
+                    fitAll &= restored;
+                    notes.Add("restored=" + restored + " colH=" + col.ActualHeight.ToString("0.#"));
+                }
+                bool clickOpens = false;
+                int before = win.MoonyModsOpenCountForTestV171;
+                btn.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                clickOpens = win.MoonyModsOpenCountForTestV171 == before + 1;
+                check("70. v1.7.1 Hidden MoonyMods.com placeholder: button labeled 'MoonyMods.com' exists below GitHub and Discord in the Moony corner column and starts Collapsed; ownership check accepts HTTP 200 MoonyMods pages on moonymods.com / www.moonymods.com and rejects parked (for sale, GoDaddy, sedo, afternic), unrelated, non-200 and foreign-host pages; when shown, GitHub, Discord and MoonyMods.com all fit inside the unchanged column without expanding it or clipping at 1366px and 1093px; hiding restores the original layout",
+                    exists && startsCollapsed && belowDiscord && verifyOk && fitAll && clickOpens,
+                    "exists=" + exists + " collapsed=" + startsCollapsed + " below=" + belowDiscord + " baseH=" + baseH.ToString("0.#") + " baseW=" + baseW.ToString("0.#") + " baseHdr=" + baseHdr.ToString("0.#")
+                    + " verify=" + verifyOk + " [a=" + accept1 + accept2 + accept3 + " park=" + rejPark1 + rejPark2 + rejPark3 + " unrel=" + rejUnrelated + " 404=" + rej404 + " host=" + rejHost + " empty=" + rejEmpty + " wk=" + wkOk + "] fit=" + fitAll + " click=" + clickOpens + " | " + string.Join(" | ", notes.ToArray()));
+            }
+            catch (Exception ex) { check("70. v1.7.1 MoonyMods.com placeholder", false, ex.ToString()); }
+            finally { if (win != null) try { win.Close(); } catch { } }
+        }
+
+        // Check 71 (v1.7.1): Fighter Slots hint beside "+ Add Extra Slot".
+        static void TestV171FighterSlotsDragHint(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                MainWindow.ToolRootOverrideForTestV1514 = tmp;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildFighterSlotsDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout(); Pump(dlg);
+                var addBtn = FindByTag(dlg, "FighterAddExtraSlotV167") as Button;
+                var hint = FindByTag(dlg, "FighterSlotsDragHintV171") as TextBlock;
+                bool present = addBtn != null && hint != null && hint.Text == "Drag and drop mods to any slot";
+                bool visible = hint != null && hint.Visibility == Visibility.Visible && hint.IsVisible;
+                bool beside = false; string geo = "";
+                bool noClip = true;
+                if (present)
+                {
+                    beside = ReferenceEquals(hint.Parent, addBtn.Parent) && ((Panel)hint.Parent).Children.IndexOf(hint) == ((Panel)addBtn.Parent).Children.IndexOf(addBtn) + 1;
+                    var ra = RectInV171(addBtn, dlg); var rh = RectInV171(hint, dlg);
+                    bool sameRow = rh.Top < ra.Bottom && rh.Bottom > ra.Top;
+                    bool right = rh.Left >= ra.Right - 0.5;
+                    beside &= sameRow && right;
+                    noClip = hint.ActualWidth + 0.5 >= hint.DesiredSize.Width - hint.Margin.Left - hint.Margin.Right && rh.Right <= dlg.ActualWidth + 0.5;
+                    geo = "btn=[" + ra.Left.ToString("0.#") + "," + ra.Top.ToString("0.#") + " " + ra.Width.ToString("0.#") + "x" + ra.Height.ToString("0.#") + "] hint=[" + rh.Left.ToString("0.#") + "," + rh.Top.ToString("0.#") + " " + rh.Width.ToString("0.#") + "x" + rh.Height.ToString("0.#") + "] dlgW=" + dlg.ActualWidth.ToString("0.#") + " sameRow=" + sameRow + " right=" + right;
+                }
+                check("71. v1.7.1 Fighter Slots hint: muted 'Drag and drop mods to any slot' text is present and visible right beside the '+ Add Extra Slot' button on the same row, without clipping",
+                    present && visible && beside && noClip, "present=" + present + " visible=" + visible + " beside=" + beside + " noClip=" + noClip + " " + geo);
+            }
+            catch (Exception ex) { check("71. v1.7.1 Fighter Slots hint", false, ex.ToString()); }
+            finally { MainWindow.ToolRootOverrideForTestV1514 = prevRoot; if (dlg != null) try { dlg.Close(); } catch { } if (win != null) try { win.Close(); } catch { } }
+        }
+
+        static void WritePngV171(string path, int w, int h, byte r, byte g, byte b)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var bmp = new System.Drawing.Bitmap(w, h))
+            {
+                using (var gr = System.Drawing.Graphics.FromImage(bmp)) gr.Clear(System.Drawing.Color.FromArgb(255, r, g, b));
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        static string ThumbTagV171(Border b) { return b != null ? Convert.ToString(b.Tag) : ""; }
+        static string ThumbTipV171(Border b) { return b != null ? (b.ToolTip as string ?? "") : ""; }
+
+        // Check 72 (v1.7.1): music track rows show each mod's own preview, never a stage .bntx render or another mod's image.
+        static void TestV171MusicTrackOwnThumbnails(string tmp)
+        {
+            MainWindow win = null; Window dlg = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                string mods = Path.Combine(tmp, "ultimate", "mods");
+                string pack = Path.Combine(mods, "SmashWaveV2 ModPack");
+                string bgm = Path.Combine(pack, "stream;", "sound", "bgm");
+                Directory.CreateDirectory(bgm);
+                File.WriteAllBytes(Path.Combine(bgm, "bgm_a01_smb_chijyou.nus3audio"), new byte[] { 1, 2, 3 });
+                File.WriteAllBytes(Path.Combine(bgm, "bgm_c01_zld_title.nus3audio"), new byte[] { 1, 2, 3 });
+                foreach (var st in new[] { "stage_2\\stage_2_75m.bntx", "stage_2\\stage_2_battlefield.bntx" })
+                {
+                    string f = Path.Combine(pack, "ui", "replace", "stage", st);
+                    Directory.CreateDirectory(Path.GetDirectoryName(f));
+                    File.WriteAllBytes(f, new byte[] { 9, 9, 9 });
+                }
+                string modA = Path.Combine(mods, "Music Mod A");
+                Directory.CreateDirectory(Path.Combine(modA, "sound", "bgm"));
+                File.WriteAllBytes(Path.Combine(modA, "sound", "bgm", "bgm_a02_smb_chika.nus3audio"), new byte[] { 1 });
+                WritePngV171(Path.Combine(modA, "preview.png"), 64, 36, 220, 30, 30);
+                string modB = Path.Combine(mods, "Music Mod B");
+                Directory.CreateDirectory(Path.Combine(modB, "sound", "bgm"));
+                File.WriteAllBytes(Path.Combine(modB, "sound", "bgm", "bgm_a03_smb_suichu.nus3audio"), new byte[] { 1 });
+                WritePngV171(Path.Combine(modB, "preview.png"), 64, 36, 30, 30, 220);
+                string modC = Path.Combine(mods, "Music Mod C");
+                Directory.CreateDirectory(Path.Combine(modC, "sound", "bgm"));
+                File.WriteAllBytes(Path.Combine(modC, "sound", "bgm", "bgm_a04_smb_undan.nus3audio"), new byte[] { 1 });
+                Directory.CreateDirectory(Path.Combine(modC, "ui", "replace", "stage", "stage_2"));
+                File.WriteAllBytes(Path.Combine(modC, "ui", "replace", "stage", "stage_2", "stage_2_x.bntx"), new byte[] { 9 });
+
+                string pA = ModThumbnailsV161.ResolveMusicThumbV171(modA, "Music Mod A");
+                string pB = ModThumbnailsV161.ResolveMusicThumbV171(modB, "Music Mod B");
+                string pPack = ModThumbnailsV161.ResolveMusicThumbV171(pack, "SmashWaveV2 ModPack");
+                string pC = ModThumbnailsV161.ResolveMusicThumbV171(modC, "Music Mod C");
+                string genericPack = ModThumbnailsV161.Resolve(pack, "SmashWaveV2 ModPack", true, "Battle stage track", null);
+                bool resolveOk = pA.EndsWith("preview.png") && pA.StartsWith(modA) && pB.EndsWith("preview.png") && pB.StartsWith(modB) && pPack.Length == 0 && pC.Length == 0;
+
+                MainWindow.ToolRootOverrideForTestV1514 = tmp;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.BuildMusicDialogV1514();
+                Hide(dlg); dlg.Show(); Pump(dlg);
+                WaitReadyV162(dlg); Pump(dlg); dlg.UpdateLayout();
+                var thumbs = new Dictionary<string, Border>(StringComparer.OrdinalIgnoreCase);
+                foreach (var fe in FindAllByTagPrefixV167(dlg, "MusicTrackThumbV170"))
+                {
+                    var li = FindAncestorListBoxItemV171(fe);
+                    var t = li != null ? li.Tag as BgmTrackV1514 : null;
+                    if (t != null) thumbs[t.ModName + "|" + t.TrackId] = fe as Border;
+                }
+                var notes = new List<string>();
+                foreach (var kv in thumbs) notes.Add(kv.Key + " => " + ThumbTagV171(kv.Value) + " " + ThumbTipV171(kv.Value));
+                Func<string, Border> get = k => { Border b; return thumbs.TryGetValue(k, out b) ? b : null; };
+                var bA = get("Music Mod A|a02_smb_chika");
+                var bB = get("Music Mod B|a03_smb_suichu");
+                var bP1 = get("SmashWaveV2 ModPack|a01_smb_chijyou");
+                var bP2 = get("SmashWaveV2 ModPack|c01_zld_title");
+                var bC = get("Music Mod C|a04_smb_undan");
+                bool rowsFound = bA != null && bB != null && bP1 != null && bC != null;
+                bool aImg = ThumbTagV171(bA).EndsWith(":image") && ThumbTipV171(bA).Contains("preview.png");
+                bool bImg = ThumbTagV171(bB).EndsWith(":image") && ThumbTipV171(bB).Contains("preview.png");
+                var srcA = ModThumbnailsV161.ExtractImageSource(bA) as BitmapSource;
+                var srcB = ModThumbnailsV161.ExtractImageSource(bB) as BitmapSource;
+                bool distinct = false;
+                if (srcA != null && srcB != null)
+                {
+                    var pa = new byte[4]; var pb = new byte[4];
+                    srcA.CopyPixels(new Int32Rect(0, 0, 1, 1), pa, 4, 0);
+                    srcB.CopyPixels(new Int32Rect(0, 0, 1, 1), pb, 4, 0);
+                    distinct = pa[0] != pb[0] || pa[2] != pb[2];
+                }
+                bool packPlaceholder = ThumbTagV171(bP1).EndsWith(":fallback") && (bP2 == null || ThumbTagV171(bP2).EndsWith(":fallback"));
+                bool cPlaceholder = ThumbTagV171(bC).EndsWith(":fallback");
+                check("72. v1.7.1 Smash Music Tracks thumbnails: each music mod row shows only its own preview image (Music Mod A and Music Mod B render their own distinct previews); mods without a preview image (SmashWaveV2 ModPack with only stage .bntx renders such as stage_2_75m, Music Mod C) show the ♪ placeholder instead of a stage picture or another mod's thumbnail",
+                    resolveOk && rowsFound && aImg && bImg && distinct && packPlaceholder && cPlaceholder,
+                    "resolveOk=" + resolveOk + " pA=" + pA + " pB=" + pB + " pPack='" + pPack + "' pC='" + pC + "' genericResolverPack='" + genericPack + "' rows=" + thumbs.Count + " found=" + rowsFound + " aImg=" + aImg + " bImg=" + bImg + " distinct=" + distinct + " packPlaceholder=" + packPlaceholder + " cPlaceholder=" + cPlaceholder + " | " + string.Join(" | ", notes.ToArray()));
+            }
+            catch (Exception ex) { check("72. v1.7.1 Smash Music Tracks thumbnails", false, ex.ToString()); }
+            finally { MainWindow.ToolRootOverrideForTestV1514 = prevRoot; if (dlg != null) try { dlg.Close(); } catch { } if (win != null) try { win.Close(); } catch { } }
+        }
+
+        static ListBoxItem FindAncestorListBoxItemV171(DependencyObject d)
+        {
+            while (d != null)
+            {
+                var li = d as ListBoxItem;
+                if (li != null) return li;
+                d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+            }
+            return null;
+        }
+
+        // Check 73 (v1.7.1): stage expanded view picks highest-res local image; 480p-equivalent density threshold.
+        static void TestV171StageFullView(string tmp)
+        {
+            bool prevNonModal = ImageLightbox.NonModalForTest;
+            var prevJson = StageFullViewV171.GbJsonHookForTest;
+            var prevDl = StageFullViewV171.GbDownloadHookForTest;
+            bool prevNoNet = StageFullViewV171.DisableNetworkForTest;
+            ImageLightboxDialog lb = null;
+            try
+            {
+                StageFullViewV171.ClearCachesForTest();
+                bool t640 = StageFullViewV171.Meets480pEquivalentDensity(640, 480);
+                bool t854 = StageFullViewV171.Meets480pEquivalentDensity(854, 480);
+                bool t256 = !StageFullViewV171.Meets480pEquivalentDensity(256, 144);
+                bool t320 = !StageFullViewV171.Meets480pEquivalentDensity(320, 180);
+                bool tEdge = !StageFullViewV171.Meets480pEquivalentDensity(639, 480) && StageFullViewV171.Density480pPixels == 307200;
+                bool densityOk = t640 && t854 && t256 && t320 && tEdge;
+
+                // mod with small preview (320x180) + larger preview.jpg (1280x720)
+                string m1 = Path.Combine(tmp, "StageBig");
+                WritePngV171(Path.Combine(m1, "preview.png"), 320, 180, 200, 40, 40);
+                WritePngV171(Path.Combine(m1, "preview.jpg"), 320, 180, 40, 200, 40);   // PNG bytes; loader uses decoder by content
+                // make preview.jpg actually a larger PNG
+                WritePngV171(Path.Combine(m1, "thumb.png"), 1280, 720, 40, 40, 200);
+                var best1 = StageFullViewV171.BestLocal(m1, "");
+                bool pickHigh = best1 != null && best1.Width == 1280 && best1.Height == 720;
+                bool skipFetch = !StageFullViewV171.ShouldFetchGameBanana(best1);
+
+                string m2 = Path.Combine(tmp, "StageSmall");
+                WritePngV171(Path.Combine(m2, "preview.png"), 256, 144, 200, 200, 40);
+                var best2 = StageFullViewV171.BestLocal(m2, "");
+                bool smallLocal = best2 != null && best2.Width == 256 && best2.Height == 144;
+                bool needsFetch = StageFullViewV171.ShouldFetchGameBanana(best2);
+
+                string m3 = Path.Combine(tmp, "StageNone");
+                Directory.CreateDirectory(m3);
+                bool noneFetch = StageFullViewV171.ShouldFetchGameBanana(StageFullViewV171.BestLocal(m3, ""));
+
+                // GameBanana fallback with hooks (no network)
+                StageFullViewV171.DisableNetworkForTest = true;
+                int jsonCalls = 0;
+                StageFullViewV171.GbJsonHookForTest = url =>
+                {
+                    jsonCalls++;
+                    if (url.Contains("Search/Results")) return "{\"_aRecords\":[{\"_idRow\":424242}]}";
+                    return "{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/\",\"_sFile\":\"big.png\",\"_sFile530\":\"530-90_big.png\"}]}}";
+                };
+                byte[] gbPng;
+                using (var ms = new MemoryStream())
+                {
+                    using (var bmp = new System.Drawing.Bitmap(960, 540)) bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    gbPng = ms.ToArray();
+                }
+                string dlUrl = "";
+                StageFullViewV171.GbDownloadHookForTest = url => { dlUrl = url; return gbPng; };
+                ImageLightbox.NonModalForTest = true;
+                var gb = StageFullViewV171.FetchGameBanana(m2, "StageSmall");
+                int fetchesAfterFirst = StageFullViewV171.GbFetchCountForTest;
+                var gb2 = StageFullViewV171.FetchGameBanana(m2, "StageSmall");
+                bool cached = StageFullViewV171.GbFetchCountForTest == fetchesAfterFirst && ReferenceEquals(gb, gb2);
+                bool gbOk = gb != null && gb.Width == 960 && gb.Height == 540 && dlUrl.EndsWith("/big.png");
+
+                // Open expanded view for the small local image: local shown first, fetch started
+                var thumbSmall = ModThumbnailsV161.MakeBox(m2, "StageSmall", 48, 28, "▦", "StageModThumbV161", true, null, null);
+                lb = StageFullViewV171.OpenStageFullView(thumbSmall, null, "StageSmall", m2, "StageSmall", "", ModThumbnailsV161.ExtractImageSource(thumbSmall));
+                bool fetchStartedSmall = StageFullViewV171.LastFetchStartedForTest;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 45000 && !(Convert.ToString(lb.Tag) ?? "").Contains("gamebanana")) { var fr73 = new DispatcherFrame(); lb.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { fr73.Continue = false; })); Dispatcher.PushFrame(fr73); System.Threading.Thread.Sleep(20); }
+                var shown = lb.ImageForTest.Source as BitmapSource;
+                bool swapped = shown != null && shown.PixelWidth == 960 && shown.PixelHeight == 540;
+                string lbTagDbg = Convert.ToString(lb.Tag) + " vis=" + lb.IsVisible + " shown=" + (shown != null ? shown.PixelWidth + "x" + shown.PixelHeight : "null");
+                lb.Close(); lb = null;
+
+                var thumbBig = ModThumbnailsV161.MakeBox(m1, "StageBig", 48, 28, "▦", "StageModThumbV161", true, null, null);
+                lb = StageFullViewV171.OpenStageFullView(thumbBig, null, "StageBig", m1, "StageBig", "", ModThumbnailsV161.ExtractImageSource(thumbBig));
+                bool fetchStartedBig = StageFullViewV171.LastFetchStartedForTest;
+                var shownBig = lb.ImageForTest.Source as BitmapSource;
+                bool bigLocalShown = shownBig != null && shownBig.PixelWidth == 1280 && shownBig.PixelHeight == 720;
+                lb.Close(); lb = null;
+
+                check("73. v1.7.1 Stage Mod Manager expanded view: picks the highest-resolution local image (1280x720 over 320x180); 480p-equivalent density threshold (640x480 and 854x480 pass and skip GameBanana; 256x144 and 320x180 fail and trigger the fallback); low-res local opens immediately and a larger GameBanana preview (mock) swaps in; GameBanana result cached per mod for the session",
+                    densityOk && pickHigh && skipFetch && smallLocal && needsFetch && noneFetch && gbOk && cached && fetchStartedSmall && swapped && !fetchStartedBig && bigLocalShown,
+                    "density=" + densityOk + " [640x480=" + t640 + " 854x480=" + t854 + " 256x144fails=" + t256 + " 320x180fails=" + t320 + "] pickHigh=" + pickHigh + " best1=" + (best1 != null ? best1.Kind + " " + best1.Width + "x" + best1.Height : "null") + " skipFetch=" + skipFetch + " smallLocal=" + smallLocal + " needsFetch=" + needsFetch + " noneFetch=" + noneFetch + " fetchRes=" + StageFullViewV171.LastFetchResultForTest + " waitMs=" + sw.ElapsedMilliseconds + " lbTag=" + lbTagDbg + " gbOk=" + gbOk + " dlUrl=" + dlUrl + " cached=" + cached + " fetchStartedSmall=" + fetchStartedSmall + " swapped=" + swapped + " fetchStartedBig=" + fetchStartedBig + " bigLocalShown=" + bigLocalShown);
+            }
+            catch (Exception ex) { check("73. v1.7.1 Stage expanded view", false, ex.ToString()); }
+            finally
+            {
+                if (lb != null) try { lb.Close(); } catch { }
+                ImageLightbox.NonModalForTest = prevNonModal;
+                StageFullViewV171.GbJsonHookForTest = prevJson;
+                StageFullViewV171.GbDownloadHookForTest = prevDl;
+                StageFullViewV171.DisableNetworkForTest = prevNoNet;
+            }
+        }
+
+        // Check 74 (v1.7.1): installed Skyline plugin rows show Details and open the plugin Details modal.
+        static void TestV171PluginDetails(string tmp)
+        {
+            MainWindow win = null; PluginDetailsDialogV171 dlg = null;
+            bool prevNm = PluginDetailsDialogV171.NonModalForTest;
+            try
+            {
+                var plugin = new ComponentRow { Component = "Ultimate Latency", CatalogId = "ultimate-latency", Category = "Smash Plugin", Installed = "1.2.0", Latest = "1.3.0", Repo = "example/ultimate-latency", SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libultimate_latency.nro" };
+                var pluginMissing = new ComponentRow { Component = "Missing Plugin", Category = "Smash Plugin", Installed = "Not installed", SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libmissing.nro" };
+                var disabledPlugin = new ComponentRow { Component = "Training Modpack", Category = "Smash Plugin", Installed = "Installed", IsDisabled = true, SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/temporarily disabled/libtraining_modpack.nro" };
+                var cosmetic = new ComponentRow { Component = "Some Skin", Category = "Cosmetic Mod", IsCosmeticMod = true, Installed = "Installed" };
+                bool visOk = plugin.ShowDetailsButtonV170 && disabledPlugin.ShowDetailsButtonV170 && !pluginMissing.ShowDetailsButtonV170 && cosmetic.ShowDetailsButtonV170;
+                var data = PluginDetailsLoaderV171.Load(plugin, tmp);
+                bool dataOk = data.DisplayName == "Ultimate Latency" && data.NroFileName == "libultimate_latency.nro" && data.Path.EndsWith("libultimate_latency.nro")
+                    && data.InstalledVersion == "1.2.0" && data.LatestVersion == "1.3.0" && data.StatusText.StartsWith("Enabled") && data.SourceUrl == "https://github.com/example/ultimate-latency";
+                var dData = PluginDetailsLoaderV171.Load(disabledPlugin, tmp);
+                bool disOk = dData.StatusText.IndexOf("disabled", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                PluginDetailsDialogV171.NonModalForTest = true;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dlg = win.OpenPluginDetailsV171(plugin);
+                Hide(dlg); Pump(dlg);
+                bool modalOk = dlg != null && dlg.NameText.Text == "Ultimate Latency" && dlg.FileText.Text == "libultimate_latency.nro" && dlg.VersionsText.Text.Contains("1.2.0") && dlg.VersionsText.Text.Contains("1.3.0")
+                    && dlg.StatusText.Text.StartsWith("Enabled") && dlg.DescriptionText.Text.Length > 0 && dlg.LinkText.Inlines.OfType<System.Windows.Documents.Hyperlink>().Any()
+                    && FindByTag(dlg, "PluginDetailsNameV171") != null && dlg.IsVisible;
+                bool noCosmetic = FindByTag(dlg, "ModDetailsLoadingBarV170") == null;
+                check("74. v1.7.1 Installed-column Details for Skyline plugins: installed plugin rows (enabled or temporarily disabled) show the Details button, not-installed plugins do not, cosmetic mods keep theirs; clicking opens the plugin Details modal with display name, .nro filename + path, installed vs latest version, enabled/temporarily-disabled status, catalog description and clickable source link, without cosmetic-only sections",
+                    visOk && dataOk && disOk && modalOk && noCosmetic,
+                    "vis=" + visOk + " data=" + dataOk + " dis=" + disOk + " (" + dData.StatusText + ") modal=" + modalOk + " noCosmetic=" + noCosmetic + " desc='" + data.Description + "' url=" + data.SourceUrl);
+            }
+            catch (Exception ex) { check("74. v1.7.1 plugin Details", false, ex.ToString()); }
+            finally { PluginDetailsDialogV171.NonModalForTest = prevNm; if (dlg != null) try { dlg.Close(); } catch { } if (win != null) try { win.Close(); } catch { } }
+        }
+
+        // Check 75 (v1.7.1): Details modal Metadata / Sounds restyled as a tab strip.
+        static void TestV171DetailsTabStrip(string tmp)
+        {
+            SmashModDetailsDialogV170 dlg = null;
+            bool prevNm = SmashModDetailsDialogV170.NonModalForTest;
+            try
+            {
+                string mdir = Path.Combine(tmp, "TabMod");
+                Directory.CreateDirectory(mdir);
+                var row = new ComponentRow { Component = "TabMod", Category = "Cosmetic Mod", IsCosmeticMod = true, Installed = "Installed" };
+                SmashModDetailsDialogV170.NonModalForTest = true;
+                dlg = new SmashModDetailsDialogV170(null, mdir, row, null);
+                Hide(dlg); dlg.Show(); Pump(dlg); dlg.UpdateLayout();
+                var strip = dlg.TabStripForTestV171;
+                var meta = dlg.MetadataViewBtnForTest;
+                var snd = dlg.SoundsViewBtnForTest;
+                bool stripOk = strip != null && strip.BorderThickness.Bottom >= 2 && strip.BorderThickness.Top == 0;
+                bool inStrip = meta != null && snd != null && ReferenceEquals((meta.Parent as FrameworkElement) != null ? (meta.Parent as FrameworkElement).Parent : null, strip);
+                bool notHeaderRight = meta != null && DockPanel.GetDock(meta.Parent as UIElement) != Dock.Right;
+                bool hooksOk = meta != null && snd != null && Convert.ToString(meta.Content) == "Metadata" && Convert.ToString(snd.Content).StartsWith("Sounds");
+                var metaBg0 = meta != null ? meta.Background as SolidColorBrush : null;
+                var sndBg0 = snd != null ? snd.Background as SolidColorBrush : null;
+                bool activeDistinct = metaBg0 != null && sndBg0 != null && metaBg0.Color != sndBg0.Color;
+                bool tags = Equals(meta.Tag, "ModDetailsTabV171") && Equals(snd.Tag, "ModDetailsTabV171");
+                bool belowHeader = false;
+                if (strip != null && meta != null)
+                {
+                    var rs = RectInV171(strip, dlg);
+                    belowHeader = rs.Top > 20;
+                }
+                snd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(dlg);
+                var metaBg1 = meta.Background as SolidColorBrush;
+                var sndBg1 = snd.Background as SolidColorBrush;
+                bool switched = metaBg1 != null && sndBg1 != null && sndBg1.Color == metaBg0.Color && metaBg1.Color == sndBg0.Color;
+                meta.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(dlg);
+                bool back = (meta.Background as SolidColorBrush).Color == metaBg0.Color;
+                check("75. v1.7.1 Details modal tab strip: Metadata and Sounds (N) are a horizontal tab strip with a continuous bottom divider above the content (no longer floating header buttons), active tab highlighted distinctly from the muted inactive tab, and the existing Metadata/Sounds test hooks still switch views",
+                    stripOk && inStrip && notHeaderRight && hooksOk && activeDistinct && tags && belowHeader && switched && back,
+                    "strip=" + stripOk + " inStrip=" + inStrip + " notHeaderRight=" + notHeaderRight + " hooks=" + hooksOk + " activeDistinct=" + activeDistinct + " tags=" + tags + " belowHeader=" + belowHeader + " switched=" + switched + " back=" + back);
+            }
+            catch (Exception ex) { check("75. v1.7.1 Details tab strip", false, ex.ToString()); }
+            finally { SmashModDetailsDialogV170.NonModalForTest = prevNm; if (dlg != null) try { dlg.Close(); } catch { } }
+        }
+
+        // Check 76 (v1.7.1): fighter quick actions under the thumbnail in the Installed Details modal.
+        static void TestV171DetailsFighterActions(string tmp)
+        {
+            MainWindow win = null; SmashModDetailsDialogV170 dF = null, dN = null;
+            bool prevNm = SmashModDetailsDialogV170.NonModalForTest;
+            string prevLast = UiPrefsV166.LastFighterSlotsFighterV169;
+            try
+            {
+                string fm = Path.Combine(tmp, "MarioMod");
+                Directory.CreateDirectory(Path.Combine(fm, "fighter", "mario", "body", "c02"));
+                File.WriteAllText(Path.Combine(fm, "info.toml"), "url = \"https://gamebanana.com/mods/123456\"\n");
+                string nm = Path.Combine(tmp, "PlainMod");
+                Directory.CreateDirectory(nm);
+                var rowF = new ComponentRow { Component = "MarioMod", Category = "Cosmetic Mod", IsCosmeticMod = true, Installed = "Installed" };
+                var rowN = new ComponentRow { Component = "PlainMod", Category = "Cosmetic Mod", IsCosmeticMod = true, Installed = "Installed" };
+                SmashModDetailsDialogV170.NonModalForTest = true;
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                dF = new SmashModDetailsDialogV170(win, fm, rowF, null);
+                Hide(dF); dF.Show(); Pump(dF); dF.UpdateLayout();
+                var badge = dF.FighterSlotBadgeForTestV171;
+                var badgeText = badge != null ? badge.Child as TextBlock : null;
+                bool badgeOk = badge != null && badgeText != null && badgeText.Text.Contains("Mario") && badgeText.Text.Contains("c02");
+                bool underThumb = false;
+                var thumb = FindByTag(dF, "ModDetailsThumbV170") as FrameworkElement;
+                if (thumb != null && badge != null)
+                {
+                    var rt = RectInV171(thumb, dF); var rb = RectInV171(badge, dF);
+                    underThumb = rb.Top >= rt.Bottom - 0.5 && rb.Left >= rt.Left - 12 && rb.Right <= rt.Right + 12;
+                }
+                var slotBtn = dF.OpenSlotManagerBtnForTestV171;
+                bool slotBtnOk = slotBtn != null && Convert.ToString(slotBtn.Content) == "Open in Slot Manager" && slotBtn.IsVisible && slotBtn.ActualWidth <= 216.5;
+                bool folderOk = dF.OpenModFolderBtnForTestV171 != null && dF.OpenModFolderBtnForTestV171.IsVisible;
+                bool gbOk = dF.OpenGameBananaBtnForTestV171 != null && dF.OpenGameBananaBtnForTestV171.IsVisible;
+                bool noStage = dF.OpenStageManagerBtnForTestV171 == null;
+                bool ordered = false;
+                if (slotBtn != null && dF.OpenModFolderBtnForTestV171 != null)
+                {
+                    var r1 = RectInV171(badge, dF); var r2 = RectInV171(slotBtn, dF); var r3 = RectInV171(dF.OpenModFolderBtnForTestV171, dF);
+                    ordered = r2.Top >= r1.Bottom - 0.5 && r3.Top >= r2.Bottom - 0.5;
+                }
+                // Clicking Open in Slot Manager opens Fighter Slots pre-selected to Mario.
+                bool preselect = false; string selName = "";
+                if (slotBtn != null)
+                {
+                    UiPrefsV166.LastFighterSlotsFighterV169 = "pikachu";
+                    slotBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var fs = dF.LastSlotManagerForTestV171;
+                    if (fs != null)
+                    {
+                        Hide(fs); Pump(fs); WaitReadyV162(fs); Pump(fs);
+                        var combo = FindByTag(fs, "FighterSlotsFighterComboV167") as ComboBox;
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        while (sw.ElapsedMilliseconds < 15000 && (combo == null || combo.Items.Count == 0)) { Pump(fs); System.Threading.Thread.Sleep(30); }
+                        var fc = combo != null ? combo.SelectedItem as FighterChoiceV167 : null;
+                        selName = fc != null ? fc.Codename : "";
+                        preselect = selName == "mario";
+                        selName += " fsItems=" + (combo != null ? combo.Items.Count : -1) + " pending='" + MainWindow.PendingFighterSlotsFighterV171 + "' root='" + win.ToolSdRootV1514() + "' tag=" + Convert.ToString(fs.Tag);
+                        try { fs.Close(); } catch { }
+                    }
+                    else selName = "fs=null";
+                }
+                dN = new SmashModDetailsDialogV170(win, nm, rowN, null);
+                Hide(dN); dN.Show(); Pump(dN);
+                bool nonFighterHidden = dN.FighterSlotBadgeForTestV171 == null && dN.OpenSlotManagerBtnForTestV171 == null && dN.OpenModFolderBtnForTestV171 == null && dN.OpenGameBananaBtnForTestV171 == null;
+                check("76. v1.7.1 Details modal fighter quick actions: a fighter mod shows the fighter/slot badge (e.g. 'Mario · c02') under the thumbnail, then 'Open in Slot Manager' (opens Fighter Slots pre-selected to that fighter), 'Open Mod Folder' and 'Open on GameBanana' (when a GameBanana id exists); non-fighter mods show none of the fighter-specific buttons",
+                    badgeOk && underThumb && slotBtnOk && folderOk && gbOk && noStage && ordered && preselect && nonFighterHidden,
+                    "badge=" + badgeOk + " '" + (badgeText != null ? badgeText.Text : "") + "' underThumb=" + underThumb + " slotBtn=" + slotBtnOk + " folder=" + folderOk + " gb=" + gbOk + " noStage=" + noStage + " ordered=" + ordered + " preselect=" + preselect + " sel=" + selName + " nonFighterHidden=" + nonFighterHidden);
+            }
+            catch (Exception ex) { check("76. v1.7.1 Details fighter quick actions", false, ex.ToString()); }
+            finally
+            {
+                SmashModDetailsDialogV170.NonModalForTest = prevNm;
+                try { UiPrefsV166.LastFighterSlotsFighterV169 = prevLast; } catch { }
+                if (dF != null) try { dF.Close(); } catch { }
+                if (dN != null) try { dN.Close(); } catch { }
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+
         static void WriteTinyPngV170(string path, int w, int h)
         {
             var wb = new System.Windows.Media.Imaging.WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);

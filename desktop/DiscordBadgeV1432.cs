@@ -62,6 +62,7 @@ namespace SwitchAutoUpdater
             col.Children.Add(topRowV1436);
             col.Children.Add(BuildGitHubBadgeV1433());    // v1.4.33: GitHub: MoonyTwice badge between Support Me and Discord
             col.Children.Add(BuildDiscordBadgeV1432());
+            AddMoonyModsButtonV171(col);   // v1.7.1: hidden "MoonyMods.com" placeholder below GitHub + Discord
             return col;
         }
 

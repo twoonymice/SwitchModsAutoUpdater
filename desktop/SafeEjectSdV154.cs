@@ -248,6 +248,7 @@ namespace SwitchAutoUpdater
                             }
                             double w = detailsW + ext - 16;
                             if (w > 40 && (double.IsNaN(ejectGroupV154.MaxWidth) || Math.Abs(ejectGroupV154.MaxWidth - w) > 0.5)) ejectGroupV154.MaxWidth = w;
+                            AlignConnStatusLeftV171(detailsW);   // v1.7.1: bullet starts at the left edge of the lines below
                             // narrow details column: smaller connection text so the full message wraps onto fewer, shorter lines
                             double wantFont = w < 300 ? 9.0 : 13;
                             if (linkText != null && Math.Abs(linkText.FontSize - wantFont) > 0.1) linkText.FontSize = wantFont;
@@ -283,6 +284,25 @@ namespace SwitchAutoUpdater
                 return hs;
             }
             catch { return hsGrid; }
+        }
+
+        // v1.7.1: the top-right connected status line used to be right-aligned, so a short "● ... connected" label started to the
+        // right of the left edge of the details lines below it. The connection group is now given exactly the details stack width
+        // (it stays right-aligned, so its right edge is unchanged) and the marquee viewport inside it is left-aligned, so the
+        // bullet starts on the left aligned with the lines below. The marquee still limits its viewport to the available width,
+        // so long status text keeps scrolling sideways exactly as before.
+        internal void AlignConnStatusLeftV171(double detailsW)
+        {
+            try
+            {
+                if (ejectGroupV154 == null || linkText == null || detailsW <= 40) return;
+                if (double.IsNaN(ejectGroupV154.Width) || Math.Abs(ejectGroupV154.Width - detailsW) > 0.5) ejectGroupV154.Width = detailsW;
+                var host = HeaderTextHostV166(linkText);
+                if (host != null && host.HorizontalAlignment != HorizontalAlignment.Left) host.HorizontalAlignment = HorizontalAlignment.Left;
+                if (linkText.HorizontalAlignment != HorizontalAlignment.Left) linkText.HorizontalAlignment = HorizontalAlignment.Left;
+                if (linkText.TextAlignment != TextAlignment.Left) linkText.TextAlignment = TextAlignment.Left;
+            }
+            catch { }
         }
 
         internal void InitEjectSdV154()
