@@ -596,6 +596,20 @@ namespace SwitchAutoUpdater
                         tog.FontSize = 10.5;
                         StyleFighterSlotToggleV170(tog, e.Enabled);   // v1.7.0: colored enabled/disabled slot toggle
                         row.Children.Add(tog);
+                        var loc = ToolBtnV1514("Open", () =>
+                        {
+                            try
+                            {
+                                if (Directory.Exists(ee.ModPath))
+                                    System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ee.ModPath + "\"");
+                                else
+                                    setSlotStatusV1710("Could not locate " + ee.ModName + ": folder not found at " + ee.ModPath);
+                            }
+                            catch (Exception ex) { setSlotStatusV1710("Could not locate " + ee.ModName + ": " + ex.Message); }
+                        });
+                        loc.FontSize = 10.5;
+                        loc.ToolTip = "Open this mod's folder in File Explorer";
+                        row.Children.Add(loc);
                         var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { SdWriteGuardV162("Uninstalling fighter slot mod", () => { status.Text = FighterSlotsV1514.Uninstall(ee, root); }); rebuild(); } });
                         un.FontSize = 10.5; row.Children.Add(un);
                         // v1.6.7: whole mod card is draggable (except buttons / thumbnail), grip handle on the right, thumbnail click = lightbox.
