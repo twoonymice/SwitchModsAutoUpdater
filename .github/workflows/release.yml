@@ -53,8 +53,8 @@ jobs:
           }
           $exists = "false"
           if ($version) {
-            git ls-remote --exit-code --tags origin "refs/tags/$version" *> $null
-            if ($LASTEXITCODE -eq 0) { $exists = "true" }
+            $tagRef = git ls-remote --tags origin "refs/tags/$version"
+            if ($tagRef) { $exists = "true" }
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag_exists=$exists" >> $env:GITHUB_OUTPUT
