@@ -688,7 +688,66 @@ namespace SwitchAutoUpdater
         // v1.7.2: deeper swaps — effect folders/files, plain-text .prcxml/.xmsbt slot entries and
         // config.json effect references are remapped too, and raw binary .prc/.msbt/.nro files
         // (which may hardcode the original slot) surface a clear warning instead of failing.
+        // v1.7.16: mods also ship content under packaging roots (prebuilt;/, stream;/,
+        // ultimate/mods/<name>/, atmosphere/contents/<title>/romfs/, romfs/). Run the
+        // remapper at every content root so e.g. prebuilt;/movie/fighter/edge/c01 moves too.
+        public static List<string> FindContentRootsV1716(string modRoot)
+        {
+            var roots = new List<string>();
+            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot)) return roots;
+            roots.Add(modRoot);
+            try
+            {
+                foreach (var d in Directory.GetDirectories(modRoot, "*", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileName(d);
+                    string rel = d.Substring(modRoot.Length).TrimStart('\\', '/').Replace('\\', '/');
+                    int depth = rel.Split('/').Length;
+                    bool isRoot = name.Equals("prebuilt;", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("stream;", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("romfs", StringComparison.OrdinalIgnoreCase)
+                        || (depth == 3 && rel.StartsWith("ultimate/mods/", StringComparison.OrdinalIgnoreCase));
+                    if (isRoot && !roots.Contains(d)) roots.Add(d);
+                }
+            }
+            catch { }
+            return roots;
+        }
+
         public static SlotRemapResult ApplySlotRemaps(string modRoot, List<SlotRemapRequest> requests, Action<string> progress = null)
+        {
+            var roots = FindContentRootsV1716(modRoot);
+            if (roots.Count <= 1) return ApplySlotRemapsCore(modRoot, requests, progress);
+            var merged = new SlotRemapResult { Ok = true };
+            foreach (var root in roots)
+            {
+                // Each file is processed exactly once, by its own (deepest) root:
+                // recursive phases skip nested roots (prevents swap-back on c01<->c03).
+                var nested = roots.Where(o => o.Length > root.Length
+                    && o.StartsWith(root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList();
+                var r = ApplySlotRemapsCore(root, requests, progress, nested);
+                merged.RenamedDirs += r.RenamedDirs;
+                merged.RenamedUiFiles += r.RenamedUiFiles;
+                merged.RenamedAudioFiles += r.RenamedAudioFiles;
+                merged.RewroteConfigJson = merged.RewroteConfigJson || r.RewroteConfigJson;
+                merged.RenamedEffectDirs += r.RenamedEffectDirs;
+                merged.RenamedEffectFiles += r.RenamedEffectFiles;
+                merged.RewroteTextFiles += r.RewroteTextFiles;
+                merged.RewroteBinaryFiles += r.RewroteBinaryFiles;
+                merged.PatchedStringFiles += r.PatchedStringFiles;
+                merged.Warnings.AddRange(r.Warnings);
+                merged.BinaryFiles.AddRange(r.BinaryFiles);
+                merged.Log.AddRange(r.Log);
+                if (!r.Ok)
+                {
+                    merged.Ok = false;
+                    merged.Error = r.Error;
+                }
+            }
+            return merged;
+        }
+
+        static SlotRemapResult ApplySlotRemapsCore(string modRoot, List<SlotRemapRequest> requests, Action<string> progress = null, List<string> excludeRoots = null)
         {
             var res = new SlotRemapResult();
             if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
@@ -728,6 +787,8 @@ namespace SwitchAutoUpdater
             }
 
             string tokenPrefix = "__remap_tmp_" + Guid.NewGuid().ToString("N").Substring(0, 8) + "_";
+            Func<string, bool> excluded = f => excludeRoots != null && excludeRoots.Any(x =>
+                f.StartsWith(x.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
 
             try
             {
@@ -1015,6 +1076,7 @@ namespace SwitchAutoUpdater
                 // the moved fighter's entry (see RewritePrcXml).
                 var unchangedSpecial = new List<string>();
                 foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
+                    .Where(f => !excluded(f))
                     .Where(f => f.EndsWith(".prcxml", StringComparison.OrdinalIgnoreCase)
                              || f.EndsWith(".xmsbt", StringComparison.OrdinalIgnoreCase)
                              || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)
@@ -1049,6 +1111,7 @@ namespace SwitchAutoUpdater
                 if (progress != null) try { progress("Remapping binary files…"); } catch { }
                 // ---- H. v1.7.3: full binary remap of .prc / .msbt (no param/message editor needed) ----
                 var binaryFiles = Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
+                    .Where(f => !excluded(f))
                     .Where(f =>
                     {
                         string ext = Path.GetExtension(f);
@@ -1164,7 +1227,7 @@ namespace SwitchAutoUpdater
                 // v1.7.6 safety net: warn about files whose name still carries the
                 // old slot for the moved fighter but were not renamed/patched.
                 var leftovers = new List<string>();
-                foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories))
+                foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories).Where(f => !excluded(f)))
                 {
                     string name = Path.GetFileName(file).ToLowerInvariant();
                     foreach (var r in active)

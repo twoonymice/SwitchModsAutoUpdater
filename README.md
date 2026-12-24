@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.16
+
+- Slot swaps now remap every content root in a mod, including packaging roots (prebuilt;/, stream;/, ultimate/mods/<name>/, romfs/) — e.g. prebuilt;/movie/fighter/<fighter>/cXX final-smash movies move with the slot instead of being left behind.
+
 ## What's new in v1.7.15
 
 - Fighter Slots mod panels gain an Open button (before Uninstall) that opens the mod's folder in File Explorer with the folder selected.
