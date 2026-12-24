@@ -219,10 +219,14 @@ namespace SwitchAutoUpdater
                     dropDone && dropErr == null && movedUi && dropMsg != null && dropMsg.StartsWith("Moved ", StringComparison.Ordinal),
                     "done=" + dropDone + " err=" + (dropErr == null ? "none" : dropErr.Message) + " moved=" + movedUi + " msg=" + dropMsg);
                 var entry = FighterSlotsV1514.ScanAll(sd).FirstOrDefault(x => x.ModName == "ModA");
+                // v1.7.14: toggle is preset-config only; this fixture has no ARCropolis
+                // preset, so it must refuse clearly and never move the folder.
+                ModConflictDetector.Cache.ArcState = null;
                 string togMsg = entry == null ? "no entry" : FighterSlotsV1514.SetEnabled(entry, false, sd);
-                bool toggled = !Directory.Exists(modA);
-                check("9. enable/disable toggle works after async move",
-                    entry != null && toggled, "entry=" + (entry != null) + " toggled=" + toggled + " msg=" + togMsg);
+                bool toggled = Directory.Exists(modA)
+                    && togMsg.IndexOf("no ARCropolis preset", StringComparison.Ordinal) >= 0;
+                check("9. toggle after async move refuses without preset, folder unmoved",
+                    entry != null && toggled, "entry=" + (entry != null) + " ok=" + toggled + " msg=" + togMsg);
                 bool failDone = false;
                 win.RunFighterSlotWorkV168(dlg, "Moving Ghost",
                     () => { throw new InvalidOperationException("test failure reason"); },
