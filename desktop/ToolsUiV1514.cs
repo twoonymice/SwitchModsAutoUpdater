@@ -380,6 +380,20 @@ namespace SwitchAutoUpdater
             top.Children.Add(combo);
             var status = ToolTextV1514(root.Length == 0 ? "Connect the Switch SD card to this PC to view and change fighter slots." : "", 12, Brushes.LightGray);
             DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
+            status.TextWrapping = TextWrapping.Wrap;
+            // v1.7.10: slot errors/warnings in prominent red bold.
+            Action<string> setSlotStatusV1710 = msg =>
+            {
+                status.Text = msg ?? "";
+                string m = msg ?? "";
+                bool err = m.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0
+                    || m.IndexOf("Could not", StringComparison.OrdinalIgnoreCase) >= 0
+                    || m.IndexOf("WARNING", StringComparison.Ordinal) >= 0
+                    || m.IndexOf("Errors:", StringComparison.Ordinal) >= 0;
+                status.Foreground = err ? new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x4D)) : Brushes.LightGray;
+                status.FontWeight = err ? FontWeights.Bold : FontWeights.Normal;
+                status.FontSize = err ? 14 : 12;
+            };
             var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var grid = new StackPanel { Orientation = Orientation.Horizontal };
             scroll.Content = grid;
@@ -454,7 +468,7 @@ namespace SwitchAutoUpdater
                             rs.Add(rmSlotV168);
                             SortedSet<string> aset;
                             if (addedExtraV167.TryGetValue(rmFighterV168, out aset)) aset.Remove(rmSlotV168);
-                            status.Text = why;
+                            setSlotStatusV1710(why);
                             rebuild();
                         };
                         var rmBtnV168 = ToolBtnV1514("\u2715", () =>
@@ -481,17 +495,17 @@ namespace SwitchAutoUpdater
                                         msgs =>
                                         {
                                             bool allMoved = mods.Count > 0 && FighterSlotsV1514.SummarizeSlot(FighterSlotsV1514.ScanAll(root), rmFighterV168, rmSlotV168).Entries.Count == 0;
-                                            if (!allMoved) { status.Text = "Could not move every mod out of " + rmSlotV168 + ": " + string.Join(" ", msgs.ToArray()); rebuild(); return; }
+                                            if (!allMoved) { setSlotStatusV1710( "Could not move every mod out of " + rmSlotV168 + ": " + string.Join(" ", msgs.ToArray())); rebuild(); return; }
                                             removeSlotV168("Moved " + string.Join(", ", mods.Select(x => x.ModName).ToArray()) + " from " + rmSlotV168 + " to " + tgt + " and removed extra slot " + rmSlotV168 + ".");
                                             var enabled = FighterSlotsV167.EnabledInSlot(root, rmFighterV168, tgt);
                                             if (enabled.Count >= 2)
                                             {
                                                 var movedEntry = mods.FirstOrDefault(x => x.Enabled) ?? mods[0];
                                                 var dd = new FighterSlotDragDataV167 { Root = root, Fighter = rmFighterV168, Slot = rmSlotV168, ModName = movedEntry.ModName, ModPath = movedEntry.ModPath, Enabled = movedEntry.Enabled };
-                                                ShowSlotConflictDialogV167(win, root, dd, tgt, enabled, t => status.Text = t, () => rebuild());
+                                                ShowSlotConflictDialogV167(win, root, dd, tgt, enabled, setSlotStatusV1710, () => rebuild());
                                             }
                                         },
-                                        ex => { status.Text = "Move failed: " + ex.Message; });
+                                        ex => { setSlotStatusV1710("Move failed: " + ex.Message); });
                                 }
                                 else if (choice == "delete")
                                 {
@@ -501,10 +515,10 @@ namespace SwitchAutoUpdater
                                         msgs =>
                                         {
                                             bool gone = FighterSlotsV1514.SummarizeSlot(FighterSlotsV1514.ScanAll(root), rmFighterV168, rmSlotV168).Entries.Count == 0;
-                                            if (!gone) { status.Text = "Could not remove every mod from " + rmSlotV168 + ": " + string.Join(" ", msgs.ToArray()); rebuild(); return; }
+                                            if (!gone) { setSlotStatusV1710( "Could not remove every mod from " + rmSlotV168 + ": " + string.Join(" ", msgs.ToArray())); rebuild(); return; }
                                             removeSlotV168("Removed " + string.Join(", ", mods.Select(x => x.ModName).Distinct().ToArray()) + " from the SD card (moved to the app's backups folder) and removed extra slot " + rmSlotV168 + ".");
                                         },
-                                        ex => { status.Text = "Delete failed: " + ex.Message; });
+                                        ex => { setSlotStatusV1710("Delete failed: " + ex.Message); });
                                 }
                                 else
                                 {
@@ -573,9 +587,9 @@ namespace SwitchAutoUpdater
                             string swapTargetV168 = target;
                             RunFighterSlotWorkV168(win, "Swapping " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " \u2194 " + swapTargetV168 + "\u2026",
                                 () => FighterSlotsV1514.SwapSlots(root, fighter, ss, swapTargetV168,
-                                    phase => { try { Dispatcher.BeginInvoke(new Action(() => SetFighterSlotProgressV168(win, true, "Swapping " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " \u2194 " + swapTargetV168 + " \u2014 " + phase))); } catch { } }),
-                                msg => { status.Text = msg; rebuild(); },
-                                ex => { status.Text = "Swap failed: " + ex.Message; });
+                                    phase => { try { win.Dispatcher.BeginInvoke(new Action(() => SetFighterSlotProgressV168(win, true, "Swapping " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " \u2194 " + swapTargetV168 + " \u2014 " + phase))); } catch { } }),
+                                msg => { setSlotStatusV1710(msg); rebuild(); },
+                                ex => { setSlotStatusV1710("Swap failed: " + ex.Message); });
                         });
                         swap.FontSize = 10.5; row.Children.Add(swap);
                         var tog = ToolBtnV1514(e.Enabled ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { status.Text = FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root); }); rebuild(); });
@@ -585,10 +599,10 @@ namespace SwitchAutoUpdater
                         var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { SdWriteGuardV162("Uninstalling fighter slot mod", () => { status.Text = FighterSlotsV1514.Uninstall(ee, root); }); rebuild(); } });
                         un.FontSize = 10.5; row.Children.Add(un);
                         // v1.6.7: whole mod card is draggable (except buttons / thumbnail), grip handle on the right, thumbnail click = lightbox.
-                        sp.Children.Add(BuildFighterSlotCardV167(win, root, fighter, ss, ee, thumb, labels, row, t => status.Text = t, () => rebuild()));
+                        sp.Children.Add(BuildFighterSlotCardV167(win, root, fighter, ss, ee, thumb, labels, row, setSlotStatusV1710, () => rebuild()));
                     }
                     col.Child = sp;
-                    AttachFighterSlotDropTargetV167(win, col, root, fighter, slot, stateText, t => status.Text = t, () => rebuild());   // v1.6.7
+                    AttachFighterSlotDropTargetV167(win, col, root, fighter, slot, stateText, setSlotStatusV1710, () => rebuild());   // v1.6.7
                     grid.Children.Add(col);
                 }
             };

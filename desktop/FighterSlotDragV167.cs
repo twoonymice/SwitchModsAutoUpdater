@@ -826,7 +826,7 @@ namespace SwitchAutoUpdater
                 var dd = d; string tslot = slot;
                 RunFighterSlotWorkV168(win, "Moving " + dd.ModName + " from " + dd.Slot + " \u2192 " + tslot + "\u2026",
                     () => PerformFighterSlotDropV167(win, root, dd, tslot, null, null, false,
-                        phase => { try { Dispatcher.BeginInvoke(new Action(() => SetFighterSlotProgressV168(win, true, "Moving " + dd.ModName + " from " + dd.Slot + " \u2192 " + tslot + " \u2014 " + phase))); } catch { } }),
+                        phase => { try { win.Dispatcher.BeginInvoke(new Action(() => SetFighterSlotProgressV168(win, true, "Moving " + dd.ModName + " from " + dd.Slot + " \u2192 " + tslot + " \u2014 " + phase))); } catch { } }),
                     msg =>
                     {
                         if (setStatus != null) setStatus(msg);
@@ -954,9 +954,50 @@ namespace SwitchAutoUpdater
                 StackPanel p;
                 if (win == null || !fighterProgressPanelsV168.TryGetValue(win, out p) || p == null) return;
                 var lbl = p.Children.OfType<TextBlock>().FirstOrDefault();
-                if (lbl != null && text != null) lbl.Text = text;
+                if (lbl != null && text != null)
+                {
+                    lbl.Text = text;
+                    lbl.Foreground = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
+                    lbl.FontWeight = FontWeights.Normal;
+                    lbl.FontSize = 12;
+                }
+                var bar = p.Children.OfType<ProgressBar>().FirstOrDefault();
+                if (bar != null && on)
+                {
+                    bar.IsIndeterminate = true;
+                    bar.Foreground = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
+                }
                 p.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
                 if (on) { FighterSlotProgressShownCountV168++; FighterSlotProgressLastActiveV168 = true; }
+            }
+            catch { }
+        }
+
+        // v1.7.10: failed slot work leaves the progress panel up, red, saying why.
+        internal void SetFighterSlotProgressErrorV1710(Window win, string text)
+        {
+            try
+            {
+                StackPanel p;
+                if (win == null || !fighterProgressPanelsV168.TryGetValue(win, out p) || p == null) return;
+                var lbl = p.Children.OfType<TextBlock>().FirstOrDefault();
+                if (lbl != null)
+                {
+                    lbl.Text = text ?? "";
+                    lbl.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x4D));
+                    lbl.FontWeight = FontWeights.Bold;
+                    lbl.FontSize = 14;
+                    lbl.TextWrapping = TextWrapping.Wrap;
+                }
+                var bar = p.Children.OfType<ProgressBar>().FirstOrDefault();
+                if (bar != null)
+                {
+                    bar.IsIndeterminate = false;
+                    bar.Value = bar.Maximum;
+                    bar.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x4D, 0x4D));
+                }
+                p.Visibility = Visibility.Visible;
+                FighterSlotProgressLastActiveV168 = true;
             }
             catch { }
         }
@@ -970,8 +1011,19 @@ namespace SwitchAutoUpdater
             Action release = () => { if (System.Threading.Interlocked.Exchange(ref released, 1) == 0) try { Dispatcher.BeginInvoke(new Action(() => { try { EndSdWriteOperationV162(); } catch { } })); } catch { } };
             int delay = FighterSlotWorkDelayMsForTestV168;
             RunToolWorkAsyncV162(win, () => { try { if (delay > 0) System.Threading.Thread.Sleep(delay); return work(); } finally { release(); } },
-                res => { release(); SetFighterSlotProgressV168(win, false, null); if (done != null) done(res); },
-                ex => { release(); SetFighterSlotProgressV168(win, false, null); if (failed != null) failed(ex); });
+                res =>
+                {
+                    release();
+                    string resMsg = res as string;
+                    if (resMsg != null && (resMsg.IndexOf("WARNING", StringComparison.Ordinal) >= 0
+                        || resMsg.IndexOf("Could not", StringComparison.OrdinalIgnoreCase) >= 0
+                        || resMsg.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0))
+                        SetFighterSlotProgressErrorV1710(win, resMsg);
+                    else
+                        SetFighterSlotProgressV168(win, false, null);
+                    if (done != null) done(res);
+                },
+                ex => { release(); SetFighterSlotProgressErrorV1710(win, "Failed: " + ex.Message); if (failed != null) failed(ex); });
         }
 
         // Returns true if the extra slot may be added.

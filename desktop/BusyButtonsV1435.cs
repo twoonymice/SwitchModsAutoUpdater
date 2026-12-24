@@ -53,7 +53,7 @@ namespace SwitchAutoUpdater
             if (b == pageSwitchBtn || b == appUpdateBtn) return true;
             if (b == creditsBtnV1436) return true;   // v1.4.36: Credits is read-only and always available
             string t = ButtonTextV1435(b);
-            return t == "Settings…" || t == "Backups…" || t == "Open App Folder" || t == "Open C:\\SwitchModding" || t.StartsWith("How to Connect", StringComparison.Ordinal)
+            return t == "Settings…" || t == "Backups…" || t == "Open C:\\SwitchModding" || t.StartsWith("How to Connect", StringComparison.Ordinal)
                 || t == "Open Settings…" || t == "Starter Essentials…" || t.StartsWith("Support Me", StringComparison.Ordinal)
                 || t.StartsWith("GitHub:", StringComparison.Ordinal) || t.StartsWith("Discord:", StringComparison.Ordinal);
         }
@@ -136,6 +136,17 @@ namespace SwitchAutoUpdater
         public void RefreshBusyGridButtonsV1435() { ApplyGridBusyStateV1435(MutatingBusyV1435, ScanningOnlyV1435); }
 
         // Cancels an in-flight page scan / update check before an SD/FTP write starts (no-op when nothing is scanning).
+        // v1.7.10: run UI work on the UI thread (slot moves/swaps run async).
+        internal void RunOnUiV1710(Action act)
+        {
+            try
+            {
+                if (Dispatcher.CheckAccess()) act();
+                else Dispatcher.BeginInvoke(act);
+            }
+            catch { }
+        }
+
         public bool SupersedeScanForWriteV1435(string why)
         {
             if (!scanLoading) return false;
@@ -143,11 +154,14 @@ namespace SwitchAutoUpdater
             if (scanCts != null) { try { scanCts.Cancel(); } catch { } }
             scanGeneration++;
             scanLoading = false;
-            RestoreLoadingRowsV1425();
-            StopProgress(null);
             busy = false;
-            AppendLog("Background scan cancelled — " + (why ?? "an install") + " is starting (the install takes priority over the scan).");
-            ApplyBusyButtonStatesV1435();
+            RunOnUiV1710(() =>
+            {
+                RestoreLoadingRowsV1425();
+                StopProgress(null);
+                AppendLog("Background scan cancelled — " + (why ?? "an install") + " is starting (the install takes priority over the scan).");
+                ApplyBusyButtonStatesV1435();
+            });
             return true;
         }
 
@@ -158,8 +172,12 @@ namespace SwitchAutoUpdater
             externalWriteDepthV1435++;
             externalWriteV1435 = true;
             UpdateSleepGuardV159();   // v1.5.9
-            if (busyText != null) { busyText.Text = "⏳ " + (why ?? "Installing") + "…"; }
-            ApplyBusyButtonStatesV1435();
+            // v1.7.10: slot moves run on a background thread; marshal UI updates.
+            RunOnUiV1710(() =>
+            {
+                if (busyText != null) { busyText.Text = "⏳ " + (why ?? "Installing") + "…"; }
+                ApplyBusyButtonStatesV1435();
+            });
         }
 
         public void EndExternalWriteV1435()
@@ -167,8 +185,11 @@ namespace SwitchAutoUpdater
             if (externalWriteDepthV1435 > 0) externalWriteDepthV1435--;
             if (externalWriteDepthV1435 == 0) externalWriteV1435 = false;
             UpdateSleepGuardV159();   // v1.5.9
-            if (!externalWriteV1435 && !busy && busyText != null && busyText.Text.StartsWith("⏳", StringComparison.Ordinal)) busyText.Text = "";
-            ApplyBusyButtonStatesV1435();
+            RunOnUiV1710(() =>
+            {
+                if (!externalWriteV1435 && !busy && busyText != null && busyText.Text.StartsWith("⏳", StringComparison.Ordinal)) busyText.Text = "";
+                ApplyBusyButtonStatesV1435();
+            });
         }
     }
 

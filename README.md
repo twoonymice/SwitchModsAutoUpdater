@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.10
+
+- Fixed Fighter Slots drag-and-drop failing with "The calling thread cannot access this object because a different thread owns it": busy-state UI updates from the background move/swap thread are now marshaled to the UI thread. This also fixes mod enable/disable toggles appearing dead after a failed move (busy state was left stuck). Slot move/swap errors and warnings now show in prominent red bold text, and the progress bar itself turns solid red with the reason instead of disappearing on failure.
+
 ## What's new in v1.7.9
 
 - Fighter Slots progress bar now shows the current phase while a move/swap runs (renaming folders, updating config, remapping binary files, checking for leftovers), so long swaps on slow SD cards show what they are doing.
