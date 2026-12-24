@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.9
+
+- Fighter Slots progress bar now shows the current phase while a move/swap runs (renaming folders, updating config, remapping binary files, checking for leftovers), so long swaps on slow SD cards show what they are doing.
+
 ## What's new in v1.7.8
 
 - Fighter Slot swaps cover more layouts found by scanning 442 more real mods: `cXX_index` ui_chara_db keys, announcer-call values under their own key, filename slot tokens inside moved folders, the `movie/fighter/<fighter>/cXX` final-smash tree, `motion_list.yml` self-references, `.dds` portraits, and CSK `database/*.json` color_start_index.

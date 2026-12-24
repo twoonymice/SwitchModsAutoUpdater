@@ -391,7 +391,7 @@ namespace SwitchAutoUpdater
 
         // Swap / move: each mod that has (fighter, from) gets from->to, and each mod that has (fighter, to) gets to->from,
         // using the existing conflict-safe two-phase remapper inside each mod folder.
-        public static string SwapSlots(string root, string fighter, string from, string to)
+        public static string SwapSlots(string root, string fighter, string from, string to, Action<string> progress = null)
         {
             from = (from ?? "").ToLowerInvariant(); to = (to ?? "").ToLowerInvariant();
             if (!Regex.IsMatch(from, @"^c\d{2,3}$") || !Regex.IsMatch(to, @"^c\d{2,3}$")) return "Invalid slot.";
@@ -407,7 +407,7 @@ namespace SwitchAutoUpdater
                 var reqs = new List<SlotRemapRequest>();
                 if (mine.Contains(from)) reqs.Add(new SlotRemapRequest { Fighter = fighter, FromSlot = from, ToSlot = to });
                 if (mine.Contains(to)) reqs.Add(new SlotRemapRequest { Fighter = fighter, FromSlot = to, ToSlot = from });
-                var r = ModLinkEngine.ApplySlotRemaps(m, reqs);
+                var r = ModLinkEngine.ApplySlotRemaps(m, reqs, progress);
                 if (r != null && r.Ok) { ok++; foreach (var w in r.Warnings) warns.Add(Path.GetFileName(m) + ": " + w); }
                 else errs.Add(Path.GetFileName(m) + ": " + (r != null ? r.Error : "failed"));
             }

@@ -407,7 +407,7 @@ namespace SwitchAutoUpdater
         public const string DragFormat = "SwitchAutoUpdater.FighterSlotDragV167";
 
         // Moves ONE mod of one fighter from its slot to another slot (other mods in either slot are untouched).
-        public static string MoveModToSlot(string root, FighterSlotEntryV1514 e, string toSlot)
+        public static string MoveModToSlot(string root, FighterSlotEntryV1514 e, string toSlot, Action<string> progress = null)
         {
             if (e == null) return "No mod selected.";
             string from = (e.Slot ?? "").ToLowerInvariant();
@@ -418,7 +418,7 @@ namespace SwitchAutoUpdater
                 .Where(x => string.Equals(x.ModPath, e.ModPath, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Fighter, e.Fighter, StringComparison.OrdinalIgnoreCase))
                 .Select(x => x.Slot.ToLowerInvariant()).ToList();
             if (mine.Contains(to)) return e.ModName + " already uses " + to + " for " + FighterSlotsV1514.DisplayName(e.Fighter) + "; not moved.";
-            var r = ModLinkEngine.ApplySlotRemaps(e.ModPath, new List<SlotRemapRequest> { new SlotRemapRequest { Fighter = e.Fighter, FromSlot = from, ToSlot = to } });
+            var r = ModLinkEngine.ApplySlotRemaps(e.ModPath, new List<SlotRemapRequest> { new SlotRemapRequest { Fighter = e.Fighter, FromSlot = from, ToSlot = to } }, progress);
             if (r != null && r.Ok)
             {
                 e.Slot = to;
@@ -825,7 +825,8 @@ namespace SwitchAutoUpdater
                 // v1.6.8: run the move asynchronously behind the inline progress bar.
                 var dd = d; string tslot = slot;
                 RunFighterSlotWorkV168(win, "Moving " + dd.ModName + " from " + dd.Slot + " \u2192 " + tslot + "\u2026",
-                    () => PerformFighterSlotDropV167(win, root, dd, tslot, null, null, false),
+                    () => PerformFighterSlotDropV167(win, root, dd, tslot, null, null, false,
+                        phase => { try { Dispatcher.BeginInvoke(new Action(() => SetFighterSlotProgressV168(win, true, "Moving " + dd.ModName + " from " + dd.Slot + " \u2192 " + tslot + " \u2014 " + phase))); } catch { } }),
                     msg =>
                     {
                         if (setStatus != null) setStatus(msg);
@@ -1005,7 +1006,7 @@ namespace SwitchAutoUpdater
             return result;
         }
 
-        internal string PerformFighterSlotDropV167(Window win, string root, FighterSlotDragDataV167 d, string targetSlot, Action<string> setStatus, Action rebuild, bool showDialog)
+        internal string PerformFighterSlotDropV167(Window win, string root, FighterSlotDragDataV167 d, string targetSlot, Action<string> setStatus, Action rebuild, bool showDialog, Action<string> progress = null)
         {
             var entry = FighterSlotsV1514.ScanAll(root).FirstOrDefault(x =>
                 string.Equals(x.ModPath, d.ModPath, StringComparison.OrdinalIgnoreCase) &&
@@ -1013,7 +1014,7 @@ namespace SwitchAutoUpdater
                 string.Equals(x.Slot, d.Slot, StringComparison.OrdinalIgnoreCase));
             if (entry == null) { if (setStatus != null) setStatus("The dragged mod is no longer in " + d.Slot + "."); return "missing"; }
             string msg = "";
-            SdWriteGuardV162("Moving fighter slot mod", () => { msg = FighterSlotsV167.MoveModToSlot(root, entry, targetSlot); });
+            SdWriteGuardV162("Moving fighter slot mod", () => { msg = FighterSlotsV167.MoveModToSlot(root, entry, targetSlot, progress); });
             if (setStatus != null) setStatus(msg);
             if (rebuild != null) rebuild();
             if (!msg.StartsWith("Moved ", StringComparison.Ordinal)) return msg;

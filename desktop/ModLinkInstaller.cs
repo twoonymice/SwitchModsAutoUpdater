@@ -688,7 +688,7 @@ namespace SwitchAutoUpdater
         // v1.7.2: deeper swaps — effect folders/files, plain-text .prcxml/.xmsbt slot entries and
         // config.json effect references are remapped too, and raw binary .prc/.msbt/.nro files
         // (which may hardcode the original slot) surface a clear warning instead of failing.
-        public static SlotRemapResult ApplySlotRemaps(string modRoot, List<SlotRemapRequest> requests)
+        public static SlotRemapResult ApplySlotRemaps(string modRoot, List<SlotRemapRequest> requests, Action<string> progress = null)
         {
             var res = new SlotRemapResult();
             if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
@@ -781,6 +781,7 @@ namespace SwitchAutoUpdater
                 res.RenamedDirs = ExecuteTwoPhaseDirMoves(dirMoves, tokenPrefix);
                 if (res.RenamedDirs > 0) res.Log.Add("Remapped " + res.RenamedDirs + " fighter slot directory(ies).");
 
+                if (progress != null) try { progress("Renaming slot folders…"); } catch { }
                 // ---- B. Two-phase rename of UI portrait files (ui/replace[_patch]/chara/chara_*/chara_*_<fighter>_XX.(bntx|nutexb)) ----
                 var uiMoves = new List<KeyValuePair<string, string>>();
                 foreach (var uiSub in new[] { Path.Combine("ui", "replace", "chara"), Path.Combine("ui", "replace_patch", "chara") })
@@ -806,6 +807,7 @@ namespace SwitchAutoUpdater
                 res.RenamedUiFiles = ExecuteTwoPhaseFileMoves(uiMoves, tokenPrefix + "ui_");
                 if (res.RenamedUiFiles > 0) res.Log.Add("Remapped " + res.RenamedUiFiles + " UI portrait file(s).");
 
+                if (progress != null) try { progress("Renaming portraits and audio…"); } catch { }
                 // ---- C. Two-phase rename of per-slot audio files (sound/bank/fighter/(se|vc)_<fighter>_c0X.*) ----
                 var audioMoves = new List<KeyValuePair<string, string>>();
                 string soundFighterDir = Path.Combine(modRoot, "sound");
@@ -861,6 +863,7 @@ namespace SwitchAutoUpdater
                 int renamedFileTokens = ExecuteTwoPhaseFileMoves(fileTokenMoves, tokenPrefix + "filetok_");
                 if (renamedFileTokens > 0) res.Log.Add("Remapped " + renamedFileTokens + " filename slot token(s).");
 
+                if (progress != null) try { progress("Updating config.json…"); } catch { }
                 // ---- D. Two-phase token rewrite of config.json ----
                 string cfgPath = Path.Combine(modRoot, "config.json");
                 if (File.Exists(cfgPath))
@@ -899,6 +902,7 @@ namespace SwitchAutoUpdater
                 res.RenamedEffectFiles = ExecuteTwoPhaseFileMoves(effectFileMoves, tokenPrefix + "eff_");
                 if (res.RenamedEffectFiles > 0) res.Log.Add("Remapped " + res.RenamedEffectFiles + " effect file(s).");
 
+                if (progress != null) try { progress("Renaming effect and camera folders…"); } catch { }
                 // ---- F. v1.7.2: two-phase rename of effect slot directories (effect/fighter/<fighter>/**/c0X) ----
                 var effectDirMoves = new List<KeyValuePair<string, string>>();
                 string effectFighterBase = Path.Combine(modRoot, "effect", "fighter");
@@ -1004,6 +1008,7 @@ namespace SwitchAutoUpdater
                 int renamedCameraDirs = ExecuteTwoPhaseDirMoves(cameraDirMoves, tokenPrefix + "camdir_");
                 if (renamedCameraDirs > 0) res.Log.Add("Remapped " + renamedCameraDirs + " camera slot directory(ies).");
 
+                if (progress != null) try { progress("Updating name and database entries…"); } catch { }
                 // ---- G. v1.7.2/v1.7.4: plain-text slot entries in .prcxml / .xmsbt ----
                 // Real .xmsbt files are usually UTF-16LE with BOM; decode by BOM and
                 // write back in the same encoding. .prcxml slot keys are scoped to
@@ -1041,6 +1046,7 @@ namespace SwitchAutoUpdater
                     }
                 }
 
+                if (progress != null) try { progress("Remapping binary files…"); } catch { }
                 // ---- H. v1.7.3: full binary remap of .prc / .msbt (no param/message editor needed) ----
                 var binaryFiles = Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
                     .Where(f =>
@@ -1154,6 +1160,7 @@ namespace SwitchAutoUpdater
                     }
                 }
 
+                if (progress != null) try { progress("Checking for leftovers…"); } catch { }
                 // v1.7.6 safety net: warn about files whose name still carries the
                 // old slot for the moved fighter but were not renamed/patched.
                 var leftovers = new List<string>();

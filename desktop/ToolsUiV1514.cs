@@ -572,7 +572,8 @@ namespace SwitchAutoUpdater
                             if (!ConfirmV1514(win, "Swap " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " <-> " + target + "?")) return;
                             string swapTargetV168 = target;
                             RunFighterSlotWorkV168(win, "Swapping " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " \u2194 " + swapTargetV168 + "\u2026",
-                                () => FighterSlotsV1514.SwapSlots(root, fighter, ss, swapTargetV168),
+                                () => FighterSlotsV1514.SwapSlots(root, fighter, ss, swapTargetV168,
+                                    phase => { try { Dispatcher.BeginInvoke(new Action(() => SetFighterSlotProgressV168(win, true, "Swapping " + FighterSlotsV1514.DisplayName(fighter) + " " + ss + " \u2194 " + swapTargetV168 + " \u2014 " + phase))); } catch { } }),
                                 msg => { status.Text = msg; rebuild(); },
                                 ex => { status.Text = "Swap failed: " + ex.Message; });
                         });
