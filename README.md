@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.13
+
+- Fixed Fighter Slots Enable/Disable failing with "Target already exists" for mods that live in ultimate/mods but are not in the ARCropolis preset: toggling now keys off the mod's actual folder instead of preset state. If a same-named copy already exists on the other side, the mod moves with a " (2)" suffix instead of failing.
+
 ## What's new in v1.7.12
 
 - The red/busy Safely Eject button now shows a "Safely Eject?" line under the busy warning and stays clickable: confirm and it tries a Windows safe removal even while an operation runs (Windows refuses while files are open, so it cannot force an unsafe eject).

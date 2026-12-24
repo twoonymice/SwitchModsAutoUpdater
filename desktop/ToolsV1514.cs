@@ -248,6 +248,10 @@ namespace SwitchAutoUpdater
     {
         public string Fighter = "", Slot = "", ModName = "", ModPath = "", ThumbPath = "";
         public bool Enabled = true;
+        // v1.7.13: actual folder location. Enabled also requires the ARCropolis preset to
+        // include the mod, so a mod in ultimate/mods can read Enabled=false; toggling must
+        // key off the folder, not the preset, or Enable targets its own folder.
+        public bool InDisabledFolder;
     }
 
     public static class FighterSlotsV1514
@@ -321,7 +325,7 @@ namespace SwitchAutoUpdater
                         }
                         catch { }
                         foreach (var s in slots)
-                            res.Add(new FighterSlotEntryV1514 { Fighter = fighter, Slot = s, ModName = modName, ModPath = mod, Enabled = isEnabled, ThumbPath = FindThumb(mod) });
+                            res.Add(new FighterSlotEntryV1514 { Fighter = fighter, Slot = s, ModName = modName, ModPath = mod, Enabled = isEnabled, InDisabledFolder = pair[1] == "0", ThumbPath = FindThumb(mod) });
                     }
                 }
             }
@@ -420,12 +424,29 @@ namespace SwitchAutoUpdater
         {
             try
             {
+                // v1.7.13: decide from the mod's actual folder. A mod already in ultimate/mods
+                // but absent from the ARCropolis preset reads Enabled=false; "Enable" used to
+                // target its own folder and fail with "Target already exists".
+                string curParent = Path.GetDirectoryName((e.ModPath ?? "").TrimEnd('\\', '/')) ?? "";
+                bool inDisabled = string.Equals(Path.GetFileName(curParent), "disabled_mods", StringComparison.OrdinalIgnoreCase);
+                enable = inDisabled;
                 string dstParent = enable ? ModsDir(root) : DisabledDir(root);
                 Directory.CreateDirectory(dstParent);
                 string dst = Path.Combine(dstParent, e.ModName);
-                if (Directory.Exists(dst)) return "Target already exists: " + e.ModName;
+                string note = "";
+                if (Directory.Exists(dst))
+                {
+                    // A second copy with the same name already lives on the other side.
+                    int n = 2;
+                    while (Directory.Exists(dst + " (" + n + ")")) n++;
+                    dst = dst + " (" + n + ")";
+                    note = " A copy already existed there, so this one was moved as \"" + Path.GetFileName(dst) + "\".";
+                }
                 Directory.Move(e.ModPath, dst);
-                return (enable ? "Enabled " : "Disabled ") + e.ModName + ".";
+                e.ModPath = dst;
+                e.InDisabledFolder = !enable;
+                e.Enabled = enable;
+                return (enable ? "Enabled " : "Disabled ") + e.ModName + "." + note;
             }
             catch (Exception ex) { return "Could not change " + e.ModName + ": " + ex.Message; }
         }
