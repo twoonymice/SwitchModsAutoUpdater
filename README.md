@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.5
+
+- **Slot string patching fix:** `ef_<fighter>_cXX`, `se_<fighter>_cXX` and `vc_<fighter>_cXX` references are now remapped even when they end a string with no file extension (as found inside `.nro` plugins), not only before a `.` extension.
+
 ## What's new in v1.7.4
 
 - **Fighter Slot swaps now handle the files real one-slot mods actually ship** (verified against 14 real GameBanana mods): UTF-16 `.xmsbt` name files are decoded by BOM and rewritten in the same encoding, so single-slot names (`nam_chr`, `nam_stage_name`) follow the mod; `.prcxml` slot keys (`nXX_index`, `characall_label_cXX`, article/series variants) are remapped inside the moved fighter's entry only, so a full `ui_chara_db.prcxml` never touches other fighters; binary `.prcx` (and `.stdat`/`.stprm`) param patches are remapped like `.prc`. `config.json` rewriting now covers `fighter/<fighter>/cXX` keys with no intermediate folder, `trail_cXX` effect paths, and Kirby copy-cap paths, and Kirby cap folders plus `.png`/`.bftex` UI portraits are renamed on disk. If a special file mentions the old slot but its entry cannot be matched to the moved fighter, the swap now warns instead of silently leaving it behind.
