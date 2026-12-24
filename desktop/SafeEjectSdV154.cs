@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -335,7 +336,18 @@ namespace SwitchAutoUpdater
                 };
                 ejectSdBtnV154.Template = MakeEjectTemplateV155();
                 ToolTipService.SetShowOnDisabled(ejectSdBtnV154, true);
-                ejectSdBtnV154.Click += (s, e) => StartEjectSdV154();
+                ejectSdBtnV154.Click += (s, e) =>
+                {
+                    if (IsSdWriteBusyV1510 && !ejectBusyV154)
+                    {
+                        var r = MessageBox.Show(this,
+                            "An operation is still running and may be writing to the SD card.\n\nTry a Windows safe eject anyway? Windows will refuse while files are open, and if it succeeds the running operation will fail.",
+                            "Safely Eject?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                        if (r != MessageBoxResult.Yes) return;
+                        StartEjectSdV154(true);
+                    }
+                    else StartEjectSdV154();
+                };
                 // Group the label and the button in one horizontal, right-aligned row so the WrapPanel never wraps the
                 // button onto its own line (which would grow the header at narrow widths such as 1040px).
                 int idx = panel.Children.IndexOf(linkText);
@@ -403,13 +415,15 @@ namespace SwitchAutoUpdater
             ejectSdBtnV154.Visibility = Visibility.Visible;
             bool writeBusyV1510 = IsSdWriteBusyV1510;   // v1.5.10: read-only refreshes / update checks never make the eject button red
             bool active = sd && !writeBusyV1510;
-            ejectSdBtnV154.IsEnabled = active;
+            // v1.7.12: red/busy state stays clickable ("Safely Eject?" line) so a long operation
+            // can still be ended with a Windows safe removal, which refuses if files are open.
+            ejectSdBtnV154.IsEnabled = sd;
             // v1.5.6: 3 states - green (SD + idle), red warning (SD + busy), gray (no SD card).
             bool busyNow0 = writeBusyV1510;
             bool redState = sd && busyNow0;
             ejectSdBtnV154.Background = active ? EjectGreenV155 : (redState ? EjectRedV156 : EjectGrayBgV155);
             ejectSdBtnV154.Foreground = (active || redState) ? Brushes.White : EjectGrayFgV155;
-            ejectSdBtnV154.Cursor = active ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
+            ejectSdBtnV154.Cursor = sd ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
             // v1.5.6: while an SD card is connected and an operation is running, show a visible amber "do not unplug" warning.
             bool busyNow = writeBusyV1510;
             bool warn = sd && busyNow;
@@ -419,7 +433,8 @@ namespace SwitchAutoUpdater
                 {
                     ejectBusyWarnV156 = true;
                     ejectNormalTipV156 = ejectSdBtnV154.ToolTip;
-                    var tb = new TextBlock
+                    var stack = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Center };
+                    stack.Children.Add(new TextBlock
                     {
                         Text = EjectBusyWarningV156,
                         TextWrapping = TextWrapping.Wrap,
@@ -428,8 +443,17 @@ namespace SwitchAutoUpdater
                         FontWeight = FontWeights.Bold,
                         Foreground = Brushes.White,
                         MaxWidth = Math.Max(120, ejectSdBtnV154.ActualWidth - 16)
-                    };
-                    ejectSdBtnV154.Content = tb;
+                    });
+                    stack.Children.Add(new TextBlock
+                    {
+                        Text = "Safely Eject?",
+                        TextAlignment = TextAlignment.Center,
+                        FontSize = 11,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = Brushes.White,
+                        TextDecorations = System.Windows.TextDecorations.Underline
+                    });
+                    ejectSdBtnV154.Content = stack;
                     ejectSdBtnV154.ToolTip = EjectBusyTipV156;
                 }
                 ejectSdBtnV154.Foreground = Brushes.White;
@@ -447,11 +471,11 @@ namespace SwitchAutoUpdater
         const string EjectNormalLabelV156 = "\u23cf Safely Eject SD Card";
         const string EjectNormalTipV156 = "Safely eject the Switch SD card (Windows safe removal) before unplugging it or closing USB Tools in Hekate.";
         public const string EjectBusyWarningV156 = "⚠ Busy — Do Not Unplug";
-        public const string EjectBusyTipV156 = "Operation in progress — do not unplug your Switch or SD card until it finishes.";
+        public const string EjectBusyTipV156 = "Operation in progress — do not unplug your Switch or SD card until it finishes. Click Safely Eject? to try a Windows safe removal anyway; it will refuse while files are open.";
         static readonly Brush EjectRedV156 = new SolidColorBrush(Color.FromRgb(0xC9, 0x3B, 0x3B));
         static readonly Brush EjectWarnFgV156 = new SolidColorBrush(Color.FromRgb(0xF5, 0xB8, 0x3D));
-        public bool EjectBusyWarningShownForTestV156 { get { var tb = ejectSdBtnV154 != null ? ejectSdBtnV154.Content as TextBlock : null; return ejectBusyWarnV156 && tb != null && tb.IsVisible && tb.Text == EjectBusyWarningV156; } }
-        public string EjectButtonTextForTestV156 { get { if (ejectSdBtnV154 == null) return ""; var tb = ejectSdBtnV154.Content as TextBlock; return tb != null ? tb.Text : Convert.ToString(ejectSdBtnV154.Content); } }
+        public bool EjectBusyWarningShownForTestV156 { get { return ejectBusyWarnV156 && EjectButtonTextForTestV156.IndexOf(EjectBusyWarningV156, StringComparison.Ordinal) >= 0; } }
+        public string EjectButtonTextForTestV156 { get { if (ejectSdBtnV154 == null) return ""; var tb = ejectSdBtnV154.Content as TextBlock; if (tb != null) return tb.Text; var sp = ejectSdBtnV154.Content as StackPanel; if (sp != null) return string.Join(" ", sp.Children.OfType<TextBlock>().Select(x => x.Text).ToArray()); return Convert.ToString(ejectSdBtnV154.Content); } }
 
         // Called whenever the connection monitor updates the header: tracks SD -> Offline / Wi-Fi transitions.
         internal void NoteConnUiStateForEjectV154()
@@ -503,11 +527,11 @@ namespace SwitchAutoUpdater
         public bool IsSdWriteBusyForTestV1510 { get { return IsSdWriteBusyV1510; } }
         internal bool IsSdWriteBusyV1510 { get { return (busy && !scanLoading && !readOnlyBusyV168) || externalWriteV1435 || ejectBusyV154; } }   // v1.6.8: read-only script operations (Ping, Publish status, dry run) never count as SD writes
 
-        internal void StartEjectSdV154()
+        internal void StartEjectSdV154(bool forceWhileBusyV1712 = false)
         {
             if (ejectBusyV154) return;
             if (connCoreV1438 == null || connCoreV1438.State != ConnKindV1438.Sd) return;
-            if (IsSdWriteBusyV1510) return;   // v1.5.10
+            if (IsSdWriteBusyV1510 && !forceWhileBusyV1712) return;   // v1.5.10; v1.7.12: confirmed "Safely Eject?" overrides
             string root = ActiveSdRootV154();
             ejectBusyV154 = true;
             UpdateSleepGuardV159();   // v1.5.9

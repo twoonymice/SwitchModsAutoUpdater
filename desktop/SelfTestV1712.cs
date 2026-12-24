@@ -1,0 +1,294 @@
+// v1.7.12: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
+// motion, and the leftover old-slot filename safety-net warning.
+// Strictly local: temp staging folders only. NEVER touches a real Switch.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace SwitchAutoUpdater
+{
+    public static class SelfTestV1712
+    {
+        static void W(string root, string rel, string text)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            File.WriteAllText(p, text, new UTF8Encoding(false));
+        }
+
+        static string R(string root, string rel)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            return File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : null;
+        }
+
+        static bool E(string root, string rel)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            return File.Exists(p) || Directory.Exists(p);
+        }
+
+        static SlotRemapRequest Req(string fighter, string from, string to)
+        {
+            return new SlotRemapRequest { Fighter = fighter, FromSlot = from, ToSlot = to };
+        }
+
+        public static int Run(string outDir)
+        {
+            try { Directory.CreateDirectory(outDir); } catch { }
+            var log = new List<string>();
+            int passed = 0, failed = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) passed++; else failed++;
+                log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail);
+            };
+
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_v177_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                // 1. Version
+                try
+                {
+                    bool verOk = RemoteSources.AppVersion == "1.7.12" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.12.0";
+                    check("1. App version is 1.7.12 (1.7.12.0)", verOk,
+                        "AppVersion=" + RemoteSources.AppVersion);
+                }
+                catch (Exception ex) { check("1. App version is 1.7.12 (1.7.12.0)", false, ex.ToString()); }
+
+                // 2. Cheer audio + Kirby variants + config refs, one move
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_cheer");
+                    W(mod, "fighter/sonic/model/body/c40/model.numdlb", "body40");
+                    W(mod, "sound/bank/fighter/vc_sonic_c40.nus3audio", "vc40");
+                    W(mod, "sound/bank/fighter/vc_sonic_cheer_c40.nus3audio", "cheer40");
+                    W(mod, "fighter/kirby/model/copy_sonic_sphere/c40/model.numdlb", "sphere40");
+                    W(mod, "fighter/kirby/motion/copy_sonic_cap/c40/motion.bin", "capmot40");
+                    W(mod, "config.json",
+                        "{\"new-dir-files\":{\"sound/bank/fighter/vc_sonic_cheer_c40.nus3audio\":[]," +
+                        "\"fighter/kirby/model/copy_sonic_sphere/c40/model.numdlb\":[]," +
+                        "\"fighter/kirby/motion/copy_sonic_cap/c40/motion.bin\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("sonic", "c40", "c41") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    bool ok = r.Ok
+                        && E(mod, "sound/bank/fighter/vc_sonic_c41.nus3audio")
+                        && E(mod, "sound/bank/fighter/vc_sonic_cheer_c41.nus3audio")
+                        && !E(mod, "sound/bank/fighter/vc_sonic_cheer_c40.nus3audio")
+                        && E(mod, "fighter/kirby/model/copy_sonic_sphere/c41/model.numdlb")
+                        && E(mod, "fighter/kirby/motion/copy_sonic_cap/c41/motion.bin")
+                        && cfg.Contains("vc_sonic_cheer_c41") && !cfg.Contains("cheer_c40")
+                        && cfg.Contains("copy_sonic_sphere/c41") && cfg.Contains("copy_sonic_cap/c41")
+                        && r.Warnings.Count == 0;
+                    check("2. cheer audio + Kirby copy variants move", ok,
+                        "warnings=" + r.Warnings.Count + " cfg=" + cfg);
+                }
+                catch (Exception ex) { check("2. cheer audio + Kirby copy variants move", false, ex.ToString()); }
+
+                // 3. Leftover safety-net warning fires on an unrenameable old-slot file
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_left");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    W(mod, "misc/mario_c03_notes.txt", "notes");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") });
+                    bool ok = r.Ok && r.Warnings.Count == 1
+                        && r.Warnings[0].Contains("mario_c03_notes.txt");
+                    check("3. leftover old-slot filename warns", ok,
+                        "warnings=" + r.Warnings.Count + (r.Warnings.Count > 0 ? " " + r.Warnings[0] : ""));
+                }
+                catch (Exception ex) { check("3. leftover old-slot filename warns", false, ex.ToString()); }
+
+                // 4. Clean move produces no leftover warning
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_clean");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    W(mod, "sound/bank/fighter/vc_mario_cheer_c03.nus3audio", "cheer03");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") });
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "sound/bank/fighter/vc_mario_cheer_c02.nus3audio");
+                    check("4. clean move, no false warning", ok, "warnings=" + r.Warnings.Count);
+                }
+                catch (Exception ex) { check("4. clean move, no false warning", false, ex.ToString()); }
+
+                // 5. Locale-suffix audio + camera/<fighter> layout
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_locale");
+                    W(mod, "fighter/shulk/model/body/c01/model.numdlb", "body01");
+                    W(mod, "sound/bank/fighter/vc_shulk_c01+us_en.nus3audio", "vc01us");
+                    W(mod, "camera/shulk/c01/camera.bin", "cam01");
+                    W(mod, "config.json",
+                        "{\"new-dir-files\":{\"sound/bank/fighter/vc_shulk_c01+us_en.nus3audio\":[],\"camera/shulk/c01/camera.bin\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("shulk", "c01", "c02") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "sound/bank/fighter/vc_shulk_c02+us_en.nus3audio")
+                        && E(mod, "camera/shulk/c02/camera.bin")
+                        && cfg.Contains("vc_shulk_c02+us_en") && cfg.Contains("camera/shulk/c02/");
+                    check("5. locale audio + camera layout move", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg);
+                }
+                catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
+
+                // 6. v1.7.12 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_178");
+                    W(mod, "fighter/gamewatch/model/panel/c01/gray_ha_col_c01.nutexb", "tex01");
+                    W(mod, "movie/fighter/gamewatch/c01/final_01.h264", "movie01");
+                    W(mod, "fighter/gamewatch/motion/body/c01/motion_list.yml", "path: fighter/gamewatch/motion/body/c01");
+                    W(mod, "ui/param/database/ui_chara_db.prcxml",
+                        "<struct index=\"1\"><hash40 index=\"0\">fighter_kind_gamewatch</hash40>" +
+                        "<sbyte index=\"1\">n01_index</sbyte><sbyte index=\"2\">c01_index</sbyte>" +
+                        "<hash40 hash=\"characall_label_c01\">vc_narration_characall_gamewatch_c01</hash40></struct>");
+                    W(mod, "database/csk.json", "{\"color_start_index\": 1}");
+                    W(mod, "config.json", "{\"new-dir-files\":{\"fighter/gamewatch/model/panel/c01/gray_ha_col_c01.nutexb\":[],\"movie/fighter/gamewatch/c01/final_01.h264\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("gamewatch", "c01", "c02") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    string prcxml = R(mod, "ui/param/database/ui_chara_db.prcxml") ?? "";
+                    string yml = R(mod, "fighter/gamewatch/motion/body/c02/motion_list.yml") ?? "";
+                    string csk = R(mod, "database/csk.json") ?? "";
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "fighter/gamewatch/model/panel/c02/gray_ha_col_c02.nutexb")
+                        && E(mod, "movie/fighter/gamewatch/c02/final_01.h264")
+                        && cfg.Contains("gray_ha_col_c02") && cfg.Contains("movie/fighter/gamewatch/c02/")
+                        && prcxml.Contains("n02_index") && prcxml.Contains("c02_index")
+                        && prcxml.Contains("characall_label_c02") && prcxml.Contains("vc_narration_characall_gamewatch_c02")
+                        && yml.Contains("body/c02") && csk.Contains(": 2");
+                    check("6. v1.7.12 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
+                }
+                catch (Exception ex) { check("6. v1.7.12 layout batch", false, ex.ToString()); }
+
+                // 7. Progress phases reported during a swap
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_prog");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    var phases = new List<string>();
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") }, phases.Add);
+                    bool ok = r.Ok && phases.Count >= 4 && phases[phases.Count - 1].Contains("leftovers");
+                    check("7. progress phases reported", ok, "phases=" + string.Join(" | ", phases.ToArray()));
+                }
+                catch (Exception ex) { check("7. progress phases reported", false, ex.ToString()); }
+            }
+            catch (Exception ex) { check("v1.7.12 self-test crashed", false, ex.ToString()); }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+
+            // ---- 8-10. Real UI paths (v1.7.12): drag-drop, toggle, red error panel ----
+            try
+            {
+                string sd = Path.Combine(tmp, "uisd");
+                string modA = Path.Combine(sd, "ultimate", "mods", "ModA");
+                Directory.CreateDirectory(Path.Combine(modA, "fighter", "mario", "model", "body", "c00"));
+                File.WriteAllBytes(Path.Combine(modA, "fighter", "mario", "model", "body", "c00", "model.numdlb"), new byte[16]);
+                string prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                var win = new MainWindow(true);
+                win.Show();
+                var dlg = win.BuildFighterSlotsDialogV1514();
+                dlg.Show();
+                Action pump = () =>
+                {
+                    var frame = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                    Dispatcher.PushFrame(frame);
+                };
+                pump(); dlg.UpdateLayout(); pump();
+                string dropMsg = null; Exception dropErr = null; bool dropDone = false;
+                var dd = new FighterSlotDragDataV167 { Root = sd, Fighter = "mario", Slot = "c00", ModName = "ModA", ModPath = modA, Enabled = true };
+                win.RunFighterSlotWorkV168(dlg, "Moving ModA c00 -> c02",
+                    () => win.PerformFighterSlotDropV167(dlg, sd, dd, "c02", null, null, false),
+                    (string m) => { dropMsg = m; dropDone = true; },
+                    ex => { dropErr = ex; dropDone = true; });
+                for (int i = 0; i < 200 && !dropDone; i++) { pump(); Thread.Sleep(25); }
+                pump();
+                bool movedUi = File.Exists(Path.Combine(modA, "fighter", "mario", "model", "body", "c02", "model.numdlb"));
+                check("8. drag-drop UI path (async + busy guard) moves mod, no thread error",
+                    dropDone && dropErr == null && movedUi && dropMsg != null && dropMsg.StartsWith("Moved ", StringComparison.Ordinal),
+                    "done=" + dropDone + " err=" + (dropErr == null ? "none" : dropErr.Message) + " moved=" + movedUi + " msg=" + dropMsg);
+                var entry = FighterSlotsV1514.ScanAll(sd).FirstOrDefault(x => x.ModName == "ModA");
+                string togMsg = entry == null ? "no entry" : FighterSlotsV1514.SetEnabled(entry, false, sd);
+                bool toggled = !Directory.Exists(modA);
+                check("9. enable/disable toggle works after async move",
+                    entry != null && toggled, "entry=" + (entry != null) + " toggled=" + toggled + " msg=" + togMsg);
+                bool failDone = false;
+                win.RunFighterSlotWorkV168(dlg, "Moving Ghost",
+                    () => { throw new InvalidOperationException("test failure reason"); },
+                    (string m) => { failDone = true; },
+                    ex => { failDone = true; });
+                for (int i = 0; i < 200 && !failDone; i++) { pump(); Thread.Sleep(25); }
+                pump(); dlg.UpdateLayout(); pump();
+                StackPanel panel = null;
+                foreach (var sp in FindAllV1712<StackPanel>(dlg)) if (Convert.ToString(sp.Tag) == "FighterSlotProgressPanelV168") panel = sp;
+                var lbl = panel == null ? null : panel.Children.OfType<TextBlock>().FirstOrDefault();
+                var bar = panel == null ? null : panel.Children.OfType<ProgressBar>().FirstOrDefault();
+                var lblBrush = lbl == null ? null : lbl.Foreground as SolidColorBrush;
+                check("10. failed slot work leaves red progress panel with reason",
+                    failDone && panel != null && panel.Visibility == Visibility.Visible
+                    && lbl != null && lbl.Text.IndexOf("test failure reason", StringComparison.Ordinal) >= 0
+                    && lblBrush != null && lblBrush.Color.R > 200 && lblBrush.Color.G < 120
+                    && bar != null && !bar.IsIndeterminate,
+                    "panel=" + (panel != null) + " vis=" + (panel == null ? "?" : panel.Visibility.ToString())
+                    + " lbl=" + (lbl == null ? "null" : lbl.Text));
+                dlg.Close(); win.Close();
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+            }
+            catch (Exception ex) { check("8-10. UI paths", false, ex.ToString()); }
+
+            // ---- 11. Red/busy eject button stays clickable with "Safely Eject?" line ----
+            try
+            {
+                var win2 = new MainWindow(true);
+                win2.Show();
+                Action pump2 = () =>
+                {
+                    var frame = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                    Dispatcher.PushFrame(frame);
+                };
+                pump2(); win2.UpdateLayout(); pump2();
+                var eb = win2.EjectSdButtonForTestV154;
+                win2.ConnCoreForTestV1438.NoteSd("F:\\");
+                win2.ApplyConnMonitorUiForTestV1438(); pump2();
+                win2.SetBusyForTestV1438(true); pump2(); win2.UpdateLayout(); pump2();
+                string ebText = win2.EjectButtonTextForTestV156;
+                check("11. red/busy eject button enabled with Safely Eject? line",
+                    eb != null && eb.IsEnabled && ebText.IndexOf("Busy", StringComparison.Ordinal) >= 0
+                    && ebText.IndexOf("Safely Eject?", StringComparison.Ordinal) >= 0,
+                    "enabled=" + (eb != null && eb.IsEnabled) + " text=" + ebText);
+                win2.SetBusyForTestV1438(false); pump2();
+                win2.Close();
+            }
+            catch (Exception ex) { check("11. red eject Safely Eject?", false, ex.ToString()); }
+
+            log.Add("v1.7.12 self-test: " + passed + " passed, " + failed + " failed.");
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v1712.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v1711.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v173.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
+            return failed == 0 ? 0 : 1;
+        }
+        static IEnumerable<T> FindAllV1712<T>(DependencyObject root) where T : DependencyObject
+        {
+            if (root == null) yield break;
+            var hit = root as T;
+            if (hit != null) yield return hit;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+                foreach (var x in FindAllV1712<T>(VisualTreeHelper.GetChild(root, i))) yield return x;
+        }
+
+    }
+}

@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.12
+
+- The red/busy Safely Eject button now shows a "Safely Eject?" line under the busy warning and stays clickable: confirm and it tries a Windows safe removal even while an operation runs (Windows refuses while files are open, so it cannot force an unsafe eject).
+
 ## What's new in v1.7.11
 
 - In-app UI path tests now gate every release: the self-test suite drives the real drag-drop path (async runner + busy guard), the enable/disable toggle after a move, and the red error progress panel, so cross-thread UI bugs fail the build instead of reaching you.
