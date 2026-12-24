@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.14
+
+- Fighter Slots Enable/Disable is now the ARCropolis toggle for the selected profile/workspace only: it adds/removes the mod's hash40 in that preset's config and never moves the mod folder (matching the main mod list). Fixes "Target already exists" for preset-disabled mods.
+
 ## What's new in v1.7.13
 
 - Fixed Fighter Slots Enable/Disable failing with "Target already exists" for mods that live in ultimate/mods but are not in the ARCropolis preset: toggling now keys off the mod's actual folder instead of preset state. If a same-named copy already exists on the other side, the mod moves with a " (2)" suffix instead of failing.

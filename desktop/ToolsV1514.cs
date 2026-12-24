@@ -420,33 +420,51 @@ namespace SwitchAutoUpdater
                 + (errs.Count > 0 ? " Errors: " + string.Join("; ", errs.ToArray()) : "");
         }
 
+        // v1.7.14 (Eric): the slots-manager toggle is ONLY the ARCropolis toggle for the
+        // selected profile/workspace — it changes that preset's config, never moves the
+        // mod folder. (Legacy exception: a mod sitting in ultimate/disabled_mods must come
+        // back to ultimate/mods before the preset can enable it.)
         public static string SetEnabled(FighterSlotEntryV1514 e, bool enable, string root)
         {
             try
             {
-                // v1.7.13: decide from the mod's actual folder. A mod already in ultimate/mods
-                // but absent from the ARCropolis preset reads Enabled=false; "Enable" used to
-                // target its own folder and fail with "Target already exists".
-                string curParent = Path.GetDirectoryName((e.ModPath ?? "").TrimEnd('\\', '/')) ?? "";
-                bool inDisabled = string.Equals(Path.GetFileName(curParent), "disabled_mods", StringComparison.OrdinalIgnoreCase);
-                enable = inDisabled;
-                string dstParent = enable ? ModsDir(root) : DisabledDir(root);
-                Directory.CreateDirectory(dstParent);
-                string dst = Path.Combine(dstParent, e.ModName);
-                string note = "";
-                if (Directory.Exists(dst))
+                if (e.InDisabledFolder)
                 {
-                    // A second copy with the same name already lives on the other side.
-                    int n = 2;
-                    while (Directory.Exists(dst + " (" + n + ")")) n++;
-                    dst = dst + " (" + n + ")";
-                    note = " A copy already existed there, so this one was moved as \"" + Path.GetFileName(dst) + "\".";
+                    string dst = Path.Combine(ModsDir(root), e.ModName);
+                    if (Directory.Exists(dst)) return "Could not enable " + e.ModName + ": a copy already exists in ultimate/mods. Remove one copy first; nothing was changed.";
+                    Directory.Move(e.ModPath, dst);
+                    e.ModPath = dst;
+                    e.InDisabledFolder = false;
+                    e.Enabled = false;
+                    enable = true;
                 }
-                Directory.Move(e.ModPath, dst);
-                e.ModPath = dst;
-                e.InDisabledFolder = !enable;
-                e.Enabled = enable;
-                return (enable ? "Enabled " : "Disabled ") + e.ModName + "." + note;
+                var fs = new LocalSdFs(root);
+                if (ArcPresetToggleV1422.ActiveState() == null)
+                {
+                    try
+                    {
+                        var mods = Directory.Exists(ModsDir(root))
+                            ? Directory.GetDirectories(ModsDir(root)).Select(Path.GetFileName).ToList()
+                            : new List<string>();
+                        ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, mods);
+                    }
+                    catch { }
+                }
+                if (ArcPresetToggleV1422.ActiveState() == null)
+                    return "Could not change " + e.ModName + ": no ARCropolis preset is active for the selected profile/workspace. Nothing was changed.";
+                var synth = new ComponentRow
+                {
+                    Component = e.ModName,
+                    ModFolder = e.ModName,
+                    Category = "Cosmetic Mod",
+                    IsCosmeticMod = true,
+                    IsDisabled = !e.Enabled,
+                    OnSwitch = "yes",
+                    SwitchPath = "ultimate/mods/" + e.ModName
+                };
+                var res = ArcPresetToggleV1422.Run(synth, fs, new SdPushTarget(root), null);
+                if (res.Ok) e.Enabled = enable;
+                return res.Message;
             }
             catch (Exception ex) { return "Could not change " + e.ModName + ": " + ex.Message; }
         }
