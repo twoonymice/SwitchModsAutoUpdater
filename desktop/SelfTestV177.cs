@@ -1,0 +1,150 @@
+// v1.7.7: Self-tests (--test-v177) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
+// motion, and the leftover old-slot filename safety-net warning.
+// Strictly local: temp staging folders only. NEVER touches a real Switch.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace SwitchAutoUpdater
+{
+    public static class SelfTestV177
+    {
+        static void W(string root, string rel, string text)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            File.WriteAllText(p, text, new UTF8Encoding(false));
+        }
+
+        static string R(string root, string rel)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            return File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : null;
+        }
+
+        static bool E(string root, string rel)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            return File.Exists(p) || Directory.Exists(p);
+        }
+
+        static SlotRemapRequest Req(string fighter, string from, string to)
+        {
+            return new SlotRemapRequest { Fighter = fighter, FromSlot = from, ToSlot = to };
+        }
+
+        public static int Run(string outDir)
+        {
+            try { Directory.CreateDirectory(outDir); } catch { }
+            var log = new List<string>();
+            int passed = 0, failed = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) passed++; else failed++;
+                log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail);
+            };
+
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_v177_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                // 1. Version
+                try
+                {
+                    bool verOk = RemoteSources.AppVersion == "1.7.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.7.0";
+                    check("1. App version is 1.7.7 (1.7.7.0)", verOk,
+                        "AppVersion=" + RemoteSources.AppVersion);
+                }
+                catch (Exception ex) { check("1. App version is 1.7.7 (1.7.7.0)", false, ex.ToString()); }
+
+                // 2. Cheer audio + Kirby variants + config refs, one move
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_cheer");
+                    W(mod, "fighter/sonic/model/body/c40/model.numdlb", "body40");
+                    W(mod, "sound/bank/fighter/vc_sonic_c40.nus3audio", "vc40");
+                    W(mod, "sound/bank/fighter/vc_sonic_cheer_c40.nus3audio", "cheer40");
+                    W(mod, "fighter/kirby/model/copy_sonic_sphere/c40/model.numdlb", "sphere40");
+                    W(mod, "fighter/kirby/motion/copy_sonic_cap/c40/motion.bin", "capmot40");
+                    W(mod, "config.json",
+                        "{\"new-dir-files\":{\"sound/bank/fighter/vc_sonic_cheer_c40.nus3audio\":[]," +
+                        "\"fighter/kirby/model/copy_sonic_sphere/c40/model.numdlb\":[]," +
+                        "\"fighter/kirby/motion/copy_sonic_cap/c40/motion.bin\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("sonic", "c40", "c41") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    bool ok = r.Ok
+                        && E(mod, "sound/bank/fighter/vc_sonic_c41.nus3audio")
+                        && E(mod, "sound/bank/fighter/vc_sonic_cheer_c41.nus3audio")
+                        && !E(mod, "sound/bank/fighter/vc_sonic_cheer_c40.nus3audio")
+                        && E(mod, "fighter/kirby/model/copy_sonic_sphere/c41/model.numdlb")
+                        && E(mod, "fighter/kirby/motion/copy_sonic_cap/c41/motion.bin")
+                        && cfg.Contains("vc_sonic_cheer_c41") && !cfg.Contains("cheer_c40")
+                        && cfg.Contains("copy_sonic_sphere/c41") && cfg.Contains("copy_sonic_cap/c41")
+                        && r.Warnings.Count == 0;
+                    check("2. cheer audio + Kirby copy variants move", ok,
+                        "warnings=" + r.Warnings.Count + " cfg=" + cfg);
+                }
+                catch (Exception ex) { check("2. cheer audio + Kirby copy variants move", false, ex.ToString()); }
+
+                // 3. Leftover safety-net warning fires on an unrenameable old-slot file
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_left");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    W(mod, "misc/mario_c03_notes.txt", "notes");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") });
+                    bool ok = r.Ok && r.Warnings.Count == 1
+                        && r.Warnings[0].Contains("mario_c03_notes.txt");
+                    check("3. leftover old-slot filename warns", ok,
+                        "warnings=" + r.Warnings.Count + (r.Warnings.Count > 0 ? " " + r.Warnings[0] : ""));
+                }
+                catch (Exception ex) { check("3. leftover old-slot filename warns", false, ex.ToString()); }
+
+                // 4. Clean move produces no leftover warning
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_clean");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    W(mod, "sound/bank/fighter/vc_mario_cheer_c03.nus3audio", "cheer03");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") });
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "sound/bank/fighter/vc_mario_cheer_c02.nus3audio");
+                    check("4. clean move, no false warning", ok, "warnings=" + r.Warnings.Count);
+                }
+                catch (Exception ex) { check("4. clean move, no false warning", false, ex.ToString()); }
+
+                // 5. Locale-suffix audio + camera/<fighter> layout
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_locale");
+                    W(mod, "fighter/shulk/model/body/c01/model.numdlb", "body01");
+                    W(mod, "sound/bank/fighter/vc_shulk_c01+us_en.nus3audio", "vc01us");
+                    W(mod, "camera/shulk/c01/camera.bin", "cam01");
+                    W(mod, "config.json",
+                        "{\"new-dir-files\":{\"sound/bank/fighter/vc_shulk_c01+us_en.nus3audio\":[],\"camera/shulk/c01/camera.bin\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("shulk", "c01", "c02") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "sound/bank/fighter/vc_shulk_c02+us_en.nus3audio")
+                        && E(mod, "camera/shulk/c02/camera.bin")
+                        && cfg.Contains("vc_shulk_c02+us_en") && cfg.Contains("camera/shulk/c02/");
+                    check("5. locale audio + camera layout move", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg);
+                }
+                catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
+            }
+            catch (Exception ex) { check("v1.7.7 self-test crashed", false, ex.ToString()); }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+
+            log.Add("v1.7.7 self-test: " + passed + " passed, " + failed + " failed.");
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v177.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v176.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v173.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
+            return failed == 0 ? 0 : 1;
+        }
+    }
+}

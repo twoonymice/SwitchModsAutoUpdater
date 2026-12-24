@@ -526,7 +526,7 @@ namespace SwitchAutoUpdater
                 }
 
                 // Per-slot audio: sound/bank/fighter/(se|vc)_<fighter>_c0X.*
-                var mSnd = Regex.Match(low, @"^sound/bank/fighter/(?:se|vc)_([a-z0-9_]+)_(c\d{2,3})\.");
+                var mSnd = Regex.Match(low, @"^sound/bank/fighter/(?:se|vc)_([a-z0-9_]+)_(c\d{2,3})(?:\+[a-z_]+)?\.");
                 if (mSnd.Success)
                 {
                     string sndFighter = mSnd.Groups[1].Value;
@@ -814,7 +814,7 @@ namespace SwitchAutoUpdater
                     foreach (var file in Directory.GetFiles(soundFighterDir, "*", SearchOption.AllDirectories))
                     {
                         string name = Path.GetFileName(file);
-                        var m = Regex.Match(name, @"^((?:se|vc)_([a-z0-9_]+)_)(c\d{2,3})(\..+)$", RegexOptions.IgnoreCase);
+                        var m = Regex.Match(name, @"^((?:se|vc)_([a-z0-9_]+)_)(c\d{2,3})((?:\+[a-z_]+)?\..+)$", RegexOptions.IgnoreCase);
                         if (!m.Success) continue;
                         string fighter = m.Groups[2].Value.ToLowerInvariant();
                         Dictionary<string, string> fMap;
@@ -927,6 +927,24 @@ namespace SwitchAutoUpdater
                     foreach (var kv in byFighter)
                     {
                         string fDir = Path.Combine(cameraFighterBase, kv.Key);
+                        if (!Directory.Exists(fDir)) continue;
+                        foreach (var d in Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
+                            .OrderByDescending(d => d.Length))
+                        {
+                            string toSlot;
+                            if (!kv.Value.TryGetValue(Path.GetFileName(d), out toSlot)) continue;
+                            cameraDirMoves.Add(new KeyValuePair<string, string>(d,
+                                Path.Combine(Path.GetDirectoryName(d), toSlot)));
+                        }
+                    }
+                }
+                // v1.7.7: camera/<fighter>/cXX layout (no fighter/ segment)
+                string cameraBase = Path.Combine(modRoot, "camera");
+                if (Directory.Exists(cameraBase))
+                {
+                    foreach (var kv in byFighter)
+                    {
+                        string fDir = Path.Combine(cameraBase, kv.Key);
                         if (!Directory.Exists(fDir)) continue;
                         foreach (var d in Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
                             .OrderByDescending(d => d.Length))
@@ -1189,8 +1207,12 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, trailPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match (se|vc)_<fighter>_<cXX>.
-                string audioPattern = @"((?:se|vc)_" + fEsc + @"(?:_cheer)?_)" + sEsc + @"(?=[.\s""'<]|$)";
+                string audioPattern = @"((?:se|vc)_" + fEsc + @"(?:_cheer)?_)" + sEsc + @"(?=[+.\s""'<]|$)";
                 result = Regex.Replace(result, audioPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
+
+                // v1.7.7: camera/(fighter/)?<fighter>/.../<cXX> path references
+                string cameraPattern = @"(?<![A-Za-z0-9_])(camera(?:\\/|/)(?:fighter(?:\\/|/))?" + fEsc + @"(?:\\/|/)(?:[^""]*?(?:\\/|/))?)" + sEsc + @"(?=(?:\\/|/|""|$))";
+                result = Regex.Replace(result, cameraPattern, "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match chara_<n>_<fighter>_<XX>.(bntx|nutexb)
                 string uiPattern = @"(chara_\d+_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"(?=\.(?:bntx|nutexb|png|bftex))";
@@ -1244,7 +1266,7 @@ namespace SwitchAutoUpdater
                 result = Regex.Replace(result, @"\b(ui_chara_" + fEsc + @"_)" + Regex.Escape(fromNum) + @"\b", "$1" + numTok, RegexOptions.IgnoreCase);
 
                 // v1.7.4: (se|vc)_<fighter>_<cXX> audio names (may end the string, e.g. in .nro)
-                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])((?:se|vc)_" + fEsc + @"(?:_cheer)?_)" + sEsc + @"(?=[.\s""'<]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
+                result = Regex.Replace(result, @"(?<![A-Za-z0-9_])((?:se|vc)_" + fEsc + @"(?:_cheer)?_)" + sEsc + @"(?=[+.\s""'<]|$)", "$1" + slotTok, RegexOptions.IgnoreCase);
 
                 // Match <fighter>_<cXX> and <cXX>_<fighter> tokens
                 result = Regex.Replace(result, @"\b(" + fEsc + @"_)" + sEsc + @"\b", "$1" + slotTok, RegexOptions.IgnoreCase);

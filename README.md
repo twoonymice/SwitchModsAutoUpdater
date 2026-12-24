@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.7
+
+- Fighter Slot swaps now move locale-suffix voice files (`vc_<fighter>_cXX+us_en.nus3audio`) and the `camera/<fighter>/cXX` layout (no `fighter/` segment), in folders and `config.json`. Both were found by re-testing 64 real mods after v1.7.6.
+
 ## What's new in v1.7.6
 
 - Fighter Slot swaps now move crowd-cheer audio (`vc_<fighter>_cheer_cXX`) with the rest of the voice files — found by testing 50 more real mods.
