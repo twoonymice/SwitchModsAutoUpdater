@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.11
+
+- In-app UI path tests now gate every release: the self-test suite drives the real drag-drop path (async runner + busy guard), the enable/disable toggle after a move, and the red error progress panel, so cross-thread UI bugs fail the build instead of reaching you.
+
 ## What's new in v1.7.10
 
 - Fixed Fighter Slots drag-and-drop failing with "The calling thread cannot access this object because a different thread owns it": busy-state UI updates from the background move/swap thread are now marshaled to the UI thread. This also fixes mod enable/disable toggles appearing dead after a failed move (busy state was left stuck). Slot move/swap errors and warnings now show in prominent red bold text, and the progress bar itself turns solid red with the reason instead of disappearing on failure.
