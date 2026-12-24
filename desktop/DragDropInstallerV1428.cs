@@ -994,6 +994,7 @@ namespace SwitchAutoUpdater
                 {
                     updateOverlayCopyV166(e);
                     e.Effects = DragDropEffects.Copy;
+                    try { if (dragDropOverlayV1428 != null) dragDropOverlayV1428.Cursor = DragCursorHelperV170.GetDraggingCursor(); } catch { }
                     e.Handled = true;
                     lastDragOverUtcV152 = DateTime.UtcNow;
                     SetDragDropOverlayVisibleV1428(true);

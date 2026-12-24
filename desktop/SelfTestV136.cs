@@ -202,11 +202,11 @@ namespace SwitchAutoUpdater
                 var win = new MainWindow();
                 win.SwitchPageForTest(true);
                 win.ApplyStarterCtaForTest(missingCore);
-                bool smashMissing = win.PrimaryCtaTextForTest.StartsWith("Install Smash Starter Essentials") && win.ManualPushTextForTest == "Offline Push (Smash Essentials)";
+                bool smashMissing = win.PrimaryCtaTextForTest.StartsWith("Push Smash Updates to Switch") && win.ManualPushTextForTest == "Offline Push";   // Smasher Essentials Kit: some core essentials detected (3 of 5 missing) -> normal buttons
                 string cta1 = win.PrimaryCtaTextForTest, man1 = win.ManualPushTextForTest;
                 win.ApplyStarterCtaForTest(miss2);
                 bool smashFull = win.PrimaryCtaTextForTest.StartsWith("Push Smash Updates to Switch") && win.ManualPushTextForTest == "Offline Push";
-                check("7b. Smash page: missing core essentials -> 'Install Smash Starter Essentials (N missing)' + 'Offline Push (Smash Essentials)'; all core installed -> normal buttons",
+                check("7b. Smash page: some core essentials missing but others detected -> normal 'Push Smash Updates to Switch' + 'Offline Push' (Smasher Essentials Kit only when none detected); all core installed -> normal buttons",
                     smashMissing && miss2.Count == 0 && smashFull, "missing='" + cta1 + "'/'" + man1 + "' full='" + win.PrimaryCtaTextForTest + "'/'" + win.ManualPushTextForTest + "' miss2=" + miss2.Count);
                 win.Close();
 

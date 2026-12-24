@@ -44,6 +44,8 @@ namespace SwitchAutoUpdater
             TestV168CloseWarningOnlyDuringWrites(Path.Combine(tmp, "v168_close"));
             TestV169RememberLastFighter(Path.Combine(tmp, "v169_last_fighter"));
             TestV169GitHubEtagCache(Path.Combine(tmp, "v169_github_etag"));
+            TestSmasherEssentialsKit(Path.Combine(tmp, "smasher_essentials_kit"));   // Checks 62-64
+            TestV1610StarterEssentialsRedesign(Path.Combine(tmp, "v1610_starter"));   // Checks 65-68 (Starter Essentials Kit redesign from c91e942)
         }
 
         // Check 32: 6-Tab Settings + Create emuMMC Walkthrough + SD Health Check emuMMC Guide button
@@ -1767,6 +1769,680 @@ namespace SwitchAutoUpdater
                 GitHubApiCacheV169.TransportForTest = prevTransport;
                 GitHubApiCacheV169.OverridePathForTest = prevPath;
                 GitHubApiCacheV169.ResetMemoryForTest();
+            }
+
+            // Check 52: v1.7.0 Colored Fighter Slot toggle (green when enabled, muted crimson when disabled)
+            try
+            {
+                var btnOn = new Button { Content = "Disable" };
+                var btnOff = new Button { Content = "Enable" };
+                MainWindow.StyleFighterSlotToggleV170(btnOn, true);
+                MainWindow.StyleFighterSlotToggleV170(btnOff, false);
+                var bgOn = btnOn.Background as SolidColorBrush;
+                var bgOff = btnOff.Background as SolidColorBrush;
+                bool tagsOk = Equals(btnOn.Tag, "FighterSlotToggleEnabledV170") && Equals(btnOff.Tag, "FighterSlotToggleDisabledV170");
+                bool colorsOk = bgOn != null && bgOff != null && bgOn.Color.G > bgOn.Color.R && bgOff.Color.R > bgOff.Color.G && bgOn.Color != bgOff.Color;
+                check("52. v1.7.0 Colored Fighter Slot toggle: enabled slot toggle styled vibrant green (FighterSlotToggleEnabledV170) and disabled slot toggle styled muted crimson (FighterSlotToggleDisabledV170)",
+                    tagsOk && colorsOk, "tags=" + tagsOk + " colors=" + colorsOk);
+            }
+            catch (Exception ex) { check("52. v1.7.0 Colored Fighter Slot toggle", false, ex.ToString()); }
+
+            // Check 53: v1.7.0 Music Tracks list thumbnails + click-to-preview via ModThumbnailsV161.AttachPreview
+            try
+            {
+                string mdir = Path.Combine(tmp, "v170_music_thumb_mod");
+                Directory.CreateDirectory(mdir);
+                WriteTinyPngV170(Path.Combine(mdir, "preview.png"), 64, 36);
+                var box = ModThumbnailsV161.MakeBox(mdir, "TestMusicMod", 40, 28, "♪", "MusicTrackThumbV170", true, "battlefield", null);
+                ModThumbnailsV161.AttachPreview(box, null, "Test Music Track");
+                var extracted = ModThumbnailsV161.ExtractImageSource(box);
+                bool hasHover = false;
+                var g = box.Child as Grid;
+                if (g != null) foreach (var ch in g.Children) { var fe = ch as FrameworkElement; if (fe != null && Equals(fe.Tag, "ModThumbPreviewHoverV170")) hasHover = true; }
+                bool tipOk = (box.ToolTip as string ?? "").IndexOf("click to preview", StringComparison.OrdinalIgnoreCase) >= 0;
+                check("53. v1.7.0 Music Track & shared thumbnails: MakeBox resolves preview image without file locks and AttachPreview adds hover eye overlay + click-to-preview cursor/tooltip",
+                    extracted != null && hasHover && tipOk && box.Cursor == System.Windows.Input.Cursors.Hand,
+                    "img=" + (extracted != null) + " hover=" + hasHover + " tip=" + tipOk);
+            }
+            catch (Exception ex) { check("53. v1.7.0 Music Track & shared thumbnails", false, ex.ToString()); }
+
+            // Check 54: v1.7.0 Details button visibility on Installed column (installed Smash cosmetic mods only)
+            try
+            {
+                var rSmashInst = new ComponentRow { Component = "Cloud Skin", IsCosmeticMod = true, Installed = "1.2.0" };
+                var rSmashMissing = new ComponentRow { Component = "Cloud Skin 2", IsCosmeticMod = true, Installed = "Not installed" };
+                var rSwitch = new ComponentRow { Component = "Atmosphere", IsCosmeticMod = false, Installed = "1.8.0" };
+                bool visOk = rSmashInst.ShowDetailsButtonV170 && !rSmashMissing.ShowDetailsButtonV170 && !rSwitch.ShowDetailsButtonV170;
+                check("54. v1.7.0 Details button on Installed column: ShowDetailsButtonV170 is true only for installed Smash cosmetic mods (hidden for uninstalled or Switch rows)",
+                    visOk, "smashInst=" + rSmashInst.ShowDetailsButtonV170 + " missing=" + rSmashMissing.ShowDetailsButtonV170 + " switch=" + rSwitch.ShowDetailsButtonV170);
+            }
+            catch (Exception ex) { check("54. v1.7.0 Details button on Installed column", false, ex.ToString()); }
+
+            // Check 55: v1.7.0 Smash Mod Details dialog: ARCropolis info.toml default, character render + GameBanana fallback with loading bar, and "No description found."
+            var prevGbHook = SmashModDetailsLoaderV170.FetchGbProfileHookForTest;
+            var prevRenderHook = SmashModDetailsLoaderV170.FetchRenderArtHookForTest;
+            int prevDelay = SmashModDetailsLoaderV170.FetchDelayMsForTest;
+            bool prevNonModal = SmashModDetailsDialogV170.NonModalForTest;
+            try
+            {
+                SmashModDetailsDialogV170.NonModalForTest = true;
+                // Case A: mod with ARCropolis info.toml + preview.png
+                string arcDir = Path.Combine(tmp, "v170_details_arc");
+                Directory.CreateDirectory(arcDir);
+                WriteTinyPngV170(Path.Combine(arcDir, "preview.png"), 80, 80);
+                File.WriteAllText(Path.Combine(arcDir, "info.toml"), "display_name = \"Galaxy Cloud\"\nauthors = \"Moony\"\nversion = \"2.0\"\ncategory = \"Fighter\"\ndescription = \"ARCropolis custom description\"\n");
+                var rowA = new ComponentRow { Component = "Galaxy Cloud", IsCosmeticMod = true, Installed = "2.0" };
+                var dlgA = new SmashModDetailsDialogV170(null, arcDir, rowA, null);
+                bool arcOk = dlgA.DataForTest.HasArcMetadata && dlgA.DataForTest.DescriptionSource == "arcropolis"
+                    && dlgA.DescriptionTextForTest.Text == "ARCropolis custom description" && dlgA.ThumbImageForTest.Source != null
+                    && dlgA.MetadataPanelForTest.Visibility == Visibility.Visible && dlgA.SoundsPanelForTest.Visibility == Visibility.Collapsed;
+                dlgA.Close();
+
+                // Case B: mod without info.toml -> character render art + GameBanana fallback + loading indicator
+                string fbDir = Path.Combine(tmp, "v170_details_fb");
+                Directory.CreateDirectory(Path.Combine(fbDir, "fighter", "cloud", "model", "body", "c00"));
+                string dummyPng = Path.Combine(tmp, "v170_dummy_render.png");
+                WriteTinyPngV170(dummyPng, 64, 64);
+                var dummyBmp = ModThumbnailsV161.LoadNoLock(dummyPng);
+                SmashModDetailsLoaderV170.FetchRenderArtHookForTest = codename => string.Equals(codename, "cloud", StringComparison.OrdinalIgnoreCase) ? dummyBmp : null;
+                SmashModDetailsLoaderV170.FetchGbProfileHookForTest = id => new GbModProfile { ModId = id, Description = "<p>Fallback <b>GameBanana</b> description!</p>", Author = "GBAuthor" };
+                SmashModDetailsLoaderV170.FetchDelayMsForTest = 60;
+                var rowB = new ComponentRow { Component = "NoToml Cloud", IsCosmeticMod = true, Installed = "Installed", GameBananaId = "123456" };
+                var dlgB = new SmashModDetailsDialogV170(null, fbDir, rowB, null);
+                bool loadingShown = dlgB.LoadingPanelForTest.Visibility == Visibility.Visible && dlgB.LoadingBarForTest.IsIndeterminate;
+                if (dlgB.FallbackLoadTaskForTest != null) dlgB.FallbackLoadTaskForTest.Wait(3000);
+                // v1.7.0: the fallback result is applied on the dispatcher after the worker finishes; pump until it is applied (max 5 s)
+                // instead of a single frame, which could run before the worker posted its UI update on a busy machine.
+                var sw55 = System.Diagnostics.Stopwatch.StartNew();
+                while (true)
+                {
+                    var frame55 = new System.Windows.Threading.DispatcherFrame();
+                    dlgB.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { frame55.Continue = false; }));
+                    System.Windows.Threading.Dispatcher.PushFrame(frame55);
+                    bool applied55 = dlgB.DataForTest.DescriptionSource == "gamebanana" && dlgB.LoadingPanelForTest.Visibility == Visibility.Collapsed;
+                    if (applied55 || sw55.ElapsedMilliseconds > 5000) break;
+                    System.Threading.Thread.Sleep(25);
+                }
+                bool fbOk = loadingShown && dlgB.DataForTest.DescriptionSource == "gamebanana"
+                    && dlgB.DescriptionTextForTest.Text.IndexOf("Fallback GameBanana description!", StringComparison.OrdinalIgnoreCase) >= 0
+                    && dlgB.ThumbImageForTest.Source != null
+                    && dlgB.ThumbSourceTextForTest.Text.IndexOf("Character render art", StringComparison.OrdinalIgnoreCase) >= 0
+                    && dlgB.LoadingPanelForTest.Visibility == Visibility.Collapsed;
+                dlgB.Close();
+
+                // Case C: mod with neither ARCropolis nor GameBanana description -> "No description found."
+                string emptyDir = Path.Combine(tmp, "v170_details_empty");
+                Directory.CreateDirectory(emptyDir);
+                var rowC = new ComponentRow { Component = "Bare Mod", IsCosmeticMod = true, Installed = "Installed" };
+                var dlgC = new SmashModDetailsDialogV170(null, emptyDir, rowC, null);
+                bool noneOk = dlgC.DataForTest.DescriptionSource == "none" && dlgC.DescriptionTextForTest.Text == SmashModDetailsDataV170.NoDescriptionFoundMessage;
+                dlgC.Close();
+
+                check("55. v1.7.0 Smash Mod Details metadata & fallbacks: defaults to ARCropolis info.toml, falls back to character render art + GameBanana description with indeterminate loading bar, and shows 'No description found.' when none exists",
+                    arcOk && fbOk && noneOk, "arc=" + arcOk + " fb=" + fbOk + " none=" + noneOk);
+            }
+            catch (Exception ex) { check("55. v1.7.0 Smash Mod Details metadata & fallbacks", false, ex.ToString()); }
+            finally
+            {
+                SmashModDetailsLoaderV170.FetchGbProfileHookForTest = prevGbHook;
+                SmashModDetailsLoaderV170.FetchRenderArtHookForTest = prevRenderHook;
+                SmashModDetailsLoaderV170.FetchDelayMsForTest = prevDelay;
+                SmashModDetailsDialogV170.NonModalForTest = prevNonModal;
+            }
+
+            // Check 56: v1.7.0 Smash Mod Details Sounds view: tabbed Music & Sound Effects lists + stage preview + integrated media player
+            try
+            {
+                string sndDir = Path.Combine(tmp, "v170_details_sounds");
+                Directory.CreateDirectory(Path.Combine(sndDir, "sound", "bank", "bgm"));
+                Directory.CreateDirectory(Path.Combine(sndDir, "sound", "bank", "fighter"));
+                Directory.CreateDirectory(Path.Combine(sndDir, "sound", "bank", "fighter_voice"));
+                File.WriteAllBytes(Path.Combine(sndDir, "sound", "bank", "bgm", "bgm_crs01_battlefield.nus3audio"), new byte[] { 0x4E, 0x55, 0x53, 0x33 });
+                File.WriteAllBytes(Path.Combine(sndDir, "sound", "bank", "fighter", "se_cloud_c00.nus3audio"), new byte[] { 0x4E, 0x55, 0x53, 0x33 });
+                File.WriteAllBytes(Path.Combine(sndDir, "sound", "bank", "fighter_voice", "vc_cloud_c00.nus3audio"), new byte[] { 0x4E, 0x55, 0x53, 0x33 });
+
+                var scanned = SmashModSoundScannerV170.Scan(sndDir);
+                int musCount = scanned.Count(x => x.Kind == "Music");
+                int sfxCount = scanned.Count(x => x.Kind == "Sfx");
+                var rowS = new ComponentRow { Component = "Audio Mod", IsCosmeticMod = true, Installed = "Installed" };
+                var dlgS = new SmashModDetailsDialogV170(null, sndDir, rowS, null);
+                dlgS.SwitchView(true);
+                bool uiOk = dlgS.SoundsPanelForTest.Visibility == Visibility.Visible
+                    && dlgS.MetadataPanelForTest.Visibility == Visibility.Collapsed
+                    && dlgS.SoundsTabControlForTest.Items.Count == 2
+                    && dlgS.MusicListForTest.Items.Count == 1
+                    && dlgS.SfxListForTest.Items.Count == 2
+                    && dlgS.MediaPlayerForTest != null && dlgS.MediaPlayerForTest.Bar != null;
+                dlgS.Close();
+
+                check("56. v1.7.0 Smash Mod Details Sounds view: categorizes BGM vs Fighter/Voice SFX into tabbed lists with integrated MusicPreviewPlayerV161",
+                    musCount == 1 && sfxCount == 2 && uiOk, "mus=" + musCount + " sfx=" + sfxCount + " ui=" + uiOk);
+            }
+            catch (Exception ex) { check("56. v1.7.0 Smash Mod Details Sounds view", false, ex.ToString()); }
+
+            // Check 57: v1.7.0 Dragging cursor icon + ImageLightbox aspect-ratio-tracing panel enclosure
+            try
+            {
+                byte[] curBytes = DragCursorHelperV170.BuildGrabbingHandCur();
+                bool curHeaderOk = curBytes != null && curBytes.Length > 100 && curBytes[0] == 0 && curBytes[2] == 2 && curBytes[4] == 1;
+                var dragCur = DragCursorHelperV170.GetDraggingCursor();
+
+                // Portrait (9:16), Square (1:1), Ultrawide (21:9) inside 1000x700 window
+                var pSz = ImageLightbox.ComputeEnclosureSize(900, 1600, 1000, 700, 14, 58);
+                var sSz = ImageLightbox.ComputeEnclosureSize(512, 512, 1000, 700, 14, 58);
+                var wSz = ImageLightbox.ComputeEnclosureSize(2100, 900, 1000, 700, 14, 58);
+                bool pRatioOk = Math.Abs((pSz.ImageWidth / pSz.ImageHeight) - (9.0 / 16.0)) < 0.02 && pSz.FrameWidth <= 1000 && pSz.FrameHeight <= 700 && pSz.FrameWidth < 500;
+                bool sRatioOk = Math.Abs((sSz.ImageWidth / sSz.ImageHeight) - 1.0) < 0.02 && sSz.FrameWidth <= 1000 && sSz.FrameHeight <= 700;
+                bool wRatioOk = Math.Abs((wSz.ImageWidth / wSz.ImageHeight) - (21.0 / 9.0)) < 0.02 && wSz.FrameWidth <= 1000 && wSz.FrameHeight <= 700 && wSz.FrameHeight < 550;
+
+                check("57. v1.7.0 Dragging cursor & aspect-ratio picture preview enclosure: custom grabbing .cur cursor builds cleanly and ImageLightbox enclosure tightly traces portrait/square/ultrawide aspect ratios while fitting in window",
+                    curHeaderOk && dragCur != null && pRatioOk && sRatioOk && wRatioOk,
+                    "cur=" + curHeaderOk + " p=" + pRatioOk + " s=" + sRatioOk + " w=" + wRatioOk);
+            }
+            catch (Exception ex) { check("57. v1.7.0 Dragging cursor & aspect-ratio enclosure", false, ex.ToString()); }
+
+            // Check 58: v1.7.0 clicking outside the ImageLightbox frame closes the preview; clicks inside the frame do not.
+            bool prevLbNonModal = ImageLightbox.NonModalForTest;
+            try
+            {
+                ImageLightbox.NonModalForTest = true;
+                string png58 = Path.Combine(tmp, "v170_lightbox.png");
+                WriteTinyPngV170(png58, 90, 160);
+                var bmp58 = ModThumbnailsV161.LoadNoLock(png58);
+                var lb1 = ImageLightbox.Show(null, "Portrait preview", "", bmp58);
+                lb1.ClickImageForTest();
+                bool imageKeepsOpen = lb1.CloseReason == null;
+                lb1.ClickFrameForTest();
+                bool frameKeepsOpen = lb1.CloseReason == null;
+                lb1.ClickBackdropForTest();
+                bool backdropCloses = lb1.CloseReason == "backdrop";
+                var lb2 = ImageLightbox.Show(null, "Portrait preview", "", bmp58);
+                lb2.ClickCloseButtonForTest();
+                bool xCloses = lb2.CloseReason == "x";
+                check("58. v1.7.0 picture preview outside-click close: clicking the dimmed backdrop outside the aspect-ratio frame closes ImageLightboxDialog; clicking the image or the frame chrome inside the enclosure keeps it open; the close button still closes it",
+                    imageKeepsOpen && frameKeepsOpen && backdropCloses && xCloses,
+                    "img=" + imageKeepsOpen + " frame=" + frameKeepsOpen + " backdrop=" + backdropCloses + " x=" + xCloses);
+            }
+            catch (Exception ex) { check("58. v1.7.0 picture preview outside-click close", false, ex.ToString()); }
+            finally { ImageLightbox.NonModalForTest = prevLbNonModal; }
+
+            // Check 59: v1.7.0 Help dropdown replaces Tools dropdown; remaining tools kept under More Tools.
+            MainWindow hw59 = null;
+            string prevRoot59 = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                hw59 = new MainWindow(true);
+                Hide(hw59); hw59.Show(); Pump(hw59);
+                MainWindow.ToolRootOverrideForTestV1514 = tmp;
+                var hb = hw59.ToolsButtonForTestV1514;
+                bool labelOk = hb != null && Convert.ToString(hb.Content) == "Help ▾";
+                var hm = hw59.BuildHelpContextMenuV170();
+                var top = hm.Items.OfType<MenuItem>().ToList();
+                var topHeaders = top.Select(m => Convert.ToString(m.Header)).ToList();
+                bool orderOk = topHeaders.Count == 5 && topHeaders[0].StartsWith("Crash Logs") && topHeaders[1] == "Power user diagnostics"
+                    && topHeaders[2].StartsWith("Troubleshoot") && topHeaders[3].StartsWith("Feedback") && topHeaders[4].StartsWith("More Tools");
+                var diag = top.FirstOrDefault(m => Convert.ToString(m.Header) == "Power user diagnostics");
+                bool diagOk = diag != null && diag.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("Copy Privacy-Redacted Support Report"))
+                    && diag.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("emuMMC exosphere.ini"));
+                var more = top.FirstOrDefault(m => (Convert.ToString(m.Header) ?? "").StartsWith("More Tools"));
+                bool moreOk = more != null && MenuContainsV167(more.Items, "Fighter Slots (c00–c07+)") && MenuContainsV167(more.Items, "SD Storage")
+                    && MenuContainsV167(more.Items, "SD Health Check") && MenuContainsV167(more.Items, "RCM Dongle") && MenuContainsV167(more.Items, "Smash Music Tracks")
+                    && MenuContainsV167(more.Items, "Minimize to System Tray") && !more.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("Crash Logs") || Convert.ToString(m.Header).StartsWith("Troubleshoot"));
+                check("59. v1.7.0 Help dropdown: toolbar button reads 'Help ▾' and opens Crash Logs, Power user diagnostics (support report, profiles, emuMMC auditor), Troubleshoot and Feedback; all other former Tools items stay reachable under 'More Tools ▸'",
+                    labelOk && orderOk && diagOk && moreOk, "label=" + labelOk + " order=" + orderOk + " [" + string.Join(" | ", topHeaders.ToArray()) + "] diag=" + diagOk + " more=" + moreOk);
+            }
+            catch (Exception ex) { check("59. v1.7.0 Help dropdown", false, ex.ToString()); }
+            finally { MainWindow.ToolRootOverrideForTestV1514 = prevRoot59; if (hw59 != null) try { hw59.Close(); } catch { } }
+
+            // Check 60: v1.7.0 Feedback dialog: validation, local aggregation, GitHub issue URL labels, optional API path, redaction.
+            string prevStore = FeedbackStoreV170.OverridePathForTest;
+            var prevTok = FeedbackStoreV170.TokenProviderForTest;
+            var prevApi = FeedbackStoreV170.ApiPostHookForTest;
+            var prevOpen = FeedbackStoreV170.OpenUrlHookForTest;
+            bool prevClip = FeedbackStoreV170.DisableClipboardForTest;
+            try
+            {
+                string store = Path.Combine(tmp, "v170_feedback", "feedback_submissions.json");
+                FeedbackStoreV170.OverridePathForTest = store;
+                FeedbackStoreV170.DisableClipboardForTest = true;
+                var opened = new List<string>();
+                FeedbackStoreV170.OpenUrlHookForTest = u => opened.Add(u);
+                FeedbackStoreV170.TokenProviderForTest = () => "";
+
+                var fd = new FeedbackDialogV170(null);
+                fd.TitleBox.Text = ""; fd.DescriptionBox.Text = "";
+                bool emptyRejected = fd.Submit(true) == null && !File.Exists(store) && opened.Count == 0;
+                fd.TitleBox.Text = "Crash on launch"; fd.DescriptionBox.Text = "short";
+                bool shortRejected = fd.Submit(true) == null && opened.Count == 0;
+
+                fd.CategoryBox.SelectedIndex = 0;
+                fd.TitleBox.Text = "Crash on launch";
+                fd.DescriptionBox.Text = "The app closes right after connecting. password=hunter2 in C:\\Users\\someone\\notes.txt";
+                fd.IncludeEnvCheck.IsChecked = true;
+                var e1 = fd.Submit(true);
+                bool bugOk = e1 != null && opened.Count == 1 && opened[0].StartsWith("https://github.com/twoonymice/SwitchModsAutoUpdater/issues/new?")
+                    && opened[0].Contains("labels=bug") && e1.SendStatus == "opened_github_url";
+                string decoded1 = Uri.UnescapeDataString(opened.Count > 0 ? opened[0] : "");
+                bool redacted = decoded1.IndexOf("hunter2", StringComparison.Ordinal) < 0 && decoded1.IndexOf("someone", StringComparison.OrdinalIgnoreCase) < 0;
+                bool envOk = decoded1.Contains("App version: " + RemoteSources.AppVersion) && decoded1.IndexOf("Users", StringComparison.OrdinalIgnoreCase) < 0;
+
+                fd.CategoryBox.SelectedIndex = 1;
+                fd.TitleBox.Text = "Dark theme option";
+                fd.DescriptionBox.Text = "Please add a lighter accent color option for the Smash Mods page.";
+                fd.IncludeEnvCheck.IsChecked = false;
+                var e2 = fd.Submit(false);
+                var saved = FeedbackStoreV170.Load();
+                bool aggOk = e2 != null && saved.Count == 2 && saved[0].Category == "bug" && saved[1].Category == "enhancement" && opened.Count == 1 && e2.SendStatus == "saved";
+                string featUrl = FeedbackStoreV170.NewIssueUrl(e2);
+                bool featOk = featUrl.Contains("labels=enhancement") && Uri.UnescapeDataString(featUrl).Contains("[Feature] Dark theme option");
+
+                // Optional direct API path with a user-configured token (mock transport, nothing sent).
+                string postedJson = null;
+                FeedbackStoreV170.TokenProviderForTest = () => "test-token-value";
+                FeedbackStoreV170.ApiPostHookForTest = (json, tok) => { postedJson = json; return "https://github.com/twoonymice/SwitchModsAutoUpdater/issues/99"; };
+                fd.CategoryBox.SelectedIndex = 0;
+                fd.TitleBox.Text = "Music preview silent";
+                fd.DescriptionBox.Text = "Double-clicking a music track does not start playback.";
+                var e3 = fd.Submit(true);
+                if (fd.SubmitTaskForTest != null) fd.SubmitTaskForTest.Wait(3000);
+                Pump(fd);
+                // v1.7.0: the API result is recorded on the dispatcher after the worker finishes; keep pumping until it is saved (max 5 s).
+                var sw60 = System.Diagnostics.Stopwatch.StartNew();
+                while (sw60.ElapsedMilliseconds < 5000 && !(e3 != null && e3.SendStatus == "submitted_api"))
+                {
+                    Pump(fd);
+                    System.Threading.Thread.Sleep(25);
+                }
+                var saved3 = FeedbackStoreV170.Load();
+                bool apiOk = e3 != null && postedJson != null && postedJson.Contains("\"bug\"") && opened.Count == 1
+                    && saved3.Count == 3 && saved3[2].SendStatus == "submitted_api" && saved3[2].IssueUrl.EndsWith("/issues/99");
+                bool noTokenStored = !File.ReadAllText(store).Contains("test-token-value");
+                string summary = FeedbackStoreV170.AggregatedSummary();
+                bool summaryOk = summary.Contains("3 submission(s)") && summary.Contains("Dark theme option");
+                fd.Close();
+
+                check("60. v1.7.0 Feedback: empty/short input rejected; submissions aggregate in feedback_submissions.json; Submit opens pre-filled GitHub new-issue URL with label bug / enhancement; optional configured token posts via Issues API (mock) and is never stored; passwords, tokens and personal paths are redacted; summary lists all submissions",
+                    emptyRejected && shortRejected && bugOk && redacted && envOk && aggOk && featOk && apiOk && noTokenStored && summaryOk,
+                    "empty=" + emptyRejected + " short=" + shortRejected + " bug=" + bugOk + " redacted=" + redacted + " env=" + envOk + " agg=" + aggOk + " feat=" + featOk + " api=" + apiOk + " noTok=" + noTokenStored + " sum=" + summaryOk);
+            }
+            catch (Exception ex) { check("60. v1.7.0 Feedback", false, ex.ToString()); }
+            finally
+            {
+                FeedbackStoreV170.OverridePathForTest = prevStore;
+                FeedbackStoreV170.TokenProviderForTest = prevTok;
+                FeedbackStoreV170.ApiPostHookForTest = prevApi;
+                FeedbackStoreV170.OpenUrlHookForTest = prevOpen;
+                FeedbackStoreV170.DisableClipboardForTest = prevClip;
+            }
+
+            // Check 61: v1.7.0 Floating semi-transparent drag ghost preview for Fighter Slots.
+            bool prevSkipGhost = DragGhostPreviewV170.SkipShowForTest;
+            string prevRoot61 = MainWindow.ToolRootOverrideForTestV1514;
+            MainWindow w61 = null;
+            Window dlg61 = null;
+            DragGhostPreviewV170 ghost61 = null;
+            try
+            {
+                DragGhostPreviewV170.SkipShowForTest = true;
+                string sd61 = Path.Combine(tmp, "v170_drag_ghost_sd");
+                Directory.CreateDirectory(sd61);
+                WB(Path.Combine(sd61, "ultimate", "mods", "GhostMario", "fighter", "mario", "model", "body", "c00", "model.numdlb"), 16, 1);
+                MainWindow.ToolRootOverrideForTestV1514 = sd61;
+                w61 = new MainWindow(true);
+                Hide(w61); w61.Show(); Pump(w61);
+                dlg61 = w61.BuildFighterSlotsDialogV1514();
+                Hide(dlg61); dlg61.Show(); Pump(dlg61); dlg61.UpdateLayout(); Pump(dlg61); WaitReadyV162(dlg61); Pump(dlg61);
+
+                var cards61 = FindAllByTagPrefixV167(dlg61, "FighterSlotCardV167");
+                FrameworkElement card61 = cards61.Count > 0 ? cards61[0] : null;
+                double origOpacity = card61 != null ? card61.Opacity : 1.0;
+
+                ghost61 = new DragGhostPreviewV170(card61, dlg61, new System.Windows.Point(24, 18), "GhostMario");
+                var gw = ghost61.GhostWindow;
+                bool windowPropsOk = gw != null
+                    && gw.WindowStyle == WindowStyle.None
+                    && gw.AllowsTransparency
+                    && !gw.IsHitTestVisible
+                    && !gw.ShowInTaskbar
+                    && !gw.ShowActivated
+                    && gw.Topmost
+                    && gw.Opacity >= 0.45 && gw.Opacity <= 0.70
+                    && gw.Content != null;
+                bool sourceDimmed = card61 != null && card61.Opacity < origOpacity && card61.Opacity <= 0.45;
+
+                ghost61.UpdatePosition(420, 310);
+                double expectedLeft = 420 - ghost61.GrabOffset.X;
+                double expectedTop = 310 - ghost61.GrabOffset.Y;
+                bool pos1Ok = gw != null && Math.Abs(gw.Left - expectedLeft) < 0.01 && Math.Abs(gw.Top - expectedTop) < 0.01;
+
+                ghost61.UpdatePosition(680, 520);
+                bool pos2Ok = gw != null && Math.Abs(gw.Left - (680 - ghost61.GrabOffset.X)) < 0.01 && Math.Abs(gw.Top - (520 - ghost61.GrabOffset.Y)) < 0.01;
+
+                ghost61.Dispose();
+                bool disposedOk = ghost61.IsDisposed && card61 != null && Math.Abs(card61.Opacity - origOpacity) < 0.001;
+
+                check("61. v1.7.0 Fighter Slots floating drag ghost preview: creates semi-transparent (0.45-0.70), click-through, transparent-window ghost from mod card, dims source card while dragging, tracks cursor position via UpdatePosition, and restores opacity & closes on Dispose",
+                    card61 != null && windowPropsOk && sourceDimmed && pos1Ok && pos2Ok && disposedOk,
+                    "card=" + (card61 != null) + " win=" + windowPropsOk + " op=" + (gw != null ? gw.Opacity.ToString("0.00") : "null") + " dim=" + sourceDimmed + " pos1=" + pos1Ok + " pos2=" + pos2Ok + " disp=" + disposedOk + " bmp=" + ghost61.UsedBitmapSnapshot);
+            }
+            catch (Exception ex) { check("61. v1.7.0 Fighter Slots floating drag ghost preview", false, ex.ToString()); }
+            finally
+            {
+                if (ghost61 != null) try { ghost61.Dispose(); } catch { }
+                DragGhostPreviewV170.SkipShowForTest = prevSkipGhost;
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot61;
+                if (dlg61 != null) try { dlg61.Close(); } catch { }
+                if (w61 != null) try { w61.Close(); } catch { }
+            }
+        }
+
+        // ---------------- Checks 62-64: Smasher Essentials Kit (Smash Mods page) ----------------
+        static double HeaderXV169(FrameworkElement e, Window w)
+        {
+            if (e == null || !e.IsVisible) return double.NaN;
+            return e.TranslatePoint(new System.Windows.Point(0, 0), w).X;
+        }
+        static bool SameXV169(double a, double b) { return !double.IsNaN(a) && !double.IsNaN(b) && Math.Abs(a - b) < 0.75; }
+
+        static void TestSmasherEssentialsKit(string tmp)
+        {
+            MainWindow win = null;
+            var prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string plug = SmashStarterKit.PluginDir;
+                string ssdNone = Path.Combine(tmp, "sd_no_smash_essentials");
+                Directory.CreateDirectory(Path.Combine(ssdNone, "atmosphere"));
+                string ssdSome = Path.Combine(tmp, "sd_some_smash_essentials");
+                WB(Path.Combine(ssdSome, plug, "libarcropolis.nro"), 16, 2);
+                string ssdDisabled = Path.Combine(tmp, "sd_disabled_core");
+                WB(Path.Combine(ssdDisabled, plug, "temporarily disabled", "libsmashline_plugin.nro"), 16, 3);
+                int detNone = SmashStarterKitDetectV169.DetectedCoreCount(new SdPushTarget(ssdNone));
+                int detSome = SmashStarterKitDetectV169.DetectedCoreCount(new SdPushTarget(ssdSome));
+                int detDisabled = SmashStarterKitDetectV169.DetectedCoreCount(new SdPushTarget(ssdDisabled));
+                var missNone = SmashStarterKit.MissingCore(new SdPushTarget(ssdNone));
+                var missSome = SmashStarterKit.MissingCore(new SdPushTarget(ssdSome));
+                var allCore = SmashStarterKit.Definitions().Where(x => x.Core).Select(x => x.Name).ToList();
+
+                win = new MainWindow(true);
+                Hide(win); win.Show(); Pump(win);
+                win.SwitchPageForTest(true); Pump(win); win.UpdateLayout(); Pump(win);
+                var push = win.PrimaryCtaButtonForTestV169;
+                var sec = win.PushInsteadButtonForTest;
+                var util = win.StarterToolbarButtonForTestV169;
+                var side = win.SideButtonColumnForTestV169;
+                var host = win.SmasherCtaHostForTestV169;
+
+                // Normal Smash state first (nothing scanned yet) so the normal big-button width is recorded.
+                win.ApplySmashScanForTestV169(null, -1); Pump(win); win.UpdateLayout(); Pump(win);
+                string normalLabel = win.PrimaryCtaTextForTest;
+                double normalBtnW = push != null ? push.ActualWidth : 0;
+                double sideX0 = HeaderXV169(side, win), offlineX0 = HeaderXV169(win.OfflinePushButtonForTestV169, win);
+                double secFontNormal = sec != null ? sec.FontSize : 0;
+
+                // ---- Check 62: relabel condition ----
+                win.ApplySmashScanForTestV169(missNone, detNone); Pump(win); win.UpdateLayout(); Pump(win);
+                string kitLabel = win.PrimaryCtaTextForTest;
+                bool kitActiveNone = win.SmasherKitActiveForTestV169;
+                bool utilVisibleNone = util != null && util.IsVisible;
+                string utilTextNone = util != null ? Convert.ToString(util.Content) : "";
+                bool secVisibleNone = sec != null && sec.IsVisible;
+                double secFontKit = sec != null ? sec.FontSize : 0;
+                double sideX1 = HeaderXV169(side, win), offlineX1 = HeaderXV169(win.OfflinePushButtonForTestV169, win);
+                double pushX1 = HeaderXV169(push, win), secX1 = HeaderXV169(sec, win);
+                double pushRight1 = push != null && push.IsVisible ? push.TransformToAncestor(win).Transform(new System.Windows.Point(push.ActualWidth, 0)).X : double.NaN;
+                double secRight1 = sec != null && sec.IsVisible ? sec.TransformToAncestor(win).Transform(new System.Windows.Point(sec.ActualWidth, 0)).X : double.NaN;
+                double hostW1 = host != null ? host.ActualWidth : double.NaN;
+                double kitBtnW = !double.IsNaN(pushRight1) && !double.IsNaN(pushX1) ? (pushRight1 - pushX1) : (push != null ? push.ActualWidth : 0);
+
+                win.ApplySmashScanForTestV169(missSome, detSome); Pump(win); win.UpdateLayout(); Pump(win);
+                string someLabel = win.PrimaryCtaTextForTest;
+                bool kitActiveSome = win.SmasherKitActiveForTestV169;
+                bool secHiddenSome = sec != null && !sec.IsVisible;
+                bool utilVisibleSome = util != null && util.IsVisible;
+                string utilTextSome = util != null ? Convert.ToString(util.Content) : "";
+                double sideX2 = HeaderXV169(side, win);
+
+                // All core missing by name but one core plugin parked in temporarily disabled -> detected -> normal label.
+                win.ApplySmashScanForTestV169(allCore, detDisabled); Pump(win); win.UpdateLayout(); Pump(win);
+                string disabledLabel = win.PrimaryCtaTextForTest;
+
+                // Not scanned yet (null) -> normal label.
+                win.ApplySmashScanForTestV169(null, -1); Pump(win);
+                string unscannedLabel = win.PrimaryCtaTextForTest;
+
+                // Switch page with all Switch essentials missing keeps the legacy "Install Starter Essentials (N missing)".
+                win.SwitchPageForTest(false); Pump(win);
+                win.ApplyStarterCtaForTest(new List<string> { "Atmosphere", "Hekate", "sys-patch" }); Pump(win);
+                string switchLabel = win.PrimaryCtaTextForTest;
+                string switchUtil = util != null ? Convert.ToString(util.Content) : "";
+                win.ApplyStarterCtaForTest(new List<string>()); Pump(win);
+                win.SwitchPageForTest(true); Pump(win); win.UpdateLayout(); Pump(win);
+
+                bool relabelOk = push != null && detNone == 0 && detSome == 1 && missNone.Count == 5 && kitActiveNone
+                    && kitLabel == "Smasher Essentials Kit" && normalLabel.StartsWith("Push Smash Updates to Switch")
+                    && !kitActiveSome && someLabel.StartsWith("Push Smash Updates to Switch")
+                    && detDisabled == 1 && disabledLabel.StartsWith("Push Smash Updates to Switch")
+                    && unscannedLabel.StartsWith("Push Smash Updates to Switch")
+                    && switchLabel.StartsWith("Install Starter Essentials");
+                check("62. Smasher Essentials Kit relabel condition: on the Smash Mods page the big blue button reads 'Smasher Essentials Kit' only when 0 core Smash essentials are detected; with >= 1 detected (including a core plugin in temporarily disabled) or before any scan it keeps 'Push Smash Updates to Switch'; Switch page keeps its legacy essentials CTA",
+                    relabelOk,
+                    "detNone=" + detNone + " detSome=" + detSome + " detDisabled=" + detDisabled + " normal='" + normalLabel + "' kit='" + kitLabel + "' some='" + someLabel + "' disabled='" + disabledLabel + "' unscanned='" + unscannedLabel + "' switch='" + switchLabel + "' switchUtil='" + switchUtil + "'");
+
+                // ---- Check 63: compact push button beside the kit button, zero header shift ----
+                bool compactOk = secVisibleNone && secFontKit < secFontNormal + 0.01 && secFontKit <= 10.5;
+                bool besideOk = !double.IsNaN(pushX1) && !double.IsNaN(secX1) && secX1 >= pushX1 + kitBtnW - 0.75
+                    && !double.IsNaN(sideX1) && secRight1 <= sideX1 + 0.75;
+                bool noShiftOk = SameXV169(sideX0, sideX1) && SameXV169(offlineX0, offlineX1) && SameXV169(sideX0, sideX2);
+                bool hostOk = host != null && !double.IsNaN(hostW1) && hostW1 > 40;
+                check("63. Smasher Essentials Kit compact push button & zero header shift: while relabeled, 'Push Smash Updates to Switch' is shown compact (smaller font) directly beside the Smasher Essentials Kit button and before the Offline Push stack; the Offline Push / Start from Unmodded stack keeps the same X in normal, kit and partially-detected states",
+                    compactOk && besideOk && noShiftOk && hostOk,
+                    "secShown=" + secVisibleNone + " secFont=" + secFontKit + "/" + secFontNormal + " pushX=" + pushX1.ToString("0.0") + " kitBtnW=" + kitBtnW.ToString("0.0") + " secX=" + secX1.ToString("0.0") + " secRight=" + secRight1.ToString("0.0") + " sideX normal/kit/some=" + sideX0.ToString("0.0") + "/" + sideX1.ToString("0.0") + "/" + sideX2.ToString("0.0") + " offlineX=" + offlineX0.ToString("0.0") + "/" + offlineX1.ToString("0.0") + " hostW=" + hostW1.ToString("0.0") + " normalBtnW=" + normalBtnW.ToString("0.0"));
+
+                // ---- Check 64: utility-section fallback always available ----
+                win.ApplySmashScanForTestV169(missNone, detNone); Pump(win); win.UpdateLayout(); Pump(win);
+                bool utilNone2 = util != null && util.IsVisible && Convert.ToString(util.Content) == "Smasher Essentials";
+                win.ApplySmashScanForTestV169(new List<string>(), SmashStarterKitDetectV169.CoreCount()); Pump(win); win.UpdateLayout(); Pump(win);
+                bool utilAll = util != null && util.IsVisible && Convert.ToString(util.Content) == "Smasher Essentials";
+                bool utilSome = utilVisibleSome && utilTextSome == "Smasher Essentials";
+                bool utilNone = utilVisibleNone && utilTextNone == "Smasher Essentials";
+                bool inToolbar = util != null && util.Parent is Panel && !(util.Parent is Grid && ReferenceEquals(util.Parent, host));
+                var smashDlg = new StarterDialog(null, null, l => { }, true);
+                bool dlgName = smashDlg.Title == "Smasher Essentials Kit";
+                smashDlg.Close();
+                check("64. Smasher Essentials utility-section fallback: the normal 'Smasher Essentials' toolbar button stays present and visible on the Smash Mods page with 0 essentials detected, some detected, and all detected; the Smash kit dialog is titled 'Smasher Essentials Kit'",
+                    utilNone && utilNone2 && utilSome && utilAll && inToolbar && dlgName,
+                    "none=" + utilNone + "/" + utilNone2 + " some=" + utilSome + " all=" + utilAll + " toolbar=" + inToolbar + " dlgTitle=" + dlgName);
+            }
+            catch (Exception ex) { check("62-64. Smasher Essentials Kit", false, ex.ToString()); }
+            finally
+            {
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+                if (win != null) try { win.Close(); } catch { }
+            }
+        }
+        static void WriteTinyPngV170(string path, int w, int h)
+        {
+            var wb = new System.Windows.Media.Imaging.WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
+            byte[] px = new byte[w * h * 4];
+            for (int i = 0; i < px.Length; i += 4) { px[i] = 0xCC; px[i + 1] = 0x77; px[i + 2] = 0x33; px[i + 3] = 0xFF; }
+            wb.WritePixels(new Int32Rect(0, 0, w, h), px, w * 4, 0);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(wb));
+            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write)) enc.Save(fs);
+        }
+
+        // Checks 65-68 (renumbered from c91e942 checks 52-55): v1.6.10 Starter Essentials Kit redesign — 2 target options (current connection with dynamic label + local
+        // output folder), Recommended vs Optional checklist, checked items drive the install plan, background auto-scan.
+        static void WaitStarterV1610(StarterDialog d, int maxMs)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Pump(d);
+            while (sw.ElapsedMilliseconds < maxMs && d.ScanBusyForTestV1610) { Pump(d); System.Threading.Thread.Sleep(15); }
+            for (int i = 0; i < 4; i++) { Pump(d); d.UpdateLayout(); }
+        }
+
+        static void TestV1610StarterEssentialsRedesign(string tmp)
+        {
+            var prevCand = StarterDialog.CandidateDrivesOverrideForTest;
+            int prevConnDelay = StarterDialog.ConnectionDetectDelayMsForTest;
+            int prevScanDelay = StarterDialog.ScanDelayMsForTest;
+            bool prevSkip = StarterDialog.SkipTargetScanForTest;
+            StarterDialog dlg = null;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                string sdRoot = Path.Combine(tmp, "sd_usb");
+                Directory.CreateDirectory(Path.Combine(sdRoot, "atmosphere"));
+                WB(Path.Combine(sdRoot, "atmosphere", "package3"), 32, 3);   // Atmosphère already installed -> not pre-checked
+                string outFolder = Path.Combine(tmp, "local_out");
+                StarterDialog.CandidateDrivesOverrideForTest = () => new List<string>();
+
+                // ---- 65: offline -> exactly 2 options, "(No Switch connected)", defaults to Local output folder, no Scan Target button
+                dlg = new StarterDialog(null, () => null, l => { });
+                dlg.FolderBoxForTestV1610.Text = outFolder;
+                Hide(dlg);
+                var swOpen = System.Diagnostics.Stopwatch.StartNew();
+                dlg.Show();
+                swOpen.Stop();
+                long openMs = swOpen.ElapsedMilliseconds;
+                WaitStarterV1610(dlg, 20000);
+                var radios = dlg.TargetOptionsForTestV1610;
+                string curLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                string foldLabel = Convert.ToString(dlg.FolderOptionForTestV1610.Content);
+                bool two = radios.Count == 2 && radios.Contains(dlg.CurrentOptionForTestV1610) && radios.Contains(dlg.FolderOptionForTestV1610);
+                bool offlineLbl = curLabel == StarterDialog.NoSwitchConnectedLabel && !dlg.CurrentOptionForTestV1610.IsEnabled;
+                bool folderDefault = dlg.FolderOptionForTestV1610.IsChecked == true && dlg.CurrentOptionForTestV1610.IsChecked != true;
+                bool noScanBtn = !dlg.HasScanTargetButtonForTestV1610;
+                var ch = dlg.ChosenForTestV1610;
+                bool scannedFolder = ch != null && ch.Kind == "folder" && dlg.ChecksForTestV1610.Count > 0;
+                check("65. v1.6.10 Starter Essentials target picker has exactly 2 options: 'Install over current connection (...)' + 'Local output folder'; offline shows '(No Switch connected)', disables option 1 and defaults to Local output folder; standalone 'Scan Target' button removed; target auto-scanned on open",
+                    two && offlineLbl && folderDefault && noScanBtn && foldLabel.StartsWith("Local output folder") && scannedFolder,
+                    "radios=" + radios.Count + " current='" + curLabel + "' enabled1=" + dlg.CurrentOptionForTestV1610.IsEnabled + " folderChecked=" + folderDefault + " noScanTargetBtn=" + noScanBtn + " chosen=" + (ch != null ? ch.Describe : "null") + " items=" + dlg.ChecksForTestV1610.Count + " openMs=" + openMs);
+                dlg.Close(); dlg = null;
+
+                // ---- 66: dynamic current-connection labels (USB / SD and Wi-Fi FTP) and auto-select when connected
+                dlg = new StarterDialog(null, () => new LocalSdFs(sdRoot), l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_sd");
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                string sdLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                string expectSd = StarterDialog.CurrentConnectionPrefix + " (USB / SD — " + sdRoot.TrimEnd('\\') + ")";
+                bool sdOk = sdLabel.StartsWith(StarterDialog.CurrentConnectionPrefix + " (USB / SD — ") && sdLabel.EndsWith(")") && dlg.CurrentOptionForTestV1610.IsChecked == true && dlg.CurrentOptionForTestV1610.IsEnabled;
+                var chSd = dlg.ChosenForTestV1610;
+                bool sdChosen = chSd != null && chSd.Kind == "sd";
+                dlg.Close(); dlg = null;
+
+                StarterDialog.SkipTargetScanForTest = true;   // label only: never contact a network target
+                dlg = new StarterDialog(null, () => new FtpFs("192.168.137.194", 5000, null), l => { });
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                string ftpLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                bool ftpOk = ftpLabel == StarterDialog.CurrentConnectionPrefix + " (Wi-Fi FTP — 192.168.137.194)" && dlg.CurrentOptionForTestV1610.IsChecked == true;
+                dlg.Close(); dlg = null;
+                StarterDialog.SkipTargetScanForTest = false;
+
+                // mounted blank/stock SD fallback when the app has no active connection
+                string blank = Path.Combine(tmp, "blank_card");
+                Directory.CreateDirectory(blank);
+                StarterDialog.CandidateDrivesOverrideForTest = () => new List<string> { blank + "\\" };
+                dlg = new StarterDialog(null, () => null, l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_blank");
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                string blankLabel = Convert.ToString(dlg.CurrentOptionForTestV1610.Content);
+                bool blankOk = blankLabel.StartsWith(StarterDialog.CurrentConnectionPrefix + " (USB / SD — ") && dlg.CurrentOptionForTestV1610.IsEnabled && dlg.CurrentOptionForTestV1610.IsChecked == true;
+                dlg.Close(); dlg = null;
+                StarterDialog.CandidateDrivesOverrideForTest = () => new List<string>();
+                check("66. v1.6.10 'Install over current connection' shows the active connection dynamically: '(USB / SD — <drive>)' for a plugged-in / USB-mounted SD card (also a mounted blank card when the app is offline) and '(Wi-Fi FTP — <ip>)' over Wi-Fi, and is auto-selected when a Switch is connected",
+                    sdOk && sdChosen && ftpOk && blankOk,
+                    "sd='" + sdLabel + "' sdChosen=" + sdChosen + " ftp='" + ftpLabel + "' blank='" + blankLabel + "' expectSd='" + expectSd + "'");
+
+                // ---- 67: checklist Recommended vs Optional (Switch kit all Recommended, no Smash-only mods; Smash kit core + optional)
+                dlg = new StarterDialog(null, () => null, l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_list");
+                Hide(dlg); dlg.Show();
+                WaitStarterV1610(dlg, 20000);
+                var swDefs = StarterEssentials.Definitions();
+                var badges = dlg.RowBadgesForTestV1610;
+                var headers = dlg.SectionHeadersForTestV1610;
+                bool allListed = dlg.ChecksForTestV1610.Count == swDefs.Count && swDefs.All(d => dlg.ChecksForTestV1610.Any(c => c.Value.Id == d.Id));
+                bool allBadged = badges.Count == swDefs.Count && badges.All(b => b.EndsWith("=Recommended") || b.EndsWith("=Optional"));
+                bool recHeader = headers.Any(h => h.StartsWith("Recommended"));
+                bool noSmashOnly = !dlg.ChecksForTestV1610.Any(c => c.Value.Smash || c.Value.Id == "ultimate-latency");
+                bool preCheckedMissingCore = dlg.ChecksForTestV1610.Where(c => c.Value.Core).All(c => c.Key.IsChecked == true);
+                var switchBadges = string.Join(",", badges.ToArray());
+                dlg.Close(); dlg = null;
+
+                var smashDlg = new StarterDialog(null, () => null, l => { }, true);
+                smashDlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_smash");
+                Hide(smashDlg); smashDlg.Show();
+                WaitStarterV1610(smashDlg, 20000);
+                var smashDefs = SmashStarterKit.Definitions();
+                var sBadges = smashDlg.RowBadgesForTestV1610;
+                var sHeaders = smashDlg.SectionHeadersForTestV1610;
+                bool smashAll = smashDlg.ChecksForTestV1610.Count == smashDefs.Count;
+                bool smashRec = sHeaders.Any(h => h.StartsWith("Recommended")) && smashDefs.Where(d => d.Core).All(d => sBadges.Contains(d.Id + "=Recommended"));
+                bool smashOpt = sHeaders.Any(h => h.StartsWith("Optional")) && smashDefs.Where(d => !d.Core).All(d => sBadges.Contains(d.Id + "=Optional"));
+                bool smashOptUnchecked = smashDlg.ChecksForTestV1610.Where(c => !c.Value.Core).All(c => c.Key.IsChecked != true);
+                bool smashTwo = smashDlg.TargetOptionsForTestV1610.Count == 2;
+                string smashBadgeStr = string.Join(",", sBadges.ToArray());
+                smashDlg.Close();
+
+                check("67. v1.6.10 Step 2 checklist lists every Starter Essentials item with Recommended / Optional badges and section headers; the Switch kit stays Switch CFW/system components only (no Smash-only mods such as Ultimate Latency); the Smash Starter Essentials kit (same dialog, Smash Mods page) shows Recommended core + Optional add-ons (Optional unchecked) with the same 2 target options",
+                    allListed && allBadged && recHeader && noSmashOnly && preCheckedMissingCore && smashAll && smashRec && smashOpt && smashOptUnchecked && smashTwo,
+                    "switch=" + switchBadges + " headers=" + string.Join(" / ", headers.ToArray()) + " smash=" + smashBadgeStr + " smashHeaders=" + string.Join(" / ", sHeaders.ToArray()) + " smashTwo=" + smashTwo);
+
+                // ---- 68: unchecking excludes from the install plan; auto-scan on target/folder change runs in the background (open stays instant)
+                StarterDialog.ConnectionDetectDelayMsForTest = 700;
+                StarterDialog.ScanDelayMsForTest = 700;
+                dlg = new StarterDialog(null, () => new LocalSdFs(sdRoot), l => { });
+                dlg.FolderBoxForTestV1610.Text = Path.Combine(tmp, "local_out_plan");
+                Hide(dlg);
+                swOpen = System.Diagnostics.Stopwatch.StartNew();
+                dlg.Show();
+                swOpen.Stop();
+                long slowOpenMs = swOpen.ElapsedMilliseconds;
+                bool busyRightAfterOpen = dlg.ScanBusyForTestV1610;
+                WaitStarterV1610(dlg, 20000);
+                bool settled = !dlg.ScanBusyForTestV1610 && dlg.ChosenForTestV1610 != null && dlg.ChosenForTestV1610.Kind == "sd";
+                var before = dlg.SelectedIdsForTestV1610;
+                var atmo = dlg.ChecksForTestV1610.FirstOrDefault(c => c.Value.Id == "atmosphere");
+                bool atmoInstalledUnchecked = atmo.Key != null && atmo.Value.Installed && atmo.Key.IsChecked != true;
+                var hekate = dlg.ChecksForTestV1610.First(c => c.Value.Id == "hekate");
+                hekate.Key.IsChecked = false;
+                var after = dlg.SelectedIdsForTestV1610;
+                bool excluded = before.Contains("hekate") && !after.Contains("hekate") && after.Count == before.Count - 1 && !after.Contains("atmosphere");
+                // switch to Local output folder -> auto re-scan picks the new target
+                dlg.FolderOptionForTestV1610.IsChecked = true;
+                WaitStarterV1610(dlg, 20000);
+                var chFolder = dlg.ChosenForTestV1610;
+                bool rescannedFolder = chFolder != null && chFolder.Kind == "folder";
+                // edit the folder path -> auto re-scan
+                string outFolder2 = Path.Combine(tmp, "local_out_plan2");
+                dlg.FolderBoxForTestV1610.Text = outFolder2;
+                var sw2 = System.Diagnostics.Stopwatch.StartNew();
+                while (sw2.ElapsedMilliseconds < 30000 && !(dlg.ChosenForTestV1610 != null && string.Equals(dlg.ChosenForTestV1610.Root.TrimEnd('\\'), outFolder2.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && !dlg.ScanBusyForTestV1610)) { Pump(dlg); System.Threading.Thread.Sleep(20); }
+                var chFolder2 = dlg.ChosenForTestV1610;
+                bool rescannedFolder2 = chFolder2 != null && chFolder2.Kind == "folder" && string.Equals(chFolder2.Root.TrimEnd('\\'), outFolder2.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                // back to current connection
+                dlg.CurrentOptionForTestV1610.IsChecked = true;
+                WaitStarterV1610(dlg, 20000);
+                bool backSd = dlg.ChosenForTestV1610 != null && dlg.ChosenForTestV1610.Kind == "sd";
+                dlg.Close(); dlg = null;
+                check("68. v1.6.10 Install honours the checklist (unticking an item removes it from the install plan; already-installed items are not pre-checked) and auto-scan runs in the background without blocking dialog open, re-scanning when the target option or local folder path changes",
+                    slowOpenMs < 600 && busyRightAfterOpen && settled && atmoInstalledUnchecked && excluded && rescannedFolder && rescannedFolder2 && backSd,
+                    "slowOpenMs=" + slowOpenMs + " busyAfterOpen=" + busyRightAfterOpen + " settled=" + settled + " before=[" + string.Join(",", before.ToArray()) + "] after=[" + string.Join(",", after.ToArray()) + "] folder=" + rescannedFolder + " folderEdit=" + rescannedFolder2 + " chosen2=" + (chFolder2 != null ? chFolder2.Describe : "null") + " backSd=" + backSd);
+            }
+            catch (Exception ex) { check("65-68. v1.6.10 Starter Essentials redesign", false, ex.ToString()); }
+            finally
+            {
+                try { if (dlg != null) dlg.Close(); } catch { }
+                StarterDialog.CandidateDrivesOverrideForTest = prevCand;
+                StarterDialog.ConnectionDetectDelayMsForTest = prevConnDelay;
+                StarterDialog.ScanDelayMsForTest = prevScanDelay;
+                StarterDialog.SkipTargetScanForTest = prevSkip;
             }
         }
 }

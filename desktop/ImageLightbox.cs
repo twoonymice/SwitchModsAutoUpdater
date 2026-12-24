@@ -118,6 +118,45 @@ namespace SwitchAutoUpdater
             catch { return null; }
         }
 
+        // v1.7.0: Computes a tight panel enclosure around the image that closely traces its actual aspect ratio
+        // while still fitting cleanly inside the available window bounds (no oversized letterbox/pillarbox frame).
+        public sealed class EnclosureSize
+        {
+            public double ImageWidth;
+            public double ImageHeight;
+            public double FrameWidth;
+            public double FrameHeight;
+        }
+
+        public static EnclosureSize ComputeEnclosureSize(double imgWidth, double imgHeight, double availWidth, double availHeight, double chromeWidth, double chromeHeight)
+        {
+            double aw = Math.Max(160.0, availWidth);
+            double ah = Math.Max(140.0, availHeight);
+            double cw = Math.Max(0.0, chromeWidth);
+            double ch = Math.Max(0.0, chromeHeight);
+            double maxImgW = Math.Max(80.0, aw - cw);
+            double maxImgH = Math.Max(80.0, ah - ch);
+
+            double iw = imgWidth > 0 ? imgWidth : 16.0;
+            double ih = imgHeight > 0 ? imgHeight : 9.0;
+            double aspect = iw / ih;
+            if (double.IsNaN(aspect) || double.IsInfinity(aspect) || aspect <= 0.01) aspect = 16.0 / 9.0;
+
+            double drawW = maxImgW;
+            double drawH = drawW / aspect;
+            if (drawH > maxImgH)
+            {
+                drawH = maxImgH;
+                drawW = drawH * aspect;
+            }
+            drawW = Math.Max(1.0, Math.Floor(drawW));
+            drawH = Math.Max(1.0, Math.Floor(drawH));
+
+            double fw = Math.Min(aw, Math.Ceiling(drawW + cw));
+            double fh = Math.Min(ah, Math.Ceiling(drawH + ch));
+            return new EnclosureSize { ImageWidth = drawW, ImageHeight = drawH, FrameWidth = fw, FrameHeight = fh };
+        }
+
         // Makes any thumbnail container click-to-expand. Marks the click handled so row / link actions never fire.
         public static void AttachExpand(FrameworkElement thumbBox, Func<string> caption, Func<string> thumbUrl, Func<ImageSource> preview)
         {
@@ -201,35 +240,41 @@ namespace SwitchAutoUpdater
             capBar.Children.Add(loadingText);
             DockPanel.SetDock(capBar, Dock.Bottom);
             stack.Children.Add(capBar);
-            var imgHost = new Border { Padding = new Thickness(10, 10, 10, 4), Child = image };
+            var imgHost = new Border { Padding = new Thickness(6, 6, 6, 4), Child = image };
             stack.Children.Add(imgHost);
-
-            frame = new Border
-            {
-                Background = B(0xE6, 0x12, 0x17, 0x24), BorderBrush = B(0x66, 0x6C, 0x7C, 0x9C), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12), Margin = new Thickness(18), Child = stack, ClipToBounds = true
-            };
-            root.Children.Add(frame);
 
             // Top-right ✕ close button: high-contrast white ✕ on a dark circle with hover highlight.
             var xText = new TextBlock
             {
-                Text = "✕", Foreground = Brushes.White, FontSize = 18, FontWeight = FontWeights.Bold,
+                Text = "✕", Foreground = Brushes.White, FontSize = 16, FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -2, 0, 0)
             };
             closeBtn = new Border
             {
-                Width = 38, Height = 38, CornerRadius = new CornerRadius(19), Background = B(0xE0, 0x1A, 0x20, 0x30),
+                Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = B(0xE6, 0x1A, 0x20, 0x30),
                 BorderBrush = B(0xAA, 0xFF, 0xFF, 0xFF), BorderThickness = new Thickness(1), Child = xText,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 14, 14, 0), Cursor = Cursors.Hand, ToolTip = "Close (Esc)"
+                Margin = new Thickness(0, 10, 10, 0), Cursor = Cursors.Hand, ToolTip = "Close (Esc)"
             };
             var normalBg = closeBtn.Background;
             var hoverBg = B(0xFF, 0xC0, 0x39, 0x3F);
             closeBtn.MouseEnter += (s, e) => closeBtn.Background = hoverBg;
             closeBtn.MouseLeave += (s, e) => closeBtn.Background = normalBg;
             closeBtn.MouseLeftButtonUp += (s, e) => { e.Handled = true; CloseWith("x"); };
-            root.Children.Add(closeBtn);
+
+            var frameGrid = new Grid();
+            frameGrid.Children.Add(stack);
+            frameGrid.Children.Add(closeBtn);
+
+            // v1.7.0: Center the panel enclosure and size it to closely trace the image's actual aspect ratio.
+            frame = new Border
+            {
+                Background = B(0xE6, 0x12, 0x17, 0x24), BorderBrush = B(0x66, 0x6C, 0x7C, 0x9C), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12), Margin = new Thickness(12), Child = frameGrid, ClipToBounds = true,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            root.Children.Add(frame);
+            ApplyEnclosureSizing(preview);
 
             Content = root;
 
@@ -237,8 +282,10 @@ namespace SwitchAutoUpdater
             MouseButtonEventHandler backdropUp = (s, e) =>
             {
                 var src = e.OriginalSource as DependencyObject;
-                if (IsInside(src, closeBtn)) return;
-                if (IsInside(src, image) || IsInside(src, capBar)) return;
+                if (IsInside(src, closeBtn)) return;   // the close button closes itself with reason "x"
+                // v1.7.0: only clicks OUTSIDE the frame (on the dimmed backdrop / empty area around the enclosure) close.
+                // Clicks anywhere inside the frame (image, caption bar, frame padding / chrome) never close the preview.
+                if (IsInside(src, frame)) return;
                 e.Handled = true;
                 CloseWith("backdrop");
             };
@@ -293,11 +340,37 @@ namespace SwitchAutoUpdater
             return false;
         }
 
+        internal void ApplyEnclosureSizing(ImageSource src)
+        {
+            double iw = 0, ih = 0;
+            var bs = src as BitmapSource;
+            if (bs != null && bs.PixelWidth > 0 && bs.PixelHeight > 0)
+            {
+                iw = bs.PixelWidth;
+                ih = bs.PixelHeight;
+            }
+            else if (src != null && src.Width > 0 && src.Height > 0)
+            {
+                iw = src.Width;
+                ih = src.Height;
+            }
+            bool hasCaption = !string.IsNullOrWhiteSpace(captionText != null ? captionText.Text : "");
+            double chromeW = 14.0;   // 6px left + 6px right padding + 2px border
+            double chromeH = (hasCaption ? 46.0 : 12.0) + 12.0;   // caption bar + top/bottom padding + border
+            double availW = Math.Max(200.0, Width - 24.0);
+            double availH = Math.Max(160.0, Height - 24.0);
+            var sz = ImageLightbox.ComputeEnclosureSize(iw, ih, availW, availH, chromeW, chromeH);
+            image.Width = sz.ImageWidth;
+            image.Height = sz.ImageHeight;
+            frame.Width = sz.FrameWidth;
+            frame.Height = sz.FrameHeight;
+        }
+
         void StartFullResLoad(ImageSource preview)
         {
             if (string.IsNullOrEmpty(FullUrl)) return;
             var cached = ImageLightbox.GetCachedFull(FullUrl);
-            if (cached != null) { image.Source = cached; FullResLoaded = true; return; }
+            if (cached != null) { image.Source = cached; FullResLoaded = true; ApplyEnclosureSizing(cached); return; }
             // If the preview already is the full image (same URL), still fine to re-fetch; cheap and cached.
             if (preview == null) { loadingText.Text = "Loading full-size image…"; loadingText.Visibility = Visibility.Visible; }
             string url = FullUrl;
@@ -312,7 +385,7 @@ namespace SwitchAutoUpdater
                     disp.BeginInvoke(new Action(() =>
                     {
                         loadingText.Visibility = Visibility.Collapsed;
-                        if (b != null) { image.Source = b; FullResLoaded = true; }
+                        if (b != null) { image.Source = b; FullResLoaded = true; ApplyEnclosureSizing(b); }
                         else FullResFailed = true;   // keep the thumbnail / placeholder
                     }));
                 }
@@ -330,6 +403,8 @@ namespace SwitchAutoUpdater
         public void ClickCloseButtonForTest() { closeBtn.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = closeBtn }); }
         public void ClickBackdropForTest() { backdrop.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = backdrop }); }
         public void ClickImageForTest() { image.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = image }); }
+        // v1.7.0 test helper: click on the frame chrome itself (inside the enclosure, not on image/caption/close).
+        public void ClickFrameForTest() { frame.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = frame }); }
         public void PressEscapeForTest()
         {
             var src = PresentationSource.FromVisual(this);

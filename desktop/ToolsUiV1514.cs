@@ -26,8 +26,9 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                toolsBtnV1514 = MakeButton("Tools ▾", false, (s, e) => ShowToolsMenuV1514());
-                toolsBtnV1514.ToolTip = "Crash Logs, Fighter Slots, Export / Import Loadout, SD Storage & Cleanup, SD Health Check, RCM Dongle sync.";
+                toolsBtnV1514 = MakeButton("Help ▾", false, (s, e) => ShowToolsMenuV1514());   // v1.7.0: Tools ▾ renamed to Help ▾
+                toolsBtnV1514.Tag = "HelpMenuButtonV170";
+                toolsBtnV1514.ToolTip = "Help: Crash Logs, Power user diagnostics, Troubleshoot, Feedback. Other tools are under More Tools.";
                 sdFreeTextV1514 = MakeText("", 12, Muted);
                 sdFreeTextV1514.VerticalAlignment = VerticalAlignment.Center;
                 sdFreeTextV1514.Margin = new Thickness(4, 0, 6, ToolbarRowGapV1424);
@@ -118,7 +119,7 @@ namespace SwitchAutoUpdater
 
         void ShowToolsMenuV1514()
         {
-            var cm = BuildToolsContextMenuForTestV166();
+            var cm = BuildHelpContextMenuV170();   // v1.7.0: Help dropdown
             cm.PlacementTarget = toolsBtnV1514;
             cm.IsOpen = true;
         }
@@ -524,7 +525,9 @@ namespace SwitchAutoUpdater
                         });
                         swap.FontSize = 10.5; row.Children.Add(swap);
                         var tog = ToolBtnV1514(e.Enabled ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { status.Text = FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root); }); rebuild(); });
-                        tog.FontSize = 10.5; row.Children.Add(tog);
+                        tog.FontSize = 10.5;
+                        StyleFighterSlotToggleV170(tog, e.Enabled);   // v1.7.0: colored enabled/disabled slot toggle
+                        row.Children.Add(tog);
                         var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { SdWriteGuardV162("Uninstalling fighter slot mod", () => { status.Text = FighterSlotsV1514.Uninstall(ee, root); }); rebuild(); } });
                         un.FontSize = 10.5; row.Children.Add(un);
                         // v1.6.7: whole mod card is draggable (except buttons / thumbnail), grip handle on the right, thumbnail click = lightbox.

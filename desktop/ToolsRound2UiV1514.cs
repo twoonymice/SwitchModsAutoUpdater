@@ -79,7 +79,17 @@ namespace SwitchAutoUpdater
                     if (onlyConf.IsChecked == true && !t.InConflict) continue;
                     if (ser.Length > 0 && !string.Equals(t.Series, ser, StringComparison.OrdinalIgnoreCase)) continue;
                     if (f.Length > 0 && (t.SongName + " " + t.Series + " " + t.TrackId + " " + t.ModName + " " + t.TitleOverride).IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    list.Items.Add(new ListBoxItem { Content = t.Display() + "   " + t.Series, Tag = t, Foreground = Brushes.White });
+                    var catEntry = BgmCatalogV1514.Lookup(t.TrackId);
+                    string stageHint = catEntry != null && !string.IsNullOrWhiteSpace(catEntry.Stage) ? catEntry.Stage : null;
+                    var rowPanel = new DockPanel { Tag = "MusicTrackRowV170" };
+                    var thumb = ModThumbnailsV161.MakeBox(t.ModPath, t.ModName, 40, 28, "♪", "MusicTrackThumbV170", true, stageHint, null);
+                    ModThumbnailsV161.AttachPreview(thumb, win, t.Display());
+                    DockPanel.SetDock(thumb, Dock.Left);
+                    rowPanel.Children.Add(thumb);
+                    var txt = ToolTextV1514(t.Display() + "   " + t.Series, 12.5, Brushes.White);
+                    txt.VerticalAlignment = VerticalAlignment.Center;
+                    rowPanel.Children.Add(txt);
+                    list.Items.Add(new ListBoxItem { Content = rowPanel, Tag = t, Foreground = Brushes.White });
                 }
                 var c = preM != null ? (List<string>)preM[1] : MusicManagerV1514.Conflicts(tracks).Concat(MusicManagerV1514.BinaryCollisions(root)).ToList();
                 notes.Text = c.Count > 0 ? string.Join("\n", c) : "No music conflicts detected.";
@@ -695,6 +705,7 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 0, 10, 0), Child = g, Tag = "MusicPlayerThumbV161", ToolTip = "Mod thumbnail"
             };
             ThumbBox.SizeChanged += (s, e) => { ThumbBox.Clip = new RectangleGeometry(new Rect(0, 0, ThumbBox.ActualWidth, ThumbBox.ActualHeight), 8, 8); };
+            ModThumbnailsV161.AttachPreview(ThumbBox, null, "Music track preview", () => ThumbImage != null ? ThumbImage.Source : null, () => NowPlayingText != null ? NowPlayingText.Text : "Music track preview");
             DockPanel.SetDock(ThumbBox, Dock.Left);
             root.Children.Add(ThumbBox);
         }
@@ -831,6 +842,90 @@ namespace SwitchAutoUpdater
             };
             box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
             return box;
+        }
+
+        // v1.7.0: Reusable click-to-preview + hover eye overlay for thumbnails across Music Tracks, Stage Mods,
+        // the Music Player cover art, and the Smash Mod Details dialog. Opens ImageLightbox when an image is loaded.
+        public static ImageSource ExtractImageSource(Border box)
+        {
+            if (box == null) return null;
+            var g = box.Child as Grid;
+            if (g != null)
+            {
+                foreach (var child in g.Children)
+                {
+                    var img = child as Image;
+                    if (img != null && img.Source != null) return img.Source;
+                }
+            }
+            var direct = box.Child as Image;
+            return direct != null ? direct.Source : null;
+        }
+
+        public static void AttachPreview(Border box, Window owner, string caption, Func<ImageSource> getSource = null, Func<string> getCaption = null)
+        {
+            if (box == null) return;
+            Func<ImageSource> resolveSrc = () => getSource != null ? getSource() : ExtractImageSource(box);
+            bool hasInitial = resolveSrc() != null;
+            if (hasInitial || getSource != null)
+            {
+                box.Cursor = System.Windows.Input.Cursors.Hand;
+                string baseTip = box.ToolTip as string ?? "Mod thumbnail";
+                if (baseTip.IndexOf("click to preview", StringComparison.OrdinalIgnoreCase) < 0)
+                    box.ToolTip = baseTip + " — click to preview";
+            }
+
+            // Subtle hover eye icon overlay matching Fighter Slots preview affordance
+            Border hoverOverlay = null;
+            var g = box.Child as Grid;
+            if (g != null)
+            {
+                var eye = new System.Windows.Shapes.Path
+                {
+                    Tag = "ModThumbPreviewEyeV170",
+                    Data = Geometry.Parse("M1,8 C4,3 12,3 15,8 C12,13 4,13 1,8 Z M8,5.6 A2.4,2.4 0 1 0 8,10.4 A2.4,2.4 0 1 0 8,5.6 Z"),
+                    Fill = Brushes.White,
+                    Stroke = Brushes.White,
+                    StrokeThickness = 0.5,
+                    Width = 14, Height = 10, Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                };
+                hoverOverlay = new Border
+                {
+                    Tag = "ModThumbPreviewHoverV170",
+                    Background = new SolidColorBrush(Color.FromArgb(0x88, 0x00, 0x00, 0x00)),
+                    Visibility = Visibility.Collapsed,
+                    IsHitTestVisible = false,
+                    Child = eye
+                };
+                g.Children.Add(hoverOverlay);
+            }
+
+            box.MouseEnter += (s, e) =>
+            {
+                if (hoverOverlay != null && resolveSrc() != null) hoverOverlay.Visibility = Visibility.Visible;
+            };
+            box.MouseLeave += (s, e) =>
+            {
+                if (hoverOverlay != null) hoverOverlay.Visibility = Visibility.Collapsed;
+            };
+            box.MouseLeftButtonDown += (s, e) =>
+            {
+                if (resolveSrc() != null) e.Handled = true;
+            };
+            box.MouseLeftButtonUp += (s, e) =>
+            {
+                var src = resolveSrc();
+                if (src == null) return;
+                e.Handled = true;
+                try
+                {
+                    string cap = getCaption != null ? (getCaption() ?? caption ?? "") : (caption ?? "");
+                    Window w = owner ?? Window.GetWindow(box);
+                    ImageLightbox.Show(w, cap, "", src);
+                }
+                catch { }
+            };
         }
     }
 }

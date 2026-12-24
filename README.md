@@ -9,6 +9,18 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.0
+
+- **Smasher Essentials Kit (Smash Mods page):** the big blue button is relabeled **Smasher Essentials Kit** only when a scan found zero core Smash essentials (Ozone, ARCropolis, NRO Hook, Param Hook, Smashline). If at least one is detected, it keeps its normal **Push Smash Updates to Switch** label. While relabeled, **Push Smash Updates to Switch** appears as a smaller button beside it; both sit in a fixed-width host so Offline Push, Start from Unmodded and the other header buttons never shift. The toolbar **Smasher Essentials** button stays available on the Smash Mods page in every state, and the Smash essentials dialog is titled **Smasher Essentials Kit**.
+- **Floating drag ghost preview for Fighter Slots:** dragging a Fighter Slot mod card lifts out a semi-transparent, click-through preview of the card that follows the cursor, dims the source card, and is removed cleanly on drop or cancel.
+- **Custom drag cursor:** drag-and-drop interactions (Fighter Slots, file drops) show a grabbing/dragging hand cursor.
+- **Colored Fighter Slot toggles:** the enable/disable toggle on each Fighter Slot is emerald green when enabled and muted crimson when disabled.
+- **Music and stage thumbnails with preview:** thumbnails across Music Tracks and Stage Mods get a hover eye overlay and click-to-preview.
+- **Installed column Details button and modal (Smash Mods):** installed Smash mods show a compact **Details** button to the right of the Installed status. The details dialog shows ARCropolis metadata (info.toml) with the thumbnail, falls back to character render art and the GameBanana description (with a loading indicator) when metadata is missing, and includes a **Sounds** view with Music and Sound Effects tabs plus an integrated player.
+- **Image preview lightbox:** the preview panel is centered and sized to closely trace the image's aspect ratio, and clicking outside the panel (on the dimmed backdrop) closes it.
+- **Help dropdown with Feedback:** the **Tools ▾** toolbar button is now **Help ▾** (Crash Logs, Power user diagnostics, Troubleshoot, Feedback, with the remaining tools under **More Tools ▸**). **Feedback** lets you write a Bug Report or Feature Suggestion, saves it locally in `feedback_submissions.json`, and opens a pre-filled GitHub issue; direct submission through the GitHub API is only used if you already configured a GitHub token.
+- **Starter Essentials Kit redesign (from the 1.6.10 work):** the target picker now has exactly 2 options, **Install over current connection** (labeled dynamically with the active connection: Wi-Fi FTP, USB / SD, or "(No Switch connected)" when offline) and **Local output folder**. The standalone **Scan Target** button is replaced by a background auto-scan on open and whenever the target or folder changes, with an inline status and a small **Rescan** link, so the dialog opens instantly. Step 2 is an interactive checklist grouped into **Recommended** and **Optional** sections with badges, for both the Switch CFW essentials (Switch components only, no Smash-only mods) and the Smasher Essentials Kit; only missing Recommended items start checked, and Install honours the checked items.
+
 ## What's new in v1.6.9
 
 - **Switch Mods background glow now traces the inner Switch screen:** in v1.6.8 the pulsing glow followed the outer edge of the black bezel (x 306..974, y 205..522 on the 1280x720 artwork). It now sits on the perimeter of the actual display inside the bezel (x 343..937, y 228..500).

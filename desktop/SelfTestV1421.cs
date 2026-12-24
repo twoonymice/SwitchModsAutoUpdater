@@ -305,8 +305,8 @@ namespace SwitchAutoUpdater
                     bool secShown = sec != null && sec.IsVisible && Convert.ToString(sec.Content) == "Push Updates to Switch";
                     win.SwitchPageForTest(true); Pump(win);
                     win.ApplyStarterCtaForTest(new List<string> { "ARCropolis" }); Pump(win);
-                    bool smashMissingText = win.PrimaryCtaTextForTest.StartsWith("Install Smash Starter Essentials");
-                    bool smashSec = sec != null && sec.IsVisible && Convert.ToString(sec.Content) == "Push Smash Updates to Switch";
+                    bool smashMissingText = win.PrimaryCtaTextForTest.StartsWith("Push Smash Updates to Switch");   // Smasher Essentials Kit: 1 of 5 missing -> normal label
+                    bool smashSec = sec != null && !sec.IsVisible;
                     win.ApplyStarterCtaForTest(new List<string>()); Pump(win);
                     bool smashSecHidden = sec != null && !sec.IsVisible;
                     win.SwitchPageForTest(false); Pump(win);

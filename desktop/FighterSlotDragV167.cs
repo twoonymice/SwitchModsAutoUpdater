@@ -12,11 +12,390 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Runtime.InteropServices;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace SwitchAutoUpdater
 {
+    // v1.7.0: Reusable grabbing/dragging hand cursor for all drag-and-drop interactions (Fighter Slots, file drops, etc.).
+    // Builds a crisp 32x32 Windows .cur bitmap in memory (white curled hand with dark outline, hotspot 16,16),
+    // with safe fallback to Cursors.SizeAll if cursor construction is unavailable.
+    public static class DragCursorHelperV170
+    {
+        static readonly object Gate = new object();
+        static Cursor cached;
+        public static bool CustomCursorCreatedForTest { get; private set; }
+
+        public static Cursor GetDraggingCursor()
+        {
+            lock (Gate)
+            {
+                if (cached != null) return cached;
+                try
+                {
+                    byte[] cur = BuildGrabbingHandCur();
+                    cached = new Cursor(new MemoryStream(cur));
+                    CustomCursorCreatedForTest = true;
+                    return cached;
+                }
+                catch
+                {
+                    CustomCursorCreatedForTest = false;
+                    cached = Cursors.SizeAll;
+                    return cached;
+                }
+            }
+        }
+
+        // Pure C# 32x32 32-bpp BGRA .cur builder (closed grabbing hand, dark border + bright white fill).
+        internal static byte[] BuildGrabbingHandCur()
+        {
+            const int W = 32, H = 32;
+            // 16x16 closed-hand pattern scaled 2x into 32x32 ('.' transparent, '#' dark outline, 'O' white fill)
+            string[] pat = new string[]
+            {
+                "................",
+                "....##.##.##....",
+                "...#OO#OO#OO##..",
+                "...#OO#OO#OO#O#.",
+                "..##OOOOOOOO#O#.",
+                ".#O#OOOOOOOOOO#.",
+                ".#OO#OOOOOOOOO#.",
+                ".#OOOOOOOOOOOO#.",
+                "..#OOOOOOOOOOO#.",
+                "..#OOOOOOOOOO#..",
+                "...#OOOOOOOOO#..",
+                "...#OOOOOOOO#...",
+                "....#OOOOOOO#...",
+                "....#OOOOOO#....",
+                ".....######.....",
+                "................"
+            };
+
+            byte[] xorBuf = new byte[W * H * 4];
+            byte[] andBuf = new byte[(W / 8) * H];
+            for (int y = 0; y < H; y++)
+            {
+                int srcY = y / 2;
+                int bmpRow = (H - 1 - y);   // DIB is bottom-up
+                for (int x = 0; x < W; x++)
+                {
+                    char c = pat[srcY][x / 2];
+                    int off = (bmpRow * W + x) * 4;
+                    if (c == '#')
+                    {
+                        xorBuf[off + 0] = 0x16; xorBuf[off + 1] = 0x12; xorBuf[off + 2] = 0x10; xorBuf[off + 3] = 0xFF;
+                    }
+                    else if (c == 'O')
+                    {
+                        xorBuf[off + 0] = 0xFF; xorBuf[off + 1] = 0xFF; xorBuf[off + 2] = 0xFF; xorBuf[off + 3] = 0xFF;
+                    }
+                    else
+                    {
+                        // transparent: alpha=0 and AND mask bit=1
+                        andBuf[bmpRow * (W / 8) + (x / 8)] |= (byte)(0x80 >> (x % 8));
+                    }
+                }
+            }
+
+            int dibSize = 40 + xorBuf.Length + andBuf.Length;
+            using (var ms = new MemoryStream(22 + dibSize))
+            using (var bw = new BinaryWriter(ms))
+            {
+                // ICONDIR (6 bytes)
+                bw.Write((ushort)0);   // reserved
+                bw.Write((ushort)2);   // type = 2 (.cur)
+                bw.Write((ushort)1);   // count = 1
+                // ICONDIRENTRY (16 bytes)
+                bw.Write((byte)W);
+                bw.Write((byte)H);
+                bw.Write((byte)0);     // colors
+                bw.Write((byte)0);     // reserved
+                bw.Write((ushort)16);  // hotspot X
+                bw.Write((ushort)16);  // hotspot Y
+                bw.Write((uint)dibSize);
+                bw.Write((uint)22);    // offset to DIB
+                // BITMAPINFOHEADER (40 bytes)
+                bw.Write((uint)40);
+                bw.Write((int)W);
+                bw.Write((int)(H * 2));   // height * 2 (XOR + AND)
+                bw.Write((ushort)1);      // planes
+                bw.Write((ushort)32);     // 32-bpp BGRA
+                bw.Write((uint)0);        // BI_RGB
+                bw.Write((uint)(xorBuf.Length + andBuf.Length));
+                bw.Write((int)0);
+                bw.Write((int)0);
+                bw.Write((uint)0);
+                bw.Write((uint)0);
+                bw.Write(xorBuf);
+                bw.Write(andBuf);
+                return ms.ToArray();
+            }
+        }
+    }
+
+    // v1.7.0: Semi-transparent floating ghost preview of a dragged UI panel (e.g. Fighter Slot mod card).
+    // Lifts visually out of the slot by dimming the source card while following the cursor in a click-through,
+    // non-activating layered WPF window that never steals focus or blocks DragOver/Drop hit-testing.
+    public sealed class DragGhostPreviewV170 : IDisposable
+    {
+        public const double GhostOpacity = 0.58;
+        public const double SourceDimOpacity = 0.35;
+
+        public static bool SkipShowForTest;
+        public static DragGhostPreviewV170 LastCreatedForTest { get; private set; }
+        internal static DragGhostPreviewV170 ActiveDragGhostV170;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll")]
+        static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        const int GWL_EXSTYLE = -20;
+        const int WS_EX_TRANSPARENT = 0x00000020;
+        const int WS_EX_TOOLWINDOW = 0x00000080;
+        const int WS_EX_NOACTIVATE = 0x08000000;
+
+        readonly Window ownerRef;
+        public Window GhostWindow { get; private set; }
+        public FrameworkElement SourceElement { get; private set; }
+        public double OriginalSourceOpacity { get; private set; }
+        public Point GrabOffset { get; private set; }
+        public bool IsDisposed { get; private set; }
+        public bool UsedBitmapSnapshot { get; private set; }
+        public double GhostWidth { get; private set; }
+        public double GhostHeight { get; private set; }
+
+        public DragGhostPreviewV170(FrameworkElement source, Window owner, Point grabOffset, string fallbackTitle)
+        {
+            SourceElement = source;
+            ownerRef = owner;
+            OriginalSourceOpacity = source != null ? source.Opacity : 1.0;
+
+            double w = 0;
+            double h = 0;
+            if (source != null)
+            {
+                w = source.ActualWidth;
+                h = source.ActualHeight;
+                if (w <= 1 || h <= 1)
+                {
+                    w = source.RenderSize.Width;
+                    h = source.RenderSize.Height;
+                }
+                if (w <= 1 || h <= 1)
+                {
+                    w = source.DesiredSize.Width;
+                    h = source.DesiredSize.Height;
+                }
+            }
+            if (w <= 1 || double.IsNaN(w) || double.IsInfinity(w)) w = 180;
+            if (h <= 1 || double.IsNaN(h) || double.IsInfinity(h)) h = 92;
+            w = Math.Max(60, Math.Min(480, w));
+            h = Math.Max(36, Math.Min(360, h));
+            GhostWidth = w;
+            GhostHeight = h;
+
+            double ox = (double.IsNaN(grabOffset.X) || double.IsInfinity(grabOffset.X)) ? w * 0.5 : Math.Max(0, Math.Min(w, grabOffset.X));
+            double oy = (double.IsNaN(grabOffset.Y) || double.IsInfinity(grabOffset.Y)) ? h * 0.5 : Math.Max(0, Math.Min(h, grabOffset.Y));
+            GrabOffset = new Point(ox, oy);
+
+            UIElement previewContent = BuildPreviewContent(source, w, h, fallbackTitle);
+
+            var frame = new Border
+            {
+                Width = w + 4,
+                Height = h + 4,
+                CornerRadius = new CornerRadius(7),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x6E, 0xC6, 0xFF)),
+                BorderThickness = new Thickness(1.5),
+                Background = new SolidColorBrush(Color.FromArgb(0x28, 0x16, 0x1B, 0x24)),
+                Padding = new Thickness(1),
+                IsHitTestVisible = false,
+                Child = previewContent
+            };
+
+            var gw = new Window
+            {
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Topmost = true,
+                ResizeMode = ResizeMode.NoResize,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                IsHitTestVisible = false,
+                Focusable = false,
+                Opacity = GhostOpacity,
+                Tag = "DragGhostPreviewWindowV170",
+                Content = frame
+            };
+
+            gw.SourceInitialized += (s, ev) =>
+            {
+                try
+                {
+                    var helper = new WindowInteropHelper(gw);
+                    if (helper.Handle != IntPtr.Zero)
+                    {
+                        int ex = GetWindowLong(helper.Handle, GWL_EXSTYLE);
+                        SetWindowLong(helper.Handle, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+                    }
+                }
+                catch { }
+            };
+
+            GhostWindow = gw;
+            LastCreatedForTest = this;
+
+            if (source != null)
+            {
+                try { source.Opacity = SourceDimOpacity; } catch { }
+            }
+
+            UpdatePositionFromCursor();
+
+            bool ownerOffscreen = owner != null && (owner.Left <= -10000 || owner.Top <= -10000);
+            if (!SkipShowForTest && !ownerOffscreen)
+            {
+                try { gw.Show(); } catch { }
+            }
+        }
+
+        UIElement BuildPreviewContent(FrameworkElement source, double w, double h, string fallbackTitle)
+        {
+            if (source != null && source.ActualWidth >= 2 && source.ActualHeight >= 2)
+            {
+                try
+                {
+                    double dpiX = 1.0;
+                    double dpiY = 1.0;
+                    var ps = PresentationSource.FromVisual(source);
+                    if (ps != null && ps.CompositionTarget != null)
+                    {
+                        dpiX = ps.CompositionTarget.TransformToDevice.M11;
+                        dpiY = ps.CompositionTarget.TransformToDevice.M22;
+                    }
+                    if (dpiX <= 0 || double.IsNaN(dpiX)) dpiX = 1.0;
+                    if (dpiY <= 0 || double.IsNaN(dpiY)) dpiY = 1.0;
+
+                    int pxW = Math.Max(1, (int)Math.Ceiling(w * dpiX));
+                    int pxH = Math.Max(1, (int)Math.Ceiling(h * dpiY));
+                    var rtb = new RenderTargetBitmap(pxW, pxH, 96.0 * dpiX, 96.0 * dpiY, PixelFormats.Pbgra32);
+                    var dv = new DrawingVisual();
+                    using (var dc = dv.RenderOpen())
+                    {
+                        var vb = new VisualBrush(source);
+                        vb.Stretch = Stretch.None;
+                        vb.AlignmentX = AlignmentX.Left;
+                        vb.AlignmentY = AlignmentY.Top;
+                        dc.DrawRectangle(vb, null, new Rect(0, 0, w, h));
+                    }
+                    rtb.Render(dv);
+                    rtb.Freeze();
+                    UsedBitmapSnapshot = true;
+                    return new Image
+                    {
+                        Source = rtb,
+                        Width = w,
+                        Height = h,
+                        Stretch = Stretch.Fill,
+                        IsHitTestVisible = false
+                    };
+                }
+                catch { }
+            }
+
+            UsedBitmapSnapshot = false;
+            var fallback = new Border
+            {
+                Width = w,
+                Height = h,
+                CornerRadius = new CornerRadius(5),
+                Background = new SolidColorBrush(Color.FromRgb(0x20, 0x26, 0x34)),
+                Padding = new Thickness(8, 6, 8, 6),
+                IsHitTestVisible = false
+            };
+            fallback.Child = new TextBlock
+            {
+                Text = string.IsNullOrEmpty(fallbackTitle) ? "Moving mod…" : fallbackTitle,
+                Foreground = Brushes.White,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                IsHitTestVisible = false
+            };
+            return fallback;
+        }
+
+        public void UpdatePosition(double dipX, double dipY)
+        {
+            if (IsDisposed || GhostWindow == null) return;
+            try
+            {
+                GhostWindow.Left = dipX - GrabOffset.X;
+                GhostWindow.Top = dipY - GrabOffset.Y;
+            }
+            catch { }
+        }
+
+        public void UpdatePositionFromCursor()
+        {
+            if (IsDisposed || GhostWindow == null) return;
+            POINT pt;
+            if (!GetCursorPos(out pt)) return;
+            double dipX = pt.X;
+            double dipY = pt.Y;
+            try
+            {
+                PresentationSource ps = null;
+                if (SourceElement != null) ps = PresentationSource.FromVisual(SourceElement);
+                if (ps == null && ownerRef != null) ps = PresentationSource.FromVisual(ownerRef);
+                if (ps == null && GhostWindow != null) ps = PresentationSource.FromVisual(GhostWindow);
+                if (ps != null && ps.CompositionTarget != null)
+                {
+                    Matrix m = ps.CompositionTarget.TransformFromDevice;
+                    Point dip = m.Transform(new Point(pt.X, pt.Y));
+                    dipX = dip.X;
+                    dipY = dip.Y;
+                }
+            }
+            catch { }
+            UpdatePosition(dipX, dipY);
+        }
+
+        public void Dispose()
+        {
+            if (IsDisposed) return;
+            IsDisposed = true;
+            if (SourceElement != null)
+            {
+                try { SourceElement.Opacity = OriginalSourceOpacity; } catch { }
+            }
+            if (GhostWindow != null)
+            {
+                try { GhostWindow.Close(); } catch { }
+            }
+        }
+    }
+
     public sealed class FighterSlotDragDataV167
     {
         public string Root = "", Fighter = "", Slot = "", ModName = "", ModPath = "";
@@ -258,20 +637,99 @@ namespace SwitchAutoUpdater
                 var p = ev.GetPosition(card);
                 if (Math.Abs(p.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(p.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                 armed = false;
+                Cursor dragCur = DragCursorHelperV170.GetDraggingCursor();
+                DragGhostPreviewV170 ghost = null;
+                try { ghost = new DragGhostPreviewV170(card, win, start, e.ModName); } catch { ghost = null; }
+                DragGhostPreviewV170.ActiveDragGhostV170 = ghost;
                 GiveFeedbackEventHandler fb = (fs, fe) =>
                 {
-                    // v1.6.8: never show the "no drop" (stop) cursor while dragging a mod card.
+                    // v1.7.0: always show the grabbing/dragging cursor icon and move the translucent ghost card with the cursor.
                     fe.UseDefaultCursors = false;
-                    Mouse.SetCursor(Cursors.Hand);
+                    Mouse.SetCursor(dragCur);
+                    if (ghost != null) ghost.UpdatePositionFromCursor();
                     fe.Handled = true;
                 };
+                QueryContinueDragEventHandler qcd = (qs, qe) =>
+                {
+                    if (ghost != null) ghost.UpdatePositionFromCursor();
+                };
                 card.GiveFeedback += fb;
+                card.QueryContinueDrag += qcd;
+                if (win != null)
+                {
+                    win.GiveFeedback += fb;
+                    win.QueryContinueDrag += qcd;
+                }
                 FighterDragFeedbackCountV168++;
-                try { DragDrop.DoDragDrop(card, new DataObject(FighterSlotsV167.DragFormat, data), DragDropEffects.Move); } catch { }
-                finally { try { card.GiveFeedback -= fb; Mouse.SetCursor(null); } catch { } }
+                try
+                {
+                    Mouse.OverrideCursor = dragCur;
+                    DragDrop.DoDragDrop(card, new DataObject(FighterSlotsV167.DragFormat, data), DragDropEffects.Move);
+                }
+                catch { }
+                finally
+                {
+                    try { DragGhostPreviewV170.ActiveDragGhostV170 = null; } catch { }
+                    try { if (ghost != null) ghost.Dispose(); } catch { }
+                    try { Mouse.OverrideCursor = null; } catch { }
+                    try
+                    {
+                        card.GiveFeedback -= fb;
+                        card.QueryContinueDrag -= qcd;
+                        if (win != null)
+                        {
+                            win.GiveFeedback -= fb;
+                            win.QueryContinueDrag -= qcd;
+                        }
+                        Mouse.SetCursor(null);
+                    }
+                    catch { }
+                }
                 try { HideAllDropOverlaysV167(win); } catch { }   // drag ended (dropped or cancelled)
             };
             return card;
+        }
+
+        // v1.7.0: Colored enable/disable toggle for Fighter Slots so enabled (emerald green) vs disabled (muted crimson)
+        // state is immediately scannable at a glance while matching the dark-theme visual language.
+        internal static Button StyleFighterSlotToggleV170(Button btn, bool enabled)
+        {
+            if (btn == null) return null;
+            var bg = new SolidColorBrush(enabled ? Color.FromRgb(0x15, 0x5E, 0x3A) : Color.FromRgb(0x3A, 0x22, 0x29));
+            var border = new SolidColorBrush(enabled ? Color.FromRgb(0x3D, 0xD6, 0x8C) : Color.FromRgb(0x8C, 0x4A, 0x58));
+            var fg = new SolidColorBrush(enabled ? Color.FromRgb(0xE6, 0xFF, 0xF2) : Color.FromRgb(0xE8, 0xB4, 0xBE));
+            var hoverBg = new SolidColorBrush(enabled ? Color.FromRgb(0x1D, 0x7A, 0x4C) : Color.FromRgb(0x4D, 0x2B, 0x35));
+            var hoverBorder = new SolidColorBrush(enabled ? Color.FromRgb(0x6E, 0xEE, 0xB0) : Color.FromRgb(0xB8, 0x6A, 0x7A));
+            bg.Freeze(); border.Freeze(); fg.Freeze(); hoverBg.Freeze(); hoverBorder.Freeze();
+
+            btn.Tag = enabled ? "FighterSlotToggleEnabledV170" : "FighterSlotToggleDisabledV170";
+            btn.ToolTip = enabled ? "Slot mod is enabled — click to disable" : "Slot mod is disabled — click to enable";
+            btn.Background = bg;
+            btn.BorderBrush = border;
+            btn.Foreground = fg;
+            btn.BorderThickness = new Thickness(1);
+            btn.FontWeight = FontWeights.SemiBold;
+            btn.Cursor = Cursors.Hand;
+
+            var tpl = new ControlTemplate(typeof(Button));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.Name = "slotToggleBd";
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            var ht = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            ht.Setters.Add(new Setter(Border.BackgroundProperty, hoverBg, "slotToggleBd"));
+            ht.Setters.Add(new Setter(Border.BorderBrushProperty, hoverBorder, "slotToggleBd"));
+            tpl.Triggers.Add(ht);
+            btn.Template = tpl;
+            return btn;
         }
 
         internal static void HideAllDropOverlaysV167(DependencyObject root)
@@ -337,6 +795,7 @@ namespace SwitchAutoUpdater
             };
             DragEventHandler overAny = (s, ev) =>
             {
+                if (DragGhostPreviewV170.ActiveDragGhostV170 != null) DragGhostPreviewV170.ActiveDragGhostV170.UpdatePositionFromCursor();
                 // v1.6.8: any slot cell accepts the dragged card's format with Move, so the cursor stays a hand / move cursor
                 // (never the stop icon), even over the card's own slot. The drop handler ignores same-slot / other-fighter drops.
                 if (get(ev) == null) return;

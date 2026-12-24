@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.6.9.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.6.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -54,7 +54,7 @@ namespace SwitchAutoUpdater
 
         public string Component { get { return component; } set { Set(ref component, value, "Component", "Section"); } }
         // v1.4.24: the Installed column never shows "Disabled" (Status/Toggle already show the disabled state); show "Installed" instead.
-        public string Installed { get { return installed; } set { Set(ref installed, value != null && value.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Installed" : value, "Installed"); } }
+        public string Installed { get { return installed; } set { Set(ref installed, value != null && value.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Installed" : value, "Installed", "ShowDetailsButtonV170"); } }
         public string Latest { get { return latest; } set { Set(ref latest, value, "Latest"); } }
         public string Status { get { return status; } set { Set(ref status, value, "Status"); } }
         public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind"); } }   // ok | update | error | unknown | none | checking
@@ -79,7 +79,18 @@ namespace SwitchAutoUpdater
         public string Repo { get { return repo; } set { Set(ref repo, value, "Repo", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }   // v1.4.18
         public string Asset { get { return asset; } set { Set(ref asset, value, "Asset"); } }
         public string TargetPath { get { return targetPath; } set { Set(ref targetPath, value, "TargetPath"); } }
-        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText"); } }
+        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText", "ShowDetailsButtonV170"); } }
+        // v1.7.0: show the Details button to the right of the Installed status line for installed Smash mods.
+        public bool ShowDetailsButtonV170
+        {
+            get
+            {
+                if (!IsCosmeticMod) return false;
+                string inst = (Installed ?? "").Trim();
+                if (inst.Length == 0 || inst.Equals("Not installed", StringComparison.OrdinalIgnoreCase) || inst == "—" || inst == "-") return false;
+                return true;
+            }
+        }
         public bool IsDisabled { get { return isDisabled; } set { Set(ref isDisabled, value, "IsDisabled", "DisableToggleText", "IsDisabledState", "ShowDisableToggle"); } }
         // v1.4.12: single Disable / Enable toggle shown to the right of the status pill.
         public bool ShowDisableToggle { get { try { return DisableToggle.CanToggle(this); } catch { return false; } } }
@@ -827,7 +838,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.6.9";
+        public const string AppVersion = "1.7.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1218,7 +1229,7 @@ namespace SwitchAutoUpdater
         public FrameworkElement ProgressStripForTest { get { return progressStrip; } }
 
         // v1.3.6 test hooks
-        public void ApplyStarterCtaForTest(List<string> missing) { ApplyStarterCta(missing); }
+        public void ApplyStarterCtaForTest(List<string> missing) { if (activePage == AppPage.Smash) smashDetectedCoreCountV169 = -1; ApplyStarterCta(missing); }
         public string PrimaryCtaTextForTest { get { return pushBtn != null ? (pushBtn.Content ?? "").ToString() : ""; } }
         public string ManualPushTextForTest { get { return bundleBtnTop != null ? (bundleBtnTop.Content ?? "").ToString() : ""; } }
         public string ManualPushTipForTest { get { return bundleBtnTop != null ? (bundleBtnTop.ToolTip ?? "").ToString() : ""; } }
@@ -1667,6 +1678,7 @@ namespace SwitchAutoUpdater
             sideBtnCol.Children.Add(BuildStartUnmoddedButton());
             sideBtnCol.SizeChanged += (s, e) => CapHeaderStatusWidthV1437();
             pushRow.Children.Add(sideBtnCol);
+            InitSmasherEssentialsKitV169(pushRow, sideBtnCol);   // Smasher Essentials Kit: fixed-width CTA host
             // v1.5.1: the green loading / status text ("Loaded 45 items in 9.8s", busy notes) used to sit to the RIGHT of the
             // Offline Push + Start from Unmodded stack, where it was cut off. It now sits directly BELOW the big
             // Push Updates to Switch / Install Starter Essentials button, spanning the left header column width.
@@ -1985,6 +1997,14 @@ namespace SwitchAutoUpdater
                 if (BrowserLinks.Open(url)) AppendLog("Opened " + url + " in the browser.");
                 else AppendLog("Could not open " + url + " in the browser.");
             }));
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.0: Details button on Installed column (Smash Mods page)
+            {
+                var b = e2.OriginalSource as Button;
+                if (b == null || !(b.Tag is string) || (string)b.Tag != "ModDetails") return;
+                e2.Handled = true;
+                var rr = b.DataContext as ComponentRow;
+                if (rr != null) OpenSmashModDetailsV170(rr);
+            }));
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
             var rowSelTrigger = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
@@ -2012,7 +2032,7 @@ namespace SwitchAutoUpdater
             compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
             compCol.MinWidth = 60;
             grid.Columns.Add(compCol);
-            var instCol = TextCol("Installed", "Installed", 176, false); instCol.MinWidth = 55; grid.Columns.Add(instCol);
+            var instCol = InstalledColV170(); instCol.MinWidth = 55; grid.Columns.Add(instCol);   // v1.7.0: Installed status + Details button on the right (Smash Mods)
             var latestCol = LatestCol();
             latestCol.Width = new DataGridLength(0.8, DataGridLengthUnitType.Star);
             latestCol.MinWidth = 60;
@@ -2191,6 +2211,31 @@ namespace SwitchAutoUpdater
 
         // v1.4.11: "Latest" column is plain text. The old compact "Match" button moved to the Action (Update) column as the
         // universal orange "Link Source" button, so the Latest column stays clean on every row.
+        // v1.7.0: Installed column shows the installed version/status text on the left and a compact "Details" button
+        // to the right of the status line for installed Smash mods (opens SmashModDetailsDialogV170).
+        DataGridTemplateColumn InstalledColV170()
+        {
+            string xaml =
+                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<DockPanel LastChildFill='True'>" +
+                "<Button x:Name='detailsBtn' DockPanel.Dock='Right' Tag='ModDetails' Content='Details' ToolTip='View ARCropolis metadata, description, and mod sounds' VerticalAlignment='Center' Margin='6,0,0,0' Padding='7,0,7,0' Height='20' MinWidth='48' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False'>" +
+                "<Button.Style><Style TargetType='Button'>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                "<Border CornerRadius='7' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'>" +
+                "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
+                "<Setter Property='Visibility' Value='Collapsed'/>" +
+                "<Setter Property='Background' Value='#1B2A4A'/><Setter Property='BorderBrush' Value='#3B5BDB'/><Setter Property='Foreground' Value='#CFE0FF'/>" +
+                "<Style.Triggers>" +
+                "<DataTrigger Binding='{Binding ShowDetailsButtonV170}' Value='True'><Setter Property='Visibility' Value='Visible'/></DataTrigger>" +
+                "<Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#253B66'/><Setter Property='BorderBrush' Value='#6E9BFF'/></Trigger>" +
+                "</Style.Triggers>" +
+                "</Style></Button.Style></Button>" +
+                "<TextBlock Text='{Binding Installed}' ToolTip='{Binding Installed}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>" +
+                "</DockPanel></DataTemplate>";
+            var col = new DataGridTemplateColumn { Header = "Installed", SortMemberPath = "Installed", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 176 };
+            return col;
+        }
+
         DataGridTemplateColumn LatestCol()
         {
             string xaml =
@@ -2578,6 +2623,7 @@ namespace SwitchAutoUpdater
                 ConsoleVersions cv = null;
                 ISwitchFs fs = null;
                 List<string> missingEssentials = null;
+                int smashDetectedCore = -1;   // Smasher Essentials Kit: detected core Smash essentials (-1 = unknown)
                 try
                 {
                     var settings = AppSettings.Load();
@@ -2592,6 +2638,7 @@ namespace SwitchAutoUpdater
                         {
                             var tgt = PushEngine.Wrap(fs, null);
                             if (tgt != null) missingEssentials = targetPage == AppPage.Smash ? SmashStarterKit.MissingCore(tgt) : StarterEssentials.Detect(tgt).Where(e => !e.Installed).Select(e => e.Name).ToList();
+                                if (targetPage == AppPage.Smash && tgt != null) smashDetectedCore = SmashStarterKitDetectV169.DetectedCoreCount(tgt);
                         }
                         catch { }
                         ScanScope pageScope = targetPage == AppPage.Smash ? ScanScope.SmashOnly : ScanScope.SwitchOnly;
@@ -2637,7 +2684,7 @@ namespace SwitchAutoUpdater
                 }
 
                 // Connected: show header info and switch the progress bar to determinate.
-                var scanRef = scan; var cvRef = cv; string kindRef = kind; var missingRef = missingEssentials;
+                var scanRef = scan; var cvRef = cv; string kindRef = kind; var missingRef = missingEssentials; var smashDetectedRef = smashDetectedCore;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (gen != scanGeneration) return;
@@ -2651,6 +2698,7 @@ namespace SwitchAutoUpdater
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ReconcileConnectedUiAfterScanV167(kindRef);   // v1.6.7: SD/FTP found by the scan => leave the disconnected state even if the monitor had marked Offline
+                    if (targetPage == AppPage.Smash) smashDetectedCoreCountV169 = smashDetectedRef;
                     ApplyStarterCta(missingRef, targetPage);
                 }));
 
@@ -4441,7 +4489,16 @@ namespace SwitchAutoUpdater
         // ---------------- v1.3.6: adaptive primary CTA + Offline Push for missing Starter Essentials ----------------
         List<string> missingSwitchEssentials = null, missingSmashEssentials = null;   // null = not checked yet (v1.3.6, per page)
         List<string> missingStarterEssentials { get { return activePage == AppPage.Smash ? missingSmashEssentials : missingSwitchEssentials; } }
-        bool StarterMissing { get { return missingStarterEssentials != null && missingStarterEssentials.Count > 0; } }
+        // Smasher Essentials Kit: on the Smash page the essentials CTA appears only when NO core Smash essential is detected;
+        // if at least one is detected the big blue button keeps its normal label and behavior.
+        bool StarterMissing
+        {
+            get
+            {
+                if (activePage == AppPage.Smash) return SmasherKitActiveV169;
+                return missingStarterEssentials != null && missingStarterEssentials.Count > 0;
+            }
+        }
 
         void OnPrimaryCtaClick()
         {
@@ -4485,7 +4542,8 @@ namespace SwitchAutoUpdater
         {
             if (starterEssentialsBtn == null) return;
             // Hide the secondary Starter Essentials button when the big primary button already offers it.
-            starterEssentialsBtn.Visibility = (activePage == AppPage.Smash || StarterMissing) ? Visibility.Collapsed : Visibility.Visible;
+            starterEssentialsBtn.Visibility = StarterMissing && activePage != AppPage.Smash ? Visibility.Collapsed : Visibility.Visible;
+            UpdateSmasherUtilityButtonV169();   // Smash page: always-visible "Smasher Essentials" utility button
         }
 
         // ---------------- v1.2.3: Push Updates to Switch ----------------
@@ -4500,10 +4558,12 @@ namespace SwitchAutoUpdater
                 int m = missingStarterEssentials.Count;
                 pushBtn.Content = (activePage == AppPage.Smash ? "Install Smash Starter Essentials (" : "Install Starter Essentials (") + m + " missing)";
                 pushBtn.ToolTip = "Some Starter Essentials are missing on the connected Switch / SD card. Opens the Smart Starter Essentials wizard to install only the missing ones:\n• " + string.Join("\n• ", missingStarterEssentials.ToArray());
+                UpdateSmasherEssentialsKitV169();   // Smasher Essentials Kit: relabel to "Smasher Essentials Kit" on the Smash page
                 return;
             }
             pushBtn.ToolTip = "Download every row marked \"Update available\" and push it to the Switch over Wi-Fi FTP (or to a plugged-in SD card), after a confirmation and the Smash heartbeat guard.";
             pushBtn.Content = n > 0 ? baseLabel + " (" + n + ")" : baseLabel;
+            UpdateSmasherEssentialsKitV169();   // Smasher Essentials Kit label wins over the legacy "(N missing)" text
         }
 
         void UpdatePushInsteadButton()
@@ -4511,6 +4571,7 @@ namespace SwitchAutoUpdater
             if (pushInsteadBtn == null) return;
             pushInsteadBtn.Visibility = StarterMissing ? Visibility.Visible : Visibility.Collapsed;
             pushInsteadBtn.Content = activePage == AppPage.Smash ? "Push Smash Updates to Switch" : "Push Updates to Switch";
+            UpdateSmasherEssentialsKitV169();   // compact placement + zero-shift host on the Smash page
         }
 
         public Button PopularSmashButtonForTest { get { return popularSmashBtn; } }

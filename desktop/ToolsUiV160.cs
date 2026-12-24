@@ -238,6 +238,7 @@ namespace SwitchAutoUpdater
                     // v1.6.1: stage mod thumbnail (shared resolver, no SD file locks) next to the row text.
                     var rowPanel = new DockPanel { Tag = "StageModRowV161" };
                     var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161", true, it.StageFolder, null);
+                    ModThumbnailsV161.AttachPreview(thumb, win, it.Display());   // v1.7.0: click stage thumbnail to preview
                     if (!it.Enabled) thumb.Opacity = 0.55;
                     DockPanel.SetDock(thumb, Dock.Left); rowPanel.Children.Add(thumb);
                     var txt = ToolTextV1514(it.Display(), 12.5, it.Enabled ? Brushes.White : Brushes.Gray);
@@ -386,7 +387,6 @@ namespace SwitchAutoUpdater
             {
                 string root = ToolRootOrWarnV1514(status);
                 if (root.Length == 0) return;
-                string info;
                 string dst = Path.Combine(root, "bootloader", "bootlogo.bmp");
                 string info0 = "";
                 SdWriteGuardV162("Installing boot logo", () => { BootLogoAndThemeV160.ConvertBootLogo(imgPathBox.Text.Trim(), dst, out info0); });
