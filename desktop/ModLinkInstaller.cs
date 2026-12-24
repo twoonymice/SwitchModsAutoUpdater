@@ -100,6 +100,8 @@ namespace SwitchAutoUpdater
         public int RewroteTextFiles = 0;     // v1.7.2: .prcxml / .xmsbt plain-text slot entries
         public List<string> Warnings = new List<string>();      // v1.7.2: non-fatal warnings (e.g. raw binary slot data)
         public List<string> BinaryFiles = new List<string>();   // v1.7.2: relative paths of raw .prc/.msbt/.nro files found
+        public int RewroteBinaryFiles = 0;                      // v1.7.3: .prc/.msbt files fully remapped in binary form
+        public int PatchedStringFiles = 0;                      // v1.7.3: .nro/sound-bank files string-patched in place
         public List<string> Log = new List<string>();
     }
 
@@ -782,7 +784,7 @@ namespace SwitchAutoUpdater
 
                 // ---- C. Two-phase rename of per-slot audio files (sound/bank/fighter/(se|vc)_<fighter>_c0X.*) ----
                 var audioMoves = new List<KeyValuePair<string, string>>();
-                string soundFighterDir = Path.Combine(modRoot, "sound", "bank", "fighter");
+                string soundFighterDir = Path.Combine(modRoot, "sound");
                 if (Directory.Exists(soundFighterDir))
                 {
                     foreach (var file in Directory.GetFiles(soundFighterDir, "*", SearchOption.AllDirectories))
@@ -865,8 +867,50 @@ namespace SwitchAutoUpdater
                         }
                     }
                 }
+                // v1.7.3: also _cXX-suffixed effect dirs (trail_c03, model/<effect>_c03, ...)
+                if (Directory.Exists(effectFighterBase))
+                {
+                    foreach (var kv in byFighter)
+                    {
+                        string fDir = Path.Combine(effectFighterBase, kv.Key);
+                        if (!Directory.Exists(fDir)) continue;
+                        foreach (var d in Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
+                            .OrderByDescending(d => d.Length))
+                        {
+                            string name = Path.GetFileName(d);
+                            var m = Regex.Match(name, @"^(.*_)(c\d{2,3})$", RegexOptions.IgnoreCase);
+                            if (!m.Success) continue;
+                            string toSlot;
+                            if (!kv.Value.TryGetValue(m.Groups[2].Value.ToLowerInvariant(), out toSlot)) continue;
+                            effectDirMoves.Add(new KeyValuePair<string, string>(d,
+                                Path.Combine(Path.GetDirectoryName(d), m.Groups[1].Value + toSlot)));
+                        }
+                    }
+                }
                 res.RenamedEffectDirs = ExecuteTwoPhaseDirMoves(effectDirMoves, tokenPrefix + "effdir_");
                 if (res.RenamedEffectDirs > 0) res.Log.Add("Remapped " + res.RenamedEffectDirs + " effect slot directory(ies).");
+
+                // ---- F2. v1.7.3: camera slot directories (camera/fighter/<fighter>/**/c0X) ----
+                var cameraDirMoves = new List<KeyValuePair<string, string>>();
+                string cameraFighterBase = Path.Combine(modRoot, "camera", "fighter");
+                if (Directory.Exists(cameraFighterBase))
+                {
+                    foreach (var kv in byFighter)
+                    {
+                        string fDir = Path.Combine(cameraFighterBase, kv.Key);
+                        if (!Directory.Exists(fDir)) continue;
+                        foreach (var d in Directory.GetDirectories(fDir, "*", SearchOption.AllDirectories)
+                            .OrderByDescending(d => d.Length))
+                        {
+                            string toSlot;
+                            if (!kv.Value.TryGetValue(Path.GetFileName(d), out toSlot)) continue;
+                            cameraDirMoves.Add(new KeyValuePair<string, string>(d,
+                                Path.Combine(Path.GetDirectoryName(d), toSlot)));
+                        }
+                    }
+                }
+                int renamedCameraDirs = ExecuteTwoPhaseDirMoves(cameraDirMoves, tokenPrefix + "camdir_");
+                if (renamedCameraDirs > 0) res.Log.Add("Remapped " + renamedCameraDirs + " camera slot directory(ies).");
 
                 // ---- G. v1.7.2: plain-text slot entries in .prcxml / .xmsbt (ui_chara_db.prcxml, msg_name.xmsbt, ...) ----
                 foreach (var file in Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
@@ -884,25 +928,65 @@ namespace SwitchAutoUpdater
                     }
                 }
 
-                // ---- I. v1.7.2: warn about raw binary files that may hardcode the original slot ----
-                // (.prcxml/.xmsbt are plain text and were rewritten above; they never trigger this.)
+                // ---- H. v1.7.3: full binary remap of .prc / .msbt (no param/message editor needed) ----
                 var binaryFiles = Directory.GetFiles(modRoot, "*", SearchOption.AllDirectories)
                     .Where(f =>
                     {
                         string ext = Path.GetExtension(f);
                         return ext.Equals(".prc", StringComparison.OrdinalIgnoreCase)
                             || ext.Equals(".msbt", StringComparison.OrdinalIgnoreCase)
-                            || ext.Equals(".nro", StringComparison.OrdinalIgnoreCase);
+                            || ext.Equals(".nro", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".nus3bank", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".nus3audio", StringComparison.OrdinalIgnoreCase)
+                            || ext.Equals(".sli", StringComparison.OrdinalIgnoreCase);
                     })
-                    .Select(f => RelativeModPath(modRoot, f))
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                if (binaryFiles.Count > 0)
+                var unresolved = new List<string>();
+                foreach (var file in binaryFiles)
                 {
-                    res.BinaryFiles.AddRange(binaryFiles);
-                    string shown = string.Join(", ", binaryFiles.Take(5).ToArray());
-                    if (binaryFiles.Count > 5) shown += ", +" + (binaryFiles.Count - 5) + " more";
-                    string warning = "this mod contains " + binaryFiles.Count + " raw binary file(s) (.prc/.msbt/.nro) that may hardcode the original slot and were NOT rewritten: " + shown + ". The moved slot may not work correctly until those are updated with a param/message editor or rebuilt plugin.";
+                    string ext = Path.GetExtension(file).ToLowerInvariant();
+                    string rel = RelativeModPath(modRoot, file);
+                    try
+                    {
+                        byte[] data = File.ReadAllBytes(file);
+                        if (ext == ".prc" || ext == ".msbt")
+                        {
+                            int changes;
+                            byte[] updated = ext == ".prc"
+                                ? BinarySlotRemap.RemapPrc(data, active, out changes)
+                                : BinarySlotRemap.RemapMsbt(data, active, out changes);
+                            if (updated != null)
+                            {
+                                File.WriteAllBytes(file, updated);
+                                res.RewroteBinaryFiles++;
+                                res.Log.Add("Remapped " + changes + " slot reference(s) in " + rel + ".");
+                            }
+                        }
+                        else
+                        {
+                            int patched = BinarySlotRemap.PatchSlotStringsInPlace(data, active);
+                            if (patched > 0)
+                            {
+                                File.WriteAllBytes(file, data);
+                                res.PatchedStringFiles++;
+                                res.Log.Add("Patched " + patched + " slot string(s) in " + rel + ".");
+                            }
+                            if (ext == ".nro") unresolved.Add(rel);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        unresolved.Add(rel);
+                        res.Log.Add("WARNING: could not remap " + rel + " (" + ex.Message + "); left unchanged.");
+                    }
+                }
+                res.BinaryFiles.AddRange(binaryFiles.Select(f => RelativeModPath(modRoot, f)));
+                if (unresolved.Count > 0)
+                {
+                    string shown = string.Join(", ", unresolved.Take(5).ToArray());
+                    if (unresolved.Count > 5) shown += ", +" + (unresolved.Count - 5) + " more";
+                    string warning = unresolved.Count + " file(s) may still contain compiled slot references that are not strings and could not be rewritten: " + shown + ". Everything else (folders, effects, camera, audio, config, .prc, .msbt) was remapped.";
                     res.Warnings.Add(warning);
                     res.Log.Add("WARNING: " + warning);
                 }

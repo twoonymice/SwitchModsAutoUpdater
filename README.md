@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.3
+
+- **Full binary Fighter Slot swaps — no param/message editor needed:** moving or swapping a fighter mod now remaps the raw binary files too. `.prc` files (such as `ui_chara_db.prc`) are parsed and rebuilt with slot keys and hash values remapped (`nXX_index`, `ui_series_id_cXX`, `characall_label_cXX`, effect/audio/name hashes), scoped to the moved fighter's entry when the file contains other fighters, with struct keys re-sorted so lookups keep working. `.msbt` files (such as `msg_name.msbt`) get their labels renamed (`nam_chr1_03_<fighter>` and friends) with the label hash buckets rebuilt, so single-slot names follow the mod. `.nro` plugins and sound banks (`.nus3bank` / `.nus3audio` / `.sli`) get same-length string patches for fighter+slot names and paths; only compiled non-string constants in a plugin can still reference the old slot, and those files are named in a warning. Camera slot folders (`camera/fighter/<fighter>/**/cXX`), `_cXX`-suffixed effect folders (`trail_cXX`, `model/<effect>_cXX`), and per-slot voice/SE files anywhere under `sound/` are renamed as well.
+
 ## What's new in v1.7.2
 
 - **Deeper Fighter Slot swaps:** moving or swapping a fighter mod between slots (Fighter Slots drag-and-drop, **Swap...**, and Install Mod from Link re-slotting) now goes beyond model, UI portrait and audio renames. Effect folders (`effect/fighter/<fighter>/**/cXX`) and effect files (`ef_<fighter>_cXX.*`) are renamed, plain-text slot entries in `.prcxml` / `.xmsbt` files (such as `ui_chara_db.prcxml` and `msg_name.xmsbt`, including `nam_chr` name entries) are remapped, and `config.json` effect references are rewritten. Everything stays fighter-scoped and swap-safe, so a c02 <-> c03 exchange keeps both payloads and other fighters are never touched.
