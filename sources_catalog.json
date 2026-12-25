@@ -690,7 +690,8 @@
         ]
       },
       "version": "nacp",
-      "enabled": true
+      "enabled": true,
+      "download_url": "https://github.com/mgba-emu/mgba/releases/download/{tag}/mGBA-{version}-switch.7z"
     },
     {
       "id": "hb-ppsspp",
@@ -721,7 +722,8 @@
         ]
       },
       "version": "nacp",
-      "enabled": true
+      "enabled": true,
+      "download_url": "https://downloads.scummvm.org/frs/scummvm/{version}/scummvm-{version}-switch.zip"
     },
     {
       "id": "hb-pnes",

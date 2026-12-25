@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.20
+
+- Sources beyond GitHub: catalog entries can carry a `download_url` template ({version}/{tag}) pointing at any project site; it wins over GitHub release assets. ScummVM (scummvm.org) and mGBA (explicit Switch .7z) use it now.
+
 ## What's new in v1.7.19
 
 - Push staging fixes: Switch builds are preferred and other-platform packages rejected; .7z archives (mGBA) unpack via Windows tar; ScummVM downloads its Switch package from scummvm.org; SwitchUpdater overlay downloads from the repo; PPSSPP marked manual (no public Switch build in upstream releases).

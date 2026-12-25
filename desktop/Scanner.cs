@@ -21,7 +21,9 @@ namespace SwitchAutoUpdater
         public bool Custom = false;
         // v1.2.3: single release asset placed at a fixed SD path (e.g. asset "geoip.bin" -> target_path "ultimate/moonydetect/geoip.bin").
         public string Asset = "", TargetPath = "";
-        public string CompanionOf = "";   // v1.3.5: catalog id of the parent mod this data/companion file belongs to (bundled into the parent's single row)
+        public string CompanionOf = "";
+        // v1.7.20: non-GitHub source — direct download URL template, {version}/{tag} substituted.
+        public string DownloadUrl = "";   // v1.3.5: catalog id of the parent mod this data/companion file belongs to (bundled into the parent's single row)
         public bool IsAssetComponent { get { return Asset.Length > 0 && TargetPath.Length > 0; } }
     }
 
@@ -132,6 +134,7 @@ namespace SwitchAutoUpdater
                 e.Asset = JsonLite.Str(o, "asset");
                 e.TargetPath = JsonLite.Str(o, "target_path").Replace('\\', '/').TrimStart('/');
                 e.CompanionOf = JsonLite.Str(o, "companion_of").Trim();
+                e.DownloadUrl = JsonLite.Str(o, "download_url").Trim();
                 if (e.CompanionOf.Length == 0 && e.Id == "moonydetect-geoip") e.CompanionOf = "moonydetect";   // v1.3.5: older catalogs without companion_of
                 // detect block
                 string det = o;
@@ -150,7 +153,7 @@ namespace SwitchAutoUpdater
             return list;
         }
 
-        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "companion_of", "enabled" }, StringComparer.Ordinal);
+        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "companion_of", "download_url", "enabled" }, StringComparer.Ordinal);
 
         public static void Save(List<CatalogEntry> list)
         {
@@ -185,6 +188,7 @@ namespace SwitchAutoUpdater
                 if (e.Asset.Length > 0) sb.Append(",\"asset\":\"" + JsonLite.Esc(e.Asset) + "\"");
                 if (e.TargetPath.Length > 0) sb.Append(",\"target_path\":\"" + JsonLite.Esc(e.TargetPath) + "\"");
                 if (e.CompanionOf.Length > 0) sb.Append(",\"companion_of\":\"" + JsonLite.Esc(e.CompanionOf) + "\"");
+                if (e.DownloadUrl.Length > 0) sb.Append(",\"download_url\":\"" + JsonLite.Esc(e.DownloadUrl) + "\"");
                 foreach (var oo in oldObjs)
                 {
                     if (!string.Equals(JsonLite.Str(oo, "id"), e.Id, StringComparison.OrdinalIgnoreCase)) continue;

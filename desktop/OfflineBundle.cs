@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
     {
         public string Name = "", Category = "", Repo = "", Status = "", Latest = "";
         public string Asset = "", TargetPath = "";   // v1.2.3: catalog "asset" / "target_path" (single release file placed at a fixed SD path)
+        public string DownloadUrl = "";   // v1.7.20: direct (non-GitHub) download URL template
         public string Label { get { return Name + (Latest.Length > 0 && Latest != "n/a" ? "  (latest " + Latest + ")" : ""); } }
     }
 
@@ -245,6 +246,16 @@ namespace SwitchAutoUpdater
             finally { try { Directory.Delete(tmp, true); } catch { } }
         }
 
+        static bool CatalogHasDownloadUrl(string name)
+        {
+            try
+            {
+                var ce = Catalog.Load().FirstOrDefault(c => c.Name.Equals(name ?? "", StringComparison.OrdinalIgnoreCase));
+                return ce != null && (ce.DownloadUrl ?? "").Length > 0;
+            }
+            catch { return false; }
+        }
+
         public static BundleOutcome BuildOne(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress)
         {
             var o = BuildOneCore(it, bundle, work, skipped, progress);
@@ -290,19 +301,29 @@ namespace SwitchAutoUpdater
             // v1.7.19: SwitchUpdater overlay ships in the repo (sd_card_files), not as a release asset.
             if ((it.Name ?? "").IndexOf("SwitchUpdater Overlay", StringComparison.OrdinalIgnoreCase) >= 0 && (it.Asset ?? "").Length == 0)
             { it.Asset = "SwitchUpdater.ovl"; it.TargetPath = "switch/.overlays/SwitchUpdater.ovl"; }
-            if (it.Repo.Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
+            if (it.Repo.Length == 0 && (it.DownloadUrl ?? "").Length == 0)
+            {
+                try
+                {
+                    var ce3 = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase));
+                    if (ce3 != null && (ce3.DownloadUrl ?? "").Length > 0) it.DownloadUrl = ce3.DownloadUrl;
+                }
+                catch { }
+            }
+            if (it.Repo.Length == 0 && (it.DownloadUrl ?? "").Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
             if (it.Asset.Length > 0 && it.TargetPath.Length > 0) return BuildAsset(it, bundle, work, skipped, progress, o);
-            string tag = LatestTag(it.Repo);
-            if (tag.Length == 0)
+            string tag = it.Repo.Length > 0 ? LatestTag(it.Repo) : "";
+            if (tag.Length == 0 && it.Repo.Length > 0)
             {
                 var l = ReleaseChecker.Latest(it.Repo);
                 tag = l[0];
             }
+            if (tag.Length == 0) tag = (it.Latest ?? "").Trim();
             if (tag.Length == 0) { o.Detail = "Could not find the latest release of " + it.Repo + ". Download it from https://github.com/" + it.Repo + "/releases"; return o; }
             o.Version = tag;
-            var assets = AssetUrls(it.Repo, tag);
+            var assets = it.Repo.Length > 0 ? AssetUrls(it.Repo, tag) : new List<string>();
             string page = "https://github.com/" + it.Repo + "/releases/tag/" + Uri.EscapeDataString(tag);
-            if (assets.Count == 0 && !(it.Name ?? "").Equals("ScummVM", StringComparison.OrdinalIgnoreCase)) { o.Detail = "No downloadable files on the latest release. Get it manually: " + page; return o; }
+            if (assets.Count == 0 && (it.DownloadUrl ?? "").Length == 0 && !CatalogHasDownloadUrl(it.Name)) { o.Detail = "No downloadable files on the latest release. Get it manually: " + page; return o; }
 
             // Components shipped inside the Atmosphère release: take just their file.
             string atmoFile = null;
@@ -325,15 +346,22 @@ namespace SwitchAutoUpdater
             {
                 chosen = assets.Select(a => new { a, s = ScoreAsset(it, AssetName(a)) }).Where(x => x.s >= 0).OrderByDescending(x => x.s).Select(x => x.a).FirstOrDefault();
             }
-            if (chosen == null && (it.Name ?? "").Equals("ScummVM", StringComparison.OrdinalIgnoreCase)) chosen = "scummvm-switch.zip";
+            if (chosen == null && ((it.DownloadUrl ?? "").Length > 0 || CatalogHasDownloadUrl(it.Name))) chosen = "download.zip";
             if (chosen == null) { o.Detail = "No suitable release file found. Get it manually: " + page; return o; }
 
-            // v1.7.19: ScummVM Switch package lives on scummvm.org, not GitHub releases.
-            if ((it.Name ?? "").Equals("ScummVM", StringComparison.OrdinalIgnoreCase))
+            // v1.7.20: catalog download_url (any source, not just GitHub) wins over release assets.
+            string dlTemplate = it.DownloadUrl ?? "";
+            if (dlTemplate.Length == 0)
             {
-                string ver = tag.TrimStart('v', 'V');
-                chosen = "https://downloads.scummvm.org/frs/scummvm/" + ver + "/scummvm-" + ver + "-switch.zip";
+                try
+                {
+                    var ce2 = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase));
+                    if (ce2 != null) dlTemplate = ce2.DownloadUrl ?? "";
+                }
+                catch { }
             }
+            if (dlTemplate.Length > 0)
+                chosen = dlTemplate.Replace("{version}", tag.TrimStart('v', 'V')).Replace("{tag}", tag);
             string an = AssetName(chosen);
             progress("Downloading " + it.Name + " " + tag + ": " + an);
             string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(an, "[^A-Za-z0-9._-]", "_"));
