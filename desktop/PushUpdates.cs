@@ -450,6 +450,7 @@ namespace SwitchAutoUpdater
         ProgressBar progress;
         Button pushBtn, closeBtn, allBtn, noneBtn;
         StackPanel listPanel;
+        List<TextBlock> rowStatusV1719 = new List<TextBlock>();
         volatile bool cancel;
         bool running, finished;
         public bool PushedAnything { get; private set; }
@@ -467,7 +468,7 @@ namespace SwitchAutoUpdater
             Width = 860; MinWidth = 660; MinHeight = 520;
             // v1.7.17: use nearly the full work-area height so the updates list
             // panel is long enough to fit the window instead of cut off short.
-            Height = SystemParameters.WorkArea.Height; Width = Math.Min(980, SystemParameters.WorkArea.Width * 0.9);
+            Height = SystemParameters.WorkArea.Height * 0.92; Width = Math.Min(980, SystemParameters.WorkArea.Width * 0.9);
             WindowStartupLocation = WindowStartupLocation.CenterScreen; UiThemeV1423.ApplyToWindow(this); // v1.7.18: full-height dialog must not overflow workarea
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
 
@@ -528,6 +529,9 @@ namespace SwitchAutoUpdater
                 if (it.Manual) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    no public auto-download (manual step)") { Foreground = Amber });
                 if (it.Asset.Length > 0 && it.TargetPath.Length > 0) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    " + it.Asset + " → sd:/" + it.TargetPath));
                 text.Children.Add(meta);
+                var rowStatus = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+                rowStatusV1719.Add(rowStatus);
+                text.Children.Add(rowStatus);
                 var row = new DockPanel();
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb); row.Children.Add(text);
                 listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
@@ -635,7 +639,7 @@ namespace SwitchAutoUpdater
                     running = false;
                     progress.IsIndeterminate = false; progress.Value = 100;
                     closeBtn.Content = "Close";
-                    if (error != null) { summaryText.Text = "Push failed: " + error; Log("Push failed: " + error); finished = true; return; }
+                    if (error != null) { summaryText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)); summaryText.FontSize = 15; summaryText.FontWeight = FontWeights.Bold; summaryText.Text = "✗ Push failed: " + error; MessageBox.Show(this, "✗ Push failed: " + error, "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Error); Log("Push failed: " + error); finished = true; return; }
                     finished = true;
                     PushedAnything = res.Ok > 0;
                     LastResult = res;   // v1.4.7
@@ -657,7 +661,19 @@ namespace SwitchAutoUpdater
                         if (res.ProtectedSkipped.Count > 0) sb.Append("\nPersonal config files were left untouched: " + string.Join(", ", res.ProtectedSkipped.Distinct().ToArray()) + ".");
                     }
                     summaryText.Text = sb.ToString();
-                    summaryText.Foreground = res.Refused ? Amber : Fg;
+                    summaryText.FontSize = 15; summaryText.FontWeight = FontWeights.Bold;
+                    int badCount = res.Items.Count(x => x.State != "ok");
+                    summaryText.Foreground = res.Refused || res.Ok == 0 ? new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B))
+                        : badCount > 0 ? Amber : new SolidColorBrush(Color.FromRgb(0x4C, 0xE0, 0x7A));
+                    progress.Foreground = summaryText.Foreground;
+                    for (int i = 0; i < items.Count && i < rowStatusV1719.Count; i++)
+                    {
+                        var rr2 = res.Items.FirstOrDefault(x => x.Name == items[i].Name);
+                        if (rr2 == null) continue;
+                        rowStatusV1719[i].Text = rr2.State == "ok" ? "✓ Updated" : rr2.State == "manual" ? "⚠ Skipped — manual step needed" : "✗ " + rr2.State;
+                        rowStatusV1719[i].Foreground = rr2.State == "ok" ? new SolidColorBrush(Color.FromRgb(0x4C, 0xE0, 0x7A))
+                            : rr2.State == "manual" ? Amber : new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+                    }
                     // v1.6.2: optional automatic RCM dongle Hekate sync after a push that installed Hekate.
                     try
                     {
@@ -670,6 +686,9 @@ namespace SwitchAutoUpdater
                     catch { }
                     Log(sb.ToString().Replace("\n", " "));
                     if (res.Refused) MessageBox.Show(this, "Push refused: Smash is running on the Switch.\n\nClose Smash (return to the Home Menu) and try again. Nothing was written.", "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    else MessageBox.Show(this, (res.Ok > 0 && res.Items.All(x => x.State == "ok") ? "✓ Push finished — everything updated.\n\n" : "Push finished.\n\n") + sb.ToString(),
+                        "Push Updates to Switch", MessageBoxButton.OK,
+                        res.Ok > 0 && res.Items.All(x => x.State == "ok") ? MessageBoxImage.Information : MessageBoxImage.Warning);
                 }));
             });
             t.IsBackground = true; t.Start();

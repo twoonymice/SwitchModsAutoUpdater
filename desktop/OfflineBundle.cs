@@ -135,12 +135,20 @@ namespace SwitchAutoUpdater
             return "switch/" + fileName;
         }
 
-        static int ScoreZip(BundleItem it, string name)
+        // v1.7.19: score release archives (.zip/.7z). Switch builds win big;
+        // other-platform packages (mGBA/ScummVM/PPSSPP multi-platform releases)
+        // are rejected so we never stage a Windows/3DS/Wii build.
+        public static int ScoreAssetForTestV1719(BundleItem it, string name) { return ScoreAsset(it, name); }
+        static int ScoreAsset(BundleItem it, string name)
         {
             string n = name.ToLowerInvariant();
-            if (!n.EndsWith(".zip")) return -1;
-            if (n.Contains("source") || n.Contains("joiner") || n == "lang.zip" || n.Contains("3ds") || n.Contains("nds") || n.Contains("wii") || n.Contains("switch_application")) return -1;
+            if (!(n.EndsWith(".zip") || n.EndsWith(".7z"))) return -1;
+            if (n.Contains("source") || n.Contains("joiner") || n == "lang.zip" || n.Contains("switch_application")) return -1;
+            bool isSwitch = n.Contains("switch") || n.Contains("nx") || n == "sdout.zip";
+            string[] other = { "3ds", "nds", "wii", "vita", "psp", "ps3", "win", "mac", "linux", "android", "ubuntu", "debian", "appimage", "dreamcast", "gamecube", "ds.zip", "dsi", "riscos", "morphos", "haiku", "opendingux", "atari", "amiga", "ios", "xbox", "playstation" };
+            if (!isSwitch && other.Any(o => n.Contains(o))) return -1;
             int s = 10;
+            if (isSwitch) s += 60;
             if (n == "sdout.zip") s += 50;
             if (n.Contains("sysmod")) s += 40;
             if (n.Contains("nyx")) s += 40;
@@ -178,13 +186,19 @@ namespace SwitchAutoUpdater
                         && names.All(n => n.Contains("/")))
                         prefix = first[0] + "/";
                     bool sdLayout = names.Any(n => { string r = n.Substring(prefix.Length); return SdRoots.Any(s => r.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase)) || r.Equals("hbmenu.nro", StringComparison.OrdinalIgnoreCase); });
+                    // v1.7.19: app-folder archives (scummvm/scummvm.nro + data/) go under switch/<folder>/
+                    bool appFolder = !sdLayout && prefix.Length > 0 && names.Any(n => n.Substring(prefix.Length).ToLowerInvariant().EndsWith(".nro"));
                     for (int i = 0; i < entries.Count; i++)
                     {
                         string rel = names[i];
                         if (prefix.Length > 0 && rel.StartsWith(prefix)) rel = rel.Substring(prefix.Length);
                         string file = rel.Substring(rel.LastIndexOf('/') + 1);
                         if (onlyFile != null && !file.Equals(onlyFile, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (!sdLayout)
+                        if (appFolder)
+                        {
+                            rel = "switch/" + prefix + rel;
+                        }
+                        else if (!sdLayout)
                         {
                             // Flat archive: place only the component's own binaries.
                             string lf = file.ToLowerInvariant();
@@ -202,6 +216,31 @@ namespace SwitchAutoUpdater
                         if (placed != null) o.Files.Add(placed);
                     }
                 }
+            }
+            finally { try { Directory.Delete(tmp, true); } catch { } }
+        }
+
+
+        // v1.7.19: .7z release archives (e.g. mGBA switch build) via Windows' built-in tar.exe.
+        static void Extract7z(BundleItem it, string archivePath, string bundle, BundleOutcome o, List<string> skipped, string onlyFile)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmp);
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("tar.exe", "-xf \"" + archivePath + "\" -C \"" + tmp + "\"")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    string err = proc.StandardError.ReadToEnd();
+                    proc.WaitForExit();
+                    if (proc.ExitCode != 0) throw new Exception("tar.exe could not unpack the .7z archive: " + err.Trim());
+                }
+                // Repack OUTSIDE tmp (creating it inside would enumerate the open archive).
+                string zip2 = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N") + ".zip");
+                ZipFile.CreateFromDirectory(tmp, zip2, CompressionLevel.NoCompression, false);
+                try { ExtractZip(it, zip2, bundle, o, skipped, onlyFile); }
+                finally { try { File.Delete(zip2); } catch { } }
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
         }
@@ -248,6 +287,9 @@ namespace SwitchAutoUpdater
             }
             catch { }
             var o = new BundleOutcome { Name = it.Name };
+            // v1.7.19: SwitchUpdater overlay ships in the repo (sd_card_files), not as a release asset.
+            if ((it.Name ?? "").IndexOf("SwitchUpdater Overlay", StringComparison.OrdinalIgnoreCase) >= 0 && (it.Asset ?? "").Length == 0)
+            { it.Asset = "SwitchUpdater.ovl"; it.TargetPath = "switch/.overlays/SwitchUpdater.ovl"; }
             if (it.Repo.Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
             if (it.Asset.Length > 0 && it.TargetPath.Length > 0) return BuildAsset(it, bundle, work, skipped, progress, o);
             string tag = LatestTag(it.Repo);
@@ -260,7 +302,7 @@ namespace SwitchAutoUpdater
             o.Version = tag;
             var assets = AssetUrls(it.Repo, tag);
             string page = "https://github.com/" + it.Repo + "/releases/tag/" + Uri.EscapeDataString(tag);
-            if (assets.Count == 0) { o.Detail = "No downloadable files on the latest release. Get it manually: " + page; return o; }
+            if (assets.Count == 0 && !(it.Name ?? "").Equals("ScummVM", StringComparison.OrdinalIgnoreCase)) { o.Detail = "No downloadable files on the latest release. Get it manually: " + page; return o; }
 
             // Components shipped inside the Atmosphère release: take just their file.
             string atmoFile = null;
@@ -281,10 +323,17 @@ namespace SwitchAutoUpdater
             }
             if (chosen == null)
             {
-                chosen = assets.Select(a => new { a, s = ScoreZip(it, AssetName(a)) }).Where(x => x.s >= 0).OrderByDescending(x => x.s).Select(x => x.a).FirstOrDefault();
+                chosen = assets.Select(a => new { a, s = ScoreAsset(it, AssetName(a)) }).Where(x => x.s >= 0).OrderByDescending(x => x.s).Select(x => x.a).FirstOrDefault();
             }
+            if (chosen == null && (it.Name ?? "").Equals("ScummVM", StringComparison.OrdinalIgnoreCase)) chosen = "scummvm-switch.zip";
             if (chosen == null) { o.Detail = "No suitable release file found. Get it manually: " + page; return o; }
 
+            // v1.7.19: ScummVM Switch package lives on scummvm.org, not GitHub releases.
+            if ((it.Name ?? "").Equals("ScummVM", StringComparison.OrdinalIgnoreCase))
+            {
+                string ver = tag.TrimStart('v', 'V');
+                chosen = "https://downloads.scummvm.org/frs/scummvm/" + ver + "/scummvm-" + ver + "-switch.zip";
+            }
             string an = AssetName(chosen);
             progress("Downloading " + it.Name + " " + tag + ": " + an);
             string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(an, "[^A-Za-z0-9._-]", "_"));
@@ -295,6 +344,7 @@ namespace SwitchAutoUpdater
             {
                 string ln = an.ToLowerInvariant();
                 if (ln.EndsWith(".zip")) ExtractZip(it, local, bundle, o, skipped, atmoFile);
+                else if (ln.EndsWith(".7z")) Extract7z(it, local, bundle, o, skipped, atmoFile);
                 else if (ln.EndsWith(".nro") || ln.EndsWith(".ovl"))
                 {
                     string placed = CopyInto(local, bundle, PlaceFor(it, an), skipped);
@@ -319,6 +369,8 @@ namespace SwitchAutoUpdater
             o.Version = tag;
             page = "https://github.com/" + it.Repo + "/releases/tag/" + Uri.EscapeDataString(tag);
             string url = AssetUrls(it.Repo, tag).FirstOrDefault(a => string.Equals(AssetName(a), it.Asset, StringComparison.OrdinalIgnoreCase));
+            if (url == null && it.Asset.Equals("SwitchUpdater.ovl", StringComparison.OrdinalIgnoreCase))
+                url = "https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sd_card_files/switch/.overlays/SwitchUpdater.ovl";
             if (url == null) { o.Detail = "The latest release " + tag + " has no file named " + it.Asset + ". Get it manually: " + page; return o; }
             progress("Downloading " + it.Name + " " + tag + ": " + it.Asset);
             string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(it.Asset, "[^A-Za-z0-9._-]", "_"));

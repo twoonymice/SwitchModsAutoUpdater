@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.19
+
+- Push staging fixes: Switch builds are preferred and other-platform packages rejected; .7z archives (mGBA) unpack via Windows tar; ScummVM downloads its Switch package from scummvm.org; SwitchUpdater overlay downloads from the repo; PPSSPP marked manual (no public Switch build in upstream releases).
+- Push finished is now clear: popup confirmation, colored summary (green/amber/red), per-item ✓/⚠/✗ status in the list. Dialog slightly shorter so its bottom is visible.
+
 ## What's new in v1.7.18
 
 - Push Updates dialog now opens at full work-area height and the log box stays hidden until a push starts, so the updates list fills the window.

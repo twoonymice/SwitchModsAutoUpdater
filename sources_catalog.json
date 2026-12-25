@@ -325,7 +325,9 @@
       "enabled": true,
       "version_file": "switch/.overlays/SwitchUpdater.ovl",
       "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
-      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases"
+      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases",
+      "asset": "SwitchUpdater.ovl",
+      "target_path": "switch/.overlays/SwitchUpdater.ovl"
     },
     {
       "id": "hb-jksv",
@@ -694,7 +696,7 @@
       "id": "hb-ppsspp",
       "name": "PPSSPP",
       "category": "Homebrew App",
-      "repo": "hrydgard/ppsspp",
+      "repo": "",
       "update_type": "Homebrew - Wi-Fi Push",
       "detect": {
         "files": [
@@ -704,7 +706,8 @@
         ]
       },
       "version": "nacp",
-      "enabled": true
+      "enabled": true,
+      "note": "Switch build is by m4xw (Patreon/GBAtemp), not in upstream PPSSPP releases — update manually."
     },
     {
       "id": "hb-scummvm",
