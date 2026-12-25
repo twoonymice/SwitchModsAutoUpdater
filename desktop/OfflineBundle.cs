@@ -136,14 +136,16 @@ namespace SwitchAutoUpdater
             return "switch/" + fileName;
         }
 
-        // v1.7.19: score release archives (.zip/.7z). Switch builds win big;
+        // v1.7.19: score release archives (.zip/.7z; v1.7.21: + .rar/.tar family). Switch builds win big;
         // other-platform packages (mGBA/ScummVM/PPSSPP multi-platform releases)
         // are rejected so we never stage a Windows/3DS/Wii build.
         public static int ScoreAssetForTestV1719(BundleItem it, string name) { return ScoreAsset(it, name); }
         static int ScoreAsset(BundleItem it, string name)
         {
             string n = name.ToLowerInvariant();
-            if (!(n.EndsWith(".zip") || n.EndsWith(".7z"))) return -1;
+            if (!(n.EndsWith(".zip") || n.EndsWith(".7z") || n.EndsWith(".rar")
+                || n.EndsWith(".tar") || n.EndsWith(".tar.gz") || n.EndsWith(".tgz")
+                || n.EndsWith(".tar.xz") || n.EndsWith(".tar.bz2"))) return -1;
             if (n.Contains("source") || n.Contains("joiner") || n == "lang.zip" || n.Contains("switch_application")) return -1;
             bool isSwitch = n.Contains("switch") || n.Contains("nx") || n == "sdout.zip";
             string[] other = { "3ds", "nds", "wii", "vita", "psp", "ps3", "win", "mac", "linux", "android", "ubuntu", "debian", "appimage", "dreamcast", "gamecube", "ds.zip", "dsi", "riscos", "morphos", "haiku", "opendingux", "atari", "amiga", "ios", "xbox", "playstation" };
@@ -222,7 +224,7 @@ namespace SwitchAutoUpdater
         }
 
 
-        // v1.7.19: .7z release archives (e.g. mGBA switch build) via Windows' built-in tar.exe.
+        // v1.7.19: .7z release archives (e.g. mGBA switch build) via Windows' built-in tar.exe (libarchive; v1.7.21: also .rar/.tar family).
         static void Extract7z(BundleItem it, string archivePath, string bundle, BundleOutcome o, List<string> skipped, string onlyFile)
         {
             string tmp = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N"));
@@ -235,7 +237,7 @@ namespace SwitchAutoUpdater
                 {
                     string err = proc.StandardError.ReadToEnd();
                     proc.WaitForExit();
-                    if (proc.ExitCode != 0) throw new Exception("tar.exe could not unpack the .7z archive: " + err.Trim());
+                    if (proc.ExitCode != 0) throw new Exception("tar.exe could not unpack the archive: " + err.Trim());
                 }
                 // Repack OUTSIDE tmp (creating it inside would enumerate the open archive).
                 string zip2 = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N") + ".zip");
@@ -372,7 +374,10 @@ namespace SwitchAutoUpdater
             {
                 string ln = an.ToLowerInvariant();
                 if (ln.EndsWith(".zip")) ExtractZip(it, local, bundle, o, skipped, atmoFile);
-                else if (ln.EndsWith(".7z")) Extract7z(it, local, bundle, o, skipped, atmoFile);
+                else if (ln.EndsWith(".7z") || ln.EndsWith(".rar") || ln.EndsWith(".tar")
+                    || ln.EndsWith(".tar.gz") || ln.EndsWith(".tgz")
+                    || ln.EndsWith(".tar.xz") || ln.EndsWith(".tar.bz2"))
+                    Extract7z(it, local, bundle, o, skipped, atmoFile);
                 else if (ln.EndsWith(".nro") || ln.EndsWith(".ovl"))
                 {
                     string placed = CopyInto(local, bundle, PlaceFor(it, an), skipped);

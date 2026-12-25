@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
             };
 
             check("1. App version is 1.5.1 (1.5.1.0)",
-                RemoteSources.AppVersion == "1.7.20" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.20.0",
+                RemoteSources.AppVersion == "1.7.21" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.21.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2. registry GUID parsing ----------

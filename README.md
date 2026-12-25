@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.21
+
+- More archive types: .rar and .tar/.tar.gz/.tgz/.tar.xz/.tar.bz2 release files stage like .zip/.7z (unpacked via Windows' built-in tar.exe).
+
 ## What's new in v1.7.20
 
 - Sources beyond GitHub: catalog entries can carry a `download_url` template ({version}/{tag}) pointing at any project site; it wins over GitHub release assets. ScummVM (scummvm.org) and mGBA (explicit Switch .7z) use it now.
