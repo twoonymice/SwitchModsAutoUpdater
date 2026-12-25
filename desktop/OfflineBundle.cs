@@ -225,20 +225,60 @@ namespace SwitchAutoUpdater
 
 
         // v1.7.19: .7z release archives (e.g. mGBA switch build) via Windows' built-in tar.exe (libarchive; v1.7.21: also .rar/.tar family).
+        // v1.7.22: Windows tar.exe lacks the LZMA codec (mGBA .7z failed live), so fall back to
+        // an installed 7-Zip, then to a downloaded standalone 7zr.exe (cached) for .7z.
+        static string RunUnpack(string exe, string args)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            using (var proc = System.Diagnostics.Process.Start(psi))
+            {
+                proc.OutputDataReceived += delegate { };   // drain stdout async (7z prints per file; sync read can deadlock)
+                proc.BeginOutputReadLine();
+                string err = proc.StandardError.ReadToEnd();
+                proc.WaitForExit();
+                return proc.ExitCode == 0 ? "" : (err.Trim().Length > 0 ? err.Trim() : "exit " + proc.ExitCode);
+            }
+        }
+        static string Find7Zip()
+        {
+            foreach (var c in new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe"),
+            }) if (File.Exists(c)) return c;
+            return "";
+        }
+        static string Ensure7zr()
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SwitchModsAutoUpdater", "tools");
+            string exe = Path.Combine(dir, "7zr.exe");
+            if (File.Exists(exe) && new FileInfo(exe).Length > 100000) return exe;
+            Directory.CreateDirectory(dir);
+            Download("https://www.7-zip.org/a/7zr.exe", exe);
+            return File.Exists(exe) ? exe : "";
+        }
         static void Extract7z(BundleItem it, string archivePath, string bundle, BundleOutcome o, List<string> skipped, string onlyFile)
         {
             string tmp = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmp);
             try
             {
-                var psi = new System.Diagnostics.ProcessStartInfo("tar.exe", "-xf \"" + archivePath + "\" -C \"" + tmp + "\"")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-                using (var proc = System.Diagnostics.Process.Start(psi))
+                string err = RunUnpack("tar.exe", "-xf \"" + archivePath + "\" -C \"" + tmp + "\"");
+                if (err.Length > 0)
                 {
-                    string err = proc.StandardError.ReadToEnd();
-                    proc.WaitForExit();
-                    if (proc.ExitCode != 0) throw new Exception("tar.exe could not unpack the archive: " + err.Trim());
+                    string seven = Find7Zip();
+                    if (seven.Length > 0)
+                        err = RunUnpack(seven, "x -y -o\"" + tmp + "\" \"" + archivePath + "\"");
                 }
+                if (err.Length > 0 && archivePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
+                {
+                    string zr = "";
+                    try { zr = Ensure7zr(); } catch { }
+                    if (zr.Length > 0)
+                        err = RunUnpack(zr, "x -y -o\"" + tmp + "\" \"" + archivePath + "\"");
+                }
+                if (err.Length > 0) throw new Exception("could not unpack the archive: " + err);
                 // Repack OUTSIDE tmp (creating it inside would enumerate the open archive).
                 string zip2 = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N") + ".zip");
                 ZipFile.CreateFromDirectory(tmp, zip2, CompressionLevel.NoCompression, false);

@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.22
+
+- .7z fix: Windows tar.exe lacks the LZMA codec (mGBA failed to unpack), so staging falls back to an installed 7-Zip, then a cached standalone 7zr.exe download.
+- Push progress: live status line above the progress bar shows the current step/file, and each file logs "Pushing file x/y: path (bytes)" before it writes.
+
 ## What's new in v1.7.21
 
 - More archive types: .rar and .tar/.tar.gz/.tgz/.tar.xz/.tar.bz2 release files stage like .zip/.7z (unpacked via Windows' built-in tar.exe).

@@ -378,6 +378,7 @@ namespace SwitchAutoUpdater
                     var ir = kv.Key;
                     if (cancelled != null && cancelled()) { res.Cancelled = true; ir.State = "skipped"; ir.Detail = "Cancelled before this component was written."; continue; }
                     int ok = 0; string err = "";
+                    int fileNo = 0;
                     foreach (var sf in kv.Value)
                     {
                         string[] parts = sf.Split('|');
@@ -389,6 +390,8 @@ namespace SwitchAutoUpdater
                             if (slash > 0) target.MakeDir(dstRel.Substring(0, slash));
                             long len = new FileInfo(local).Length;
                             BackupManager.BeforeChange(target, dstRel);   // v1.3.1: automatic backup of the file being overwritten
+                            fileNo++;
+                            log("    Pushing file " + fileNo + "/" + kv.Value.Count + ": " + dstRel + " (" + len.ToString("N0") + " bytes)…");
                             target.Put(dstRel, local);
                             long rs = target.Size(dstRel);
                             if (rs == len) { ok++; log("    OK  " + dstRel + " (" + len.ToString("N0") + " bytes, size verified)"); try { ir.PushedFiles.Add(new PushedFileRecord { Rel = dstRel.Trim('/'), Sha256 = AssetStatus.Sha256Of(File.ReadAllBytes(local)), Size = len }); } catch { } }   // v1.4.7
@@ -448,6 +451,7 @@ namespace SwitchAutoUpdater
         public PreflightReport LastPreflight;
         TextBox logBox;
         ProgressBar progress;
+        TextBlock statusTextV1722;   // v1.7.22: live "what file is it on" line
         Button pushBtn, closeBtn, allBtn, noneBtn;
         StackPanel listPanel;
         List<TextBlock> rowStatusV1719 = new List<TextBlock>();
@@ -509,6 +513,8 @@ namespace SwitchAutoUpdater
 
             progress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 4, 0, 6), Foreground = Accent, Background = Panel2, BorderThickness = new Thickness(0) };
             DockPanel.SetDock(progress, Dock.Bottom); body.Children.Add(progress);
+            statusTextV1722 = new TextBlock { Text = "", Foreground = Accent, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0) };
+            DockPanel.SetDock(statusTextV1722, Dock.Bottom); body.Children.Add(statusTextV1722);
             summaryText = new TextBlock { Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
             DockPanel.SetDock(summaryText, Dock.Bottom); body.Children.Add(summaryText);
             logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap, Height = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
@@ -594,6 +600,8 @@ namespace SwitchAutoUpdater
 
         void Log(string s)
         {
+            if (statusTextV1722 != null && s != null && s.Trim().Length > 0)
+                statusTextV1722.Text = s.Trim();
             if (logBox.Visibility != Visibility.Visible) logBox.Visibility = Visibility.Visible;
             logBox.AppendText(s + "\r\n"); logBox.ScrollToEnd();
             if (appLog != null) appLog(s);
