@@ -95,8 +95,8 @@ namespace SwitchAutoUpdater
 
         static void TestVersion()
         {
-            check("1. App version is 1.7.25 (1.7.25.0)",
-                RemoteSources.AppVersion == "1.7.25" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.25.0",
+            check("1. App version is 1.7.26 (1.7.26.0)",
+                RemoteSources.AppVersion == "1.7.26" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.26.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
         }
 

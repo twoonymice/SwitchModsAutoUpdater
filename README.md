@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.26
+
+- Future-proof staging: if the best release file stages nothing (new packaging layout), the app deep-searches the archive for the component's own binaries at any nesting depth, then tries the other plausible release files before calling it a manual step.
+
 ## What's new in v1.7.25
 
 - Skipped push items get a "View manual step" button next to the error explaining why and how to install it manually, with the download page.

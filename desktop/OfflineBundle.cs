@@ -218,6 +218,44 @@ namespace SwitchAutoUpdater
                         string placed = CopyInto(ex, bundle, rel, skipped);
                         if (placed != null) o.Files.Add(placed);
                     }
+                    // v1.7.26 future-proofing: unknown layout placed nothing — deep-search the
+                    // archive for this component's own binaries wherever they are nested.
+                    if (o.Files.Count == 0)
+                    {
+                        var want = new List<string>();
+                        try
+                        {
+                            var ce = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase));
+                            if (ce != null) want.AddRange(ce.Files);
+                        }
+                        catch { }
+                        string token = Regex.Replace((it.Name ?? "").ToLowerInvariant(), "[^a-z0-9]", "");
+                        for (int i = 0; i < entries.Count; i++)
+                        {
+                            string rel = names[i];
+                            string file = rel.Substring(rel.LastIndexOf('/') + 1);
+                            string lf = file.ToLowerInvariant();
+                            bool isBin = lf.EndsWith(".nro") || lf.EndsWith(".ovl");
+                            bool match = want.Any(w => file.Equals(w, StringComparison.OrdinalIgnoreCase))
+                                || (isBin && token.Length > 0 && Regex.Replace(Path.GetFileNameWithoutExtension(file).ToLowerInvariant(), "[^a-z0-9]", "") == token);
+                            // Preserve a recognizable SD path embedded anywhere in the archive.
+                            string embedded = null;
+                            foreach (var r in SdRoots)
+                            {
+                                int idx = rel.IndexOf("/" + r + "/", StringComparison.OrdinalIgnoreCase);
+                                if (idx >= 0) { embedded = rel.Substring(idx + 1); break; }
+                                if (rel.StartsWith(r + "/", StringComparison.OrdinalIgnoreCase)) { embedded = rel; break; }
+                            }
+                            if (onlyFile != null && !file.Equals(onlyFile, StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!match && embedded == null) continue;
+                            if (!match && embedded != null && !(lf.EndsWith(".nro") || lf.EndsWith(".ovl") || lf.EndsWith(".kip") || lf.EndsWith(".bin"))) continue;
+                            string dest = embedded ?? PlaceFor(it, file);
+                            string ex = Path.Combine(tmp, "d" + i);
+                            entries[i].ExtractToFile(ex, true);
+                            string placed = CopyInto(ex, bundle, dest, skipped);
+                            if (placed != null) o.Files.Add(placed);
+                        }
+                    }
                 }
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -423,31 +461,41 @@ namespace SwitchAutoUpdater
             }
             if (dlTemplate.Length > 0)
                 chosen = dlTemplate.Replace("{version}", tag.TrimStart('v', 'V')).Replace("{tag}", tag);
-            string an = AssetName(chosen);
-            progress("Downloading " + it.Name + " " + tag + ": " + an);
-            string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(an, "[^A-Za-z0-9._-]", "_"));
-            try { Download(chosen, local); }
-            catch (Exception ex) { o.Detail = "Download failed (" + ex.Message + "). Get it manually: " + page; return o; }
-
-            try
+            // v1.7.26 future-proofing: if the best candidate stages nothing (new packaging
+            // layout), try the other plausible release files before giving up as manual.
+            var candidates = new List<string> { chosen };
+            foreach (var a in assets.Select(x => new { x, s = ScoreAsset(it, AssetName(x)) }).Where(x => x.s >= 0).OrderByDescending(x => x.s).Take(5).Select(x => x.x))
+                if (!candidates.Contains(a)) candidates.Add(a);
+            string lastErr = "";
+            foreach (var cand in candidates)
             {
-                string ln = an.ToLowerInvariant();
-                if (ln.EndsWith(".zip")) ExtractZip(it, local, bundle, o, skipped, atmoFile);
-                else if (ln.EndsWith(".7z") || ln.EndsWith(".rar") || ln.EndsWith(".tar")
-                    || ln.EndsWith(".tar.gz") || ln.EndsWith(".tgz")
-                    || ln.EndsWith(".tar.xz") || ln.EndsWith(".tar.bz2"))
-                    Extract7z(it, local, bundle, o, skipped, atmoFile);
-                else if (ln.EndsWith(".nro") || ln.EndsWith(".ovl"))
+                string an = AssetName(cand);
+                progress("Downloading " + it.Name + " " + tag + ": " + an);
+                string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(an, "[^A-Za-z0-9._-]", "_"));
+                try { Download(cand, local); }
+                catch (Exception ex) { lastErr = "Download failed (" + ex.Message + ")"; continue; }
+                try
                 {
-                    string placed = CopyInto(local, bundle, PlaceFor(it, an), skipped);
-                    if (placed != null) o.Files.Add(placed);
+                    string ln = an.ToLowerInvariant();
+                    if (ln.EndsWith(".zip")) ExtractZip(it, local, bundle, o, skipped, atmoFile);
+                    else if (ln.EndsWith(".7z") || ln.EndsWith(".rar") || ln.EndsWith(".tar")
+                        || ln.EndsWith(".tar.gz") || ln.EndsWith(".tgz")
+                        || ln.EndsWith(".tar.xz") || ln.EndsWith(".tar.bz2"))
+                        Extract7z(it, local, bundle, o, skipped, atmoFile);
+                    else if (ln.EndsWith(".nro") || ln.EndsWith(".ovl"))
+                    {
+                        string placed = CopyInto(local, bundle, PlaceFor(it, an), skipped);
+                        if (placed != null) o.Files.Add(placed);
+                    }
+                    else lastErr = "Release file " + an + " needs manual steps";
                 }
-                else { o.Detail = "Release file " + an + " needs manual steps. See " + page; return o; }
+                catch (Exception ex) { lastErr = "Could not unpack " + an + " (" + ex.Message + ")"; }
+                if (o.Files.Count > 0) break;
+                if (candidates.Count > 1) progress("Nothing usable in " + an + " — trying the next release file…");
+                lastErr = lastErr.Length > 0 ? lastErr : "Nothing usable in " + an;
             }
-            catch (Exception ex) { o.Detail = "Could not unpack " + an + " (" + ex.Message + "). Get it manually: " + page; return o; }
-
             o.Ok = o.Files.Count > 0;
-            o.Detail = o.Ok ? o.Files.Count + " file(s)" : "Nothing usable in " + an + ". Get it manually: " + page;
+            o.Detail = o.Ok ? o.Files.Count + " file(s)" : (lastErr.Length > 0 ? lastErr : "Nothing usable") + ". Get it manually: " + page;
             return o;
         }
 
