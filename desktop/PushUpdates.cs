@@ -467,8 +467,8 @@ namespace SwitchAutoUpdater
             Width = 860; MinWidth = 660; MinHeight = 520;
             // v1.7.17: use nearly the full work-area height so the updates list
             // panel is long enough to fit the window instead of cut off short.
-            Height = Math.Min(920, SystemParameters.WorkArea.Height * 0.96);
-            WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
+            Height = SystemParameters.WorkArea.Height; Width = Math.Min(980, SystemParameters.WorkArea.Width * 0.9);
+            WindowStartupLocation = WindowStartupLocation.CenterScreen; UiThemeV1423.ApplyToWindow(this); // v1.7.18: full-height dialog must not overflow workarea
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
 
             var root = new DockPanel { Margin = new Thickness(16) };
@@ -510,7 +510,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(progress, Dock.Bottom); body.Children.Add(progress);
             summaryText = new TextBlock { Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
             DockPanel.SetDock(summaryText, Dock.Bottom); body.Children.Add(summaryText);
-            logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap, Height = 100, Margin = new Thickness(0, 6, 0, 0) };
+            logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap, Height = 100, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 0) };
             DockPanel.SetDock(logBox, Dock.Bottom); body.Children.Add(logBox);
 
             listPanel = new StackPanel();
@@ -590,6 +590,7 @@ namespace SwitchAutoUpdater
 
         void Log(string s)
         {
+            if (logBox.Visibility != Visibility.Visible) logBox.Visibility = Visibility.Visible;
             logBox.AppendText(s + "\r\n"); logBox.ScrollToEnd();
             if (appLog != null) appLog(s);
         }

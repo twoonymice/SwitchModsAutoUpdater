@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.18
+
+- Push Updates dialog now opens at full work-area height and the log box stays hidden until a push starts, so the updates list fills the window.
+
 ## What's new in v1.7.17
 
 - Push Updates dialog now opens nearly full work-area height with a taller updates list panel, so the selected-updates list fits the window instead of being cut off short.
