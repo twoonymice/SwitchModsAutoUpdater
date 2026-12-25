@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.17
+
+- Push Updates dialog now opens nearly full work-area height with a taller updates list panel, so the selected-updates list fits the window instead of being cut off short.
+
 ## What's new in v1.7.16
 
 - Slot swaps now remap every content root in a mod, including packaging roots (prebuilt;/, stream;/, ultimate/mods/<name>/, romfs/) — e.g. prebuilt;/movie/fighter/<fighter>/cXX final-smash movies move with the slot instead of being left behind.

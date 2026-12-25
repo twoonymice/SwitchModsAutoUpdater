@@ -455,6 +455,8 @@ namespace SwitchAutoUpdater
         public bool PushedAnything { get; private set; }
         public PushResult LastResult { get; private set; }   // v1.4.7
         MainWindow ownerV162;   // v1.6.2: for the optional RCM dongle auto-sync
+        ScrollViewer listViewerV1717;
+        public double ListMinHeightForTestV1717 { get { return listViewerV1717 == null ? 0 : listViewerV1717.MinHeight; } }
 
         public PushDialog(Window owner, List<PushItem> items, Func<ISwitchFs> resolveTarget, Action<string> appLog, Action onFinished)
         {
@@ -462,11 +464,12 @@ namespace SwitchAutoUpdater
             Owner = owner; ownerV162 = owner as MainWindow;
 
             Title = "Push Updates to Switch";
-            Width = 820; Height = 720; MinWidth = 660; MinHeight = 520;
+            Width = 860; MinWidth = 660; MinHeight = 520;
+            // v1.7.17: use nearly the full work-area height so the updates list
+            // panel is long enough to fit the window instead of cut off short.
+            Height = Math.Min(920, SystemParameters.WorkArea.Height * 0.96);
             WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
             Background = Bg; Foreground = Fg; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
-            var wa = SystemParameters.WorkArea;
-            if (Height > wa.Height) Height = wa.Height;
 
             var root = new DockPanel { Margin = new Thickness(16) };
             var head = new StackPanel();
@@ -507,7 +510,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(progress, Dock.Bottom); body.Children.Add(progress);
             summaryText = new TextBlock { Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
             DockPanel.SetDock(summaryText, Dock.Bottom); body.Children.Add(summaryText);
-            logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap, Height = 150, Margin = new Thickness(0, 6, 0, 0) };
+            logBox = new TextBox { IsReadOnly = true, Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)), Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD1, 0xE0)), BorderThickness = new Thickness(0), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.NoWrap, Height = 100, Margin = new Thickness(0, 6, 0, 0) };
             DockPanel.SetDock(logBox, Dock.Bottom); body.Children.Add(logBox);
 
             listPanel = new StackPanel();
@@ -529,7 +532,8 @@ namespace SwitchAutoUpdater
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb); row.Children.Add(text);
                 listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
             }
-            body.Children.Add(new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Panel, Padding = new Thickness(6) });
+            listViewerV1717 = new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Panel, Padding = new Thickness(6), MinHeight = 220 };
+            body.Children.Add(listViewerV1717);
             root.Children.Add(body);
             Content = root;
             UpdateCount();
