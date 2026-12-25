@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.22.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.22.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.23.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.23.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1722" || args[0] == "--selftest-v1722"
+            if (args.Length >= 2 && (args[0] == "--test-v1723" || args[0] == "--selftest-v1723"
+                || args[0] == "--test-v1722" || args[0] == "--selftest-v1722"
                 || args[0] == "--test-v1721" || args[0] == "--selftest-v1721"
                 || args[0] == "--test-v1720" || args[0] == "--selftest-v1720"
                 || args[0] == "--test-v1719" || args[0] == "--selftest-v1719"
@@ -251,9 +252,9 @@ namespace SwitchAutoUpdater
                 || args[0] == "--test-v173" || args[0] == "--selftest-v173"
                 || args[0] == "--test-v172" || args[0] == "--selftest-v172"))
             {
-                // v1.7.22: the latest suite supersedes v172-v174; all flags run it
+                // v1.7.23: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1722.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1723.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -862,7 +863,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.22";
+        public const string AppVersion = "1.7.23";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();

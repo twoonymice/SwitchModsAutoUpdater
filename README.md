@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.23
+
+- Multi-binary releases (pemu: pnes/psnes/pfbneo/… in one release) now push the binary matching the component instead of the first .nro — pNES/pSNES updates were silently writing pfbneo.nro, so their versions never moved.
+
 ## What's new in v1.7.22
 
 - .7z fix: Windows tar.exe lacks the LZMA codec (mGBA failed to unpack), so staging falls back to an installed 7-Zip, then a cached standalone 7zr.exe download.

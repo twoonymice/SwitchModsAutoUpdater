@@ -107,8 +107,8 @@ namespace SwitchAutoUpdater
                 log.Add((ok ? "PASS " : "FAIL ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
             };
 
-            check("1. App version is 1.7.22 (1.7.22.0)",
-                RemoteSources.AppVersion == "1.7.22" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.22.0",
+            check("1. App version is 1.7.23 (1.7.23.0)",
+                RemoteSources.AppVersion == "1.7.23" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.23.0",
                 "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
 
             // ---------- 2 & 3. Start from Unmodded: Step 1 skip collapse + Step 2 doubled-pause GIFs & credit/guide links ----------

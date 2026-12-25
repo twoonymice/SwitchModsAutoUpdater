@@ -380,9 +380,26 @@ namespace SwitchAutoUpdater
             if (chosen == null)
             {
                 // A bare binary named like the component's file.
+                // v1.7.23: multi-binary releases (pemu ships pnes/psnes/pfbneo/… .nro in one
+                // release) must match THIS component's catalog detect file — picking the first
+                // binary pushed pfbneo.nro for pNES/pSNES, so their versions never moved.
                 var bins = assets.Where(a => { string n = AssetName(a).ToLowerInvariant(); return n.EndsWith(".nro") || n.EndsWith(".ovl"); }).ToList();
                 if (bins.Count == 1) chosen = bins[0];
-                else if (bins.Count > 1) chosen = bins.FirstOrDefault(a => AssetName(a).Equals("ovlmenu.ovl", StringComparison.OrdinalIgnoreCase)) ?? bins[0];
+                else if (bins.Count > 1)
+                {
+                    var want = new List<string>();
+                    try
+                    {
+                        var ce4 = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase));
+                        if (ce4 != null) want.AddRange(ce4.Files);
+                    }
+                    catch { }
+                    string token = Regex.Replace((it.Name ?? "").ToLowerInvariant(), "[^a-z0-9]", "");
+                    chosen = bins.FirstOrDefault(a => want.Any(w => AssetName(a).Equals(w, StringComparison.OrdinalIgnoreCase)))
+                        ?? bins.FirstOrDefault(a => AssetName(a).Equals("ovlmenu.ovl", StringComparison.OrdinalIgnoreCase))
+                        ?? bins.FirstOrDefault(a => token.Length > 0 && Regex.Replace(Path.GetFileNameWithoutExtension(AssetName(a)).ToLowerInvariant(), "[^a-z0-9]", "") == token);
+                    // No match: leave chosen null — scoring/manual beats pushing the wrong binary.
+                }
             }
             if (chosen == null)
             {
