@@ -188,7 +188,7 @@ namespace SwitchAutoUpdater
         public static bool NeedsReboot(string category, string updateType, string name)
         {
             string c = (category ?? "").Trim(), n = (name ?? "").ToLowerInvariant();
-            if (c == "CFW" || c == "Patches" || c == "Sysmodule" || c == "Overlay") return true;
+            if (c == "CFW" || c == "Patches" || c == "Sysmodule" || c == "Overlay" || c == "Smash Plugin") return true;   // v1.7.25: plugins load at game start
             if ((updateType ?? "").IndexOf("Hekate Reboot", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return n.StartsWith("atmosph") || n.StartsWith("hekate");
         }
@@ -455,6 +455,7 @@ namespace SwitchAutoUpdater
         Button pushBtn, closeBtn, allBtn, noneBtn;
         StackPanel listPanel;
         List<TextBlock> rowStatusV1719 = new List<TextBlock>();
+        List<Button> manualBtnV1725 = new List<Button>();   // v1.7.25: "View manual step" next to skipped rows
         volatile bool cancel;
         bool running, finished;
         public bool PushedAnything { get; private set; }
@@ -535,9 +536,13 @@ namespace SwitchAutoUpdater
                 if (it.Manual) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    no public auto-download (manual step)") { Foreground = Amber });
                 if (it.Asset.Length > 0 && it.TargetPath.Length > 0) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    " + it.Asset + " → sd:/" + it.TargetPath));
                 text.Children.Add(meta);
-                var rowStatus = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+                var rowStatus = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
                 rowStatusV1719.Add(rowStatus);
-                text.Children.Add(rowStatus);
+                var manualBtn = new Button { Content = "View manual step", Visibility = Visibility.Collapsed, Margin = new Thickness(10, 2, 0, 2), Padding = new Thickness(10, 3, 10, 3), Foreground = Fg, Background = Panel2, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand };
+                manualBtnV1725.Add(manualBtn);
+                var statusRow = new StackPanel { Orientation = Orientation.Horizontal };
+                statusRow.Children.Add(rowStatus); statusRow.Children.Add(manualBtn);
+                text.Children.Add(statusRow);
                 var row = new DockPanel();
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb); row.Children.Add(text);
                 listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
@@ -605,6 +610,25 @@ namespace SwitchAutoUpdater
             if (logBox.Visibility != Visibility.Visible) logBox.Visibility = Visibility.Visible;
             logBox.AppendText(s + "\r\n"); logBox.ScrollToEnd();
             if (appLog != null) appLog(s);
+        }
+
+        // v1.7.25: explain a skipped item and the manual step, with the download page if known.
+        void ShowManualStepV1725(PushItem it, PushItemResult rr)
+        {
+            string detail = (rr.Detail ?? "").Trim();
+            string url = "";
+            var m = System.Text.RegularExpressions.Regex.Match(detail, "https?://\\S+");
+            if (m.Success) url = m.Value.TrimEnd('.', ')');
+            string msg = it.Name + " was skipped — nothing was written for it.\n\nWhy: " + (detail.Length > 0 ? detail : "No automatic download was found for it.")
+                + "\n\nManual step: download it yourself" + (url.Length > 0 ? " from the page below" : " from the project's release page")
+                + ", then copy its files onto the SD card in the same layout as the download (homebrew .nro files go in switch/, overlays in switch/.overlays/, Smash plugins in atmosphere/contents/01006A800016E000/romfs/skyline/plugins/)."
+                + (it.NeedsReboot ? "\n\nAfter copying, reboot the Switch (or restart the game for Smash plugins) so it takes effect." : "");
+            if (url.Length > 0)
+            {
+                if (MessageBox.Show(this, msg + "\n\nOpen the download page now?", "Manual step — " + it.Name, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                { try { System.Diagnostics.Process.Start(url); } catch { } }
+            }
+            else MessageBox.Show(this, msg, "Manual step — " + it.Name, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         void ConfirmAndStart()
@@ -678,7 +702,13 @@ namespace SwitchAutoUpdater
                     {
                         var rr2 = res.Items.FirstOrDefault(x => x.Name == items[i].Name);
                         if (rr2 == null) continue;
-                        rowStatusV1719[i].Text = rr2.State == "ok" ? "✓ Updated" : rr2.State == "manual" ? "⚠ Skipped — manual step needed" : "✗ " + rr2.State;
+                        rowStatusV1719[i].Text = rr2.State == "ok" ? (items[i].NeedsReboot ? "✓ Updated — reboot Switch to apply" : "✓ Updated") : rr2.State == "manual" ? "⚠ Skipped — manual step needed" : "✗ " + rr2.State;
+                        if (rr2.State != "ok" && i < manualBtnV1725.Count)
+                        {
+                            var rrCap = rr2; var itCap = items[i];
+                            manualBtnV1725[i].Visibility = Visibility.Visible;
+                            manualBtnV1725[i].Click += (s2, e2) => ShowManualStepV1725(itCap, rrCap);
+                        }
                         rowStatusV1719[i].Foreground = rr2.State == "ok" ? new SolidColorBrush(Color.FromRgb(0x4C, 0xE0, 0x7A))
                             : rr2.State == "manual" ? Amber : new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
                     }

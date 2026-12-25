@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.25
+
+- Skipped push items get a "View manual step" button next to the error explaining why and how to install it manually, with the download page.
+- Switch Mods Auto-Updater HUD plugin now actually pushes (repo raw fallback like the overlay) and counts as updated with a reboot disclaimer — Smash plugins load at game start.
+
 ## What's new in v1.7.24
 
 - Push Updates (and other dialogs) reuse the target the main app already connected to during its scan instead of re-running connection discovery and making you wait at the menu.

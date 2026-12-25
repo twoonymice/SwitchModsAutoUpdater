@@ -343,6 +343,8 @@ namespace SwitchAutoUpdater
             // v1.7.19: SwitchUpdater overlay ships in the repo (sd_card_files), not as a release asset.
             if ((it.Name ?? "").IndexOf("SwitchUpdater Overlay", StringComparison.OrdinalIgnoreCase) >= 0 && (it.Asset ?? "").Length == 0)
             { it.Asset = "SwitchUpdater.ovl"; it.TargetPath = "switch/.overlays/SwitchUpdater.ovl"; }
+            if ((it.Name ?? "").IndexOf("Auto-Updater HUD", StringComparison.OrdinalIgnoreCase) >= 0 && (it.Asset ?? "").Length == 0)
+            { it.Asset = "libswitch_updater_hud.nro"; it.TargetPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro"; }
             if (it.Repo.Length == 0 && (it.DownloadUrl ?? "").Length == 0)
             {
                 try
@@ -461,6 +463,9 @@ namespace SwitchAutoUpdater
             string url = AssetUrls(it.Repo, tag).FirstOrDefault(a => string.Equals(AssetName(a), it.Asset, StringComparison.OrdinalIgnoreCase));
             if (url == null && it.Asset.Equals("SwitchUpdater.ovl", StringComparison.OrdinalIgnoreCase))
                 url = "https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sd_card_files/switch/.overlays/SwitchUpdater.ovl";
+            // v1.7.25: HUD plugin likewise ships in the repo, not as a release asset.
+            if (url == null && it.Asset.Equals("libswitch_updater_hud.nro", StringComparison.OrdinalIgnoreCase))
+                url = "https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sd_card_files/optional_smash_hud/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro";
             if (url == null) { o.Detail = "The latest release " + tag + " has no file named " + it.Asset + ". Get it manually: " + page; return o; }
             progress("Downloading " + it.Name + " " + tag + ": " + it.Asset);
             string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(it.Asset, "[^A-Za-z0-9._-]", "_"));

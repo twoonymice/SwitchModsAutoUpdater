@@ -325,9 +325,7 @@
       "enabled": true,
       "version_file": "switch/.overlays/SwitchUpdater.ovl",
       "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
-      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases",
-      "asset": "SwitchUpdater.ovl",
-      "target_path": "switch/.overlays/SwitchUpdater.ovl"
+      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases"
     },
     {
       "id": "hb-jksv",
