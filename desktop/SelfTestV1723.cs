@@ -1,4 +1,4 @@
-// v1.7.23: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// v1.7.24: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
 // crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
 // motion, and the leftover old-slot filename safety-net warning.
 // Strictly local: temp staging folders only. NEVER touches a real Switch.
@@ -58,11 +58,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.23" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.23.0";
-                    check("1. App version is 1.7.23 (1.7.23.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.24" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.24.0";
+                    check("1. App version is 1.7.24 (1.7.24.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.23 (1.7.23.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.24 (1.7.24.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -139,7 +139,7 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
 
-                // 6. v1.7.23 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
+                // 6. v1.7.24 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
                 try
                 {
                     string mod = Path.Combine(tmp, "mod_178");
@@ -164,9 +164,9 @@ namespace SwitchAutoUpdater
                         && prcxml.Contains("n02_index") && prcxml.Contains("c02_index")
                         && prcxml.Contains("characall_label_c02") && prcxml.Contains("vc_narration_characall_gamewatch_c02")
                         && yml.Contains("body/c02") && csk.Contains(": 2");
-                    check("6. v1.7.23 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
+                    check("6. v1.7.24 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
                 }
-                catch (Exception ex) { check("6. v1.7.23 layout batch", false, ex.ToString()); }
+                catch (Exception ex) { check("6. v1.7.24 layout batch", false, ex.ToString()); }
 
                 // 7. Progress phases reported during a swap
                 try
@@ -180,13 +180,13 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("7. progress phases reported", false, ex.ToString()); }
             }
-            catch (Exception ex) { check("v1.7.23 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.7.24 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
             }
 
-            // ---- 8-10. Real UI paths (v1.7.23): drag-drop, toggle, red error panel ----
+            // ---- 8-10. Real UI paths (v1.7.24): drag-drop, toggle, red error panel ----
             try
             {
                 string sd = Path.Combine(tmp, "uisd");
@@ -219,7 +219,7 @@ namespace SwitchAutoUpdater
                     dropDone && dropErr == null && movedUi && dropMsg != null && dropMsg.StartsWith("Moved ", StringComparison.Ordinal),
                     "done=" + dropDone + " err=" + (dropErr == null ? "none" : dropErr.Message) + " moved=" + movedUi + " msg=" + dropMsg);
                 var entry = FighterSlotsV1514.ScanAll(sd).FirstOrDefault(x => x.ModName == "ModA");
-                // v1.7.23: toggle is preset-config only; this fixture has no ARCropolis
+                // v1.7.24: toggle is preset-config only; this fixture has no ARCropolis
                 // preset, so it must refuse clearly and never move the folder.
                 ModConflictDetector.Cache.ArcState = null;
                 string togMsg = entry == null ? "no entry" : FighterSlotsV1514.SetEnabled(entry, false, sd);
@@ -453,7 +453,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("19. push status line", false, ex.ToString()); }
 
-            log.Add("v1.7.23 self-test: " + passed + " passed, " + failed + " failed.");
+            log.Add("v1.7.24 self-test: " + passed + " passed, " + failed + " failed.");
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v1723.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v1721.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v173.log"), log.ToArray()); } catch { }

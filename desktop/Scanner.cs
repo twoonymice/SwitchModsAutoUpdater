@@ -1261,25 +1261,47 @@ namespace SwitchAutoUpdater
         }
 
         // Chooses the source based on settings. mode override: null = use settings.
+        // v1.7.24: the main app already connected during its scan — reuse that target in
+        // dialogs (Push Updates etc.) instead of re-running discovery and making the user wait.
+        static ISwitchFs cachedSource; static string cachedKind = "", cachedKey = ""; static DateTime cachedAt;
+        static ISwitchFs CacheSource(ISwitchFs fs, string kind, string key)
+        {
+            if (fs != null) { cachedSource = fs; cachedKind = kind; cachedKey = key; cachedAt = DateTime.UtcNow; }
+            return fs;
+        }
+        public static void ForgetCachedSource() { cachedSource = null; cachedKind = ""; cachedKey = ""; }
+
         public static ISwitchFs OpenSource(AppSettings s, string modeOverride, List<string> log, out string kind)
         {
             string mode = (modeOverride ?? s.ConnectionMode ?? "auto").ToLowerInvariant();
             kind = "";
+            string cacheKey = mode + "|" + (s.SdDrive ?? "") + "|" + (s.FtpHost ?? "") + "|" + s.FtpPort;
+            if (cachedSource != null && cachedKey == cacheKey && (DateTime.UtcNow - cachedAt).TotalMinutes < 30)
+            {
+                var sd = cachedSource as LocalSdFs;
+                if (sd == null || LocalSdFs.LooksLikeSwitchSd(sd.RootPath))
+                {
+                    kind = cachedKind;
+                    log.Add("Reusing the already-connected target: " + cachedSource.Describe() + ".");
+                    return cachedSource;
+                }
+                ForgetCachedSource();
+            }
             // v1.5.1: honour (or ask for) the user's choice when several Switch sources are available at once.
             {
                 string chosenKind;
                 var chosen = SwitchTargetPickerV151.TryOpenChosen(s, modeOverride, log, out chosenKind);
-                if (chosen != null) { kind = chosenKind; return chosen; }
+                if (chosen != null) { kind = chosenKind; return CacheSource(chosen, kind, cacheKey); }
             }
             if (mode == "auto")
             {
                 // Auto: prefer the live Switch over Wi-Fi FTP; use a plugged-in SD card only if the Switch is not reachable.
                 var ftpAuto = SwitchConnector.FindFtp(s, log);
-                if (ftpAuto != null) { kind = "ftp"; return ftpAuto; }
+                if (ftpAuto != null) { kind = "ftp"; return CacheSource(ftpAuto, kind, cacheKey); }
                 var sdAuto = new List<string>();
                 if (s.SdDrive.Length > 0 && LocalSdFs.LooksLikeSwitchSd(s.SdDrive)) sdAuto.Add(s.SdDrive);
                 else sdAuto.AddRange(LocalSdFs.FindSwitchSdDrives());
-                if (sdAuto.Count > 0) { kind = "sd"; log.Add("Switch not reachable over Wi-Fi; using SD card drive " + sdAuto[0] + "."); return new LocalSdFs(sdAuto[0]); }
+                if (sdAuto.Count > 0) { kind = "sd"; log.Add("Switch not reachable over Wi-Fi; using SD card drive " + sdAuto[0] + "."); return CacheSource(new LocalSdFs(sdAuto[0]), kind, cacheKey); }
                 return null;
             }
             if (mode == "sd")
@@ -1291,14 +1313,14 @@ namespace SwitchAutoUpdater
                 {
                     kind = "sd";
                     log.Add("Using SD card drive " + drives[0] + (drives.Count > 1 ? " (also found: " + string.Join(", ", drives.Skip(1).ToArray()) + ")" : "") + ".");
-                    return new LocalSdFs(drives[0]);
+                    return CacheSource(new LocalSdFs(drives[0]), kind, cacheKey);
                 }
                 if (mode == "sd") { log.Add("No Switch SD card drive found" + (s.SdDrive.Length > 0 ? " at " + s.SdDrive : "") + "."); return null; }
             }
             if (mode == "ftp" || mode == "auto")
             {
                 var ftp = SwitchConnector.FindFtp(s, log);
-                if (ftp != null) { kind = "ftp"; return ftp; }
+                if (ftp != null) { kind = "ftp"; return CacheSource(ftp, kind, cacheKey); }
             }
             return null;
         }

@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.24
+
+- Push Updates (and other dialogs) reuse the target the main app already connected to during its scan instead of re-running connection discovery and making you wait at the menu.
+
 ## What's new in v1.7.23
 
 - Multi-binary releases (pemu: pnes/psnes/pfbneo/… in one release) now push the binary matching the component instead of the first .nro — pNES/pSNES updates were silently writing pfbneo.nro, so their versions never moved.
