@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.95
+
+- **Update mismatch auto-retry**: if the downloaded exe's version doesn't match the release (stale asset list/CDN serving the previous version), the app now re-fetches the latest release and its assets fresh (cache-busted) and retries staging once before reporting failure, with a clearer error if it still mismatches.
+- Header tweak: the **top-right details** (connection status, heartbeat, firmware/SSBU/app-version badges, Update App) now stretch further right, ending just before the Credits column instead of leaving a wider gap.
+
 ## What's new in v1.7.94
 
 - **Real Smash ball placeholder**: Smash mods without a thumbnail now show the actual Smash ball image (cropped from the Smash page art), greyed and faded, instead of the drawn vector ball.
