@@ -365,8 +365,8 @@ namespace SwitchAutoUpdater
                 // v1.7.42: eject on top, SD Card Options directly under it.
                 sdOptionsBtnV1742 = new Button
                 {
-                    Content = "SD Card Options ▾", FontSize = 12, FontWeight = FontWeights.SemiBold,
-                    Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 4, 0, 0),
+                    Content = "SD Card Options ▾", FontSize = 11, FontWeight = FontWeights.SemiBold,
+                    Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(8, 2, 0, 0), Height = 20,
                     Foreground = Brushes.White, Background = Panel2,
                     BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = "SD card tools: guided SD-to-SD migration, format details, open SD card, fix archive bits, health check, storage cleanup."

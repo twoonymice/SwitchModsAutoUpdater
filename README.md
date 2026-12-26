@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.47
+
+- Header compacted back toward its previous height (slimmer SD Card Options button).
+
 ## What's new in v1.7.46
 
 - Connected-but-no-mods empty state (giant Install Starter Essentials Kit + Start from Unmodded) is separate from the disconnected state (Get Started / How to Connect / RCM).
