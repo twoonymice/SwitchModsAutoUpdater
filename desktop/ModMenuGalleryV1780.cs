@@ -163,6 +163,12 @@ namespace SwitchAutoUpdater
                 ShowDetailsWindowV1777(ownerWin ?? this, dlg);
             }, "revert"));
             panel.Children.Add(MenuBtnV1784("Uninstall", () => { OnRowUninstallClick(rr); done(); }, "uninstall"));
+            // v1.7.123 (Eric): open file location lives in the details/menu
+            // actions, NOT the gallery bottom button group.
+            var folderBtn = MenuBtnV1784("Open File Location", () => OpenGalleryModFolderV17120(rr), "details");
+            folderBtn.Tag = "ModMenuOpenFolderV17123";
+            folderBtn.ToolTip = "Open this mod's folder in Explorer";
+            panel.Children.Add(folderBtn);
             string url = SourceUrlV1780(rr);
             if (url.Length > 0)
                 panel.Children.Add(MenuBtnV1784("Open Source Page", () => BrowserLinks.Open(url), "details"));
@@ -1219,13 +1225,9 @@ namespace SwitchAutoUpdater
             }, "revert"));
             btns.Children.Add(MenuBtnV1784("Uninstall", () => { OnRowUninstallClick(rr); RefreshGalleryV1780(); }, "uninstall"));
             string url = SourceUrlV1780(rr);
-            // v1.7.120 (Eric): open-file-location icon in the bottom
-            // button group, browser icon rightmost.
-            var folderBtn = MenuBtnV1784("\U0001F4C1", () => OpenGalleryModFolderV17120(rr), "details");
-            folderBtn.Tag = "GalleryOpenFolderV17120";
-            folderBtn.ToolTip = "Open file location";
-            folderBtn.Padding = new Thickness(5, 2, 5, 2);
-            btns.Children.Add(folderBtn);
+            // v1.7.123 (Eric): browser icon rightmost in the bottom group;
+            // open file location is in the details/menu actions instead,
+            // so the full set fits the 254 compact panel unshrunk.
             if (url.Length > 0)
             {
                 var browserBtn = EssentialsSourceV171.MakeBrowserIcon(url, rr.Component);

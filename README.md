@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.123
+
+- Compact gallery panels stay 254px wide (so a 5th panel fits).
+  Open File Location moved from the gallery bottom button group into
+  the details/menu actions, so the full bottom set fits on one row
+  with the browser icon rightmost, aligned under the top-right menu
+  button.
+
 ## What's new in v1.7.122
 
 - Unlinked non-fighter / non-stage mods (arena backgrounds, title
