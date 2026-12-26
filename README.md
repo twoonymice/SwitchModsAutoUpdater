@@ -9,6 +9,31 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.130
+
+- Full merge of the Popular Mods / Popular Homebrew button
+  groups: every menu -- Popular Switch Mods, Popular Smash
+  Mods and Popular Homebrew -- now shows the same buttons:
+  All Homebrew, Essentials, Tools, Emulators, Media, Games &
+  Ports, Most Starred (All-Time), Hot / Trending (Recently
+  Active), Hot / Trending, Popular (Month), All-Time Popular,
+  Most Liked, Most Downloaded, Recently Updated and Newest.
+  Content follows the button, not the menu: homebrew
+  categories show the curated homebrew catalog, GitHub
+  rankings show live GitHub results and GameBanana rankings
+  show live Smash results, and installs always use the right
+  pipeline for that list (Smash rankings install as Smash
+  mods even from the Switch/Homebrew menu, and vice versa).
+  Recently Updated follows the page the menu was opened from.
+- Gallery thumbnails no longer reload when switching pages
+  (or views): finished thumbnails are kept in an in-memory
+  cache keyed by mod and source URL on top of the persistent
+  marked disk cache, panels check memory -> disk -> online
+  cache before ever walking the mod folder or fetching from
+  the internet, a rebuilt panel keeps its previous thumbnail,
+  and cache keys are normalized so enabled/disabled folder,
+  SD drive letter or FTP-vs-SD no longer miss the cache.
+
 ## What's new in v1.7.129
 
 - Popular Mods and Popular Homebrew are now a same-window toggle:

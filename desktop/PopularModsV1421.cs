@@ -75,6 +75,41 @@ namespace SwitchAutoUpdater
         public const string GhUpdated = "Recently Updated";
         public static readonly string[] SwitchModes = { GhStars, GhHot, GhUpdated };
 
+        // v1.7.130 (Eric): full merge of the button groups. Every
+        // menu -- Popular Switch Mods, Popular Smash Mods and
+        // Popular Homebrew -- shows the SAME category/ranking
+        // buttons: the homebrew categories (All Homebrew /
+        // Essentials / Tools / Emulators / Media / Games & Ports)
+        // plus the GitHub rankings (Most Starred, Hot / Trending
+        // (Recently Active)) plus the GameBanana rankings (Hot /
+        // Trending, Popular (Month), All-Time Popular, Most Liked,
+        // Most Downloaded, Newest) and the shared Recently
+        // Updated. Content follows the button, not the menu: a
+        // homebrew category shows the curated homebrew catalog, a
+        // GitHub ranking shows live GitHub Switch results and a
+        // GameBanana ranking shows live Smash results, whichever
+        // menu (or page) it was opened from. Recently Updated is
+        // the one shared label: it follows the page the menu was
+        // opened from (GameBanana from Smash, GitHub from Switch).
+        public static readonly string[] MergedModesV17130 =
+        {
+            "All Homebrew", "Essentials", "Tools", "Emulators", "Media", "Games & Ports",
+            GhStars, GhHot,
+            GbHot, GbMonth, GbAllTime, GbLiked, GbDownloaded,
+            "Recently Updated", GbNewest
+        };
+        // Mode kinds: 0 = GitHub Switch ranking, 1 = GameBanana
+        // Smash ranking, 2 = curated homebrew category.
+        public static int ModeKindV17130(string mode, bool originSmash)
+        {
+            if (mode != null && HomebrewPopularV17113.Modes.Contains(mode)) return 2;
+            if (mode == GbHot || mode == GbMonth || mode == GbAllTime
+                || mode == GbLiked || mode == GbDownloaded || mode == GbNewest) return 1;
+            if (mode == GhStars || mode == GhHot) return 0;
+            if (mode == "Recently Updated") return originSmash ? 1 : 0;
+            return originSmash ? 1 : 0;
+        }
+
         // Test hooks (replace network access).
         public static Func<string, string> HttpHook = null;          // GET url -> body (throw WebException to simulate errors)
         public static Func<string, string> TagHook = null;           // GitHub repo -> latest release tag

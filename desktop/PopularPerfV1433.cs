@@ -109,7 +109,7 @@ namespace SwitchAutoUpdater
             LastLoadFinishedForTest = false;
             BackgroundRefreshStartedForTestV1433 = false;
             ShownFromDiskCacheForTestV1433 = false;
-            bool smash = Smash;
+            bool smash = listKindV17130 == 1;   // v1.7.130: fetch/cache by list kind, not menu
 
             if (!forceRefresh)
             {
@@ -152,7 +152,7 @@ namespace SwitchAutoUpdater
 
         void StartFetchV1433(string mode, bool forceRefresh, int seq, bool silent)
         {
-            bool smash = Smash;
+            bool smash = listKindV17130 == 1;   // v1.7.130
             Task.Run(() =>
             {
                 PopularResult res = smash ? PopularModsV1421.FetchSmash(mode, forceRefresh) : PopularModsV1421.FetchSwitch(mode, forceRefresh);
@@ -208,7 +208,7 @@ namespace SwitchAutoUpdater
             foreach (var e in res.Items)
             {
                 if (!PopularSearchV1427.MatchesFilter(e, filter)) continue;
-                e.Installed = Smash ? PopularModsV1421.IsInstalledSmash(e, rows) : PopularModsV1421.IsInstalledSwitch(e, rows);
+                e.Installed = listKindV17130 == 1 ? PopularModsV1421.IsInstalledSmash(e, rows) : PopularModsV1421.IsInstalledSwitch(e, rows);   // v1.7.130
                 toShow.Add(e);
                 RenderedNamesForTestV1427.Add(e.Name);
             }
@@ -287,12 +287,12 @@ namespace SwitchAutoUpdater
             var e = st.Entry;
             if (st.SafetyBadge == null || st.SafetyText == null || e == null) return;
             string label = e.SafetyLabel ?? "";
-            string want = Smash ? label : "[" + label + "]";
+            string want = listKindV17130 == 1 ? label : "[" + label + "]";   // v1.7.130
             Brush brush = SafetyClassifier.BrushForLevel(e.SafetyLevel);
             if (st.SafetyText.Text != want) st.SafetyText.Text = want;
             if (!ReferenceEquals(st.SafetyBadge.BorderBrush, brush)) st.SafetyBadge.BorderBrush = brush;
             if (!ReferenceEquals(st.SafetyText.Foreground, brush)) st.SafetyText.Foreground = brush;
-            if (Smash)
+            if (listKindV17130 == 1)
             {
                 object tip = string.IsNullOrEmpty(e.SafetyReason) ? null : e.SafetyReason;
                 if (!Equals(st.SafetyBadge.ToolTip, tip)) st.SafetyBadge.ToolTip = tip;
@@ -322,7 +322,7 @@ namespace SwitchAutoUpdater
         string MetaTextV1433(PopularModEntry e)
         {
             var meta = new List<string>();
-            if (Smash)
+            if (listKindV17130 == 1)   // v1.7.130
             {
                 if (e.Author.Length > 0) meta.Add("by " + e.Author);
                 if (e.Category.Length > 0) meta.Add(e.Category);
@@ -336,6 +336,8 @@ namespace SwitchAutoUpdater
                 if (e.Category.Length > 0) meta.Add(e.Category);
                 meta.Add("★ " + PopularModsV1421.FormatCount(e.Stars));
                 if (e.LatestTag.Length > 0) meta.Add("Latest " + e.LatestTag);
+                if (e.SourceLabelV17113.Length > 0) meta.Add(e.SourceLabelV17113);
+                if (e.TargetPathV17113.Length > 0) meta.Add(e.TargetPathV17113);
             }
             if (e.Updated.HasValue) meta.Add("Updated " + e.Updated.Value.ToLocalTime().ToString("yyyy-MM-dd"));
             return string.Join("  ·  ", meta.ToArray());

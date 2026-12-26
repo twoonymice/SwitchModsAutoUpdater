@@ -802,9 +802,111 @@ namespace SwitchAutoUpdater
 
         public static string ModThumbKeyV17129(string modDir, string modName)
         {
+            // v1.7.130 (Eric: thumbnails reload on page switch):
+            // normalize the key so the same mod hits the same cache
+            // entry however its folder was resolved this time --
+            // ultimate/mods/<folder> vs ultimate/disabled_mods/
+            // <folder> (enable/disable toggle), a different SD
+            // drive letter, or no local folder at all (FTP) all
+            // used to produce different keys, so every page switch
+            // / toggle missed the cache and refound the picture.
+            string name = (modName ?? "").Trim().ToLowerInvariant();
+            string folder = ModFolderLeafV17130(modDir);
+            if (folder.Length > 0) return HashV17129("modfolder|" + folder + "|" + name);
+            string dir = (modDir ?? "").Trim().TrimEnd('\\', '/').ToLowerInvariant();
+            return HashV17129("mod|" + dir + "|" + name);
+        }
+
+        static string ModFolderLeafV17130(string modDir)
+        {
+            string dir = (modDir ?? "").Trim().TrimEnd('\\', '/').Replace('\\', '/').ToLowerInvariant();
+            if (dir.Length == 0) return "";
+            string[] parts = dir.Split('/');
+            // .../ultimate/mods/<folder> or .../ultimate/disabled_mods/<folder>
+            for (int i = 0; i + 2 < parts.Length; i++)
+                if (parts[i] == "ultimate" && (parts[i + 1] == "mods" || parts[i + 1] == "disabled_mods"))
+                    return parts[i + 2];
+            return "";
+        }
+
+        static string ModThumbKeyLegacyV17130(string modDir, string modName)
+        {
             string dir = (modDir ?? "").Trim().TrimEnd('\\', '/').ToLowerInvariant();
             string name = (modName ?? "").Trim().ToLowerInvariant();
             return HashV17129("mod|" + dir + "|" + name);
+        }
+
+        // ---------- v1.7.130: in-memory thumbnail cache ----------
+        // Every finished thumbnail (offline / unsourced / online)
+        // is remembered in memory keyed by mod and by source URL,
+        // so a rebuilt panel -- page switch, view switch, row
+        // resolving and changing its signature -- paints the same
+        // bitmap synchronously instead of placeholder -> refind
+        // folder -> refetch internet. The persistent marked disk
+        // cache below covers future sessions; this covers the
+        // current one even before the async disk store lands.
+        static readonly Dictionary<string, BitmapSource> memThumbV17130 =
+            new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        public static int MemThumbCountForTestV17130 { get { lock (memThumbV17130) return memThumbV17130.Count; } }
+        public static void ClearMemThumbCacheForTestV17130() { lock (memThumbV17130) memThumbV17130.Clear(); }
+
+        static string[] MemKindOrderV17130(string preferKind)
+        {
+            return preferKind == ThumbKindUnsourcedV17129
+                ? new[] { ThumbKindUnsourcedV17129, ThumbKindOfflineV17129, ThumbKindOnlineV17129 }
+                : preferKind == ThumbKindOnlineV17129 || preferKind == ThumbKindOfflineV17129
+                ? new[] { ThumbKindOfflineV17129, ThumbKindOnlineV17129, ThumbKindUnsourcedV17129 }
+                : new[] { ThumbKindOfflineV17129, ThumbKindUnsourcedV17129, ThumbKindOnlineV17129 };
+        }
+
+        public static void RememberThumbV17130(string modDir, string modName, string kind, BitmapSource bmp)
+        {
+            if (bmp == null || string.IsNullOrEmpty(kind)) return;
+            try { if (!bmp.IsFrozen) bmp.Freeze(); } catch { }
+            lock (memThumbV17130)
+            {
+                if (memThumbV17130.Count > 800) memThumbV17130.Clear();
+                memThumbV17130[kind + "|" + ModThumbKeyV17129(modDir, modName)] = bmp;
+                string name = (modName ?? "").Trim().ToLowerInvariant();
+                if (name.Length > 0) memThumbV17130[kind + "|name|" + name] = bmp;
+            }
+        }
+
+        public static void RememberOnlineThumbV17130(string url, BitmapSource bmp)
+        {
+            if (bmp == null || string.IsNullOrEmpty(url)) return;
+            try { if (!bmp.IsFrozen) bmp.Freeze(); } catch { }
+            lock (memThumbV17130)
+            {
+                if (memThumbV17130.Count > 800) memThumbV17130.Clear();
+                memThumbV17130[ThumbKindOnlineV17129 + "|url|" + OnlineThumbKeyV17129(url)] = bmp;
+            }
+        }
+
+        public static bool TryGetMemThumbV17130(string modDir, string modName, string preferKind, out BitmapSource bmp, out string kind)
+        {
+            bmp = null; kind = "";
+            string name = (modName ?? "").Trim().ToLowerInvariant();
+            lock (memThumbV17130)
+            {
+                foreach (string k in MemKindOrderV17130(preferKind))
+                {
+                    BitmapSource hit;
+                    if (memThumbV17130.TryGetValue(k + "|" + ModThumbKeyV17129(modDir, modName), out hit) && hit != null)
+                    { bmp = hit; kind = k; return true; }
+                    if (name.Length > 0 && memThumbV17130.TryGetValue(k + "|name|" + name, out hit) && hit != null)
+                    { bmp = hit; kind = k; return true; }
+                }
+            }
+            return false;
+        }
+
+        public static bool TryGetMemOnlineThumbV17130(string url, out BitmapSource bmp)
+        {
+            bmp = null;
+            if (string.IsNullOrEmpty(url)) return false;
+            lock (memThumbV17130)
+                return memThumbV17130.TryGetValue(ThumbKindOnlineV17129 + "|url|" + OnlineThumbKeyV17129(url), out bmp) && bmp != null;
         }
 
         public static string OnlineThumbKeyV17129(string url)
@@ -875,6 +977,7 @@ namespace SwitchAutoUpdater
             try
             {
                 string key = ModThumbKeyV17129(modDir, modName);
+                string legacyKey = ModThumbKeyLegacyV17130(modDir, modName);   // v1.7.130: v1.7.129 entries still hit
                 string[] order = preferKind == ThumbKindUnsourcedV17129
                     ? new[] { ThumbKindUnsourcedV17129, ThumbKindOfflineV17129 }
                     : preferKind == ThumbKindOnlineV17129 || preferKind == ThumbKindOfflineV17129
@@ -883,6 +986,11 @@ namespace SwitchAutoUpdater
                 foreach (string k in order)
                 {
                     string png = ThumbCachePathV17129(k, key);
+                    if (!File.Exists(png) && legacyKey != key)
+                    {
+                        string legacyPng = ThumbCachePathV17129(k, legacyKey);
+                        if (File.Exists(legacyPng)) png = legacyPng;
+                    }
                     if (!File.Exists(png)) continue;
                     if (!CachedThumbValidV17129(png, k, modDir)) { DropCachedThumbV17129(png); continue; }
                     path = png; kind = k;
@@ -918,6 +1026,7 @@ namespace SwitchAutoUpdater
         public static void StoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
         {
             if (string.IsNullOrEmpty(url) || bmp == null) return;
+            RememberOnlineThumbV17130(url, bmp);   // v1.7.130
             StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url);
         }
 
@@ -969,12 +1078,15 @@ namespace SwitchAutoUpdater
         public static void QueueStoreCachedThumbV17129(string modDir, string modName, string kind, string sourcePath, BitmapSource bmp, string sourceUrl)
         {
             if (bmp == null) return;
+            RememberThumbV17130(modDir, modName, kind, bmp);   // v1.7.130: in memory now, disk async
+            if (!string.IsNullOrEmpty(sourceUrl)) RememberOnlineThumbV17130(sourceUrl, bmp);
             Task.Run(() => StoreCachedThumbV17129(modDir, modName, kind, sourcePath, bmp, sourceUrl));
         }
 
         public static void QueueStoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
         {
             if (bmp == null || string.IsNullOrEmpty(url)) return;
+            RememberOnlineThumbV17130(url, bmp);   // v1.7.130
             Task.Run(() => StoreCachedOnlineThumbV17129(url, bmp));
         }
 
@@ -1646,7 +1758,7 @@ namespace SwitchAutoUpdater
         // source picture over the generic placeholder as before.
         public static Border MakeBoxV17109(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, "");
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, "", "");
         }
 
         // v1.7.129: sourceKind = unsourced / offline(sourced) / "" unknown,
@@ -1654,7 +1766,18 @@ namespace SwitchAutoUpdater
         // thumbnails are stored marked with where they came from.
         public static Border MakeBoxV17129(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, sourceKind ?? "");
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, sourceKind ?? "", "");
+        }
+
+        // v1.7.130: with the source URL, so a previously fetched
+        // online thumbnail (memory or persistent cache) is used
+        // BEFORE walking the mod folder. Previously online thumbs
+        // were only checked after MakeBox had already walked the
+        // folder (ui/ scan included) on every panel rebuild --
+        // page switches visibly reloaded thumbnails.
+        public static Border MakeBoxV17130(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind, string sourceUrl)
+        {
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, sourceKind ?? "", sourceUrl ?? "");
         }
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder)
@@ -1664,10 +1787,10 @@ namespace SwitchAutoUpdater
 
         static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, smashPlaceholder, replacementPlaceholder, "");
+            return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, smashPlaceholder, replacementPlaceholder, "", "");
         }
 
-        static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind)
+        static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind, string sourceUrl)
         {
             // v1.7.122 (Eric): for no-source non-fighter/non-stage mods,
             // the mod's own ui/ artwork (arena bg etc.) is the thumbnail,
@@ -1676,14 +1799,36 @@ namespace SwitchAutoUpdater
             // the mod ships no decodable ui/ image at all.
             string path = "";
             string cachedKind29 = "";
-            // v1.7.129: persistent marked cache first -- no mod-folder
-            // walk, no category detection, no internet when it hits.
+            // v1.7.130: in-memory cache first (page/view switch or
+            // panel rebuild paints synchronously), then the
+            // v1.7.129 persistent marked cache, then a previously
+            // fetched online thumbnail -- all before any mod-folder
+            // walk, category detection or internet fetch.
+            BitmapSource memBmp30; string memKind30;
+            if (string.IsNullOrEmpty(hintName)
+                && TryGetMemThumbV17130(modDir, modName, sourceKind, out memBmp30, out memKind30))
+            {
+                var mg30 = new Grid();
+                mg30.Children.Add(new Image { Source = memBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                var mbox30 = new Border
+                {
+                    Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
+                    Background = (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                    Child = mg30, Tag = tag + ":image", DataContext = memKind30,
+                    ToolTip = "Mod thumbnail (" + memKind30 + " cache)",
+                    Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+                };
+                mbox30.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+                return mbox30;
+            }
             if (string.IsNullOrEmpty(hintName)
                 && TryGetCachedThumbV17129(modDir, modName, sourceKind, out path, out cachedKind29))
             {
                 BitmapSource cachedBmp29 = LoadNoLock(path);
                 if (cachedBmp29 != null)
                 {
+                    RememberThumbV17130(modDir, modName, cachedKind29, cachedBmp29);   // v1.7.130
                     var cg29 = new Grid();
                     cg29.Children.Add(new Image { Source = cachedBmp29, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                     var cbox29 = new Border
@@ -1699,6 +1844,38 @@ namespace SwitchAutoUpdater
                     return cbox29;
                 }
                 path = "";
+            }
+            // v1.7.130: online thumbnail already fetched in an
+            // earlier session/view -- use it instead of walking
+            // the mod folder again on every rebuild.
+            if (string.IsNullOrEmpty(hintName) && !string.IsNullOrEmpty(sourceUrl))
+            {
+                BitmapSource onlineBmp30;
+                string onlinePath30;
+                bool onlineHit30 = TryGetMemOnlineThumbV17130(sourceUrl, out onlineBmp30);
+                if (!onlineHit30 && TryGetCachedOnlineThumbV17129(sourceUrl, out onlinePath30))
+                {
+                    onlineBmp30 = LoadNoLock(onlinePath30);
+                    onlineHit30 = onlineBmp30 != null;
+                    if (onlineHit30) RememberOnlineThumbV17130(sourceUrl, onlineBmp30);
+                }
+                if (onlineHit30 && onlineBmp30 != null)
+                {
+                    RememberThumbV17130(modDir, modName, ThumbKindOnlineV17129, onlineBmp30);
+                    var og30 = new Grid();
+                    og30.Children.Add(new Image { Source = onlineBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    var obox30 = new Border
+                    {
+                        Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
+                        Background = (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                        BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                        Child = og30, Tag = tag + ":image", DataContext = ThumbKindOnlineV17129,
+                        ToolTip = "Mod thumbnail (online cache)",
+                        Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+                    };
+                    obox30.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+                    return obox30;
+                }
             }
             string replaces = replacementPlaceholder && smashPlaceholder
                 && string.IsNullOrEmpty(hintName)

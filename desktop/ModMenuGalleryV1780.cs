@@ -312,9 +312,27 @@ namespace SwitchAutoUpdater
         }
         internal static bool EnsureRemoteThumbV1793(Border thumb, string url, Func<bool> stillValid)
         {
+            return EnsureRemoteThumbV17130(thumb, url, stillValid, "", "");
+        }
+        // v1.7.130: modDir/modName so a fetched online thumbnail is
+        // also remembered/stored under the mod's own cache key --
+        // the next panel build (page switch included) hits it in
+        // MakeBox before any folder walk or internet fetch.
+        internal static bool EnsureRemoteThumbV17130(Border thumb, string url, Func<bool> stillValid, string modDir, string modName)
+        {
             if (thumb == null || string.IsNullOrEmpty(url)) return false;
             if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return false;   // local thumb already
-            // v1.7.129: persistent online cache before any internet fetch.
+            // v1.7.130: in-memory first (no disk, no internet), then
+            // the v1.7.129 persistent online cache.
+            BitmapSource memBmp30;
+            if (ModThumbnailsV161.TryGetMemOnlineThumbV17130(url, out memBmp30))
+            {
+                lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url] = memBmp30;
+                if (!string.IsNullOrEmpty(modName))
+                    ModThumbnailsV161.RememberThumbV17130(modDir, modName, ModThumbnailsV161.ThumbKindOnlineV17129, memBmp30);
+                SetThumbImageV1784(thumb, memBmp30);
+                return true;
+            }
             string onlinePath29;
             if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
             {
@@ -322,6 +340,9 @@ namespace SwitchAutoUpdater
                 if (onlineBmp29 != null)
                 {
                     lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url] = onlineBmp29;
+                    ModThumbnailsV161.RememberOnlineThumbV17130(url, onlineBmp29);
+                    if (!string.IsNullOrEmpty(modName))
+                        ModThumbnailsV161.RememberThumbV17130(modDir, modName, ModThumbnailsV161.ThumbKindOnlineV17129, onlineBmp29);
                     SetThumbImageV1784(thumb, onlineBmp29);
                     return true;
                 }
@@ -345,8 +366,14 @@ namespace SwitchAutoUpdater
                     cached = null;
                 }
             }
-            if (cached != null) { SetThumbImageV1784(thumb, cached); return true; }
-            string srcUrl = url;
+            if (cached != null)
+            {
+                ModThumbnailsV161.RememberOnlineThumbV17130(url, cached);   // v1.7.130
+                if (!string.IsNullOrEmpty(modName))
+                    ModThumbnailsV161.RememberThumbV17130(modDir, modName, ModThumbnailsV161.ThumbKindOnlineV17129, cached);
+                SetThumbImageV1784(thumb, cached); return true;
+            }
+            string srcUrl = url; string fetchModDir30 = modDir; string fetchModName30 = modName;
             EnqueueGalleryFetchV1793(() =>
             {
                 BitmapSource bmp = null;
@@ -377,7 +404,15 @@ namespace SwitchAutoUpdater
                 }
                 catch { bmp = null; }
                 List<Border> targets;
-                if (bmp != null) ModThumbnailsV161.QueueStoreCachedOnlineThumbV17129(srcUrl, bmp);   // v1.7.129 marked online cache
+                if (bmp != null)
+                {
+                    ModThumbnailsV161.QueueStoreCachedOnlineThumbV17129(srcUrl, bmp);   // v1.7.129 marked online cache
+                    // v1.7.130: also under the mod's own key (memory
+                    // now + persistent), so MakeBox hits it directly.
+                    if (!string.IsNullOrEmpty(fetchModName30))
+                        ModThumbnailsV161.QueueStoreCachedThumbV17129(fetchModDir30, fetchModName30,
+                            ModThumbnailsV161.ThumbKindOnlineV17129, "", bmp, srcUrl);
+                }
                 lock (RemoteThumbGateV1784)
                 {
                     if (bmp != null) RemoteThumbCacheV1784[srcUrl] = bmp;
@@ -412,7 +447,7 @@ namespace SwitchAutoUpdater
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
             string url = SourceUrlV1780(row);
             // v1.7.109: no-source non-fighter header shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17129(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, slot == null, url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129);
+            var thumb = ModThumbnailsV161.MakeBoxV17130(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, slot == null, url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129, url);   // v1.7.130 cache-first
             thumb.MinHeight = 96;
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
@@ -629,6 +664,7 @@ namespace SwitchAutoUpdater
             public Border Element;            // card / header host, null while pending
             public Border Thumb;
             public string Url = "";
+            public string ModDir = "";   // v1.7.130: thumbnail cache identity
             public string Sig = "";
             public bool Built { get { return Element != null; } }
             public bool Compact;              // v1.7.119: card variant (both preloaded)
@@ -648,7 +684,34 @@ namespace SwitchAutoUpdater
             int guard = 0;
             while (GalleryPendingForTestV1793 > 0 && guard++ < 100000) BuildGalleryChunkV1793(galleryRefreshSeqV1780);
         }
-        static string GalleryRowKeyV17100(ComponentRow r)
+        // v1.7.130 (Eric: thumbnails reload on page switch): before
+        // a built card is discarded for a rebuild (row resolved /
+        // signature changed / row object replaced), remember its
+        // finished thumbnail in the in-memory cache keyed by mod
+        // and source URL, so the rebuilt panel paints it
+        // synchronously from MakeBox instead of placeholder ->
+        // folder walk -> internet fetch all over again.
+        void StashThumbV17130(GalleryEntryV17100 e)
+        {
+            try
+            {
+                if (e == null || e.Thumb == null) return;
+                var bmp = ModThumbnailsV161.ExtractImageSource(e.Thumb) as BitmapSource;
+                if (bmp == null) return;
+                string name = e.Row != null ? e.Row.Component : "";
+                string kind = Convert.ToString(e.Thumb.DataContext);
+                if (kind != ModThumbnailsV161.ThumbKindOfflineV17129
+                    && kind != ModThumbnailsV161.ThumbKindUnsourcedV17129
+                    && kind != ModThumbnailsV161.ThumbKindOnlineV17129)
+                    kind = string.IsNullOrEmpty(e.Url)
+                        ? ModThumbnailsV161.ThumbKindUnsourcedV17129
+                        : ModThumbnailsV161.ThumbKindOnlineV17129;
+                ModThumbnailsV161.RememberThumbV17130(e.ModDir, name, kind, bmp);
+                if (!string.IsNullOrEmpty(e.Url)) ModThumbnailsV161.RememberOnlineThumbV17130(e.Url, bmp);
+            }
+            catch { }
+        }
+        string GalleryRowKeyV17100(ComponentRow r)
         {
             return ((r.ModFolder ?? "") + "|" + (r.Component ?? "") + "|" + (r.SwitchPath ?? "") + "|" + (r.CatalogId ?? "")).ToLowerInvariant();
         }
@@ -693,15 +756,19 @@ namespace SwitchAutoUpdater
         // until the card is actually on screen (or near it), then queue
         // ahead of description fetches, nearest-to-viewport first. Scrolling
         // lazily queues newly-visible cards. Off-screen cards never fetch.
-        class PendingThumbV1793 { public Border Thumb; public Border Card; public string Url; public int Seq; }
+        class PendingThumbV1793 { public Border Thumb; public Border Card; public string Url; public int Seq; public string ModDir = ""; public string ModName = ""; }   // v1.7.130 mod identity for cache
         readonly List<PendingThumbV1793> pendingThumbsV1793 = new List<PendingThumbV1793>();
         public int PendingThumbsForTestV1793 { get { return pendingThumbsV1793.Count; } }
         void RegisterPendingThumbV1793(Border thumb, Border card, string url, int seq)
         {
+            RegisterPendingThumbV17130(thumb, card, url, seq, "", "");
+        }
+        void RegisterPendingThumbV17130(Border thumb, Border card, string url, int seq, string modDir, string modName)
+        {
             if (thumb == null || string.IsNullOrEmpty(url)) return;
             if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return;
             if (pendingThumbsV1793.Any(pt => ReferenceEquals(pt.Thumb, thumb))) return;   // v1.7.100: reused cards re-register
-            pendingThumbsV1793.Add(new PendingThumbV1793 { Thumb = thumb, Card = card, Url = url, Seq = seq });
+            pendingThumbsV1793.Add(new PendingThumbV1793 { Thumb = thumb, Card = card, Url = url, Seq = seq, ModDir = modDir ?? "", ModName = modName ?? "" });
             ScheduleVisibleThumbsV1793();
         }
         void ScheduleVisibleThumbsV1793()
@@ -754,8 +821,9 @@ namespace SwitchAutoUpdater
             {
                 var pt = kv.Value; int seq = pt.Seq;
                 var cardRef = pt.Card;
-                EnsureRemoteThumbV1793(pt.Thumb, pt.Url,
-                    () => galleryModeV1780 && galleryEntriesV17100.Any(e => ReferenceEquals(e.Element, cardRef)));
+                EnsureRemoteThumbV17130(pt.Thumb, pt.Url,
+                    () => galleryModeV1780 && galleryEntriesV17100.Any(e => ReferenceEquals(e.Element, cardRef)),
+                    pt.ModDir, pt.ModName);   // v1.7.130
             }
         }
         System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
@@ -973,6 +1041,7 @@ namespace SwitchAutoUpdater
                         // or a changed signature rebuilds only this card.
                         if (e.Built && (!ReferenceEquals(e.Row, d.Row) || e.Sig != sig))
                         {
+                            StashThumbV17130(e);   // v1.7.130: rebuilt card repaints from cache, no reload
                             pendingThumbsV1793.RemoveAll(pt => ReferenceEquals(pt.Card, e.Element));
                             galleryPanelV1780.Children.Remove(e.Element);
                             e.Element = null; e.Thumb = null; e.Url = "";
@@ -1009,7 +1078,7 @@ namespace SwitchAutoUpdater
                     galleryPanelV1780.Children.RemoveAt(cur);
                     galleryPanelV1780.Children.Insert(pos, e.Element);
                 }
-                if (!e.IsHeader && e.Thumb != null) RegisterPendingThumbV1793(e.Thumb, e.Element, e.Url, seq);
+                if (!e.IsHeader && e.Thumb != null) RegisterPendingThumbV17130(e.Thumb, e.Element, e.Url, seq, e.ModDir, e.Row != null ? e.Row.Component : "");   // v1.7.130
                 pos++;
             }
             // One new/changed panel inline (immediate progress), the rest
@@ -1263,6 +1332,7 @@ namespace SwitchAutoUpdater
             GalleryEntryV17100 old;
             if (galleryEntryCacheV17100.TryGetValue(e.Key, out old)
                 && old.Built && ReferenceEquals(old.Row, e.Row) && old.Sig == e.Sig) return;
+            if (old != null) StashThumbV17130(old);   // v1.7.130: keep its thumbnail for the rebuild
             e.Element = BuildGalleryCardV1780(e.Row, galleryRefreshSeqV1780, e);
             galleryEntryCacheV17100[e.Key] = e;
         }
@@ -1461,19 +1531,10 @@ namespace SwitchAutoUpdater
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
             // v1.7.109: no-source non-fighter card shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17129(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", entry != null ? entry.Smash : activePage == AppPage.Smash, true,
-                url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129);   // v1.7.129 marked cache first
-            // v1.7.129: a previously fetched online thumbnail applies
-            // instantly from disk -- no viewport wait, no internet.
-            if (url.Length > 0 && !Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal))
-            {
-                string onlinePath29;
-                if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
-                {
-                    var onlineBmp29 = ModThumbnailsV161.LoadNoLock(onlinePath29);
-                    if (onlineBmp29 != null) SetThumbImageV1784(thumb, onlineBmp29);
-                }
-            }
+            // v1.7.130: memory -> persistent marked cache -> online
+            // cache -> folder walk, in that order (MakeBoxV17130).
+            var thumb = ModThumbnailsV161.MakeBoxV17130(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", entry != null ? entry.Smash : activePage == AppPage.Smash, true,
+                url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129, url);
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
@@ -1481,8 +1542,8 @@ namespace SwitchAutoUpdater
             thumb.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(thumb, Dock.Left);
             info.Children.Add(thumb);
-            if (entry != null) { entry.Thumb = thumb; entry.Url = url; }
-            if (entry == null || !entry.PreloadOnly) RegisterPendingThumbV1793(thumb, card, url, seq);   // v1.7.93 viewport-first; preload registers on show
+            if (entry != null) { entry.Thumb = thumb; entry.Url = url; entry.ModDir = modDir ?? ""; }
+            if (entry == null || !entry.PreloadOnly) RegisterPendingThumbV17130(thumb, card, url, seq, modDir ?? "", rr.Component);   // v1.7.93 viewport-first; preload registers on show
 
             var text = new StackPanel { Margin = new Thickness(compact ? 6 : 8, 0, compact ? 26 : 30, 0) };   // v1.7.84: room for top-right menu button
             var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), compact ? 12 : 13.5, Brushes.White, true);
