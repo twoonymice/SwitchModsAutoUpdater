@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.85
+
+- Smash mods without a thumbnail now show a **grey faded Smash ball** placeholder (circle + cross) instead of the hammer-and-ruler; Switch / non-Smash mods keep the hammer-and-ruler. Applies in gallery view, the ☰ mod menu, Fighter Slots, Stage Mods and Smash music rows.
+
 ## What's new in v1.7.84
 
 - **Button colors carry over**: gallery panels and the **☰** mod menu now use the same colored buttons as the main list — blue Update (when an update is available), orange Link Source and Revert, red Uninstall, green Enable / pink Disable, amber Inspect Conflicts, blue Details-style actions.

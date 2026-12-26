@@ -236,7 +236,7 @@ namespace SwitchAutoUpdater
                     shown.Add(it);
                     // v1.6.1: stage mod thumbnail (shared resolver, no SD file locks) next to the row text.
                     var rowPanel = new DockPanel { Tag = "StageModRowV161" };
-                    var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161", true, it.StageFolder, null);
+                    var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161", true, it.StageFolder, null, true);
                     StageFullViewV171.AttachStageFullView(thumb, win, it.Display(), it.ModPath, it.ModName, it.StageFolder);   // v1.7.1: expanded view loads highest-res local image + GameBanana fallback
                     if (!it.Enabled) thumb.Opacity = 0.55;
                     DockPanel.SetDock(thumb, Dock.Left); rowPanel.Children.Add(thumb);

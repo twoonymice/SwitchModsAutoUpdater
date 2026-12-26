@@ -82,7 +82,7 @@ namespace SwitchAutoUpdater
                     var catEntry = BgmCatalogV1514.Lookup(t.TrackId);
                     string stageHint = catEntry != null && !string.IsNullOrWhiteSpace(catEntry.Stage) ? catEntry.Stage : null;
                     var rowPanel = new DockPanel { Tag = "MusicTrackRowV170" };
-                    var thumb = ModThumbnailsV161.MakeMusicBoxV171(t.ModPath, t.ModName, 40, 28, "♪", "MusicTrackThumbV170");   // v1.7.1: only this mod's own preview image
+                    var thumb = ModThumbnailsV161.MakeMusicBoxV171(t.ModPath, t.ModName, 40, 28, "♪", "MusicTrackThumbV170", true);   // v1.7.1: only this mod's own preview image
                     ModThumbnailsV161.AttachPreview(thumb, win, t.Display());
                     DockPanel.SetDock(thumb, Dock.Left);
                     rowPanel.Children.Add(thumb);
@@ -848,16 +848,22 @@ namespace SwitchAutoUpdater
 
         public static Border MakeMusicBoxV171(string modDir, string modName, double w, double h, string glyph, string tag)
         {
-            string path = ResolveMusicThumbV171(modDir, modName);
-            return MakeBoxFromPathV171(path, w, h, glyph, tag);
+            return MakeMusicBoxV171(modDir, modName, w, h, glyph, tag, true);   // Smash music tracks
         }
 
-        static Border MakeBoxFromPathV171(string path, double w, double h, string glyph, string tag)
+        // v1.7.85: smashPlaceholder picks the grey faded Smash ball; otherwise hammer-and-ruler.
+        public static Border MakeMusicBoxV171(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder)
+        {
+            string path = ResolveMusicThumbV171(modDir, modName);
+            return MakeBoxFromPathV171(path, w, h, glyph, tag, smashPlaceholder);
+        }
+
+        static Border MakeBoxFromPathV171(string path, double w, double h, string glyph, string tag, bool smashPlaceholder)
         {
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
-            else g.Children.Add(PlaceholderHammerRulerV1780());   // v1.7.80: grey faded hammer-and-ruler placeholder
+            else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
@@ -874,7 +880,51 @@ namespace SwitchAutoUpdater
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null);
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, false);
+        }
+
+        // v1.7.85: Smash mods get the Smash-ball placeholder, Switch/non-Smash keep hammer-and-ruler.
+        public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder)
+        {
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder);
+        }
+
+        public static FrameworkElement PlaceholderV1785(bool smashPlaceholder)
+        {
+            return smashPlaceholder ? PlaceholderSmashBallV1785() : PlaceholderHammerRulerV1780();
+        }
+
+        // v1.7.85: drawn grey faded Smash ball (circle + cross lines, vector in code).
+        public static FrameworkElement PlaceholderSmashBallV1785()
+        {
+            var grey = new SolidColorBrush(Color.FromArgb(0x8C, 0x9A, 0xA1, 0xB2));
+            var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderSmashBallV1785", Opacity = 0.75 };
+            var ball = new System.Windows.Shapes.Ellipse
+            {
+                Width = 76, Height = 76,
+                Fill = new SolidColorBrush(Color.FromArgb(0x40, 0x9A, 0xA1, 0xB2)),
+                Stroke = grey, StrokeThickness = 7
+            };
+            Canvas.SetLeft(ball, 12); Canvas.SetTop(ball, 12);
+            canvas.Children.Add(ball);
+            // Cross lines clipped to the ball: vertical right of centre, horizontal above centre.
+            var clip = new EllipseGeometry(new Point(50, 50), 38, 38);
+            canvas.Children.Add(new System.Windows.Shapes.Line
+            {
+                X1 = 60, Y1 = 12, X2 = 60, Y2 = 88,
+                Stroke = grey, StrokeThickness = 7, Clip = clip
+            });
+            canvas.Children.Add(new System.Windows.Shapes.Line
+            {
+                X1 = 12, Y1 = 40, X2 = 88, Y2 = 40,
+                Stroke = grey, StrokeThickness = 7, Clip = clip
+            });
+            return new Viewbox
+            {
+                Child = canvas, Stretch = Stretch.Uniform,
+                Margin = new Thickness(6), Tag = "PlaceholderSmashBallV1785",
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
         }
 
         // v1.7.80: drawn grey faded hammer-and-ruler placeholder for mods without a thumbnail
@@ -916,11 +966,16 @@ namespace SwitchAutoUpdater
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot)
         {
+            return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, false);
+        }
+
+        public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder)
+        {
             string path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
-            else g.Children.Add(PlaceholderHammerRulerV1780());   // v1.7.80: grey faded hammer-and-ruler placeholder
+            else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,

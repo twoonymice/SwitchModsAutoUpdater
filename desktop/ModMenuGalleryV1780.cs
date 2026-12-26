@@ -278,7 +278,7 @@ namespace SwitchAutoUpdater
             // Header: thumbnail left, title/status right.
             var head = new DockPanel();
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
-            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780");
+            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash);   // v1.7.85 Smash-ball placeholder for Smash mods
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             DockPanel.SetDock(thumb, Dock.Left);
@@ -603,7 +603,7 @@ namespace SwitchAutoUpdater
             // Info area greys out when disabled.
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
-            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, 104, 104, "★", "GalleryThumbV1780");
+            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, 104, 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash);   // v1.7.85
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.VerticalAlignment = VerticalAlignment.Top;

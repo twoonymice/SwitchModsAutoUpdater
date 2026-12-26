@@ -830,7 +830,7 @@ namespace SwitchAutoUpdater
             if (isMusic)
             {
                 string stageHint = !string.IsNullOrEmpty(entry.StageFolder) ? entry.StageFolder : entry.StageName;
-                var thumb = ModThumbnailsV161.MakeBox(data.ModDir, data.ModName, 44, 28, "♪", "ModDetailsMusicThumbV170", true, stageHint, null);
+                var thumb = ModThumbnailsV161.MakeBox(data.ModDir, data.ModName, 44, 28, "♪", "ModDetailsMusicThumbV170", true, stageHint, null, true);
                 ModThumbnailsV161.AttachPreview(thumb, this, entry.DisplayTitle);
                 DockPanel.SetDock(thumb, Dock.Left);
                 panel.Children.Add(thumb);

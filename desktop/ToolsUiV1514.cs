@@ -569,7 +569,7 @@ namespace SwitchAutoUpdater
                     {
                         // v1.6.1: shared mod thumbnail (no SD file locks) with fallback badge, beside the mod label.
                         var entryRow = new DockPanel { Margin = new Thickness(0, 3, 0, 0), Tag = "FighterSlotEntryV161" };
-                        var thumb = ModThumbnailsV161.MakeBox(e.ModPath, e.ModName, 44, 44, "★", "FighterSlotThumbV161", false, fighter, slot);
+                        var thumb = ModThumbnailsV161.MakeBox(e.ModPath, e.ModName, 44, 44, "★", "FighterSlotThumbV161", false, fighter, slot, true);
                         if (!e.Enabled) thumb.Opacity = 0.55;
                         DockPanel.SetDock(thumb, Dock.Left); entryRow.Children.Add(thumb);
                         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
