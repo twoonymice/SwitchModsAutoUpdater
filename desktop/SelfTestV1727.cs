@@ -457,7 +457,7 @@ namespace SwitchAutoUpdater
             try
             {
                 // v1.7.27 retention: last 3 batches or 50 mods, whichever longer, whole batches.
-                bool ok20 = BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10 }) == 3
+                bool ok20 = BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10 }) == 4
                     && BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10, 10, 10, 10 }) == 5
                     && BackupManager.BatchesToKeep(new List<int> { 60, 5, 5, 5 }) == 3
                     && BackupManager.BatchesToKeep(new List<int> { 1, 1, 1, 1, 1 }) == 5
