@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.65
+
+- Smash Ball background glow (red/green) now traces the outside of the ball instead of covering its edge.
+
+## What's new in v1.7.64
+
+- Image viewer: clicking anywhere off the image in the app dismisses it.
+
 ## What's new in v1.7.63
 
 - Popular Mods details and thumbnail viewer support multiple images (arrows, counter, thumbnail strip, arrow keys) when the source provides them.

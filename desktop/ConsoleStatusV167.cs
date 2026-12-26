@@ -21,6 +21,21 @@ namespace SwitchAutoUpdater
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
         // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
         public const double SmashBallLV168 = 521, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
+        // v1.7.65: the red/green glow ring sits OUTSIDE the Smash Ball: its inner edge traces the ball's
+        // outer edge and neither the stroke nor the blurred glow may cover the ball edge. Same colours,
+        // pulse, opacity and blur as before; only the geometry moved outward.
+        public const double SmashBallGlowBlurV1765 = 28;
+        public static double SmashBallGlowThicknessV1765(double scale) { return Math.Max(2, 4 * scale); }
+        // Inner size = the ball itself; outer size = inner + one stroke thickness on every side, so the
+        // stroke's inner edge lands exactly on the ball's outer edge.
+        public static void SmashBallGlowGeometryV1765(double scale, out double thickness, out double innerWidth, out double innerHeight, out double outerWidth, out double outerHeight)
+        {
+            thickness = SmashBallGlowThicknessV1765(scale);
+            innerWidth = (SmashBallRV168 - SmashBallLV168) * scale;
+            innerHeight = (SmashBallBV168 - SmashBallTV168) * scale;
+            outerWidth = innerWidth + 2 * thickness;
+            outerHeight = innerHeight + 2 * thickness;
+        }
         // v1.6.9: glow layer opacity 85% (Eric: glows should stand out a little more than the 0.38 artwork opacity).
         public const double ConsoleGlowLayerOpacityV169 = 0.85;
         DoubleAnimation consolePulseAnimV168;
@@ -86,7 +101,7 @@ namespace SwitchAutoUpdater
                     VerticalAlignment = VerticalAlignment.Top,
                     IsHitTestVisible = false,
                     Visibility = Visibility.Collapsed,
-                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = 28, ShadowDepth = 0, Opacity = 0.95 }
+                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = SmashBallGlowBlurV1765, ShadowDepth = 0, Opacity = 0.95 }
                 };
                 consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);
@@ -179,12 +194,22 @@ namespace SwitchAutoUpdater
                 consoleScreenBorderV168.BorderThickness = new Thickness(Math.Max(2, 4 * scale));
                 if (consoleSmashBallBorderV168 != null)
                 {
-                    consoleSmashBallBorderV168.Margin = new Thickness(ox + SmashBallLV168 * scale, oy + SmashBallTV168 * scale, 0, 0);
-                    double bw = (SmashBallRV168 - SmashBallLV168) * scale, bh = (SmashBallBV168 - SmashBallTV168) * scale;
-                    consoleSmashBallBorderV168.Width = bw;
-                    consoleSmashBallBorderV168.Height = bh;
-                    consoleSmashBallBorderV168.CornerRadius = new CornerRadius(Math.Max(bw, bh) / 2);
-                    consoleSmashBallBorderV168.BorderThickness = new Thickness(Math.Max(2, 4 * scale));
+                    // v1.7.65: expand the ring outward by its own stroke thickness so the stroke's inner
+                    // edge traces the outside of the ball instead of being drawn over the ball edge.
+                    double gt, bw, bh, ow, oh;
+                    SmashBallGlowGeometryV1765(scale, out gt, out bw, out bh, out ow, out oh);
+                    consoleSmashBallBorderV168.Margin = new Thickness(ox + SmashBallLV168 * scale - gt, oy + SmashBallTV168 * scale - gt, 0, 0);
+                    consoleSmashBallBorderV168.Width = ow;
+                    consoleSmashBallBorderV168.Height = oh;
+                    consoleSmashBallBorderV168.CornerRadius = new CornerRadius(Math.Max(bw, bh) / 2 + gt);
+                    consoleSmashBallBorderV168.BorderThickness = new Thickness(gt);
+                    // Clip away everything inside the ball ellipse (stroke corners + inward blur), leaving
+                    // only the outward glow; the clip's inner edge is the ball's outer edge.
+                    var clip = new GeometryGroup { FillRule = FillRule.EvenOdd };
+                    clip.Children.Add(new RectangleGeometry(new Rect(-SmashBallGlowBlurV1765, -SmashBallGlowBlurV1765,
+                        ow + 2 * SmashBallGlowBlurV1765, oh + 2 * SmashBallGlowBlurV1765)));
+                    clip.Children.Add(new EllipseGeometry(new Point(gt + bw / 2, gt + bh / 2), bw / 2, bh / 2));
+                    consoleSmashBallBorderV168.Clip = clip;
                 }
             }
             catch { }

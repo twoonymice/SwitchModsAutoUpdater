@@ -20,7 +20,7 @@ namespace SwitchAutoUpdater
     public static class ImageLightbox
     {
         public const string ExpandTooltip = "Click to expand";
-        public const double Coverage = 0.90;   // ~90% of the owner window
+        public const double Coverage = 1.0;   // v1.7.64: full owner window so click-off anywhere in app hits backdrop and dismisses
 
         static readonly Dictionary<string, BitmapSource> FullCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
         static readonly object Gate = new object();
@@ -342,6 +342,7 @@ namespace SwitchAutoUpdater
             };
             KeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; CloseWith("escape"); } };
             Loaded += (s, e) => { Activate(); Focus(); Keyboard.Focus(this); };
+            Deactivated += (s, e) => { if (IsVisible) CloseWith("deactivated"); };   // v1.7.64 click-off anywhere
 
             StartFullResLoad(preview);
         }
