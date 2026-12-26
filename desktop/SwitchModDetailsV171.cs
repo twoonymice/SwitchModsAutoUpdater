@@ -185,12 +185,13 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
-        internal void OpenSwitchModDetailsV171(ComponentRow row)
+        internal void OpenSwitchModDetailsV171(ComponentRow row, string banner = null)
         {
             if (row == null) return;
             try
             {
                 var dlg = new SwitchModDetailsDialogV171(this, row, s => AppendLog(s));
+                PrependBannerV1739(dlg, banner);
                 dlg.Show();
             }
             catch (Exception ex) { AppendLog("Could not open Details: " + ex.Message); }

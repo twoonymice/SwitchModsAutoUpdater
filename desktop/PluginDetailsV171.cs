@@ -170,7 +170,7 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow
     {
-        public PluginDetailsDialogV171 OpenPluginDetailsV171(ComponentRow row)
+        public PluginDetailsDialogV171 OpenPluginDetailsV171(ComponentRow row, string banner = null)
         {
             if (row == null) return null;
             string root = "";
@@ -178,6 +178,7 @@ namespace SwitchAutoUpdater
             var data = PluginDetailsLoaderV171.Load(row, root);
             var dlg = new PluginDetailsDialogV171(this, data);
             PluginDetailsDialogV171.LastOpenedForTest = dlg;
+            PrependBannerV1739(dlg, banner);
             if (IsVisible && !PluginDetailsDialogV171.NonModalForTest && !Program.SelfTestRunV1422) dlg.ShowDialog();
             else dlg.Show();
             return dlg;

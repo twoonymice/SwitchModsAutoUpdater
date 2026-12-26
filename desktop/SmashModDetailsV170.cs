@@ -1203,12 +1203,13 @@ namespace SwitchAutoUpdater
             return "";
         }
 
-        public SmashModDetailsDialogV170 OpenSmashModDetailsV170(ComponentRow row, string modDirOverride = null)
+        public SmashModDetailsDialogV170 OpenSmashModDetailsV170(ComponentRow row, string modDirOverride = null, string banner = null)
         {
             if (row == null && string.IsNullOrEmpty(modDirOverride)) return null;
             string modDir = !string.IsNullOrEmpty(modDirOverride) ? modDirOverride : ResolveLocalModDirForDetailsV170(row);
             var dlg = new SmashModDetailsDialogV170(this, modDir, row, DownloadVgmstreamV1514);
             SmashModDetailsDialogV170.LastOpenedForTest = dlg;
+            PrependBannerV1739(dlg, banner);
             if (IsVisible && !SmashModDetailsDialogV170.NonModalForTest && !Program.SelfTestRunV1422) dlg.ShowDialog();
             else dlg.Show();
             return dlg;

@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.39
+
+- Details opened from Push Updates now carries the orange "needs a Switch reboot afterwards" banner at the top.
+
 ## What's new in v1.7.38
 
 - Push Updates browser icon now matches the mod list's external-link icon exactly.

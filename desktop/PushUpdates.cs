@@ -554,8 +554,8 @@ namespace SwitchAutoUpdater
                 if (rowForItem != null)
                 {
                     var detailsBtn = new Button { Content = "Details", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(7, 0, 7, 0), Height = 20, MinWidth = 48, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand, Background = Panel2, BorderThickness = new Thickness(0), Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, ToolTip = "View details, same as the Details button in the mod list" };
-                    var rrCap = rowForItem;
-                    detailsBtn.Click += (s2, e2) => { if (ownerV162 != null) ownerV162.OpenDetailsForRowV1735(rrCap); };
+                    var rrCap = rowForItem; var itCap = it;
+                    detailsBtn.Click += (s2, e2) => { if (ownerV162 != null) ownerV162.OpenDetailsForRowV1735(rrCap, itCap.NeedsReboot); };   // v1.7.39
                     nameRow.Children.Add(detailsBtn);
                 }
                 text.Children.Add(nameRow);
