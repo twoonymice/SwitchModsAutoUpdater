@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.125
+
+- Build fix: gallery self-test count check (CS0019).
+
 ## What's new in v1.7.124
 
 - Self-test fix: gallery menu check no longer assumes the menu window
