@@ -218,7 +218,7 @@ namespace SwitchAutoUpdater
                 // (columns 0-1, top-right) instead of being a child of the narrow details column, so on narrow windows it can
                 // extend left into the free space beside the title and wrap onto fewer lines. The details get a top margin
                 // equal to the group's height so nothing overlaps.
-                var infoWrapV1514 = parent as WrapPanel;
+                var infoWrapV1514 = parent;   // v1.7.53: info panel is a StackPanel now, not WrapPanel
                 if (infoWrapV1514 != null)
                 {
                     connDetailsStackV1514 = infoWrapV1514;

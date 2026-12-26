@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.52.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.52.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.53.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.53.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1752" || args[0] == "--selftest-v1752"
+            if (args.Length >= 2 && (args[0] == "--test-v1753" || args[0] == "--selftest-v1753"
+                || args[0] == "--test-v1752" || args[0] == "--selftest-v1752"
                 || args[0] == "--test-v1751" || args[0] == "--selftest-v1751"
                 || args[0] == "--test-v1750" || args[0] == "--selftest-v1750"
                 || args[0] == "--test-v1749" || args[0] == "--selftest-v1749"
@@ -283,7 +284,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1752.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1753.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -892,7 +893,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.52";
+        public const string AppVersion = "1.7.53";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1264,9 +1265,12 @@ namespace SwitchAutoUpdater
         Button openSdCardBtn;   // v1.4.18
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
-        WrapPanel infoPanelV1752;
+        StackPanel infoPanelV1752;
+        StackPanel infoRow1V1753, infoRow2V1753;
         public TextBlock BusyTextForTestV1752 { get { return busyText; } }
-        public WrapPanel InfoPanelForTestV1752 { get { return infoPanelV1752; } }
+        public StackPanel InfoPanelForTestV1752 { get { return infoPanelV1752; } }
+        public StackPanel InfoRow1ForTestV1753 { get { return infoRow1V1753; } }
+        public StackPanel InfoRow2ForTestV1753 { get { return infoRow2V1753; } }
         public TextBlock CheckedTextForTestV1752 { get { return checkedText; } }
         public TextBlock SourcesTextForTestV1752 { get { return sourcesText; } }
         public TextBlock ScanTextForTestV1752 { get { return scanText; } }
@@ -1861,7 +1865,13 @@ namespace SwitchAutoUpdater
             linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
-            var info = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 2, 0, 0) };
+            // v1.7.53: deterministic two-row layout (was WrapPanel + MaxHeight clip, which
+            // cut off the third wrapped line). Fixed row heights + ellipsis trimming keep
+            // header height stable whatever async status text arrives.
+            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) };
+            var infoRow1 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 19 };
+            var infoRow2 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 21, Margin = new Thickness(0, 1, 0, 0) };
+            infoRow1V1753 = infoRow1; infoRow2V1753 = infoRow2;
             hbText = MakeText("Smash Heartbeat: checking…", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
             checkedText = MakeText("Last Checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
             pingedText = MakeText("Last Pinged: —", 12, Muted); pingedText.Margin = new Thickness(0, 0, 16, 0);
@@ -1875,19 +1885,23 @@ namespace SwitchAutoUpdater
             // Last Pinged + App version text stay removed. Compact 8px gaps + 11px font keep
             // the panel within two lines; MaxHeight cap stops async growth.
             hbText.Margin = new Thickness(0, 0, 8, 0);
-            foreach (var tb in new[] { checkedText, sourcesText }) { tb.FontSize = 11; tb.Margin = new Thickness(0, 0, 8, 0); tb.VerticalAlignment = VerticalAlignment.Center; }
-            info.Children.Add(hbText); info.Children.Add(badgeBorders[0]); info.Children.Add(badgeBorders[1]);
-            info.Children.Add(checkedText); info.Children.Add(sourcesText);
-            info.MaxHeight = 40; info.ClipToBounds = true;   // v1.7.52: two compact lines max
+            hbText.FontSize = 11; hbText.VerticalAlignment = VerticalAlignment.Center;
+            hbText.TextWrapping = TextWrapping.NoWrap; hbText.TextTrimming = TextTrimming.CharacterEllipsis; hbText.MaxWidth = 250;
+            foreach (var tb in new[] { checkedText, sourcesText }) { tb.FontSize = 11; tb.Margin = new Thickness(0, 0, 8, 0); tb.VerticalAlignment = VerticalAlignment.Center; tb.TextWrapping = TextWrapping.NoWrap; tb.TextTrimming = TextTrimming.CharacterEllipsis; }
+            checkedText.MaxWidth = 190; sourcesText.MaxWidth = 150;
+            foreach (var bb in badgeBorders) { bb.VerticalAlignment = VerticalAlignment.Center; var bt = bb.Child as TextBlock; if (bt != null) { bt.FontSize = 11; bt.TextWrapping = TextWrapping.NoWrap; bt.TextTrimming = TextTrimming.CharacterEllipsis; bt.MaxWidth = 170; } }
+            infoRow1.Children.Add(hbText); infoRow1.Children.Add(badgeBorders[0]); infoRow1.Children.Add(badgeBorders[1]);
+            infoRow2.Children.Add(checkedText); infoRow2.Children.Add(sourcesText);
+            info.Children.Add(infoRow1); info.Children.Add(infoRow2);
             infoPanelV1752 = info;
             appUpdateBtn = MakeButton("Update App", false, (s, e) => OpenSelfUpdateDialog());
             appUpdateBtn.FontSize = 11;
             appUpdateBtn.Padding = new Thickness(9, 2, 9, 2);
-            appUpdateBtn.Margin = new Thickness(-8, 0, 12, 0);
+            appUpdateBtn.Margin = new Thickness(0, 0, 8, 0); appUpdateBtn.VerticalAlignment = VerticalAlignment.Center;
             appUpdateBtn.ToolTip = "Check GitHub for a newer version of Switch Mods Auto-Updater and update automatically.";
-            info.Children.Add(appUpdateBtn);
             scanText = MakeText("Scanned: —", 11, Muted); scanText.Margin = new Thickness(0, 0, 8, 0); scanText.VerticalAlignment = VerticalAlignment.Center;
-            info.Children.Add(scanText);   // v1.7.52: restored
+            scanText.TextWrapping = TextWrapping.NoWrap; scanText.TextTrimming = TextTrimming.CharacterEllipsis; scanText.MaxWidth = 200;
+            infoRow2.Children.Add(scanText); infoRow2.Children.Add(appUpdateBtn);
             right.Children.Add(info);
             hs.Children.Add(right);
             var headerRightCol = BuildHeaderRightColumnV1432();   // v1.4.28 Support Me (Ko-fi) + v1.4.33 GitHub: MoonyTwice badge + v1.4.32 Discord: MoonySB badge

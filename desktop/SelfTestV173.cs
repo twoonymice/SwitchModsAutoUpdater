@@ -57,11 +57,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.52" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.52.0";
-                    check("1. App version is 1.7.52 (1.7.52.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.53" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.53.0";
+                    check("1. App version is 1.7.53 (1.7.53.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.52 (1.7.52.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.53 (1.7.53.0)", false, ex.ToString()); }
 
                 // 2. Hash40 known value (vc_narration_characall_geno from modding docs)
                 try

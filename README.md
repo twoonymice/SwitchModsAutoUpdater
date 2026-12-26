@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.53
+
+- Top-right header statuses use a fixed two-row layout — no more clipped lines; header height stays stable as statuses update.
+
 ## What's new in v1.7.52
 
 - Green status line moved up into the SD Card Options row; Last Checked / Sources / Scanned restored top-right in compact form; header shorter.
