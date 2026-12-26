@@ -23,6 +23,10 @@ namespace SwitchAutoUpdater
         static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x38, 0xC1, 0x72));
 
         public readonly bool Smash;
+        public readonly bool HomebrewModeV17113;   // v1.7.113
+        readonly Action<PopularModEntry> homebrewInstallActionV17113;
+        readonly Func<List<ComponentRow>> homebrewRowsV17113;
+        public Button HomebrewButtonForTestV17113;
         readonly Func<List<ComponentRow>> installedRows;
         readonly Action<PopularModEntry> installAction;
         readonly Action<string> log;
@@ -43,7 +47,7 @@ namespace SwitchAutoUpdater
         int loadSeq = 0;
         public bool LastLoadFinishedForTest = false;
 
-        public IEnumerable<string> Modes { get { return Smash ? PopularModsV1421.SmashModes : PopularModsV1421.SwitchModes; } }
+        public IEnumerable<string> Modes { get { return HomebrewModeV17113 ? HomebrewPopularV17113.Modes : Smash ? PopularModsV1421.SmashModes : PopularModsV1421.SwitchModes; } }
         public string SourceBadgeTextForTest { get { return sourceBadge != null ? sourceBadge.Text : ""; } }
         public string StatusTextForTest { get { return statusText != null ? statusText.Text : ""; } }
 
@@ -71,14 +75,22 @@ namespace SwitchAutoUpdater
         public List<string> RenderedNamesForTestV1427 = new List<string>();
 
         public PopularModsDialog(Window owner, bool smash, Func<List<ComponentRow>> installedRows, Action<PopularModEntry> installAction, Action<string> log)
+            : this(owner, smash, installedRows, installAction, log, false, null, null) { }
+
+        // v1.7.113: homebrew version of the Popular Mods menu.
+        public PopularModsDialog(Window owner, bool smash, Func<List<ComponentRow>> installedRows, Action<PopularModEntry> installAction, Action<string> log,
+            bool homebrew, Action<PopularModEntry> homebrewInstallAction, Func<List<ComponentRow>> homebrewRows)
         {
             Owner = owner;
             ShowInTaskbar = false;   // v1.7.68: see PopularDetailsDialogV1762
-            Smash = smash;
+            HomebrewModeV17113 = homebrew;
+            homebrewInstallActionV17113 = homebrewInstallAction;
+            homebrewRowsV17113 = homebrewRows;
+            Smash = homebrew ? false : smash;
             this.installedRows = installedRows;
             this.installAction = installAction;
             this.log = log ?? (s => { });
-            Title = smash ? "Popular Smash Mods — live from GameBanana" : "Popular Switch Mods — live from GitHub";
+            Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : smash ? "Popular Smash Mods — live from GameBanana" : "Popular Switch Mods — live from GitHub";
             Width = 1040; Height = 720; MinWidth = 820; MinHeight = 480;
             Background = Bg; Foreground = Fg;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
@@ -102,8 +114,8 @@ namespace SwitchAutoUpdater
             var root = new DockPanel { Margin = new Thickness(14) };
 
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
-            var title = new TextBlock { Text = Smash ? "🔥 Popular Smash Mods" : "🔥 Popular Switch Mods", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
-            var sub = new TextBlock { Text = Smash ? "Live Top 20 Super Smash Bros. Ultimate mods from GameBanana" : "Live Top 20 Switch homebrew, overlays, sysmodules & CFW from GitHub", Foreground = Muted, FontSize = 12 };
+            var title = new TextBlock { Text = HomebrewModeV17113 ? "🏠 Popular Homebrew" : Smash ? "🔥 Popular Smash Mods" : "🔥 Popular Switch Mods", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
+            var sub = new TextBlock { Text = HomebrewModeV17113 ? "Curated popular homebrew apps from GitHub / hb-appstore · installs to switch/ on the SD card" : Smash ? "Live Top 20 Super Smash Bros. Ultimate mods from GameBanana" : "Live Top 20 Switch homebrew, overlays, sysmodules & CFW from GitHub", Foreground = Muted, FontSize = 12 };
             var titleStack = new StackPanel();
             titleStack.Children.Add(title); titleStack.Children.Add(sub);
             var gsearch = BuildGlobalSearchV1427();
@@ -120,6 +132,15 @@ namespace SwitchAutoUpdater
             refreshBtn.Click += (s, e) => { if (SearchActiveV1427) RunGlobalSearchV1427(ActiveSearchQueryV1427); else Load(CurrentMode, true); };
             var close = MakeBtn("Close", false);
             close.Click += (s, e) => Close();
+            // v1.7.113: standalone royal-blue Homebrew button along the top.
+            HomebrewButtonForTestV17113 = MakeBtn("🏠 Homebrew", false);
+            HomebrewButtonForTestV17113.Tag = "PopularHomebrewBtnV17113";
+            HomebrewButtonForTestV17113.Background = new SolidColorBrush(Color.FromRgb(0x41, 0x69, 0xE1));   // royal blue
+            HomebrewButtonForTestV17113.Foreground = Brushes.White;
+            HomebrewButtonForTestV17113.FontWeight = FontWeights.Bold;
+            HomebrewButtonForTestV17113.ToolTip = "Popular Homebrew: curated homebrew apps from GitHub / hb-appstore, installed to switch/ on the SD card.";
+            HomebrewButtonForTestV17113.Click += (s, e) => OpenHomebrewV17113();
+            right.Children.Add(HomebrewButtonForTestV17113);
             right.Children.Add(refreshBtn); right.Children.Add(close);
             DockPanel.SetDock(right, Dock.Right);
             bar.Children.Add(right);
@@ -237,6 +258,7 @@ namespace SwitchAutoUpdater
         public void RunGlobalSearchV1427(string query)
         {
             query = (query ?? "").Trim();
+            if (HomebrewModeV17113) { if (globalSearchBox.Text != query) globalSearchBox.Text = query; LoadHomebrewV17113(CurrentMode, query.Length == 0 ? null : query); return; }
             if (query.Length == 0) { ClearGlobalSearchV1427(); return; }
             if (globalSearchBox.Text != query) globalSearchBox.Text = query;
             if (!SearchActiveV1427)
@@ -313,6 +335,35 @@ namespace SwitchAutoUpdater
             else Load(mode, false);
         }
 
+        // v1.7.113
+        public PopularModsDialog LastHomebrewDialogForTestV17113;
+        public void OpenHomebrewV17113()
+        {
+            if (HomebrewModeV17113) { Load(HomebrewPopularV17113.Modes[0], false); return; }
+            var dlg = new PopularModsDialog(Owner, false,
+                homebrewRowsV17113 ?? installedRows,
+                homebrewInstallActionV17113 ?? installAction, log, true, homebrewInstallActionV17113, homebrewRowsV17113);
+            LastHomebrewDialogForTestV17113 = dlg;
+            dlg.Show();
+        }
+
+        void LoadHomebrewV17113(string mode, string query)
+        {
+            CurrentMode = string.IsNullOrEmpty(mode) ? HomebrewPopularV17113.Modes[0] : mode;
+            HighlightModes();
+            loadSeq++;
+            loading.Visibility = Visibility.Collapsed;
+            refreshBtn.IsEnabled = true;
+            var res = HomebrewPopularV17113.Result(CurrentMode, query);
+            CurrentResult = res;
+            sourceBadge.Text = "● Curated homebrew";
+            sourceBadge.Foreground = new SolidColorBrush(Color.FromRgb(0x41, 0x69, 0xE1));
+            statusText.Text = CurrentMode + " · " + res.Items.Count + " apps · " + res.Note;
+            Render(res);
+            LastLoadFinishedForTest = true;
+            log("Popular Homebrew (" + CurrentMode + "): " + res.Items.Count + " entries.");
+        }
+
         void HighlightModes()
         {
             foreach (var kv in modeButtons)
@@ -323,7 +374,7 @@ namespace SwitchAutoUpdater
             }
         }
 
-        public void Load(string mode, bool forceRefresh) { LoadV1433(mode, forceRefresh); }
+        public void Load(string mode, bool forceRefresh) { if (HomebrewModeV17113) { SearchActiveV1427 = false; SearchResultV1427 = null; LoadHomebrewV17113(mode, null); return; } LoadV1433(mode, forceRefresh); }
 
         // Background enrichment: GameBanana ProfilePage (downloads + Wi-Fi Safe flag) / GitHub latest release tag.
         // v1.4.31: enrichment no longer rebuilds the whole card list after EVERY item (up to 20 full UI rebuilds that reset
@@ -517,7 +568,7 @@ namespace SwitchAutoUpdater
                 inst.Background = new SolidColorBrush(Color.FromArgb(90, 0x38, 0xC1, 0x72));
                 inst.ToolTip = "Already on the Switch / SD card. Click to reinstall or update through the normal install pipeline.";
             }
-            else inst.ToolTip = "Install using the existing " + (Smash ? "GameBanana install flow (Wi-Fi safety + conflict warnings)" : "GitHub install flow (Online Risk warning)") + ".";
+            else inst.ToolTip = HomebrewModeV17113 ? "Install to " + (e.TargetPathV17113.Length > 0 ? e.TargetPathV17113 : "switch/") + " on the SD card using the existing GitHub install flow." : "Install using the existing " + (Smash ? "GameBanana install flow (Wi-Fi safety + conflict warnings)" : "GitHub install flow (Online Risk warning)") + ".";
             inst.Click += (s, ev) => { if (installAction != null) installAction(entry); RefreshInstalledBadges(); };
             actions.Children.Add(inst);
             InstallButtonsForTest.Add(inst);
@@ -562,6 +613,8 @@ namespace SwitchAutoUpdater
                 if (e.Category.Length > 0) meta.Add(e.Category);
                 meta.Add("★ " + PopularModsV1421.FormatCount(e.Stars));
                 if (e.LatestTag.Length > 0) meta.Add("Latest " + e.LatestTag);
+                if (e.SourceLabelV17113.Length > 0) meta.Add(e.SourceLabelV17113);
+                if (e.TargetPathV17113.Length > 0) meta.Add(e.TargetPathV17113);
             }
             if (e.Updated.HasValue) meta.Add("Updated " + e.Updated.Value.ToLocalTime().ToString("yyyy-MM-dd"));
             var metaText = new TextBlock { Text = string.Join("  ·  ", meta.ToArray()), Foreground = Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Tag = "PopularMetaV1433" };

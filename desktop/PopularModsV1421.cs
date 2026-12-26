@@ -38,6 +38,8 @@ namespace SwitchAutoUpdater
         public string CatalogId = "";
         public bool Installed;
         public string Repo = "";
+        public string SourceLabelV17113 = "";   // v1.7.113 homebrew source (GitHub / hb-appstore)
+        public string TargetPathV17113 = "";    // v1.7.113 SD target, e.g. switch/appstore.nro
     }
 
     public class PopularResult
