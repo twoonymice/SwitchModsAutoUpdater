@@ -862,7 +862,7 @@ namespace SwitchAutoUpdater
         {
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
             var g = new Grid();
-            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
+            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {
@@ -1030,7 +1030,7 @@ namespace SwitchAutoUpdater
             string path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
             var g = new Grid();
-            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
+            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {
