@@ -1445,7 +1445,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info), info => TryAutoUpdateOnStartV1782(info));   // v1.7.82 StartAppUpdateInactivityCheckV1781();; };   // v1.7.73: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info), info => TryAutoUpdateOnStartV1782(info)); StartAppUpdateInactivityCheckV1781(); };   // v1.7.73: popup if app update available
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
