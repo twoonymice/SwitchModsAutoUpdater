@@ -1349,11 +1349,30 @@ namespace SwitchAutoUpdater
                     && orange56 != null && orange56.Color.R > 0xE0 && orange56.Color.G > 0x80 && orange56.Color.B < 0x40
                     && slotsBtn56 != null && slotsBtn56.Visibility == Visibility.Visible;
                 if (slotsBtn56 != null) slotsBtn56.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                bool mgr56 = dlg56.LastSlotManagerForTestV1786 != null
-                    && MainWindow.PendingFighterSlotsFighterV171 == "mario";
+                // Opening the manager CONSUMES PendingFighterSlotsFighterV171
+                // (SelectPendingFighterV171 clears it, synchronously when no SD),
+                // so assert the manager opened with Mario pre-selected instead.
+                var mgrWin56 = dlg56.LastSlotManagerForTestV1786;
+                string mgrFighter56 = "";
+                if (mgrWin56 != null)
+                {
+                    try { mgrWin56.UpdateLayout(); } catch { }
+                    var combo56 = FindAllV1786<ComboBox>(mgrWin56).FirstOrDefault(c => Convert.ToString(c.Tag) == "FighterSlotsFighterComboV171");
+                    var fc56 = combo56 != null ? combo56.SelectedItem as FighterChoiceV167 : null;
+                    if (fc56 != null) mgrFighter56 = fc56.Codename ?? "";
+                }
+                bool mgr56 = mgrWin56 != null
+                    && (string.Equals(mgrFighter56, "mario", StringComparison.OrdinalIgnoreCase)
+                        || MainWindow.PendingFighterSlotsFighterV171 == "mario");
                 bool ui56 = thumb56 != null && thumb56.Cursor == System.Windows.Input.Cursors.Hand && counter56 != null && row56 && mgr56;
                 check("56. install gallery + slot conflict notice", pure56 && ui56,
-                    "gal=" + gal56.Count + " names=" + string.Join(",", names56.ToArray()) + " notice=" + notice56 + " thumb=" + (thumb56 != null));
+                    "pure=" + pure56 + " gal=" + gal56.Count + " gal0=" + (gal56.Count > 0 ? gal56[0] : "")
+                    + " names=" + string.Join(",", names56.ToArray()) + " notice=" + notice56
+                    + " thumb=" + (thumb56 != null) + " counter=" + (counter56 != null)
+                    + " row=" + row56 + " conflict=" + (conflict56 != null ? conflict56.Text : "<null>")
+                    + " btn=" + (slotsBtn56 != null) + " mgr=" + (mgrWin56 != null)
+                    + " mgrFighter=" + mgrFighter56 + " pending=" + MainWindow.PendingFighterSlotsFighterV171);
+                try { if (mgrWin56 != null) mgrWin56.Close(); } catch { }
                 try { dlg56.Close(); } catch { }
                 try { win56.Close(); } catch { }
             }
