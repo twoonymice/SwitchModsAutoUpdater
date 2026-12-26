@@ -1,4 +1,4 @@
-// v1.7.57: Self-tests (--test-v177) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// v1.7.58: Self-tests (--test-v177) for the 50-mod findings: vc_<fighter>_cheer_cXX
 // crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
 // motion, and the leftover old-slot filename safety-net warning.
 // Strictly local: temp staging folders only. NEVER touches a real Switch.
@@ -52,11 +52,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.57" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.57.0";
-                    check("1. App version is 1.7.57 (1.7.57.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.58" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.58.0";
+                    check("1. App version is 1.7.58 (1.7.58.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.57 (1.7.57.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.58 (1.7.58.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -133,13 +133,13 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
             }
-            catch (Exception ex) { check("v1.7.57 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.7.58 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
             }
 
-            log.Add("v1.7.57 self-test: " + passed + " passed, " + failed + " failed.");
+            log.Add("v1.7.58 self-test: " + passed + " passed, " + failed + " failed.");
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v177.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v176.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v173.log"), log.ToArray()); } catch { }

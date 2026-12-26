@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.57.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.57.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.58.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.58.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1757" || args[0] == "--selftest-v1757"
+            if (args.Length >= 2 && (args[0] == "--test-v1758" || args[0] == "--selftest-v1758"
+                || args[0] == "--test-v1757" || args[0] == "--selftest-v1757"
                 || args[0] == "--test-v1756" || args[0] == "--selftest-v1756"
                 || args[0] == "--test-v1755" || args[0] == "--selftest-v1755"
                 || args[0] == "--test-v1754" || args[0] == "--selftest-v1754"
@@ -288,7 +289,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1757.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1758.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -897,7 +898,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.57";
+        public const string AppVersion = "1.7.58";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1413,7 +1414,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.57: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.58: popup if app update available
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {

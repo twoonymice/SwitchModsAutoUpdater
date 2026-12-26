@@ -253,7 +253,7 @@ namespace SwitchAutoUpdater
                             // narrow details column: smaller connection text so the full message wraps onto fewer, shorter lines
                             double wantFont = w < 300 ? 9.0 : 13;
                             if (linkText != null && Math.Abs(linkText.FontSize - wantFont) > 0.1) linkText.FontSize = wantFont;
-                            double gh = Math.Max(0, ejectGroupV154.ActualHeight + ejectGroupV154.Margin.Top - 6);   // v1.7.56: tighter gap under top line
+                            double gh = Math.Max(0, ejectGroupV154.ActualHeight + ejectGroupV154.Margin.Top + 2);   // v1.7.58: clear of connection label (v1.7.56 -6 overlapped)
                             var m = infoWrapV1514.Margin;
                             if (gh > 4 && Math.Abs(m.Top - gh) > 0.5) infoWrapV1514.Margin = new Thickness(m.Left, gh, m.Right, m.Bottom);
                         }

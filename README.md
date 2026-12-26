@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.58
+
+- Header details no longer overlap the connection label.
+
 ## What's new in v1.7.57
 
 - Startup popup when a newer app version is available (Update Now / Later / Don't show for this version), so you don't have to remember the Update App button.
