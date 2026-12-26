@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.112
+
+- **Tighter category spacing**: less separation between the search bar and the top category header in both list and gallery views.
+
 ## What's new in v1.7.111
 
 - **Gallery view by default, view remembered**: the app now opens in Gallery view on first launch. After that it remembers your last used List View — Gallery, Details, or neither (plain list) — as well as the Compact toggle, across launches.

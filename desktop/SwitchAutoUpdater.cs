@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.111.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.111.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.112.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.112.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v17111" || args[0] == "--selftest-v17111" || args[0] == "--test-v17110" || args[0] == "--selftest-v17110" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17108" || args[0] == "--selftest-v17108" || args[0] == "--test-v17107" || args[0] == "--selftest-v17107" || args[0] == "--test-v17106" || args[0] == "--selftest-v17106" || args[0] == "--test-v17105" || args[0] == "--selftest-v17105" || args[0] == "--test-v17104" || args[0] == "--selftest-v17104" || args[0] == "--test-v17103" || args[0] == "--selftest-v17103" || args[0] == "--test-v17102" || args[0] == "--selftest-v17102" || args[0] == "--test-v17101" || args[0] == "--selftest-v17101" || args[0] == "--test-v17100" || args[0] == "--selftest-v17100" || args[0] == "--test-v1799" || args[0] == "--selftest-v1799" || args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v17112" || args[0] == "--selftest-v17112" || args[0] == "--test-v17111" || args[0] == "--selftest-v17111" || args[0] == "--test-v17110" || args[0] == "--selftest-v17110" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17108" || args[0] == "--selftest-v17108" || args[0] == "--test-v17107" || args[0] == "--selftest-v17107" || args[0] == "--test-v17106" || args[0] == "--selftest-v17106" || args[0] == "--test-v17105" || args[0] == "--selftest-v17105" || args[0] == "--test-v17104" || args[0] == "--selftest-v17104" || args[0] == "--test-v17103" || args[0] == "--selftest-v17103" || args[0] == "--test-v17102" || args[0] == "--selftest-v17102" || args[0] == "--test-v17101" || args[0] == "--selftest-v17101" || args[0] == "--test-v17100" || args[0] == "--selftest-v17100" || args[0] == "--test-v1799" || args[0] == "--selftest-v1799" || args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV17111.Run(Path.GetFullPath(args[1]));
+                return SelfTestV17112.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.111";
+        public const string AppVersion = "1.7.112";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1268,6 +1268,8 @@ namespace SwitchAutoUpdater
             Red.Freeze();
             Amber.Freeze();
             Accent.Freeze();
+            GallerySelectedCategoryBrush.Freeze(); GallerySelectedCategoryForegroundBrush.Freeze(); GallerySelectedCategoryBorderBrush.Freeze();
+            GalleryDefaultCategoryBrush.Freeze(); GalleryDefaultCategoryForegroundBrush.Freeze(); GalleryDefaultCategoryBorderBrush.Freeze();
         }
 
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
@@ -1279,6 +1281,17 @@ namespace SwitchAutoUpdater
         static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
         static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
+        // v1.7.112: gallery category brushes, blue tint matching the
+        // details list category headers (CategoryBulkV1420: bg
+        // #2E7DC3FF, border #5F91D2FF, ice-white #EEF7FF title).
+        // Default = exactly the details tint; Selected = same hue,
+        // stronger alpha so a selected category reads brighter.
+        internal static readonly Brush GalleryDefaultCategoryBrush = new SolidColorBrush(Color.FromArgb(0x2E, 0x7D, 0xC3, 0xFF));
+        internal static readonly Brush GalleryDefaultCategoryForegroundBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xEE, 0xF7, 0xFF));
+        internal static readonly Brush GalleryDefaultCategoryBorderBrush = new SolidColorBrush(Color.FromArgb(0x5F, 0x91, 0xD2, 0xFF));
+        internal static readonly Brush GallerySelectedCategoryBrush = new SolidColorBrush(Color.FromArgb(0x59, 0x7D, 0xC3, 0xFF));
+        internal static readonly Brush GallerySelectedCategoryForegroundBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+        internal static readonly Brush GallerySelectedCategoryBorderBrush = new SolidColorBrush(Color.FromArgb(0x8F, 0x91, 0xD2, 0xFF));
         // v1.4.11: orange "Link Source" button colours
         internal static readonly Brush LinkSourceOrange = new SolidColorBrush(Color.FromRgb(0xEA, 0x58, 0x0C));
         internal static readonly Brush LinkSourceOrangeBorder = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));

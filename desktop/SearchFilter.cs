@@ -206,7 +206,7 @@ namespace SwitchAutoUpdater
             g.Children.Add(searchClear);
             dp.Children.Add(g);
 
-            searchBar = new Border { Background = SearchBarBgV1799, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 6), Child = dp };
+            searchBar = new Border { Background = SearchBarBgV1799, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 2), Child = dp };
             return searchBar;
         }
 
@@ -503,6 +503,7 @@ namespace SwitchAutoUpdater
         }
         public bool CompactModeForTest { get { return compactMode; } }
         public string ListViewLabelTextForTestV1799 { get { return listViewLabelV1799 != null ? listViewLabelV1799.Text : ""; } }
+        public double SearchBarBottomMarginForTestV17112 { get { return searchBar == null ? -1 : searchBar.Margin.Bottom; } }
         public int SearchBarBgAlphaForTestV1799 { get { var b = searchBar != null ? searchBar.Background as SolidColorBrush : null; return b == null ? -1 : b.Color.A; } }
         public int SearchBoxBgAlphaForTestV1799 { get { var b = searchBox != null ? searchBox.Background as SolidColorBrush : null; return b == null ? -1 : b.Color.A; } }
         public int FilterBgAlphaForTestV1799 { get { var b = statusFilterBox != null ? statusFilterBox.Background as SolidColorBrush : null; return b == null ? -1 : b.Color.A; } }

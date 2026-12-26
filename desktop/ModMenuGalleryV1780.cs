@@ -794,7 +794,7 @@ namespace SwitchAutoUpdater
 
         internal ScrollViewer BuildGalleryHostV1780()
         {
-            galleryPanelV1780 = new WrapPanel { Tag = "GalleryPanelV1780", Margin = new Thickness(2) };
+            galleryPanelV1780 = new WrapPanel { Tag = "GalleryPanelV1780", Margin = new Thickness(2, 0, 2, 2) };   // v1.7.112: no top gap under search bar
             galleryHostV1780 = new ScrollViewer
             {
                 Content = galleryPanelV1780, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -1017,7 +1017,7 @@ namespace SwitchAutoUpdater
                     var chev = TxtV1780("\u25be", 13, FrozenBrush2(0xFF, 0x4C, 0x8D, 0xFF), true);
                     chev.Width = 16; chev.FontWeight = FontWeights.Bold; chev.Tag = "GallerySectionChevronV17111";
                     hdrRow.Children.Add(chev);
-                    var hdrTitle = TxtV1780(e.Section ?? "", 13, FrozenBrush2(0xFF, 0xEE, 0xF7, 0xFF), true);
+                    var hdrTitle = TxtV1780(e.Section ?? "", 13, GalleryDefaultCategoryForegroundBrush, true);
                     hdrTitle.Tag = "GallerySectionTitleV17111"; hdrTitle.FontWeight = FontWeights.Bold;
                     hdrRow.Children.Add(hdrTitle);
                     var hdrCount = TxtV1780(" (" + e.Count + ")", 13, FrozenBrush2(0xFF, 0xD6, 0xEA, 0xFF), false);
@@ -1026,10 +1026,10 @@ namespace SwitchAutoUpdater
                     e.Element = new Border
                     {
                         Width = 4000, Child = hdrRow, Tag = "GallerySectionV1780",
-                        Background = FrozenBrush2(0x2E, 0x7D, 0xC3, 0xFF),
-                        BorderBrush = FrozenBrush2(0x5F, 0x91, 0xD2, 0xFF),
+                        Background = GalleryDefaultCategoryBrush,
+                        BorderBrush = GalleryDefaultCategoryBorderBrush,
                         BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-                        Padding = new Thickness(8, 4, 6, 4), Margin = new Thickness(0, 6, 0, 4)
+                        Padding = new Thickness(8, 4, 6, 4), Margin = new Thickness(0, 2, 0, 4)
                     };
                     InsertGalleryElementV17100(i, e.Element);
                     continue;

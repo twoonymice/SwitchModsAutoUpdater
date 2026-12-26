@@ -445,7 +445,7 @@ namespace SwitchAutoUpdater
             categoryHooksV1420 = true;
             var groupHeader = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<Border Background='#2E7DC3FF' BorderBrush='#5F91D2FF' BorderThickness='1' CornerRadius='6' Padding='8,4,6,4' Margin='0,6,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +   // v1.4.24: soft light-blue translucent glass tint
+                "<Border Background='#2E7DC3FF' BorderBrush='#5F91D2FF' BorderThickness='1' CornerRadius='6' Padding='8,4,6,4' Margin='0,2,0,4' Cursor='Hand' Tag='CategoryHeaderV1420' ToolTip='Click to collapse / expand this category'>" +   // v1.4.24: soft light-blue translucent glass tint
                 "<StackPanel Orientation='Horizontal' VerticalAlignment='Center' HorizontalAlignment='Left'>" +
                 "<TextBlock Tag='CategoryChevronV1420' Text='▾' Foreground='#4C8DFF' FontWeight='Bold' FontSize='13' Width='16'/>" +
                 "<TextBlock Text='{Binding Name}' Foreground='#EEF7FF' FontWeight='Bold' FontSize='13'/>" +   // v1.4.24: ice-white title for contrast on the light-blue tint
