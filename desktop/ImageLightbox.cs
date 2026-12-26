@@ -224,6 +224,7 @@ namespace SwitchAutoUpdater
         public bool FullResLoaded { get; private set; }
         public bool FullResFailed { get; private set; }
         public string CloseReason { get; private set; }
+        bool closingV1768;   // v1.7.68: guard Deactivated re-entry during Close
         public Task LoadTask { get; private set; }
 
         public Image ImageForTest { get { return image; } }
@@ -342,7 +343,7 @@ namespace SwitchAutoUpdater
             };
             KeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; CloseWith("escape"); } };
             Loaded += (s, e) => { Activate(); Focus(); Keyboard.Focus(this); };
-            Deactivated += (s, e) => { if (IsVisible) CloseWith("deactivated"); };   // v1.7.64 click-off anywhere
+            Deactivated += (s, e) => { if (IsVisible && !closingV1768) CloseWith("deactivated"); };   // v1.7.64 click-off anywhere; v1.7.68: self only
 
             StartFullResLoad(preview);
         }
@@ -546,8 +547,12 @@ namespace SwitchAutoUpdater
 
         public void CloseWith(string reason)
         {
+            if (closingV1768) return;   // v1.7.68
+            closingV1768 = true;
             if (CloseReason == null) CloseReason = reason;
+            Window owner = Owner;
             try { Close(); } catch { }
+            if (reason != "deactivated") PopularDetailsDialogV1762.RestoreOwnerChainV1768(owner);   // v1.7.68: never leave owner minimized
         }
 
         // Test helpers: simulate the three dismissal paths.

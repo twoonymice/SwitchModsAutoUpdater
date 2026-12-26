@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.68
+
+- Closing Popular Mods details no longer minimizes the app.
+- Header details stretch across their column (no left gap) with clearance from Credits.
+
 ## What's new in v1.7.67
 
 - Smash Ball background glow: closed the tiny gap on the left of the ball.

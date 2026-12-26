@@ -92,6 +92,22 @@ namespace SwitchAutoUpdater
         public int GalleryCountForTest { get { return galleryUrls.Count; } }
         public int GalleryIndexForTest { get { return galleryIndex; } }
 
+        // v1.7.68: closing an owned modeless dialog can leave the owner group minimized/inactive;
+        // walk the owner chain restoring + activating each visible window.
+        public static void RestoreOwnerChainV1768(Window owner)
+        {
+            try
+            {
+                for (Window w = owner; w != null; w = w.Owner)
+                {
+                    if (!w.IsVisible) continue;
+                    if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+                    w.Activate();
+                }
+            }
+            catch { }
+        }
+
         public PopularDetailsDialogV1762(Window owner, PopularModEntry e, bool smash, Action<PopularModEntry> installAction)
         {
             entry = e;
@@ -102,8 +118,9 @@ namespace SwitchAutoUpdater
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
             WindowStartupLocation = owner != null && owner.IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
             if (owner != null && owner.IsVisible) Owner = owner;
+            ShowInTaskbar = false;   // v1.7.68: owned dialog must not own the taskbar slot (closing it minimized the app)
             try { UiThemeV1423.ApplyToWindow(this); } catch { }
-            Closed += (s, ev) => closed = true;
+            Closed += (s, ev) => { closed = true; RestoreOwnerChainV1768(owner); };
             LastOpenedForTest = this;
 
             var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };

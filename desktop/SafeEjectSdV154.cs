@@ -218,7 +218,7 @@ namespace SwitchAutoUpdater
                 if (parent != null)
                 {
                     connDetailsStackV1514 = parent;
-                    ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Right;
+                    ejectGroupV154.HorizontalAlignment = HorizontalAlignment.Stretch;   // v1.7.68: connection label gets full column width
                     ejectGroupV154.VerticalAlignment = VerticalAlignment.Top;
                     ejectGroupV154.Margin = new Thickness(0, 0, 0, 2);
                     ejectGroupV154.MaxWidth = double.PositiveInfinity;
@@ -320,7 +320,7 @@ namespace SwitchAutoUpdater
                 int idx = panel.Children.IndexOf(linkText);
                 panel.Children.RemoveAt(idx);
                 linkText.Margin = new Thickness(0);
-                var group = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 16, 0) };
+                var group = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 0) };   // v1.7.68
                 group.Children.Add(linkText);
                 panel.Children.Insert(idx, group);
                 ejectGroupV154 = group;
