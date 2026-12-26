@@ -86,7 +86,7 @@ namespace SwitchAutoUpdater
             var list = new List<string>();
             try
             {
-                string html = GetText("https://github.com/" + repo + "/releases/expanded_assets/" + Uri.EscapeDataString(tag));
+                string html = GetText("https://github.com/" + repo + "/releases/expanded_assets/" + Uri.EscapeDataString(tag) + "?nocache=" + DateTime.UtcNow.Ticks);   // v1.7.91
                 foreach (Match m in Regex.Matches(html, "href=\"(/" + Regex.Escape(repo) + "/releases/download/[^\"]+)\"", RegexOptions.IgnoreCase))
                 {
                     string u = "https://github.com" + m.Groups[1].Value.Replace("&amp;", "&");

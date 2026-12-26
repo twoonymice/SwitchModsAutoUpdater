@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.91
+
+- **Auto-update now goes straight to the latest in one restart**: it re-checks for the newest release right before downloading (and again after), so if a newer version was published while the app was starting or busy, it installs that one directly instead of restarting into an intermediate version and then updating again.
+
 ## What's new in v1.7.90
 
 - Header tweak: the **title, page icon, page switcher and How to Connect** buttons at the top left were moved up slightly too far — eased back down a touch so they sit level with the connection status.
