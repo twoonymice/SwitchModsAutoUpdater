@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.59
+
+- Header connection label in normal layout flow above detail rows (no overlay, no overlap).
+
 ## What's new in v1.7.58
 
 - Header details no longer overlap the connection label.
