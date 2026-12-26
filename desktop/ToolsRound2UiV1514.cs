@@ -869,8 +869,9 @@ namespace SwitchAutoUpdater
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
                 Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
-                Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
-                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
+                Child = g, Tag = tag + (bmp != null ? ":image" : replaces.Length > 0 ? ":replacement:" + replaces : ":fallback"),
+                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path)
+                    : replaces.Length > 0 ? "Replaces: " + replaces + " (no source thumbnail)" : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
             };
             box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
@@ -1020,17 +1021,223 @@ namespace SwitchAutoUpdater
             };
         }
 
+
+        // v1.7.109 (Eric): no-source, non-fighter Smash mods show the main
+        // thing they replace (like stage thumbnails already show the stage),
+        // instead of the generic Smash ball. Detection is from the mod's own
+        // file paths first (what it actually replaces), then its name.
+        // Returns "" for fighter mods / unknown, keeping the old placeholder.
+        public static string ReplacementCategoryV17109(string modDir, string modName)
+        {
+            try
+            {
+                var scores = new Dictionary<string, double>();
+                Action<string, double> add = (label, pts) =>
+                {
+                    double cur; scores.TryGetValue(label, out cur); scores[label] = cur + pts;
+                };
+                string name = " " + (modName ?? "").ToLowerInvariant().Replace('_', ' ').Replace('-', ' ') + " ";
+                // Name signals (specific phrases only, so "Arena Ferox stage"
+                // etc. do not misfire on a single loose word).
+                if (name.Contains("arena background") || name.Contains("arena bg") || name.Contains("online arena")) add("Arena Background", 40);
+                if (name.Contains("title wallpaper") || name.Contains("title background") || name.Contains("title screen wallpaper")) add("Title Wallpaper", 40);
+                if (name.Contains("full roster") || name.Contains("roster icon") || name.Contains("stock icon") || name.Contains("css icon")) add("Roster Icons", 40);
+                if (name.Contains("character select") || name.Contains(" css ")) add("Character Select", 35);
+                if (name.Contains("stage select") || name.Contains(" sss ")) add("Stage Select", 35);
+                if (name.Contains("music pack") || name.Contains(" bgm ") || name.Contains("soundtrack")) add("Music", 30);
+                if (name.Contains("sound effect") || name.Contains(" sfx ")) add("Sound Effects", 30);
+                if (name.Contains("announcer") || name.Contains("voice pack")) add("Voice", 30);
+                if (name.Contains("effect pack") || name.Contains("effects pack")) add("Effects", 30);
+                if (name.Contains("item pack") || name.Contains("assist trophy")) add("Items", 30);
+                if (name.Contains("spirit") && (name.Contains("art") || name.Contains("icon") || name.Contains("pack"))) add("Spirits", 25);
+                if (name.Contains("font") || name.Contains("text replacement")) add("Fonts / Text", 25);
+                if (name.Contains(" hud ") || name.Contains(" ui ") || name.Contains("menu background") || name.Contains("menu theme")) add("UI / Menu", 25);
+                if (name.Contains("movie") || name.Contains("cutscene")) add("Movies", 25);
+                if (name.Contains("wallpaper") && scores.Count == 0) add("Title Wallpaper", 20);
+
+                var rosterFighters = new HashSet<string>();
+                var charaFighters = new HashSet<string>();
+                int fighterModelFiles = 0, scanned = 0;
+                if (!string.IsNullOrEmpty(modDir) && Directory.Exists(modDir))
+                {
+                    string full = Path.GetFullPath(modDir).TrimEnd('\\', '/');
+                    var stack = new Stack<string>(); stack.Push(full);
+                    while (stack.Count > 0 && scanned < 4000)
+                    {
+                        string dir = stack.Pop();
+                        string[] files; string[] dirs;
+                        try { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); }
+                        catch { continue; }
+                        foreach (string d in dirs) stack.Push(d);
+                        foreach (string f in files)
+                        {
+                            if (++scanned > 4000) break;
+                            string rel = f.Substring(full.Length).TrimStart('\\', '/')
+                                .Replace('\\', '/').ToLowerInvariant();
+                            // Strip packaging roots so segment rules still hit.
+                            int uiAt = rel.IndexOf("ui/replace", StringComparison.Ordinal);
+                            string pth = "/" + rel + "/";
+                            string file = Path.GetFileName(rel);
+                            var seg = rel.Split('/');
+                            int fi = Array.IndexOf(seg, "fighter");
+                            if (fi >= 0 && fi + 2 < seg.Length && seg[fi + 1] != "common"
+                                && (seg[fi + 2] == "model" || seg[fi + 2] == "motion"))
+                                fighterModelFiles++;
+                            var mChara = Regex.Match(rel, @"chara_(\d+)_([a-z0-9_]+)_\d+\.(bntx|nutexb)$");
+                            if (mChara.Success)
+                            {
+                                charaFighters.Add(mChara.Groups[2].Value);
+                                if (mChara.Groups[1].Value == "2") rosterFighters.Add(mChara.Groups[2].Value);
+                            }
+                            if (pth.Contains("/arena/") || file.Contains("arena_bg") || file.Contains("arena_background")
+                                || (file.Contains("arena") && (file.Contains("bg") || file.Contains("background"))))
+                                add("Arena Background", 12);
+                            else if ((pth.Contains("/title/") || file.Contains("title"))
+                                && (file.Contains("wallpaper") || file.Contains("background") || file.Contains("_bg") || pth.Contains("/title/")))
+                                add("Title Wallpaper", 12);
+                            else if (pth.Contains("/sound/bgm/") || rel.StartsWith("stream;/sound/bgm/"))
+                                add("Music", 12);
+                            else if (pth.Contains("/sound/se/") || file.StartsWith("se_"))
+                                add("Sound Effects", 12);
+                            else if (file.StartsWith("vc_") || pth.Contains("/voice/") || file.Contains("announcer"))
+                                add("Voice", 12);
+                            else if (pth.Contains("/effect/") || file.EndsWith(".eff"))
+                                add("Effects", 10);
+                            else if (pth.Contains("/item/") || pth.Contains("/assist/") || pth.Contains("/pokemon/"))
+                                add("Items", 12);
+                            else if (pth.Contains("/stage/") || Regex.IsMatch(file, @"^stage_\d+_"))
+                                add("Stage", 12);
+                            else if (pth.Contains("/spirit/"))
+                                add("Spirits", 12);
+                            else if (pth.Contains("/mii/"))
+                                add("Mii", 12);
+                            else if (pth.Contains("/movie/") || file.EndsWith(".mp4") || file.EndsWith(".webm"))
+                                add("Movies", 12);
+                            else if (pth.Contains("/camera/"))
+                                add("Camera", 12);
+                            else if (file.EndsWith(".nro"))
+                                add("Plugin / Code", 10);
+                            else if (pth.Contains("/ui/message/") || file.StartsWith("msg_") || pth.Contains("/font/") || file.EndsWith(".bfotf") || file.EndsWith(".bfttf"))
+                                add("Fonts / Text", 12);
+                            else if (uiAt >= 0 && !pth.Contains("/chara/"))
+                                add("UI / Menu", 4);
+                            else if (pth.Contains("/param/") && (file.EndsWith(".prc") || file.EndsWith(".prcx") || file.EndsWith(".xml")))
+                                add("Gameplay Params", 4);
+                        }
+                    }
+                }
+                // Full-roster icon sets: many distinct fighters' stock icons
+                // (chara_2), or broad chara UI across the roster with no
+                // fighter model of its own.
+                if (rosterFighters.Count >= 8) add("Roster Icons", 30 + rosterFighters.Count);
+                else if (charaFighters.Count >= 12 && fighterModelFiles == 0) add("Roster Icons", 25 + charaFighters.Count);
+                // Fighter mods keep their render / generic placeholder.
+                if (fighterModelFiles > 0 && scores.Count == 0) return "";
+                if (fighterModelFiles >= 8) return "";
+                string best = ""; double bestScore = 0;
+                foreach (var kv in scores)
+                    if (kv.Value > bestScore) { bestScore = kv.Value; best = kv.Key; }
+                // A lone fighter's UI portraits are a fighter mod, not roster.
+                if (best == "Roster Icons" && rosterFighters.Count < 8 && charaFighters.Count < 12
+                    && !name.Contains("roster") && !name.Contains("stock icon") && !name.Contains("css icon"))
+                    return "";
+                return bestScore >= 10 ? best : "";
+            }
+            catch { return ""; }
+        }
+
+        static string ReplacementGlyphV17109(string label)
+        {
+            switch (label)
+            {
+                case "Arena Background": return "◎";
+                case "Roster Icons": return "▦";
+                case "Title Wallpaper": return "★";
+                case "Character Select": return "▦";
+                case "Stage Select": return "▤";
+                case "Stage": return "▬";
+                case "Music": return "♪";
+                case "Sound Effects": return ")))";
+                case "Voice": return "◐";
+                case "Effects": return "✦";
+                case "Items": return "⬢";
+                case "Spirits": return "✧";
+                case "Mii": return "☺";
+                case "Movies": return "▶";
+                case "Camera": return "◉";
+                case "Plugin / Code": return "</>";
+                case "Fonts / Text": return "Aa";
+                case "UI / Menu": return "▭";
+                case "Gameplay Params": return "⚙";
+                default: return "★";
+            }
+        }
+
+        // Labeled drawn placeholder: category icon over what it replaces.
+        public static FrameworkElement PlaceholderReplacementV17109(string label)
+        {
+            var accent = new SolidColorBrush(Color.FromRgb(0x8E, 0xB8, 0xFF));
+            var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderReplacementV17109", Opacity = 0.92 };
+            var frame = new System.Windows.Shapes.Rectangle
+            {
+                Width = 84, Height = 84, RadiusX = 10, RadiusY = 10,
+                Stroke = new SolidColorBrush(Color.FromArgb(0x99, 0x8E, 0xB8, 0xFF)), StrokeThickness = 2,
+                Fill = new SolidColorBrush(Color.FromArgb(0x33, 0x3B, 0x5B, 0xDB))
+            };
+            Canvas.SetLeft(frame, 8); Canvas.SetTop(frame, 8); canvas.Children.Add(frame);
+            var glyph = new TextBlock
+            {
+                Text = ReplacementGlyphV17109(label), FontSize = 34, Foreground = accent,
+                FontWeight = FontWeights.Bold, Width = 100, TextAlignment = TextAlignment.Center,
+                Tag = "ReplacementGlyphV17109"
+            };
+            Canvas.SetLeft(glyph, 0); Canvas.SetTop(glyph, 14); canvas.Children.Add(glyph);
+            var text = new TextBlock
+            {
+                Text = label, FontSize = 11, Foreground = Brushes.White,
+                FontWeight = FontWeights.Bold, Width = 92, TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap, Tag = "ReplacementLabelV17109:" + label
+            };
+            Canvas.SetLeft(text, 4); Canvas.SetTop(text, 58); canvas.Children.Add(text);
+            return new Viewbox
+            {
+                Child = canvas, Stretch = Stretch.Uniform, Margin = new Thickness(4),
+                Tag = "PlaceholderReplacementV17109",
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot)
         {
             return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, false);
         }
 
+        // v1.7.109: gallery/menu entry — replacementPlaceholder is true only
+        // for no-source Smash mods, so sourced mods keep loading their
+        // source picture over the generic placeholder as before.
+        public static Border MakeBoxV17109(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder)
+        {
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder);
+        }
+
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder)
+        {
+            return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, smashPlaceholder, false);
+        }
+
+        static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder)
         {
             string path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
+            // v1.7.109: no picture + no source + Smash + non-fighter ->
+            // labeled icon of the main thing replaced. A fighter hint
+            // (Fighter Slots) never gets one.
+            string replaces = bmp == null && replacementPlaceholder && smashPlaceholder
+                && string.IsNullOrEmpty(hintName)
+                ? ReplacementCategoryV17109(modDir, modName) : "";
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            else if (replaces.Length > 0) g.Children.Add(PlaceholderReplacementV17109(replaces));
             else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {

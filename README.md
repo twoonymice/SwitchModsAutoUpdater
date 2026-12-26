@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.109
+
+- **No-source mods show what they replace**: gallery and mod-menu thumbnails for Smash mods without a linked source (and without a local preview) now show a labeled icon of the main thing the mod replaces — Arena Background, Roster Icons (full-roster stock-icon sets), Title Wallpaper, Character/Stage Select, Stage, Music, Sound Effects, Voice, Effects, Items, Spirits, Mii, Movies, Camera, Plugin/Code, Fonts/Text, UI/Menu, or Gameplay Params — detected from the mod's own files first, then its name, expanding the way stage thumbnails already showed the stage. Fighter mods and mods with a source are unchanged.
+
 ## What's new in v1.7.108
 
 - **Thumbnail clicks open the picture viewer**: clicking a mod thumbnail in gallery view — or the header thumbnail inside the mod menu — now always opens the picture viewer/gallery, never the details mod menu (that stays on the ☰ button). Mods with a linked source load their source images into the viewer; mods without one show their thumbnail enlarged.

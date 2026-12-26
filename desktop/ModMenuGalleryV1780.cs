@@ -391,7 +391,9 @@ namespace SwitchAutoUpdater
             // Header: thumbnail left, title/status right.
             var head = new DockPanel();
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
-            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash);   // v1.7.85 Smash-ball placeholder for Smash mods
+            string url = SourceUrlV1780(row);
+            // v1.7.109: no-source non-fighter header shows what it replaces.
+            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, url.Length == 0 && slot == null);
             thumb.MinHeight = 96;
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
@@ -434,7 +436,6 @@ namespace SwitchAutoUpdater
             dock.Children.Add(tabs);
             win.Content = dock;
 
-            string url = SourceUrlV1780(row);
             // v1.7.108: header thumbnail click = picture viewer, attached
             // once up front so it works before/without fetched details.
             thumb.MouseLeftButtonUp += (s, e) => { e.Handled = true; OpenThumbGalleryV17108(win, title, thumb, url); };
@@ -1045,7 +1046,8 @@ namespace SwitchAutoUpdater
             // Info area greys out when disabled.
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
-            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash);   // v1.7.85
+            // v1.7.109: no-source non-fighter card shows what it replaces.
+            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash, url.Length == 0);
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
