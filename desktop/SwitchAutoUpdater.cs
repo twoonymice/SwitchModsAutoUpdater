@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.53.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.53.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.54.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.54.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1753" || args[0] == "--selftest-v1753"
+            if (args.Length >= 2 && (args[0] == "--test-v1754" || args[0] == "--selftest-v1754"
+                || args[0] == "--test-v1753" || args[0] == "--selftest-v1753"
                 || args[0] == "--test-v1752" || args[0] == "--selftest-v1752"
                 || args[0] == "--test-v1751" || args[0] == "--selftest-v1751"
                 || args[0] == "--test-v1750" || args[0] == "--selftest-v1750"
@@ -284,7 +285,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1753.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1754.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -893,7 +894,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.53";
+        public const string AppVersion = "1.7.54";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1865,7 +1866,7 @@ namespace SwitchAutoUpdater
             linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
-            // v1.7.53: deterministic two-row layout (was WrapPanel + MaxHeight clip, which
+            // v1.7.54: deterministic two-row layout (was WrapPanel + MaxHeight clip, which
             // cut off the third wrapped line). Fixed row heights + ellipsis trimming keep
             // header height stable whatever async status text arrives.
             var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) };

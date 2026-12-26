@@ -312,7 +312,7 @@ namespace SwitchAutoUpdater
 
         readonly Action<string> log;
         TextBlock statusText, detailText;
-        Button actionBtn, closeBtn;
+        Button actionBtn, closeBtn, checkAgainBtn;   // v1.7.54
         AppReleaseInfo releaseInfo;
 
         public SelfUpdateDialog(Window owner, Action<string> log)
@@ -341,9 +341,12 @@ namespace SwitchAutoUpdater
             actionBtn = MakeBtn("Download & Install Update", true);
             actionBtn.IsEnabled = false;
             actionBtn.Click += (s, e) => DoInstall();
+            checkAgainBtn = MakeBtn("Check Again", false);   // v1.7.54
+            checkAgainBtn.Click += (s, e) => CheckAsync();
             closeBtn = MakeBtn("Close", false);
             closeBtn.IsCancel = true;
             closeBtn.Click += (s, e) => Close();
+            row.Children.Add(checkAgainBtn);
             row.Children.Add(actionBtn);
             row.Children.Add(closeBtn);
             root.Children.Add(row);
@@ -368,11 +371,16 @@ namespace SwitchAutoUpdater
 
         void CheckAsync()
         {
+            if (checkAgainBtn != null) checkAgainBtn.IsEnabled = false;   // v1.7.54
+            actionBtn.IsEnabled = false;
+            statusText.Text = "Checking GitHub for the latest release…";
+            statusText.Foreground = Amber;
             var t = new Thread(() =>
             {
                 var info = SelfUpdater.CheckLatest();
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    if (checkAgainBtn != null) checkAgainBtn.IsEnabled = true;   // v1.7.54
                     releaseInfo = info;
                     if (!string.IsNullOrEmpty(info.Error))
                     {
