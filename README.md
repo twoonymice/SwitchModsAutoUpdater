@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.62
+
+- Popular Mods entries have a Details button: thumbnail on the left, stats and full description (fetched live from GameBanana/GitHub) on the right, with Install and Open page.
+
+## What's new in v1.7.61
+
+- Popular Mods / install from link or file now open .7z/.rar without 7-Zip installed (shared extractor: tar, then 7-Zip, then a downloaded 7zr helper).
+
 ## What's new in v1.7.60
 
 - Popular Mods button sits immediately after Check Smash Updates on the Smash Mods page, matching the Switch page.

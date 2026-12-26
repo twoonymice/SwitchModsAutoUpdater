@@ -633,16 +633,9 @@ namespace SwitchAutoUpdater
                     if (r.Item.Kind == "smash_mod") dest = Path.Combine(root, "ultimate", r.Item.Enabled ? "mods" : "disabled_mods", r.Item.Name);
                     else if (r.Item.Kind == "plugin") dest = Path.Combine(root, "skyline", "plugins");
                     else dest = Path.Combine(root, "switch", ".overlays");
-                    if (r.Item.Kind == "smash_mod")
-                    {
-                        Directory.CreateDirectory(dest);
-                        ZipFile.ExtractToDirectory(file, dest);
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(dest);
-                        ZipFile.ExtractToDirectory(file, dest);
-                    }
+                    Directory.CreateDirectory(dest);
+                    string loadoutErr;
+                    if (!ArchiveExtractV1761.TryExtract(file, dest, out loadoutErr)) { failed++; continue; }
                     try { Directory.Delete(tmp, true); } catch { }
                     done++;
                 }

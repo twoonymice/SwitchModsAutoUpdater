@@ -38,6 +38,7 @@ namespace SwitchAutoUpdater
         public PopularResult CurrentResult { get; private set; }
         public int RenderedCount { get; private set; }
         public readonly List<Button> InstallButtonsForTest = new List<Button>();
+        public readonly List<Button> DetailsButtonsForTestV1762 = new List<Button>();   // v1.7.62
         public readonly List<string> InstallLabelsForTest = new List<string>();
         int loadSeq = 0;
         public bool LastLoadFinishedForTest = false;
@@ -274,7 +275,7 @@ namespace SwitchAutoUpdater
             {
                 ClearListV1433();
                 RenderedCount = 0; RenderedNamesForTestV1427.Clear();
-                InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear();
+                InstallButtonsForTest.Clear(); DetailsButtonsForTestV1762.Clear(); InstallLabelsForTest.Clear();
                 sourceBadge.Text = "Search";
                 sourceBadge.Foreground = Muted;
                 string msg = (res != null && res.Error.Length > 0 ? res.Error : "No results.") + "  Click Clear to go back to the Popular Top 20 list.";
@@ -439,7 +440,7 @@ namespace SwitchAutoUpdater
             if (true) return;
             RenderPassesForTestV1431++;   // v1.4.31
             ClearListV1433();
-            InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
+            InstallButtonsForTest.Clear(); DetailsButtonsForTestV1762.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
             var rows = installedRows != null ? (installedRows() ?? new List<ComponentRow>()) : new List<ComponentRow>();
             string filter = inlineFilterBox != null ? inlineFilterBox.Text : "";
             int shown = 0;
@@ -486,6 +487,13 @@ namespace SwitchAutoUpdater
 
             // Right side actions
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var details = MakeBtn("Details", false);   // v1.7.62
+            details.ToolTip = "Thumbnail, stats and full description from " + (Smash ? "GameBanana" : "GitHub") + ".";
+            details.Padding = new Thickness(10, 4, 10, 4);
+            var detailsEntry = e;
+            details.Click += (s, ev) => new PopularDetailsDialogV1762(this, detailsEntry, Smash, installAction).Show();
+            actions.Children.Add(details);
+            DetailsButtonsForTestV1762.Add(details);
             var open = MakeBtn("🌐", false);
             open.ToolTip = "Open in browser: " + e.PageUrl;
             open.Padding = new Thickness(8, 4, 8, 4);

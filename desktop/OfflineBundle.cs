@@ -306,22 +306,9 @@ namespace SwitchAutoUpdater
             Directory.CreateDirectory(tmp);
             try
             {
-                string err = RunUnpack("tar.exe", "-xf \"" + archivePath + "\" -C \"" + tmp + "\"");
-                if (err.Length > 0)
-                {
-                    string seven = Find7Zip();
-                    if (seven.Length > 0)
-                        err = RunUnpack(seven, "x -y -o\"" + tmp + "\" \"" + archivePath + "\"");
-                }
-                if (err.Length > 0 && archivePath.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))
-                {
-                    string zr = "";
-                    try { zr = Ensure7zr(); } catch { }
-                    if (zr.Length > 0)
-                        err = RunUnpack(zr, "x -y -o\"" + tmp + "\" \"" + archivePath + "\"");
-                }
-                if (err.Length > 0) throw new Exception("could not unpack the archive: " + err);
-                // Repack OUTSIDE tmp (creating it inside would enumerate the open archive).
+                string err;
+                if (!ArchiveExtractV1761.TryExtract(archivePath, tmp, out err))
+                    throw new Exception("could not unpack the archive: " + err);
                 string zip2 = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N") + ".zip");
                 ZipFile.CreateFromDirectory(tmp, zip2, CompressionLevel.NoCompression, false);
                 try { ExtractZip(it, zip2, bundle, o, skipped, onlyFile); }

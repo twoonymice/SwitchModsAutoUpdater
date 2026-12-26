@@ -347,15 +347,20 @@ namespace SwitchAutoUpdater
                 string srcRoot = localZipOrDir;
                 if (File.Exists(localZipOrDir))
                 {
-                    if (!localZipOrDir.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    if (!ArchiveExtractV1761.IsSupportedArchive(localZipOrDir))
                     {
-                        res.Message = "Only .zip archives or extracted mod folders are supported natively. Please extract " + Path.GetFileName(localZipOrDir) + " first and select the folder.";
+                        res.Message = "Only .zip/.7z/.rar archives or extracted mod folders are supported. Please extract " + Path.GetFileName(localZipOrDir) + " first and select the folder.";
                         return res;
                     }
                     tempExtract = Path.Combine(Path.GetTempPath(), "sua_mod_extract_" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(tempExtract);
                     log("Extracting " + Path.GetFileName(localZipOrDir) + "…");
-                    ZipFile.ExtractToDirectory(localZipOrDir, tempExtract);
+                    string extractErr;
+                    if (!ArchiveExtractV1761.TryExtract(localZipOrDir, tempExtract, out extractErr))
+                    {
+                        res.Message = extractErr;
+                        return res;
+                    }
                     srcRoot = UnwrapSingleModFolder(tempExtract);
                 }
 

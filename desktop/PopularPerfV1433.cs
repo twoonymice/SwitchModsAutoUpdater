@@ -201,7 +201,7 @@ namespace SwitchAutoUpdater
             RenderPassesForTestV1431++;
             ClearListV1433();
             int seq = streamSeqV1433;
-            InstallButtonsForTest.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
+            InstallButtonsForTest.Clear(); DetailsButtonsForTestV1762.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
             var rows = installedRows != null ? (installedRows() ?? new List<ComponentRow>()) : new List<ComponentRow>();
             string filter = inlineFilterBox != null ? inlineFilterBox.Text : "";
             var toShow = new List<PopularModEntry>();
