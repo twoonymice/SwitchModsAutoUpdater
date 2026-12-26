@@ -1053,11 +1053,13 @@ namespace SwitchAutoUpdater
         {
             switch (category ?? "")
             {
-                case "Arena Background": return new[] { "arena", "bg", "background" };
                 case "Title Wallpaper": return new[] { "title", "wallpaper", "bg", "background" };
                 case "Roster Icons": return new[] { "chara_2", "chara_1", "stock", "roster" };
                 case "Character Select": return new[] { "chara_3", "chara_4", "select", "css", "bg", "background" };
-                case "Stage Select": return new[] { "stage", "select", "sss", "bg", "background" };
+                case "Stage Select": return new[] { "stage_2", "stage_1", "stage", "select", "sss", "bg", "background" };
+                case "Stage": return new[] { "stage_2", "stage_1", "stage_0", "stage_3", "stage_4", "stage" };
+                case "Result Screen": return new[] { "result", "stage_2", "stage_1", "bg", "background" };
+                case "Arena Background": return new[] { "arena", "bg", "background" };
                 case "UI / Menu": return new[] { "menu", "title", "bg", "background", "ui" };
                 case "Spirits": return new[] { "spirit" };
                 case "Items": return new[] { "item", "assist" };
@@ -1122,7 +1124,7 @@ namespace SwitchAutoUpdater
                 string[] files; string[] dirs;
                 try { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); }
                 catch { continue; }
-                foreach (string d in dirs) stack.Push(d);
+                foreach (string d in dirs.OrderBy(d => Path.GetFileName(d).Equals("ui",StringComparison.OrdinalIgnoreCase)||d.Replace('\\','/').ToLowerInvariant().Contains("/ui/")?1:0)) stack.Push(d); // ui last pushed = popped first
                 foreach (string f in files)
                 {
                     if (++scanned > 8000) break;
@@ -1155,7 +1157,13 @@ namespace SwitchAutoUpdater
                     // unless that is exactly the category being shown.
                     if (Regex.IsMatch(rel, @"chara_\d+_") && category != "Roster Icons"
                         && category != "Character Select") score -= 70;
-                    if (Regex.IsMatch(file, @"^stage_\d+_") && category != "Stage Select") score -= 70;
+                    if (Regex.IsMatch(file, @"^stage_\d+_") && category != "Stage Select" && category != "Stage" && category != "Result Screen") score -= 70;
+                    // Real SSBU stage UI: ui/replace/stage/stage_N/stage_N_<stage>.bntx, stage_2 is the big picture.
+                    if (rel.Contains("/ui/replace/stage/stage_2/") || rel.Contains("/ui/replace_patch/stage/stage_2/")) score += 120;
+                    else if (rel.Contains("/ui/replace/stage/stage_1/")) score += 80;
+                    else if (rel.Contains("/ui/replace/stage/")) score += 40;
+                    if (rel.Contains("/result/") || file.Contains("result")) score += category=="Result Screen"?120:20;
+                    if (rel.Contains("/arena/") || file.Contains("arena")) score += category=="Arena Background"?120:20;
                     if (file.Contains("icon") && !iconCategory) score -= 25;
                     scored.Add(new KeyValuePair<double, string>(score, f));
                 }
@@ -1223,6 +1231,7 @@ namespace SwitchAutoUpdater
                 if (name.Contains("full roster") || name.Contains("roster icon") || name.Contains("stock icon") || name.Contains("css icon")) add("Roster Icons", 40);
                 if (name.Contains("character select") || name.Contains(" css ")) add("Character Select", 35);
                 if (name.Contains("stage select") || name.Contains(" sss ")) add("Stage Select", 35);
+                if (name.Contains("result screen") || name.Contains("results screen")) add("Result Screen", 45);
                 if (name.Contains("music pack") || name.Contains(" bgm ") || name.Contains("soundtrack")) add("Music", 30);
                 if (name.Contains("sound effect") || name.Contains(" sfx ")) add("Sound Effects", 30);
                 if (name.Contains("announcer") || name.Contains("voice pack")) add("Voice", 30);
@@ -1284,6 +1293,8 @@ namespace SwitchAutoUpdater
                                 add("Effects", 10);
                             else if (pth.Contains("/item/") || pth.Contains("/assist/") || pth.Contains("/pokemon/"))
                                 add("Items", 12);
+                            else if (pth.Contains("/result/") || file.Contains("result_bg") || file.Contains("result_background"))
+                                add("Result Screen", 20);
                             else if (pth.Contains("/stage/") || Regex.IsMatch(file, @"^stage_\d+_"))
                                 add("Stage", 12);
                             else if (pth.Contains("/spirit/"))
@@ -1335,6 +1346,7 @@ namespace SwitchAutoUpdater
                 case "Character Select": return "▦";
                 case "Stage Select": return "▤";
                 case "Stage": return "▬";
+                case "Result Screen": return "▬";
                 case "Music": return "♪";
                 case "Sound Effects": return ")))";
                 case "Voice": return "◐";
@@ -1415,7 +1427,10 @@ namespace SwitchAutoUpdater
                 && string.IsNullOrEmpty(hintName)
                 ? ReplacementCategoryCachedV17122(modDir, modName) : "";
             string path = "";
-            if (replaces.Length > 0 && replaces != "Stage")
+            // v1.7.127 (Eric): stage/result/arena etc. too -- their main
+            // subject is the high-res ui/ picture (stage_2 etc.). Even
+            // unknown unsourced mods try ui/ before placeholder.
+            if (replacementPlaceholder && smashPlaceholder && string.IsNullOrEmpty(hintName))
                 path = ResolveUiImageV17122(modDir, modName, replaces);
             if (path.Length == 0)
                 path = Resolve(modDir, modName, preferStage, hintName, hintSlot);

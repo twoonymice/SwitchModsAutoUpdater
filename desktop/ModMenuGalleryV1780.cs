@@ -181,7 +181,7 @@ namespace SwitchAutoUpdater
                     AppendLog("Reset source of " + rr.Component + " to the catalog default.");
                     RefreshRowSourceInPlace(rr); done();
                 }, "default"));
-            if (ArcMetadataV1430.IsLinkedArcMod(rr))
+            if (ArcMetadataV1430.IsArcModV17127(rr))
                 panel.Children.Add(MenuBtnV1784("Sync ARCropolis Metadata…", () => OpenPerModMetadataDialogV1430(rr), "details"));
             if (rr.IsConflictClickable)
                 panel.Children.Add(MenuBtnV1784("Inspect Conflicts", () => OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)), "conflict"));
@@ -1234,6 +1234,48 @@ namespace SwitchAutoUpdater
         internal static readonly Brush GalleryCardBgV17119 = FrozenBrush2(0xB0, 0x1C, 0x22, 0x30);
         internal static readonly Brush GalleryCardBorderV17119 = FrozenBrush2(0xFF, 0x3A, 0x41, 0x55);
         internal static readonly Brush GalleryCardHoverBgV17119 = FrozenBrush2(0xCD, 0x39, 0x70, 0x68);
+        // v1.7.127 (Eric): single-click selects a gallery panel and it
+        // STAYS highlighted like details-list selection (#243247).
+        internal static readonly Brush GalleryCardSelectedBgV17127 = FrozenBrush2(0xFF, 0x24, 0x32, 0x47);
+        string selectedGalleryKeyV17127 = "";
+        internal string SelectedGalleryKeyForTestV17127 { get { return selectedGalleryKeyV17127; } }
+        internal void SelectGalleryCardForTestV17127(Border card) { SelectGalleryCardV17127(card); }
+        void SelectGalleryCardV17127(Border card)
+        {
+            if (card == null) return;
+            selectedGalleryKeyV17127 = Convert.ToString(card.DataContext) ?? "";
+            foreach (var c in AllGalleryCardsV17127())
+            {
+                bool sel = Convert.ToString(c.DataContext) == selectedGalleryKeyV17127 && selectedGalleryKeyV17127.Length > 0;
+                c.Background = sel ? GalleryCardSelectedBgV17127 : GalleryCardBgV17119;
+                c.BorderBrush = sel ? RowHoverBorderV1431 : GalleryCardBorderV17119;
+            }
+        }
+        System.Collections.Generic.List<Border> AllGalleryCardsV17127()
+        {
+            var list = new System.Collections.Generic.List<Border>();
+            try
+            {
+                foreach (var e in galleryEntryCacheV17100.Values)
+                    if (e != null && e.Element is Border && Convert.ToString(((Border)e.Element).Tag) == "GalleryCardV1780")
+                        list.Add((Border)e.Element);
+                if (galleryPanelV1780 != null)
+                    foreach (UIElement c in galleryPanelV1780.Children)
+                    {
+                        var b = c as Border;
+                        if (b != null && Convert.ToString(b.Tag) == "GalleryCardV1780" && !list.Contains(b)) list.Add(b);
+                    }
+            }
+            catch { }
+            return list;
+        }
+        void ApplyGallerySelectionV17127(Border card)
+        {
+            bool sel = selectedGalleryKeyV17127.Length > 0
+                && Convert.ToString(card.DataContext) == selectedGalleryKeyV17127;
+            card.Background = sel ? GalleryCardSelectedBgV17127 : GalleryCardBgV17119;
+            card.BorderBrush = sel ? RowHoverBorderV1431 : GalleryCardBorderV17119;
+        }
         internal string LastGalleryFolderV17120 = "";
         void OpenGalleryModFolderV17120(ComponentRow rr)
         {
@@ -1260,8 +1302,10 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(compact ? 3 : 4), Padding = new Thickness(compact ? 7 : 10),
                 CornerRadius = new CornerRadius(compact ? 8 : 10), Tag = "GalleryCardV1780",
                 Background = GalleryCardBgV17119,
-                BorderBrush = GalleryCardBorderV17119, BorderThickness = new Thickness(1)
+                BorderBrush = GalleryCardBorderV17119, BorderThickness = new Thickness(1),
+                DataContext = GalleryRowKeyV17100(r)
             };
+            ApplyGallerySelectionV17127(card);
             var dock = new DockPanel();
 
             // Buttons stay fully opaque/clickable even when the mod is disabled.
@@ -1361,6 +1405,7 @@ namespace SwitchAutoUpdater
             // (buttons/thumbnail keep their own actions).
             card.PreviewMouseLeftButtonDown += (s, e) =>
             {
+                if (e.ClickCount == 1) SelectGalleryCardV17127(card);   // v1.7.127 stays highlighted
                 if (e.ClickCount != 2) return;
                 var src = e.OriginalSource as DependencyObject;
                 while (src != null && src != card)
@@ -1372,7 +1417,7 @@ namespace SwitchAutoUpdater
                 OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true);
             };
             card.MouseEnter += (s, e) => { card.Background = GalleryCardHoverBgV17119; card.BorderBrush = RowHoverBorderV1431; };
-            card.MouseLeave += (s, e) => { card.Background = GalleryCardBgV17119; card.BorderBrush = GalleryCardBorderV17119; };
+            card.MouseLeave += (s, e) => ApplyGallerySelectionV17127(card);   // selected stays highlighted
 
             // Lazily fetch the short description if we don't have one locally.
             if (url.Length > 0 && EssentialsDetailsFetcherV171.Cached(url) == null

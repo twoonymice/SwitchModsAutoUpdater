@@ -94,6 +94,15 @@ namespace SwitchAutoUpdater
         public static Func<string, byte[]> ImageDownloadHookForTestV1430 = null;
         public static Func<string, GbModProfile> ProfileFetchHookForTestV1430 = null;
 
+        // v1.7.127 (Eric): sync also applies to unsourced ARCropolis
+        // mods (local info.toml/preview.webp from folder + ui art).
+        public static bool IsArcModV17127(ComponentRow r)
+        {
+            if (r == null) return false;
+            if (ArcPresetToggleV1422.IsArcModsRow(r) || ArcPresetStateV1426.IsArcModsRowLoose(r)) return true;
+            if (r.IsCosmeticMod && !string.IsNullOrEmpty(ModFolderRelPath(r))) return true;
+            return false;
+        }
         public static bool IsLinkedArcMod(ComponentRow r)
         {
             if (r == null) return false;
@@ -1273,12 +1282,12 @@ namespace SwitchAutoUpdater
 
         public void OpenPerModMetadataDialogV1430(ComponentRow r)
         {
-            if (!ArcMetadataV1430.IsLinkedArcMod(r))
+            if (!ArcMetadataV1430.IsArcModV17127(r))
             {
-                AppendLog("Link this mod to a GameBanana page first to sync ARCropolis metadata.");
+                AppendLog("Sync ARCropolis Metadata is for Smash ARCropolis mods.");
                 return;
             }
-            SetRowStatusMessage("Fetching GameBanana metadata for " + r.Component + "…");
+            SetRowStatusMessage((string.IsNullOrEmpty(r.GameBananaId) ? "Preparing ARCropolis metadata for " : "Fetching GameBanana metadata for ") + r.Component + "…");
             Task.Run(() =>
             {
                 ISwitchFs fs = null;
@@ -1287,6 +1296,12 @@ namespace SwitchAutoUpdater
                 {
                     fs = OpenArcFsV1429();
                     meta = ArcMetadataV1430.FetchMetadataForRow(r, fs);
+                    if (meta != null && string.IsNullOrEmpty(meta.CustomImagePath) && meta.PreviewUrls.Count == 0)
+                    {
+                        string dir127 = ResolveLocalModDirForDetailsV170(r);
+                        if (!string.IsNullOrEmpty(dir127))
+                            meta.CustomImagePath = ModThumbnailsV161.Resolve(dir127, r.Component);
+                    }
                 }
                 catch (Exception ex)
                 {

@@ -9,6 +9,20 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.127
+
+- Unsourced stage / result-screen / arena-background (and other)
+  mods now use the high-res main-subject picture from their own
+  `ui/` folder (e.g. `ui/replace/stage/stage_2/*.bntx`) as the
+  thumbnail in both gallery views, instead of the labeled
+  placeholder. `.nutexb`-only art still cannot be decoded.
+- Sync ARCropolis Metadata now also applies to unsourced mods:
+  it is in the ☰ mod menu, the details-list row menu, and the
+  Details-button dialog, writing local info.toml / preview.webp
+  (preview from the mod's own ui/ artwork when available).
+- Single-clicking a gallery panel selects it and it stays
+  highlighted like details-list selection.
+
 ## What's new in v1.7.126
 
 - The background page loading % (e.g. "Smash Mods: 42%" in the

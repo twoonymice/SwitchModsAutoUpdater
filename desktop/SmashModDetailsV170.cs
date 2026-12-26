@@ -186,6 +186,7 @@ namespace SwitchAutoUpdater
         public string ThumbnailSourceLabel = "No thumbnail";
         public BitmapSource ThumbnailBitmap = null;
         public string GameBananaId = "";
+        public ComponentRow Row;   // v1.7.127
         public bool NeedsRemoteFallback = false;
     }
 
@@ -202,6 +203,7 @@ namespace SwitchAutoUpdater
         {
             var data = new SmashModDetailsDataV170();
             data.ModDir = modDir ?? "";
+            data.Row = row;
             data.ModName = row != null && !string.IsNullOrWhiteSpace(row.Component)
                 ? row.Component
                 : (!string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "Smash Mod");
@@ -1047,7 +1049,7 @@ namespace SwitchAutoUpdater
     public partial class SmashModDetailsDialogV170
     {
         public Border FighterSlotBadgeForTestV171;
-        public Button OpenSlotManagerBtnForTestV171, OpenModFolderBtnForTestV171, OpenGameBananaBtnForTestV171, OpenStageManagerBtnForTestV171;
+        public Button OpenSlotManagerBtnForTestV171, OpenModFolderBtnForTestV171, OpenGameBananaBtnForTestV171, OpenStageManagerBtnForTestV171, SyncMetadataBtnForTestV17127;
         public Window LastSlotManagerForTestV171, LastStageManagerForTestV171;
         public string LastOpenedFolderForTestV171 = "", LastOpenedUrlForTestV171 = "";
 
@@ -1166,6 +1168,16 @@ namespace SwitchAutoUpdater
                     };
                     OpenModFolderBtnForTestV171 = folder;
                     leftStack.Children.Add(folder);
+                }
+                // v1.7.127 (Eric): Sync ARCropolis Metadata in the
+                // Details-button menu too, unsourced mods included.
+                if (mw != null && data.Row != null && ArcMetadataV1430.IsArcModV17127(data.Row))
+                {
+                    var sync127 = ActionBtnV171("Sync ARCropolis Metadata…", "ModDetailsSyncMetadataV17127");
+                    var row127 = data.Row;
+                    sync127.Click += (s, e) => { try { mw.OpenPerModMetadataDialogV1430(row127); } catch { } };
+                    SyncMetadataBtnForTestV17127 = sync127;
+                    leftStack.Children.Add(sync127);
                 }
                 if ((fighter || stage) && gbId.Length > 0)
                 {
