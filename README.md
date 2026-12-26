@@ -9,6 +9,22 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.126
+
+- The background page loading % (e.g. "Smash Mods: 42%" in the
+  toolbar) now includes loading the gallery panels: list scan and
+  source lookups first, then compact gallery panels, then regular
+  gallery panels, then the details list last -- unless you are
+  already on the details view, where that step is skipped. The %
+  only reaches 100 when the panels are actually built, so switching
+  pages/views does not restart panel loading.
+- Background loading leaves more headroom for other tasks: fewer
+  parallel source lookups, panels build one at a time at background
+  priority with a short idle gap, and panel preloading pauses while
+  foreground work (scan/busy/write) is running.
+- Disabled mods in the details list fade like gallery panels: the
+  mod content greys out but the buttons stay normal and unfaded.
+
 ## What's new in v1.7.125
 
 - Build fix: gallery self-test count check (CS0019).

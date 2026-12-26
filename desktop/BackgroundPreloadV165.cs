@@ -34,6 +34,27 @@ namespace SwitchAutoUpdater
         internal Action<DetectedComponent> BgBeforeResolveHookForTestV165; // lets tests slow remote lookups
         internal Func<bool> BgHoldFinishForTestV169;   // v1.6.9 test-only: hold completion so the mid-preload page switch is deterministic
         bool bgClosedV169;
+        // v1.7.126 (Eric): the background % includes gallery panels:
+        // list scan/resolve, then compact gallery, then regular
+        // gallery, then the details list last (skipped when already
+        // on the details view).
+        internal int bgPanelPhaseV17126;   // 0 none, 2 compact, 3 regular, 4 details
+        int bgPanelTotalV17126, bgPanelGenV17126, bgFinishCountV17126;
+        DateTime bgPanelDeadlineV17126;
+        System.Windows.Threading.DispatcherTimer bgPanelTimerV17126;
+        AppPage? bgPanelStalledPageV17126;
+        public int BgPanelPhaseForTestV17126 { get { return bgPanelPhaseV17126; } }
+        // Phase -> % range: 0 local rows 5-20, 1 resolved 20-65,
+        // 2 compact panels 65-82, 3 regular panels 82-96,
+        // 4 details 96-100.
+        public static int BgPhasePercentV17126(int phase, int done, int total)
+        {
+            int lo = phase == 0 ? 5 : phase == 1 ? 20 : phase == 2 ? 65 : phase == 3 ? 82 : 96;
+            int hi = phase == 0 ? 20 : phase == 1 ? 65 : phase == 2 ? 82 : phase == 3 ? 96 : 100;
+            if (total <= 0) return hi;
+            double f = Math.Max(0.0, Math.Min(1.0, (double)done / total));
+            return lo + (int)Math.Round((hi - lo) * f);
+        }
 
         bool BgAllowedV165 { get { return (!isTestMode && !Program.SelfTestRunV1422) || bgTestEnabledV165; } }
         static string PageNameV165(AppPage p) { return p == AppPage.Smash ? "Smash Mods" : "Switch Mods"; }
@@ -135,7 +156,28 @@ namespace SwitchAutoUpdater
             if (!BgAllowedV165 || isSwitchDisconnectedV152) return;
             if (bgRunningV165 || scanLoading || busy || externalWriteV1435) return;
             AppPage other = OtherPageV165(activePage);
-            if (PageScannedV165(other)) return;
+            if (PageScannedV165(other))
+            {
+                // v1.7.126: list already loaded but panels may not be
+                // -- run a panel-only background phase so the % still
+                // covers compact -> regular -> details.
+                int total = PageRowsV165(other).Count;
+                bool smash = other == AppPage.Smash;
+                if (total == 0 || bgPanelStalledPageV17126 == other) return;
+                if (GalleryBuiltCountV17126(smash, true) >= total
+                    && GalleryBuiltCountV17126(smash, false) >= total) return;
+                bgGenV165++;
+                bgRunningV165 = true;
+                bgPageV165 = other;
+                bgPromotedV165 = false;
+                bgPctV165 = 0;
+                lock (bgPctHistoryV165) { bgPctHistoryV165.Clear(); bgPctHistoryV165.Add(0); }
+                bgFinishCountV17126 = total;
+                TraceV165("background panel-only phase " + PageNameV165(other));
+                UpdateBgIndicatorV165();
+                StartBgPanelPhaseV17126(other);
+                return;
+            }
             StartBgPreloadV165(other);
         }
 
@@ -146,6 +188,8 @@ namespace SwitchAutoUpdater
             int gen = ++bgGenV165;
             var token = cts.Token;
             bgRunningV165 = true;
+            bgPanelPhaseV17126 = 0;
+            bgPanelStalledPageV17126 = null;
             bgPageV165 = page;
             bgPromotedV165 = false;
             bgPctV165 = 0;
@@ -187,7 +231,7 @@ namespace SwitchAutoUpdater
                 }
                 Dispatcher.BeginInvoke(new Action(() => { if (gen == bgGenV165) SetBgPercentV165(Math.Max(bgPctV165, 5)); }));
                 var known = ReleaseChecker.LoadKnownVersions();
-                var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 4, QueryRemote = true };
+                var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 2, QueryRemote = true };   // v1.7.126: headroom -- background lookups leave cores for foreground work
                 if (BgBeforeResolveHookForTestV165 != null) opt.BeforeResolveForTest = BgBeforeResolveHookForTestV165;
                                 var rowMap = new Dictionary<ComponentRow, ComponentRow>();
                 int localTotal = 0; opt.OnTotal = total => { localTotal = total; };
@@ -199,7 +243,7 @@ namespace SwitchAutoUpdater
                     if (existing != null) { existing.CopyFrom(row); rowMap[row] = existing; }
                     else { pageRows.Add(row); rowMap[row] = row; if (page == activePage) { allRows.Add(row); AddToLiveView(row); } }
                     int t = Math.Max(1, Math.Max(total, localTotal));
-                    SetBgPercentV165(5 + (int)Math.Round(25.0 * idx / t));
+                    SetBgPercentV165(BgPhasePercentV17126(0, idx, t));
                     if (page == activePage) { BuildFilterPills(); UpdateSummary(); }
                 }));
                 opt.OnResolvedRow = (row, done, total) => Dispatcher.BeginInvoke(new Action(() =>
@@ -208,7 +252,7 @@ namespace SwitchAutoUpdater
                     ComponentRow bound;
                     if (rowMap.TryGetValue(row, out bound) && !ReferenceEquals(bound, row)) bound.CopyFrom(row);
                     int t = Math.Max(1, Math.Max(total, localTotal));
-                    SetBgPercentV165(30 + (int)Math.Round(68.0 * done / t));
+                    SetBgPercentV165(BgPhasePercentV17126(1, done, t));
                     if (page == activePage) { UpdateSummary(); UpdatePushButton(); }
                 }));
                 ProgressiveBuildResult pr;
@@ -246,11 +290,114 @@ namespace SwitchAutoUpdater
                     BuildFilterPills(); UpdateSummary(); UpdatePushButton();
                 }
                 bgCompletionsV165++;
-                SetBgPercentV165(100);
-                AppendLog("Background preload: " + PageNameV165(page) + " ready (" + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + ").");
+                AppendLog("Background preload: " + PageNameV165(page) + " list ready (" + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + "); loading gallery panels.");
             }
             foreach (var l in log) AppendLog("[background " + PageNameV165(page) + "] " + l);
             TraceV165("background preload end " + PageNameV165(page) + " ok=" + ok + " promoted=" + promoted);
+            if (ok && finalRows != null)
+            {
+                // v1.7.126: not 100% yet -- compact panels, regular
+                // panels, then details (see StartBgPanelPhaseV17126).
+                bgFinishCountV17126 = finalRows.Count;
+                StartBgPanelPhaseV17126(page);
+                return;
+            }
+            CompleteBgPreloadV17126(ok, finalRows != null ? finalRows.Count : 0);
+        }
+
+        // v1.7.126: panel/details phases of the background loading %.
+        void StartBgPanelPhaseV17126(AppPage page) { StartBgPanelPhaseV17126(page, -1); }
+        public void StartBgPanelPhaseForTestV17126(bool smash, int total)
+        {
+            bgGenV165++;
+            bgRunningV165 = true;
+            bgPageV165 = smash ? AppPage.Smash : AppPage.Switch;
+            bgPromotedV165 = false;
+            bgPctV165 = 0;
+            bgFinishCountV17126 = total;
+            StartBgPanelPhaseV17126(bgPageV165, total);
+        }
+        void StartBgPanelPhaseV17126(AppPage page, int totalOverride)
+        {
+            bgPanelPhaseV17126 = 2;
+            bgPanelGenV17126 = bgGenV165;
+            bgPanelTotalV17126 = totalOverride >= 0 ? totalOverride : PageRowsV165(page).Count;
+            bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
+            ScheduleViewPreloadV17119();
+            PrioritizeViewPreloadV17126(page == AppPage.Smash);
+            SetBgPercentV165(BgPhasePercentV17126(2,
+                GalleryBuiltCountV17126(page == AppPage.Smash, true), bgPanelTotalV17126));
+            if (bgPanelTimerV17126 == null)
+            {
+                bgPanelTimerV17126 = new System.Windows.Threading.DispatcherTimer
+                    { Interval = TimeSpan.FromMilliseconds(100) };
+                bgPanelTimerV17126.Tick += (s, e) => BgPanelTickV17126();
+            }
+            bgPanelTimerV17126.Start();
+            BgPanelTickV17126();
+        }
+        public void BgPanelTickForTestV17126() { BgPanelTickV17126(); }
+        void BgPanelTickV17126()
+        {
+            if (!bgRunningV165 || bgPanelPhaseV17126 == 0 || bgPanelGenV17126 != bgGenV165)
+            {
+                if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
+                return;
+            }
+            AppPage page = bgPageV165;
+            bool smash = page == AppPage.Smash;
+            if (DateTime.UtcNow > bgPanelDeadlineV17126)
+            {
+                TraceV165("background panel phase stalled; finishing anyway");
+                bgPanelStalledPageV17126 = page;
+                FinishBgPanelPhaseV17126();
+                return;
+            }
+            if (bgPanelPhaseV17126 == 4)
+            {
+                FinishBgPanelPhaseV17126();
+                return;
+            }
+            bool compact = bgPanelPhaseV17126 == 2;
+            int built = GalleryBuiltCountV17126(smash, compact);
+            SetBgPercentV165(BgPhasePercentV17126(bgPanelPhaseV17126, built, bgPanelTotalV17126));
+            if (built < bgPanelTotalV17126) return;
+            if (bgPanelPhaseV17126 == 2)
+            {
+                bgPanelPhaseV17126 = 3;   // regular gallery next
+                bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
+                ScheduleViewPreloadV17119();
+                PrioritizeViewPreloadV17126(smash);
+                BgPanelTickV17126();
+                return;
+            }
+            // Regular panels done. Details list last -- unless the
+            // user is already on the details view, where it is the
+            // current list and needs no deferred phase.
+            if (galleryModeV1780)
+            {
+                bgPanelPhaseV17126 = 4;
+                // Prepare what the details list binds/groups (rows are
+                // virtualized, so this data prep is its load step).
+                var ordered = PageRowsV165(page).Where(r => r != null)
+                    .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+                TraceV165("background details prep " + PageNameV165(page) + " rows=" + ordered.Count);
+                SetBgPercentV165(98);
+                return;   // next tick finishes at 100
+            }
+            FinishBgPanelPhaseV17126();
+        }
+        void FinishBgPanelPhaseV17126()
+        {
+            bgPanelPhaseV17126 = 0;
+            if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
+            SetBgPercentV165(100);
+            CompleteBgPreloadV17126(true, bgFinishCountV17126);
+        }
+        void CompleteBgPreloadV17126(bool ok, int count)
+        {
+            AppPage page = bgPageV165;
+            bool promoted = bgPromotedV165 && page == activePage;
             bgRunningV165 = false;
             bgPromotedV165 = false;
             UpdateBgIndicatorV165();
@@ -258,7 +405,7 @@ namespace SwitchAutoUpdater
             {
                 scanLoading = false;
                 SetBusy(false, null);
-                StopProgress(ok && finalRows != null ? "Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " (preloaded in background)" : null);
+                StopProgress(ok ? "Loaded " + count + " item" + (count == 1 ? "" : "s") + " (preloaded in background)" : null);
                 if (ok && page == AppPage.Smash) StartBackgroundConflictScan();
             }
             // If the user switched pages meanwhile, the (new) other page may still need preloading.
@@ -269,6 +416,8 @@ namespace SwitchAutoUpdater
         internal void StopBgPreloadOnCloseV169()
         {
             bgClosedV169 = true;
+            bgPanelPhaseV17126 = 0;
+            if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
             bgPendingV165 = false;
             if (bgCtsV165 != null) { try { bgCtsV165.Cancel(); } catch { } }
             bgGenV165++;
@@ -278,6 +427,8 @@ namespace SwitchAutoUpdater
 
         internal void CancelBgPreloadV165(string why, bool clearRows)
         {
+            bgPanelPhaseV17126 = 0;
+            if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
             bgPendingV165 = false;
             if (bgCtsV165 != null) { try { bgCtsV165.Cancel(); } catch { } }
             bgGenV165++;
@@ -296,6 +447,7 @@ namespace SwitchAutoUpdater
         {
             if (!BgAllowedV165) return;
             CancelBgPreloadV165("manual refresh", false);
+            bgPanelStalledPageV17126 = null;
             AppPage other = OtherPageV165(activePage);
             if (other == AppPage.Smash) smashScanned = false; else switchScanned = false;
             TraceV165("manual refresh on " + PageNameV165(activePage) + "; reset " + PageNameV165(other));

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.125.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.125.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.126.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.126.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v17125" || args[0] == "--selftest-v17125" || args[0] == "--test-v17124" || args[0] == "--selftest-v17124" || args[0] == "--test-v17123" || args[0] == "--selftest-v17123" || args[0] == "--test-v17122" || args[0] == "--selftest-v17122" || args[0] == "--test-v17121" || args[0] == "--selftest-v17121" || args[0] == "--test-v17120" || args[0] == "--selftest-v17120" || args[0] == "--test-v17119" || args[0] == "--selftest-v17119" || args[0] == "--test-v17118" || args[0] == "--selftest-v17118" || args[0] == "--test-v17117" || args[0] == "--selftest-v17117" || args[0] == "--test-v17116" || args[0] == "--selftest-v17116" || args[0] == "--test-v17115" || args[0] == "--selftest-v17115" || args[0] == "--test-v17114" || args[0] == "--selftest-v17114" || args[0] == "--test-v17113" || args[0] == "--selftest-v17113" || args[0] == "--test-v17112" || args[0] == "--selftest-v17112" || args[0] == "--test-v17111" || args[0] == "--selftest-v17111" || args[0] == "--test-v17110" || args[0] == "--selftest-v17110" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17108" || args[0] == "--selftest-v17108" || args[0] == "--test-v17107" || args[0] == "--selftest-v17107" || args[0] == "--test-v17106" || args[0] == "--selftest-v17106" || args[0] == "--test-v17105" || args[0] == "--selftest-v17105" || args[0] == "--test-v17104" || args[0] == "--selftest-v17104" || args[0] == "--test-v17103" || args[0] == "--selftest-v17103" || args[0] == "--test-v17102" || args[0] == "--selftest-v17102" || args[0] == "--test-v17101" || args[0] == "--selftest-v17101" || args[0] == "--test-v17100" || args[0] == "--selftest-v17100" || args[0] == "--test-v1799" || args[0] == "--selftest-v1799" || args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v17126" || args[0] == "--selftest-v17126" || args[0] == "--test-v17125" || args[0] == "--selftest-v17125" || args[0] == "--test-v17124" || args[0] == "--selftest-v17124" || args[0] == "--test-v17123" || args[0] == "--selftest-v17123" || args[0] == "--test-v17122" || args[0] == "--selftest-v17122" || args[0] == "--test-v17121" || args[0] == "--selftest-v17121" || args[0] == "--test-v17120" || args[0] == "--selftest-v17120" || args[0] == "--test-v17119" || args[0] == "--selftest-v17119" || args[0] == "--test-v17118" || args[0] == "--selftest-v17118" || args[0] == "--test-v17117" || args[0] == "--selftest-v17117" || args[0] == "--test-v17116" || args[0] == "--selftest-v17116" || args[0] == "--test-v17115" || args[0] == "--selftest-v17115" || args[0] == "--test-v17114" || args[0] == "--selftest-v17114" || args[0] == "--test-v17113" || args[0] == "--selftest-v17113" || args[0] == "--test-v17112" || args[0] == "--selftest-v17112" || args[0] == "--test-v17111" || args[0] == "--selftest-v17111" || args[0] == "--test-v17110" || args[0] == "--selftest-v17110" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17109" || args[0] == "--selftest-v17109" || args[0] == "--test-v17108" || args[0] == "--selftest-v17108" || args[0] == "--test-v17107" || args[0] == "--selftest-v17107" || args[0] == "--test-v17106" || args[0] == "--selftest-v17106" || args[0] == "--test-v17105" || args[0] == "--selftest-v17105" || args[0] == "--test-v17104" || args[0] == "--selftest-v17104" || args[0] == "--test-v17103" || args[0] == "--selftest-v17103" || args[0] == "--test-v17102" || args[0] == "--selftest-v17102" || args[0] == "--test-v17101" || args[0] == "--selftest-v17101" || args[0] == "--test-v17100" || args[0] == "--selftest-v17100" || args[0] == "--test-v1799" || args[0] == "--selftest-v1799" || args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV17125.Run(Path.GetFullPath(args[1]));
+                return SelfTestV17126.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.125";
+        public const string AppVersion = "1.7.126";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2335,10 +2335,13 @@ namespace SwitchAutoUpdater
             rowHoverTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, FrozenBrush(150, 140, 200, 255)));
             rowStyle.Triggers.Add(rowHoverTrigger);
             rowStyle.Triggers.Add(rowSelTrigger);
-            // v1.7.81: disabled mods grey out in list view (opacity only — buttons remain clickable).
-            var rowDisabledTrigger = new DataTrigger { Binding = new System.Windows.Data.Binding("IsDisabledState"), Value = true };
-            rowDisabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55));
-            rowStyle.Triggers.Add(rowDisabledTrigger);
+            // v1.7.126 (Eric): disabled mods fade in the details list
+            // like gallery panels -- content fades, buttons do NOT.
+            // A row-wide opacity trigger faded the buttons too, so
+            // the fade is applied per element on LoadingRow (and on
+            // IsDisabledState changes), skipping button subtrees.
+            grid.LoadingRow += OnGridLoadingRowV17126;
+            grid.UnloadingRow += OnGridUnloadingRowV17126;
             rowStyle.Setters.Add(new Setter(FrameworkElement.ContextMenuProperty, BuildRowContextMenu()));   // v1.4.8
             // v1.4.31: the v1.4.27 IsMouseOver trigger never changed the row background: DataGridRow.Background is coerced by
             // WPF so that DataGrid.RowBackground / AlternatingRowBackground (local values on the grid) win over Style triggers.
@@ -2683,6 +2686,76 @@ namespace SwitchAutoUpdater
         {
             if (row == null) return;
             if (enter) OnRowMouseEnterV1431(row, null); else OnRowMouseLeaveV1431(row, null);
+        }
+
+        // v1.7.126: disabled-row fade that leaves buttons normal.
+        void OnGridLoadingRowV17126(object sender, DataGridRowEventArgs e)
+        {
+            var item = e.Row.Item as ComponentRow;
+            if (item != null)
+            {
+                item.PropertyChanged -= OnRowDisabledChangedV17126;
+                item.PropertyChanged += OnRowDisabledChangedV17126;
+            }
+            // Cells may not be realized yet at LoadingRow; apply after
+            // layout at Background priority (headroom for input).
+            var row = e.Row;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => ApplyDisabledFadeV17126(row)));
+        }
+        void OnGridUnloadingRowV17126(object sender, DataGridRowEventArgs e)
+        {
+            var item = e.Row.Item as ComponentRow;
+            if (item != null) item.PropertyChanged -= OnRowDisabledChangedV17126;
+            ClearDisabledFadeV17126(e.Row);
+        }
+        void OnRowDisabledChangedV17126(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != "IsDisabledState" && e.PropertyName != "IsDisabled") return;
+            if (grid == null) return;
+            var item = sender as ComponentRow;
+            if (item == null) return;
+            var row = grid.ItemContainerGenerator.ContainerFromItem(item) as DataGridRow;
+            if (row != null) ApplyDisabledFadeV17126(row);
+        }
+        public void ApplyDisabledFadeForTestV17126(DataGridRow row) { ApplyDisabledFadeV17126(row); }
+        void ApplyDisabledFadeV17126(DataGridRow row)
+        {
+            if (row == null) return;
+            ClearDisabledFadeV17126(row);
+            var item = row.Item as ComponentRow;
+            if (item == null || !item.IsDisabledState) return;
+            FadeNonButtonContentV17126(row);
+        }
+        static void ClearDisabledFadeV17126(DependencyObject root)
+        {
+            var el = root as UIElement;
+            if (el != null && !(el is Button)
+                && el.ReadLocalValue(UIElement.OpacityProperty) is double
+                && (double)el.ReadLocalValue(UIElement.OpacityProperty) == 0.55)
+                el.ClearValue(UIElement.OpacityProperty);
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++) ClearDisabledFadeV17126(VisualTreeHelper.GetChild(root, i));
+        }
+        static bool SubtreeHasButtonV17126(DependencyObject root)
+        {
+            if (root is Button) return true;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+                if (SubtreeHasButtonV17126(VisualTreeHelper.GetChild(root, i))) return true;
+            return false;
+        }
+        static void FadeNonButtonContentV17126(DependencyObject root)
+        {
+            if (root is Button) return;   // buttons stay normal
+            if (!SubtreeHasButtonV17126(root))
+            {
+                var el = root as UIElement;
+                if (el != null) el.Opacity = 0.55;
+                return;   // fade this subtree once, no compounding
+            }
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++) FadeNonButtonContentV17126(VisualTreeHelper.GetChild(root, i));
         }
 
         DataGridTemplateColumn safetyCol;   // v1.4.15: header switches between "Online Risk" (Switch) and "Wi-Fi Safe" (Smash)

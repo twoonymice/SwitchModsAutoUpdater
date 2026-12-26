@@ -1032,11 +1032,16 @@ namespace SwitchAutoUpdater
                     switchRows.Count > 0 ? switchRows : (activePage == AppPage.Switch ? allRows : switchRows)));
                 pages.Add(new KeyValuePair<bool, List<ComponentRow>>(true,
                     smashRows.Count > 0 ? smashRows : (activePage == AppPage.Smash ? allRows : smashRows)));
-                foreach (var pg in pages)
+                // v1.7.126 (Eric): compact gallery panels load first,
+                // then regular gallery panels -- compact is the outer
+                // loop so every compact panel (both pages) queues
+                // ahead of every regular panel.
+                foreach (bool compact in new[] { true, false })
                 {
+                    foreach (var pg in pages)
+                    {
                     var ordered = pg.Value.Where(r => r != null)
                         .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
-                    foreach (bool compact in new[] { false, true })
                     {
                         var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                         foreach (var r in ordered)
@@ -1058,10 +1063,41 @@ namespace SwitchAutoUpdater
                             });
                         }
                     }
+                    }
                 }
             }
             catch { }
             PumpViewPreloadV17119();
+        }
+        // v1.7.126 (Eric): built-panel count for one page+variant
+        // (shown entries + parked cache, by key), for the background
+        // loading % phases.
+        internal int GalleryBuiltCountV17126(bool smash, bool compact)
+        {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in galleryEntriesV17100)
+                if (e.Built && !e.IsHeader && e.Smash == smash && e.Compact == compact) keys.Add(e.Key);
+            foreach (var e in galleryEntryCacheV17100.Values)
+                if (e.Built && !e.IsHeader && e.Smash == smash && e.Compact == compact) keys.Add(e.Key);
+            return keys.Count;
+        }
+        // v1.7.126: background page first, compact before regular,
+        // stable within each group -- the queue may already hold
+        // panels queued before the background phase started.
+        internal void PrioritizeViewPreloadV17126(bool smash)
+        {
+            if (viewPreloadQueueV17119.Count > 1)
+            {
+                var items = viewPreloadQueueV17119.ToList();
+                viewPreloadQueueV17119.Clear();
+                foreach (var e in items.OrderBy(x => (x.Smash == smash ? 0 : 2) + (x.Compact ? 0 : 1)))
+                    viewPreloadQueueV17119.Enqueue(e);
+            }
+            PumpViewPreloadV17119();
+        }
+        public string[] ViewPreloadQueueKeysForTestV17126
+        {
+            get { return viewPreloadQueueV17119.Select(e => e.Key).ToArray(); }
         }
         void PumpViewPreloadV17119()
         {
@@ -1069,11 +1105,30 @@ namespace SwitchAutoUpdater
             viewPreloadScheduledV17119 = true;
             try
             {
+                // Headroom (Eric): Background priority (below input /
+                // render), one panel per turn, a short idle gap
+                // between panels, and a full pause while foreground
+                // work (scan / busy / external write) is running --
+                // unless this preload IS the background loading phase
+                // being reported, which must keep moving.
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                 {
                     viewPreloadScheduledV17119 = false;
+                    bool bgPhase = bgRunningV165 && bgPanelPhaseV17126 > 0;
+                    if (externalWriteV1435 || (!bgPhase && (busy || scanLoading)))
+                    {
+                        var retry = new System.Windows.Threading.DispatcherTimer
+                            { Interval = TimeSpan.FromMilliseconds(250) };
+                        retry.Tick += (s2, e2) => { retry.Stop(); PumpViewPreloadV17119(); };
+                        retry.Start();
+                        return;
+                    }
                     BuildOneViewPreloadV17119();
-                    PumpViewPreloadV17119();
+                    if (viewPreloadQueueV17119.Count == 0) return;
+                    var gap = new System.Windows.Threading.DispatcherTimer
+                        { Interval = TimeSpan.FromMilliseconds(12) };
+                    gap.Tick += (s2, e2) => { gap.Stop(); PumpViewPreloadV17119(); };
+                    gap.Start();
                 }));
             }
             catch { viewPreloadScheduledV17119 = false; }
