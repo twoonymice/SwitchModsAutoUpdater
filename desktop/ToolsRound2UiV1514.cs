@@ -855,11 +855,12 @@ namespace SwitchAutoUpdater
         public static Border MakeMusicBoxV171(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder)
         {
             string path = ResolveMusicThumbV171(modDir, modName);
-            return MakeBoxFromPathV171(path, w, h, glyph, tag, smashPlaceholder);
+            return MakeBoxFromPathV171(path, w, h, glyph, tag, smashPlaceholder, "");   // music rows: no replacement label
         }
 
-        static Border MakeBoxFromPathV171(string path, double w, double h, string glyph, string tag, bool smashPlaceholder)
+        static Border MakeBoxFromPathV171(string path, double w, double h, string glyph, string tag, bool smashPlaceholder, string replaces = "")
         {
+            if (replaces == null) replaces = "";
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });

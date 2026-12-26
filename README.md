@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.114
+
+- Build fix only; no feature changes from v1.7.113.
+
 ## What's new in v1.7.113
 
 - **Popular Homebrew**: a royal-blue **Homebrew** button along the top of the Popular Mods menu opens a homebrew version of the menu — a curated catalog of popular homebrew apps (Essentials, Tools, Emulators, Media, Games & Ports) from GitHub / hb-appstore, installed to `switch/` on the SD card through the same install flow as Popular Switch Mods.
