@@ -76,7 +76,11 @@ namespace SwitchAutoUpdater
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var outp = new List<string>();
             foreach (var u in urls ?? new List<string>())
-                if (!string.IsNullOrEmpty(u) && seen.Add(u)) outp.Add(u);
+            {
+                if (string.IsNullOrEmpty(u)) continue;
+                string key = Regex.Replace(u, @"/\d+-\d+_", "/");   // GameBanana size variants of same image
+                if (seen.Add(key)) outp.Add(u);
+            }
             return outp;
         }
 
