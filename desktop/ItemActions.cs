@@ -349,7 +349,7 @@ namespace SwitchAutoUpdater
                 {
                     if (!ArchiveExtractV1761.IsSupportedArchive(localZipOrDir))
                     {
-                        res.Message = "Only .zip/.7z/.rar archives or extracted mod folders are supported. Please extract " + Path.GetFileName(localZipOrDir) + " first and select the folder.";
+                        res.Message = "Only .zip/.7z/.rar/.tar archives or extracted mod folders are supported (" + Path.GetFileName(localZipOrDir) + ").";
                         return res;
                     }
                     tempExtract = Path.Combine(Path.GetTempPath(), "sua_mod_extract_" + Guid.NewGuid().ToString("N"));

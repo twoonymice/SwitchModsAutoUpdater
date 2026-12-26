@@ -72,27 +72,19 @@ namespace SwitchAutoUpdater
             try
             {
                 string dir;
-                if (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                if (File.Exists(path) && ArchiveExtractV1761.IsSupportedArchive(path))
                 {
+                    // v1.7.70: .zip/.7z/.rar/.tar firmware all extract via the shared extractor.
                     src.IsZip = true;
                     src.TempDir = Path.Combine(Path.GetTempPath(), "smau_fw_" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(src.TempDir);
-                    using (var zip = ZipFile.OpenRead(path))
-                    {
-                        foreach (var e in zip.Entries)
-                        {
-                            if (e.FullName.EndsWith("/") || e.FullName.EndsWith("\\")) continue;
-                            string rel = e.FullName.Replace('\\', '/').TrimStart('/');
-                            if (rel.Split('/').Any(p => p == "..")) continue;   // zip-slip guard
-                            string dest = Path.Combine(src.TempDir, rel.Replace('/', Path.DirectorySeparatorChar));
-                            Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                            e.ExtractToFile(dest, true);
-                        }
-                    }
+                    string fwErr;
+                    if (!ArchiveExtractV1761.TryExtract(path, src.TempDir, out fwErr))
+                    { src.Error = "Could not extract the firmware archive: " + fwErr; return src; }
                     dir = src.TempDir;
                 }
                 else if (Directory.Exists(path)) dir = path;
-                else { src.Error = "Select a folder or a .zip file that contains the firmware .nca files."; return src; }
+                else { src.Error = "Select a folder or a .zip/.7z/.rar file that contains the firmware .nca files."; return src; }
 
                 var all = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
                 src.NcaFiles = all.Where(f => f.EndsWith(".nca", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();

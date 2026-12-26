@@ -760,6 +760,26 @@ namespace SwitchAutoUpdater
         public static bool ExtractDaybreakOnlyFromZip(string zipPath, string outLocalFile)
         {
             if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath)) return false;
+            if (ArchiveExtractV1761.DetectFormat(zipPath) != "zip")
+            {
+                string tmp = Path.Combine(Path.GetTempPath(), "sua_daybreak_" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    string err;
+                    if (!ArchiveExtractV1761.TryExtract(zipPath, tmp, out err)) return false;
+                    foreach (string f in Directory.GetFiles(tmp, "daybreak.nro", SearchOption.AllDirectories))
+                    {
+                        string rel = f.Substring(tmp.Length).Replace('\\', '/').TrimStart('/');
+                        if (!rel.Equals(DaybreakRelPath, StringComparison.OrdinalIgnoreCase)
+                            && !rel.EndsWith("/" + DaybreakRelPath, StringComparison.OrdinalIgnoreCase)) continue;
+                        Directory.CreateDirectory(Path.GetDirectoryName(outLocalFile));
+                        File.Copy(f, outLocalFile, true);
+                        return new FileInfo(outLocalFile).Length > 0;
+                    }
+                    return false;
+                }
+                finally { try { Directory.Delete(tmp, true); } catch { } }
+            }
             using (var za = System.IO.Compression.ZipFile.OpenRead(zipPath))
             {
                 foreach (var entry in za.Entries)

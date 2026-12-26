@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.69.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.69.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.70.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.70.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1769" || args[0] == "--selftest-v1769"
+            if (args.Length >= 2 && (args[0] == "--test-v1770" || args[0] == "--selftest-v1770"
+                || args[0] == "--test-v1769" || args[0] == "--selftest-v1769"
                 || args[0] == "--test-v1768" || args[0] == "--selftest-v1768"
                 || args[0] == "--test-v1767" || args[0] == "--selftest-v1767"
                 || args[0] == "--test-v1766" || args[0] == "--selftest-v1766"
@@ -300,7 +301,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1769.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1770.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -909,7 +910,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.69";
+        public const string AppVersion = "1.7.70";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1282,7 +1283,7 @@ namespace SwitchAutoUpdater
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         StackPanel infoPanelV1752;
-        StackPanel infoRow1V1753, infoRow2V1753;   // v1.7.69: retired fixed rows, kept for older self-test compiles
+        StackPanel infoRow1V1753, infoRow2V1753;   // v1.7.70: retired fixed rows, kept for older self-test compiles
         WrapPanel infoWrapV1766;
         public TextBlock BusyTextForTestV1752 { get { return busyText; } }
         public StackPanel InfoPanelForTestV1752 { get { return infoPanelV1752; } }
@@ -1429,7 +1430,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.69: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.70: popup if app update available
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
@@ -1875,7 +1876,7 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
 
-            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.69: stretch in star column (Right shrink-wrap left a gap)
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.70: stretch in star column (Right shrink-wrap left a gap)
             Grid.SetColumn(right, 1);
             linkText = MakeText("Checking Switch Wi-Fi connection…", 13, Muted, FontWeights.SemiBold);
             linkText.HorizontalAlignment = HorizontalAlignment.Left;   // v1.7.1: left-aligned with the lines below
@@ -1886,12 +1887,12 @@ namespace SwitchAutoUpdater
             linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
-            // v1.7.69: one stretched WrapPanel for all header details. The fixed
+            // v1.7.70: one stretched WrapPanel for all header details. The fixed
             // horizontal rows overflowed the star column and clipped on the right;
             // wrapping uses as many lines as necessary above the header lower bound.
             // No fixed heights, no MaxHeight clip, no MaxWidth/ellipsis caps.
-            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 12, 0) };   // v1.7.69: stretch + clearance from Credits column
-            var infoWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.69
+            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 12, 0) };   // v1.7.70: stretch + clearance from Credits column
+            var infoWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.70
             infoWrapV1766 = infoWrap;
             hbText = MakeText("Heartbeat: …", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
             checkedText = MakeText("Checked —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
@@ -1992,7 +1993,7 @@ namespace SwitchAutoUpdater
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             checkBtn = MakeButton("Check for Updates", true, (s, e) => { OnManualRefreshV165(); RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch); });   // v1.6.5
             bar.Children.Add(checkBtn);
-            // v1.7.69: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
+            // v1.7.70: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
             // (each button collapsed on the other page, so the visible one is always right after Check).
             popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
             popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;

@@ -42,6 +42,27 @@ namespace SwitchAutoUpdater
         // Extracts the first zip entry whose file name matches; returns saved path or null.
         static string ExtractMatch(string zipPath, Func<string, bool> match, string folder, List<string> log)
         {
+            if (ArchiveExtractV1761.DetectFormat(zipPath) != "zip")
+            {
+                // v1.7.70: .rar/.7z payload packages via the shared extractor.
+                string tmp = Path.Combine(Path.GetTempPath(), "sua_payload_" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    string err;
+                    if (!ArchiveExtractV1761.TryExtract(zipPath, tmp, out err)) { log.Add("Could not extract " + Path.GetFileName(zipPath) + ": " + err); return null; }
+                    foreach (string f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileName(f);
+                        if (!match(name.ToLowerInvariant())) continue;
+                        string dest = Path.Combine(folder, name);
+                        File.Copy(f, dest, true);
+                        log.Add("Saved " + dest + " (" + new FileInfo(dest).Length.ToString("N0") + " bytes)");
+                        return dest;
+                    }
+                    return null;
+                }
+                finally { try { Directory.Delete(tmp, true); } catch { } }
+            }
             using (var z = ZipFile.OpenRead(zipPath))
             {
                 foreach (var e in z.Entries)

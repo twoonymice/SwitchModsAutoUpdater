@@ -208,7 +208,7 @@ namespace SwitchAutoUpdater
                     return prev;
                 }
 
-                if (ext == ".zip" || ext == ".7z" || ext == ".rar")
+                if (ext == ".zip" || ext == ".7z" || ext == ".rar" || ext == ".tar" || ext == ".gz" || ext == ".tgz" || ext == ".xz" || ext == ".bz2" || ArchiveExtractV1761.IsSupportedArchive(path))
                 {
                     string stage = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "switch_updater_drop_" + Guid.NewGuid().ToString("N").Substring(0, 8));
                     Directory.CreateDirectory(stage);
@@ -223,7 +223,7 @@ namespace SwitchAutoUpdater
                 }
                 else
                 {
-                    prev.Error = "Unsupported file type (" + ext + "). Drop an ARCropolis mod folder/.zip/.7z, Skyline .nro, Tesla .ovl, Homebrew .nro, or SD-root .zip.";
+                    prev.Error = "Unsupported file type (" + ext + "). Drop an ARCropolis mod folder/.zip/.7z/.rar, Skyline .nro, Tesla .ovl, Homebrew .nro, or SD-root archive.";
                     return prev;
                 }
             }
@@ -735,7 +735,7 @@ namespace SwitchAutoUpdater
                 var ofd = new OpenFileDialog
                 {
                     Title = "Select a Switch or Smash mod file",
-                    Filter = "Mod files (*.zip;*.7z;*.rar;*.nro;*.ovl)|*.zip;*.7z;*.rar;*.nro;*.ovl|All files (*.*)|*.*"
+                    Filter = "Mod files (*.zip;*.7z;*.rar;*.tar;*.gz;*.xz;*.bz2;*.nro;*.ovl)|*.zip;*.7z;*.rar;*.tar;*.gz;*.xz;*.bz2;*.nro;*.ovl|All files (*.*)|*.*"
                 };
                 if (ofd.ShowDialog(this) == true && !string.IsNullOrEmpty(ofd.FileName))
                 {

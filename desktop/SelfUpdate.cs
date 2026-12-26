@@ -135,7 +135,9 @@ namespace SwitchAutoUpdater
                 using (var f = File.Create(zipPath))
                     s.CopyTo(f);
 
-                ZipFile.ExtractToDirectory(zipPath, extractDir);
+                string extractErr;
+                if (!ArchiveExtractV1761.TryExtract(zipPath, extractDir, out extractErr))
+                { error = "Could not extract the downloaded release: " + extractErr; return false; }
                 stagedExe = Directory.GetFiles(extractDir, "SwitchModsAutoUpdater.exe", SearchOption.AllDirectories).FirstOrDefault() ?? "";
                 stagedCatalog = Directory.GetFiles(extractDir, "sources_catalog.json", SearchOption.AllDirectories).FirstOrDefault() ?? "";
                 if (string.IsNullOrEmpty(stagedExe) || !File.Exists(stagedExe))

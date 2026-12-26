@@ -467,6 +467,20 @@ namespace SwitchAutoUpdater
         public static List<string> ListReleaseFiles(string local, string downloadName)
         {
             var res = new List<string>();
+            if (!IsZip(local) && ArchiveExtractV1761.IsSupportedArchive(local))
+            {
+                // v1.7.70: .rar/.7z release files list via the shared extractor.
+                string tmp = Path.Combine(Path.GetTempPath(), "sua_srclist_" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    string err;
+                    if (ArchiveExtractV1761.TryExtract(local, tmp, out err))
+                        foreach (string f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)) res.Add(Path.GetFileName(f));
+                }
+                catch { }
+                finally { try { Directory.Delete(tmp, true); } catch { } }
+                if (res.Count > 0) return res;
+            }
             if (!IsZip(local)) { res.Add(downloadName ?? Path.GetFileName(local)); return res; }
             using (var z = ZipFile.OpenRead(local)) foreach (var a in Entries(z)) res.Add(a.Entry.Name);
             return res;
@@ -504,6 +518,48 @@ namespace SwitchAutoUpdater
             if (!string.IsNullOrEmpty(member)) wanted.Add(member);
             foreach (var c in e.Companions) wanted.Add(c);
             Directory.CreateDirectory(stageDir);
+            if (!IsZip(local) && ArchiveExtractV1761.IsSupportedArchive(local))
+            {
+                // v1.7.70: .rar/.7z member archives extract via the shared extractor,
+                // then place the wanted member(s) with the same layout rules as zip.
+                string tmp = Path.Combine(Path.GetTempPath(), "sua_srcmember_" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    string err;
+                    if (!ArchiveExtractV1761.TryExtract(local, tmp, out err))
+                    { if (log != null) log.Add("Could not extract " + Path.GetFileName(local) + ": " + err); return placed; }
+                    var files = Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)
+                        .Select(f => f.Substring(tmp.Length).Replace('\\', '/').TrimStart('/')).ToList();
+                    string prefix = "";
+                    var first = files.Select(n => n.Contains("/") ? n.Split('/')[0] : "").Distinct().ToList();
+                    if (first.Count == 1 && first[0].Length > 0 && !SdRoots.Contains(first[0], StringComparer.OrdinalIgnoreCase)
+                        && !first[0].Equals("exefs", StringComparison.OrdinalIgnoreCase) && files.All(n => n.Contains("/")))
+                        prefix = first[0] + "/";
+                    bool sdLayout = files.Any(n => { string r = prefix.Length > 0 && n.StartsWith(prefix) ? n.Substring(prefix.Length) : n;
+                        return SdRoots.Any(sr => r.StartsWith(sr + "/", StringComparison.OrdinalIgnoreCase)); });
+                    foreach (string full in files)
+                    {
+                        string rel0 = prefix.Length > 0 && full.StartsWith(prefix) ? full.Substring(prefix.Length) : full;
+                        string file = rel0.Substring(rel0.LastIndexOf('/') + 1);
+                        bool match = wanted.Count == 0 ? false : wanted.Any(w => w.Equals(file, StringComparison.OrdinalIgnoreCase) || w.Replace('\\', '/').Equals(rel0, StringComparison.OrdinalIgnoreCase));
+                        if (!match) continue;
+                        bool companion = !file.Equals(member ?? "", StringComparison.OrdinalIgnoreCase);
+                        string rel;
+                        if (sdLayout && rel0.Contains("/")) rel = rel0;
+                        else if (!sdLayout && rel0.StartsWith("exefs/", StringComparison.OrdinalIgnoreCase) && category == "Smash Plugin")
+                            rel = "atmosphere/contents/01006A800016E000/" + rel0;
+                        else rel = companion ? FallbackDest(category, file, "") : FallbackDest(category, file, switchPath);
+                        if (!SafeRel(rel) || OfflineBundle.IsProtected(rel)) { if (log != null) log.Add("Skipped " + rel); continue; }
+                        string dest = Path.Combine(stageDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                        File.Copy(Path.Combine(tmp, full.Replace('/', Path.DirectorySeparatorChar)), dest, true);
+                        placed.Add(rel);
+                    }
+                    if (placed.Count == 0 && log != null) log.Add("The release archive does not contain " + member + ".");
+                    return placed;
+                }
+                finally { try { Directory.Delete(tmp, true); } catch { } }
+            }
             if (!IsZip(local))
             {
                 string fn = downloadName ?? Path.GetFileName(local);

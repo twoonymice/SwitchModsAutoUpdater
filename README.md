@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.70
+
+- Smash Ball glow nudged slightly right and made 25% thicker.
+- RAR (and .7z/.tar) extraction fixed everywhere: if 7-Zip isn't installed, the app downloads a portable full 7-Zip into its tools cache automatically — no "install 7-Zip" dead end in Popular Mods, install-from-link/file, drag-drop, Push Updates, kits, firmware, or payloads.
+
 ## What's new in v1.7.69
 
 - Starter Essentials and Smasher Essentials Kit menus warn when a detected SD card is not the app's current connection SD card (including the Wi-Fi FTP case).

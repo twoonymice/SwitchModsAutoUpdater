@@ -266,40 +266,9 @@ namespace SwitchAutoUpdater
         }
 
 
-        // v1.7.19: .7z release archives (e.g. mGBA switch build) via Windows' built-in tar.exe (libarchive; v1.7.21: also .rar/.tar family).
-        // v1.7.22: Windows tar.exe lacks the LZMA codec (mGBA .7z failed live), so fall back to
-        // an installed 7-Zip, then to a downloaded standalone 7zr.exe (cached) for .7z.
-        static string RunUnpack(string exe, string args)
-        {
-            var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-            using (var proc = System.Diagnostics.Process.Start(psi))
-            {
-                proc.OutputDataReceived += delegate { };   // drain stdout async (7z prints per file; sync read can deadlock)
-                proc.BeginOutputReadLine();
-                string err = proc.StandardError.ReadToEnd();
-                proc.WaitForExit();
-                return proc.ExitCode == 0 ? "" : (err.Trim().Length > 0 ? err.Trim() : "exit " + proc.ExitCode);
-            }
-        }
-        static string Find7Zip()
-        {
-            foreach (var c in new[]
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe"),
-            }) if (File.Exists(c)) return c;
-            return "";
-        }
-        static string Ensure7zr()
-        {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SwitchModsAutoUpdater", "tools");
-            string exe = Path.Combine(dir, "7zr.exe");
-            if (File.Exists(exe) && new FileInfo(exe).Length > 100000) return exe;
-            Directory.CreateDirectory(dir);
-            Download("https://www.7-zip.org/a/7zr.exe", exe);
-            return File.Exists(exe) ? exe : "";
-        }
+        // Non-zip release archives (.7z/.rar/.tar family) extract through the ONE shared
+        // extractor (v1.7.61; v1.7.70 portable full 7-Zip makes RAR work uninstalled),
+        // then reuse the zip layout/placement logic on the extracted tree.
         static void Extract7z(BundleItem it, string archivePath, string bundle, BundleOutcome o, List<string> skipped, string onlyFile)
         {
             string tmp = Path.Combine(Path.GetTempPath(), "sua_7z_" + Guid.NewGuid().ToString("N"));
@@ -468,10 +437,11 @@ namespace SwitchAutoUpdater
                 try
                 {
                     string ln = an.ToLowerInvariant();
-                    if (ln.EndsWith(".zip")) ExtractZip(it, local, bundle, o, skipped, atmoFile);
-                    else if (ln.EndsWith(".7z") || ln.EndsWith(".rar") || ln.EndsWith(".tar")
-                        || ln.EndsWith(".tar.gz") || ln.EndsWith(".tgz")
-                        || ln.EndsWith(".tar.xz") || ln.EndsWith(".tar.bz2"))
+                    // v1.7.70: dispatch on magic bytes, not the asset name — a .rar/.7z
+                    // misnamed .zip (or vice versa) still extracts via the shared path.
+                    string fmt = ArchiveExtractV1761.DetectFormat(local);
+                    if (fmt == "zip") ExtractZip(it, local, bundle, o, skipped, atmoFile);
+                    else if (ArchiveExtractV1761.IsSupportedArchive(local))
                         Extract7z(it, local, bundle, o, skipped, atmoFile);
                     else if (ln.EndsWith(".nro") || ln.EndsWith(".ovl"))
                     {

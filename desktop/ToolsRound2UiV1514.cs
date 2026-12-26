@@ -237,14 +237,9 @@ namespace SwitchAutoUpdater
                 string dir = VgmstreamV1514.ToolsDir(); Directory.CreateDirectory(dir);
                 string zip = Path.Combine(dir, "vgmstream-win64.zip");
                 using (var wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "SwitchModsAutoUpdater"; wc.DownloadFile(url, zip); }
-                using (var z = System.IO.Compression.ZipFile.OpenRead(zip))
-                    foreach (var e in z.Entries)
-                    {
-                        if (e.FullName.EndsWith("/") || e.FullName.Contains("..")) continue;
-                        string dst = Path.Combine(dir, e.FullName.Replace('/', '\\'));
-                        Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                        e.ExtractToFile(dst, true);
-                    }
+                string extractErr;
+                if (!ArchiveExtractV1761.TryExtract(zip, dir, out extractErr))
+                    return "vgmstream download failed: " + extractErr;
                 File.Delete(zip);
                 return VgmstreamV1514.Installed ? "vgmstream-cli installed in tools/vgmstream/." : "vgmstream-cli.exe was not found in the downloaded archive.";
             }
