@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.101
+
+- **Whole Smash Ball glows white while active**: the regular glow rings around the header Smash Ball are back to green while the heartbeat/connection is active and red while inactive, and now the whole Smash Ball itself glows white at 85% opacity (pulsing, clipped to the ball) while active. While inactive there is no white glow, just the red rings.
+
 ## What's new in v1.7.100
 
 - **Smash Ball glow is white while active**: the header Smash Ball glow is now white at 85% opacity while the heartbeat/connection is active (instead of green); it stays red while inactive/disconnected.

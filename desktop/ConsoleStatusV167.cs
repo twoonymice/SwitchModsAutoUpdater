@@ -17,8 +17,10 @@ namespace SwitchAutoUpdater
         Border consoleScreenBorderV168;
         Border consoleSmashBallBorderV168;   // v1.6.8: same glow tracing the Smash Ball on the Smash Mods page
         Border consoleSmashBallInnerBorderV1783;   // v1.7.83: brighter inner accent ring (inner side 15% thicker)
+        System.Windows.Shapes.Ellipse consoleSmashBallWhiteGlowV17101;   // v1.7.101: whole-ball white glow while active
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
         public Border ConsoleSmashBallInnerBorderForTestV1783 { get { return consoleSmashBallInnerBorderV1783; } }
+        public System.Windows.Shapes.Ellipse ConsoleSmashBallWhiteGlowForTestV17101 { get { return consoleSmashBallWhiteGlowV17101; } }
         public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
         // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
@@ -81,17 +83,32 @@ namespace SwitchAutoUpdater
         // v1.7.83: whiter tints for the inner accent ring, both colours.
         static readonly Color ConsoleGreenInnerV1783 = Color.FromRgb(0x86, 0xEF, 0xAC);
         static readonly Color ConsoleRedInnerV1783 = Color.FromRgb(0xFC, 0xA5, 0xA5);
-        // v1.7.100 (Eric): Smash Ball glow is WHITE at 85% opacity while the
-        // heartbeat/connection is active (instead of green); red stays for
-        // inactive/disconnected. The Switch screen glow keeps green/red.
-        public const double SmashBallGlowWhiteOpacityV17100 = 0.85;
-        public static Color SmashBallGlowColorV17100(bool active)
+        // v1.7.101 (Eric): the regular glow rings stay GREEN while the
+        // heartbeat/connection is active and RED while inactive (reverts the
+        // v1.7.100 white ring); instead the WHOLE Smash Ball itself glows
+        // white at 85% opacity while active (white overlay clipped to the
+        // ball ellipse, pulsing with the rings). Inactive: no white overlay,
+        // red rings only. The Switch screen glow keeps green/red as before.
+        public const double SmashBallWhiteGlowOpacityV17101 = 0.85;
+        public static Color SmashBallWhiteGlowColorV17101()
         {
-            return active ? Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF) : ConsoleRedV168;   // 0xD9 = 85% alpha
+            return Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF);   // white, 0xD9 = 85% alpha
         }
-        public static Color SmashBallGlowStrokeV17100(bool active)
+        public static bool SmashBallWhiteGlowVisibleV17101(bool active, bool smashPage)
         {
-            return active ? Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF) : ConsoleRedBrightV168;
+            return active && smashPage;
+        }
+        public static Color SmashBallGlowRingColorV17101(bool active)
+        {
+            return active ? ConsoleGreenV168 : ConsoleRedV168;
+        }
+        public static Color SmashBallGlowRingStrokeV17101(bool active)
+        {
+            return active ? ConsoleGreenBrightV168 : ConsoleRedBrightV168;
+        }
+        public static Color SmashBallGlowInnerStrokeV17101(bool active)
+        {
+            return active ? ConsoleGreenInnerV1783 : ConsoleRedInnerV1783;
         }
 
         internal void InitConsoleStatusV167(Grid bgRoot)
@@ -144,7 +161,20 @@ namespace SwitchAutoUpdater
                     Visibility = Visibility.Collapsed,
                     Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = 18, ShadowDepth = 0, Opacity = 0.9 }
                 };
+                // v1.7.101: whole-ball white glow overlay (clipped to the ball in
+                // LayoutConsoleScreenBorderV168; shown only while active).
+                consoleSmashBallWhiteGlowV17101 = new System.Windows.Shapes.Ellipse
+                {
+                    Tag = "ConsoleSmashBallWhiteGlowV17101",
+                    Fill = new SolidColorBrush(SmashBallWhiteGlowColorV17101()),
+                    StrokeThickness = 0,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed
+                };
                 consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
+                consoleStatusOverlayV167.Children.Add(consoleSmashBallWhiteGlowV17101);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallInnerBorderV1783);
                 int idx = bgRoot.Children.IndexOf(pageBgImage);
@@ -163,6 +193,7 @@ namespace SwitchAutoUpdater
                 consoleScreenBorderV168.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
                 if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
                 if (consoleSmashBallInnerBorderV1783 != null) consoleSmashBallInnerBorderV1783.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
+                if (consoleSmashBallWhiteGlowV17101 != null) consoleSmashBallWhiteGlowV17101.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
                 consolePulseRunningV168 = true;
                 Closed += (cs, ce) =>
                 {
@@ -171,6 +202,7 @@ namespace SwitchAutoUpdater
                         if (consoleScreenBorderV168 != null) consoleScreenBorderV168.BeginAnimation(UIElement.OpacityProperty, null);
                         if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.BeginAnimation(UIElement.OpacityProperty, null);
                         if (consoleSmashBallInnerBorderV1783 != null) consoleSmashBallInnerBorderV1783.BeginAnimation(UIElement.OpacityProperty, null);
+                        if (consoleSmashBallWhiteGlowV17101 != null) consoleSmashBallWhiteGlowV17101.BeginAnimation(UIElement.OpacityProperty, null);
                     }
                     catch { }
                 };
@@ -271,6 +303,16 @@ namespace SwitchAutoUpdater
                         iclip.Children.Add(new EllipseGeometry(new Point(it + bw / 2, it + bh / 2), bw / 2, bh / 2));
                         consoleSmashBallInnerBorderV1783.Clip = iclip;
                     }
+                    // v1.7.101: white overlay covers the whole ball (bw x bh at the
+                    // ball's own bounds) and is clipped to the ball ellipse, so the
+                    // white glow never spills past the ball onto the rings/artwork.
+                    if (consoleSmashBallWhiteGlowV17101 != null)
+                    {
+                        consoleSmashBallWhiteGlowV17101.Margin = new Thickness(ox + SmashBallLV168 * scale, oy + SmashBallTV168 * scale, 0, 0);
+                        consoleSmashBallWhiteGlowV17101.Width = bw;
+                        consoleSmashBallWhiteGlowV17101.Height = bh;
+                        consoleSmashBallWhiteGlowV17101.Clip = new EllipseGeometry(new Point(bw / 2, bh / 2), bw / 2, bh / 2);
+                    }
                 }
             }
             catch { }
@@ -287,31 +329,26 @@ namespace SwitchAutoUpdater
                 bool connected = t.IndexOf("connected", StringComparison.OrdinalIgnoreCase) >= 0 && t.IndexOf("Not connected", StringComparison.OrdinalIgnoreCase) < 0
                     && t.IndexOf("Checking", StringComparison.OrdinalIgnoreCase) < 0;
                 ConsoleBorderConnectedForTestV168 = connected;
-                var stroke = connected ? ConsoleGreenBrightV168 : ConsoleRedBrightV168;
-                var glow = connected ? ConsoleGreenV168 : ConsoleRedV168;
                 bool smash = activePage == AppPage.Smash;
-                // Switch screen: green connected / red disconnected (unchanged).
-                consoleScreenBorderV168.BorderBrush = new SolidColorBrush(stroke);
-                var sds = consoleScreenBorderV168.Effect as DropShadowEffect;
-                if (sds != null) sds.Color = glow;
-                // Smash Ball: white 85% while active, red while inactive.
-                if (consoleSmashBallBorderV168 != null)
+                // Regular glow rings (Switch screen + Smash Ball outer ring):
+                // green while active, red while inactive (v1.7.101 reverts the
+                // v1.7.100 white ring).
+                foreach (var b in new[] { consoleScreenBorderV168, consoleSmashBallBorderV168 })
                 {
-                    consoleSmashBallBorderV168.BorderBrush = new SolidColorBrush(SmashBallGlowStrokeV17100(connected));
-                    var ds = consoleSmashBallBorderV168.Effect as DropShadowEffect;
-                    if (ds != null) { ds.Color = SmashBallGlowColorV17100(connected); ds.Opacity = SmashBallGlowWhiteOpacityV17100; }
+                    if (b == null) continue;
+                    b.BorderBrush = new SolidColorBrush(SmashBallGlowRingStrokeV17101(connected));
+                    var ds = b.Effect as DropShadowEffect;
+                    if (ds != null) ds.Color = SmashBallGlowRingColorV17101(connected);
                 }
                 if (consoleSmashBallInnerBorderV1783 != null)
                 {
-                    consoleSmashBallInnerBorderV1783.BorderBrush = new SolidColorBrush(
-                        connected ? SmashBallGlowStrokeV17100(true) : ConsoleRedInnerV1783);
+                    consoleSmashBallInnerBorderV1783.BorderBrush = new SolidColorBrush(SmashBallGlowInnerStrokeV17101(connected));
                     var ids = consoleSmashBallInnerBorderV1783.Effect as DropShadowEffect;
-                    if (ids != null)
-                    {
-                        ids.Color = SmashBallGlowColorV17100(connected);
-                        ids.Opacity = connected ? SmashBallGlowWhiteOpacityV17100 : 0.9;
-                    }
+                    if (ids != null) { ids.Color = SmashBallGlowRingColorV17101(connected); ids.Opacity = 0.9; }
                 }
+                // v1.7.101: the whole ball glows white only while active (Smash page).
+                if (consoleSmashBallWhiteGlowV17101 != null)
+                    consoleSmashBallWhiteGlowV17101.Visibility = SmashBallWhiteGlowVisibleV17101(connected, smash) ? Visibility.Visible : Visibility.Collapsed;
                 consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;   // v1.6.9
                 // Switch Mods page: Switch screen border. Smash Mods page: Smash Ball perimeter.
                 consoleStatusOverlayV167.Visibility = Visibility.Visible;
