@@ -563,7 +563,7 @@ namespace SwitchAutoUpdater
                     AppUpdatePopupV1757.ShouldShow("v1.7.100", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow("v1.7.100", "v1.7.100", true) &&
                     !AppUpdatePopupV1757.ShouldShow("1.7.100", "v1.7.100", true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.101", "v1.7.100", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.102", "v1.7.100", true) &&
                     !AppUpdatePopupV1757.ShouldShow("v1.7.100", "", false) &&
                     !AppUpdatePopupV1757.ShouldShow("", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
@@ -1598,7 +1598,7 @@ namespace SwitchAutoUpdater
                 bool guard61 =
                     SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.100", recent61, "v1.7.100", now61) &&
                     SelfUpdater.AutoUpdateLoopBlockedV1792("1.7.100", recent61, "v1.7.100", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.100", recent61, "v1.7.101", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.100", recent61, "v1.7.102", now61) &&
                     !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.100", old61, "v1.7.100", now61) &&
                     SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.100", "garbage", "v1.7.100", now61) &&
                     !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.7.100", now61);

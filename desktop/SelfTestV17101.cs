@@ -1,4 +1,4 @@
-// v1.7.101: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// v1.7.102: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
 // crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
 // motion, and the leftover old-slot filename safety-net warning.
 // Strictly local: temp staging folders only. NEVER touches a real Switch.
@@ -59,11 +59,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.101" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.101.0";
-                    check("1. App version is 1.7.101 (1.7.101.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.102" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.102.0";
+                    check("1. App version is 1.7.102 (1.7.102.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.101 (1.7.101.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.102 (1.7.102.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -140,7 +140,7 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
 
-                // 6. v1.7.101 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
+                // 6. v1.7.102 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
                 try
                 {
                     string mod = Path.Combine(tmp, "mod_178");
@@ -165,9 +165,9 @@ namespace SwitchAutoUpdater
                         && prcxml.Contains("n02_index") && prcxml.Contains("c02_index")
                         && prcxml.Contains("characall_label_c02") && prcxml.Contains("vc_narration_characall_gamewatch_c02")
                         && yml.Contains("body/c02") && csk.Contains(": 2");
-                    check("6. v1.7.101 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
+                    check("6. v1.7.102 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
                 }
-                catch (Exception ex) { check("6. v1.7.101 layout batch", false, ex.ToString()); }
+                catch (Exception ex) { check("6. v1.7.102 layout batch", false, ex.ToString()); }
 
                 // 7. Progress phases reported during a swap
                 try
@@ -181,13 +181,13 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("7. progress phases reported", false, ex.ToString()); }
             }
-            catch (Exception ex) { check("v1.7.101 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.7.102 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
             }
 
-            // ---- 8-10. Real UI paths (v1.7.101): drag-drop, toggle, red error panel ----
+            // ---- 8-10. Real UI paths (v1.7.102): drag-drop, toggle, red error panel ----
             try
             {
                 string sd = Path.Combine(tmp, "uisd");
@@ -198,7 +198,7 @@ namespace SwitchAutoUpdater
                 MainWindow.ToolRootOverrideForTestV1514 = sd;
                 var win = new MainWindow(true);
                 win.Show();
-                // v1.7.101 structural header assertions (pass by construction; WPF layout
+                // v1.7.102 structural header assertions (pass by construction; WPF layout
                 // itself is verified in-app by Eric, not here).
                 try
                 {
@@ -265,7 +265,7 @@ namespace SwitchAutoUpdater
                     dropDone && dropErr == null && movedUi && dropMsg != null && dropMsg.StartsWith("Moved ", StringComparison.Ordinal),
                     "done=" + dropDone + " err=" + (dropErr == null ? "none" : dropErr.Message) + " moved=" + movedUi + " msg=" + dropMsg);
                 var entry = FighterSlotsV1514.ScanAll(sd).FirstOrDefault(x => x.ModName == "ModA");
-                // v1.7.101: toggle is preset-config only; this fixture has no ARCropolis
+                // v1.7.102: toggle is preset-config only; this fixture has no ARCropolis
                 // preset, so it must refuse clearly and never move the folder.
                 ModConflictDetector.Cache.ArcState = null;
                 string togMsg = entry == null ? "no entry" : FighterSlotsV1514.SetEnabled(entry, false, sd);
@@ -502,7 +502,7 @@ namespace SwitchAutoUpdater
 
             try
             {
-                // v1.7.101 retention: last 3 batches or 50 mods, whichever longer, whole batches.
+                // v1.7.102 retention: last 3 batches or 50 mods, whichever longer, whole batches.
                 bool ok20 = BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10 }) == 4
                     && BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10, 10, 10, 10 }) == 5
                     && BackupManager.BatchesToKeep(new List<int> { 60, 5, 5, 5 }) == 3
@@ -556,25 +556,25 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("24. revert inside status", false, ex.ToString()); }
 
-            // 25. v1.7.101: startup update popup dismissal logic (pure)
+            // 25. v1.7.102: startup update popup dismissal logic (pure)
             try
             {
                 bool ok25 =
-                    AppUpdatePopupV1757.ShouldShow("v1.7.101", "", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.7.101", "v1.7.101", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("1.7.101", "v1.7.101", true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.102", "v1.7.101", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.7.101", "", false) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.102", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.7.102", "v1.7.102", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("1.7.102", "v1.7.102", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.102", "v1.7.102", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.7.102", "", false) &&
                     !AppUpdatePopupV1757.ShouldShow("", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.101", null, true);
-                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.7.101" };
-                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.7.101",
+                    AppUpdatePopupV1757.ShouldShow("v1.7.102", null, true);
+                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.7.102" };
+                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.7.102",
                     "shows when available+not dismissed; hidden for dismissed tag (v-prefix tolerant); newer tag shows again; never when unavailable/empty");
             }
             catch (Exception ex) { check("25. update popup dismissal logic", false, ex.ToString()); }
 
-            // 26. v1.7.101: shared archive extractor (Popular/link/file/push all delegate)
+            // 26. v1.7.102: shared archive extractor (Popular/link/file/push all delegate)
             try
             {
                 string dir26 = Path.Combine(Path.GetTempPath(), "sua_t26_" + Guid.NewGuid().ToString("N"));
@@ -602,8 +602,8 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("26. shared extractor", false, ex.ToString()); }
 
-            log.Add("v1.7.101 self-test: " + passed + " passed, " + failed + " failed.");
-            // 27. v1.7.101: Popular Details model + HTML strip (pure)
+            log.Add("v1.7.102 self-test: " + passed + " passed, " + failed + " failed.");
+            // 27. v1.7.102: Popular Details model + HTML strip (pure)
             try
             {
                 string stripped = PopularDetailsModelV1762.StripHtml("<p>Hello <b>world</b> &amp; friends</p><script>alert(1)</script><ul><li>One</li><li>Two</li></ul>");
@@ -621,7 +621,7 @@ namespace SwitchAutoUpdater
                     "strip tags/entities/script, meta/stats mapping, live description wins, unavailable fallback");
             }
             catch (Exception ex) { check("27. popular details model", false, ex.ToString()); }
-            // 28. v1.7.101: gallery image-list parsing + nav wrap (pure)
+            // 28. v1.7.102: gallery image-list parsing + nav wrap (pure)
             try
             {
                 string gbJson = "{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile530\":\"530-90_a.jpg\",\"_sFile\":\"a.jpg\"},{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"b.png\"},{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"a.jpg\"}]}}";
@@ -636,7 +636,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("28. gallery parsing + nav wrap", false, ex.ToString()); }
             check("29. lightbox full-owner coverage for click-off dismiss", ImageLightbox.Coverage >= 1.0, "coverage=" + ImageLightbox.Coverage);
-            // 30. v1.7.101: Smash Ball glow ring outside the ball (inner edge traces ball outer edge)
+            // 30. v1.7.102: Smash Ball glow ring outside the ball (inner edge traces ball outer edge)
             try
             {
                 double gt30, iw30, ih30, ow30, oh30;
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
                     && Math.Abs(MainWindow.SmashBallGlowInnerThicknessV1783(1.0) - 6.325 * 0.575) < 0.001
                     && Math.Abs(MainWindow.SmashBallGlowInnerThicknessV1783(0.5) - 3.1625 * 0.575) < 0.001
                     && MainWindow.SmashBallGlowInnerThicknessV1783(1.0) < gt30
-                    // v1.7.101: regular rings green active / red inactive (white
+                    // v1.7.102: regular rings green active / red inactive (white
                     // ring reverted); whole ball glows white 85% only while active
                     && MainWindow.SmashBallGlowRingColorV17101(true).R == 0x22
                     && MainWindow.SmashBallGlowRingColorV17101(true).G == 0xC5
@@ -686,7 +686,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("30. smash ball glow geometry", false, ex.ToString()); }
 
-            // 31. v1.7.101: full-res URL upgrade for details main image
+            // 31. v1.7.102: full-res URL upgrade for details main image
             try
             {
                 bool ok31 = PopularGalleryV1763.FullResUrl("https://images.gamebanana.com/img/ss/mods/530-90_a.jpg") == "https://images.gamebanana.com/img/ss/mods/a.jpg"
@@ -698,7 +698,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("31. full-res image URL upgrade", false, ex.ToString()); }
 
-            // 32. v1.7.101: details/popular dialogs don't own taskbar slot; owner restore is safe
+            // 32. v1.7.102: details/popular dialogs don't own taskbar slot; owner restore is safe
             try
             {
                 var win32 = new MainWindow(true); win32.Show();
@@ -712,7 +712,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("32. details close owner restore", false, ex.ToString()); }
 
-            // 33. v1.7.101: kit SD-not-current-connection notice (pure)
+            // 33. v1.7.102: kit SD-not-current-connection notice (pure)
             try
             {
                 string nNone = KitSdNoticeV1769.Evaluate("", "", "", new string[0]);
@@ -730,7 +730,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("33. kit SD notice", false, ex.ToString()); }
 
-            // 34. v1.7.101: no separate Ultimate Latency in kit/catalog; Online Deluxe renamed in Optional
+            // 34. v1.7.102: no separate Ultimate Latency in kit/catalog; Online Deluxe renamed in Optional
             try
             {
                 var kit34 = SmashStarterKit.Definitions();
@@ -745,7 +745,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("34. ultimate latency removal", false, ex.ToString()); }
 
-            // 35. v1.7.101: kit rows get browser icon + Details (same helpers as Push Updates)
+            // 35. v1.7.102: kit rows get browser icon + Details (same helpers as Push Updates)
             try
             {
                 var all35 = StarterEssentials.Definitions().Concat(SmashStarterKit.Definitions()).ToList();
@@ -761,7 +761,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("35. kit row actions", false, ex.ToString()); }
 
-            // 36. v1.7.101: RAR extraction has no dead end (portable full 7-Zip) + tar.gz round-trip
+            // 36. v1.7.102: RAR extraction has no dead end (portable full 7-Zip) + tar.gz round-trip
             try
             {
                 string[] urls36 = ArchiveExtractV1761.Portable7ZipUrlsV1770();
@@ -805,7 +805,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("36. portable 7-Zip / tar.gz extract", false, ex.ToString()); }
 
-            // 37. v1.7.101: embedded SharpCompress loads + extracts tar.gz offline
+            // 37. v1.7.102: embedded SharpCompress loads + extracts tar.gz offline
             try
             {
                 string loadErr37;
@@ -843,7 +843,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("37. embedded SharpCompress", false, ex.ToString()); }
 
-            // 38. v1.7.101: main-list Revert button is clearly orange
+            // 38. v1.7.102: main-list Revert button is clearly orange
             try
             {
                 var win38 = new MainWindow(true);
@@ -861,7 +861,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("38. revert button orange", false, ex.ToString()); }
 
-            // 39. v1.7.101: longest heartbeat readout never clips
+            // 39. v1.7.102: longest heartbeat readout never clips
             try
             {
                 var win39 = new MainWindow(true);
@@ -879,7 +879,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("39. heartbeat longest readout wraps, no clip", false, ex.ToString()); }
 
-            // 40. v1.7.101: app version badge next to Update App, green/orange/neutral
+            // 40. v1.7.102: app version badge next to Update App, green/orange/neutral
             try
             {
                 var win40 = new MainWindow(true);
@@ -890,11 +890,11 @@ namespace SwitchAutoUpdater
                 int btnIdx40 = wrap40.Children.IndexOf(win40.AppUpdateButtonForTestV1766);
                 Func<Brush, string> hex40 = br => { var scb = br as SolidColorBrush; return scb == null ? "" : scb.Color.ToString(); };
                 string neutral40 = hex40(badge40.Foreground);
-                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.101 (up to date)", AppUpdateKnown = true, AppUpdateAvailable = false });
+                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.102 (up to date)", AppUpdateKnown = true, AppUpdateAvailable = false });
                 string green40 = hex40(badge40.Foreground);
-                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.101 (update v1.7.101 available)", AppUpdateKnown = true, AppUpdateAvailable = true });
+                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.102 (update v1.7.102 available)", AppUpdateKnown = true, AppUpdateAvailable = true });
                 string orange40 = hex40(badge40.Foreground);
-                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.101 (update check failed)", AppUpdateKnown = false, AppUpdateAvailable = false });
+                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.102 (update check failed)", AppUpdateKnown = false, AppUpdateAvailable = false });
                 string unknown40 = hex40(badge40.Foreground);
                 bool ok40 = border40 != null && badgeIdx40 >= 0 && btnIdx40 == badgeIdx40 + 1
                     && badge40.Text.StartsWith("App version:")
@@ -906,7 +906,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("40. app version badge", false, ex.ToString()); }
 
-            // 41. v1.7.101 regression: FW/SSBU badges + heartbeat survive reconnect.
+            // 41. v1.7.102 regression: FW/SSBU badges + heartbeat survive reconnect.
             // Bug: versions detected while the disconnected guard was up were stored
             // but discarded ("Not detected" stuck with SD connected) because the scan
             // applied badges before leaving the disconnected state.
@@ -954,7 +954,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("41. FW/SSBU badges + heartbeat after reconnect", false, ex.ToString()); }
 
-            // 42. v1.7.101: kit Check All per category + default all Recommended checked
+            // 42. v1.7.102: kit Check All per category + default all Recommended checked
             try
             {
                 foreach (bool smash42 in new[] { false, true })
@@ -992,7 +992,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("42. kit Check All + defaults", false, ex.ToString()); }
 
-            // 43. v1.7.101: SD warning confirm sentence + blue button -> green marked message
+            // 43. v1.7.102: SD warning confirm sentence + blue button -> green marked message
             try
             {
                 var dlg43 = new StarterDialog(null, () => null, l => { });
@@ -1021,7 +1021,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("43. kit SD warning confirm", false, ex.ToString()); }
 
-            // 44. v1.7.101: Details always opens visibly (origin-owned, loading state, no network needed)
+            // 44. v1.7.102: Details always opens visibly (origin-owned, loading state, no network needed)
             try
             {
                 var origin44 = new Window { Title = "Push origin", Width = 400, Height = 300 };
@@ -1039,7 +1039,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("44. details opens origin-owned", false, ex.ToString()); }
 
 
-            // 45. v1.7.101: Fix SD Archive Bits only in SD Card Options, not the utility toolbar.
+            // 45. v1.7.102: Fix SD Archive Bits only in SD Card Options, not the utility toolbar.
             // RCM Dongle (added by the same toolbar helper) must survive the removal.
             try
             {
@@ -1074,7 +1074,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("45. archive bits placement", false, ex.ToString()); }
 
 
-            // 46. v1.7.101: header top-left aligned with bullet connection status
+            // 46. v1.7.102: header top-left aligned with bullet connection status
             try
             {
                 var win46 = new MainWindow(true); win46.Show(); win46.UpdateLayout();
@@ -1099,7 +1099,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("46. header top alignment", false, ex.ToString()); }
 
 
-            // 47. v1.7.101: fighter slot card — toggle before Swap, ☰ menu top-right, disabled greyed
+            // 47. v1.7.102: fighter slot card — toggle before Swap, ☰ menu top-right, disabled greyed
             try
             {
                 var win47 = new MainWindow(true);
@@ -1128,7 +1128,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("47. fighter card v1780", false, ex.ToString()); }
 
-            // 48. v1.7.101: gallery view toggle, cards, disabled grey, checkmark
+            // 48. v1.7.102: gallery view toggle, cards, disabled grey, checkmark
             try
             {
                 var win48 = new MainWindow(true); win48.Show(); win48.UpdateLayout();
@@ -1139,7 +1139,7 @@ namespace SwitchAutoUpdater
                 };
                 win48.SetRowsForTest(rows48);
                 win48.SetGalleryModeForTestV1780(true);
-                win48.PumpGalleryForTestV1793(); win48.UpdateLayout();   // v1.7.101 chunk=1: pump dispatcher chunks
+                win48.PumpGalleryForTestV1793(); win48.UpdateLayout();   // v1.7.102 chunk=1: pump dispatcher chunks
                 var cards48 = FindAllV17101<Border>(win48).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 var infos48 = FindAllV17101<DockPanel>(win48).Where(d => Convert.ToString(d.Tag) == "GalleryCardInfoV1780").ToList();
                 bool ok48 = win48.GalleryModeForTestV1780 && win48.GalleryToggleTextForTestV1780.Contains("✓")
@@ -1155,7 +1155,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("48. gallery view", false, ex.ToString()); }
 
-            // 49. v1.7.101: mod menu — actions except Details, link-source when none, More Info tab
+            // 49. v1.7.102: mod menu — actions except Details, link-source when none, More Info tab
             try
             {
                 var win49 = new MainWindow(true);
@@ -1174,7 +1174,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("49. mod menu", false, ex.ToString()); }
 
-            // 50. v1.7.101: gallery pref persists without clobbering compact
+            // 50. v1.7.102: gallery pref persists without clobbering compact
             try
             {
                 string old50 = UiPrefsV166.OverridePathForTest;
@@ -1189,7 +1189,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("50. gallery pref", false, ex.ToString()); }
 
-            // 51. v1.7.101: unified app-update refresh + 30-min inactivity check
+            // 51. v1.7.102: unified app-update refresh + 30-min inactivity check
             try
             {
                 var win51 = new MainWindow(true);
@@ -1213,7 +1213,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("51. app-update refresh/inactivity", false, ex.ToString()); }
 
-            // 52. v1.7.101: auto-update on start tick box (default ON, persisted)
+            // 52. v1.7.102: auto-update on start tick box (default ON, persisted)
             try
             {
                 string old52 = UiPrefsV166.OverridePathForTest;
@@ -1245,7 +1245,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("52. auto-update on start", false, ex.ToString()); }
 
 
-            // 53. v1.7.101: gallery + menu button colors match main list; gallery menu top-right
+            // 53. v1.7.102: gallery + menu button colors match main list; gallery menu top-right
             try
             {
                 Func<Brush, string> hex53 = b => { var sc = b as SolidColorBrush; return sc == null ? "" : sc.Color.ToString(); };
@@ -1257,7 +1257,7 @@ namespace SwitchAutoUpdater
                 };
                 win53.SetRowsForTest(rows53);
                 win53.SetGalleryModeForTestV1780(true);
-                win53.PumpGalleryForTestV1793(); win53.UpdateLayout();   // v1.7.101 chunk=1
+                win53.PumpGalleryForTestV1793(); win53.UpdateLayout();   // v1.7.102 chunk=1
                 var gbtns53 = FindAllV17101<Button>(win53).ToList();
                 var upd53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Update");
                 var link53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Link Source…");
@@ -1290,7 +1290,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("53. gallery/menu colors + menu placement", false, ex.ToString()); }
 
 
-            // 54. v1.7.101: remote thumbnail fallback uses details-gallery source (cached, in-place)
+            // 54. v1.7.102: remote thumbnail fallback uses details-gallery source (cached, in-place)
             try
             {
                 var bmp54 = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, new byte[16], 8);
@@ -1309,7 +1309,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("54. remote thumbnail fallback", false, ex.ToString()); }
 
-            // 55. v1.7.101: Smash placeholder = grey faded Smash ball; non-Smash keeps hammer-ruler
+            // 55. v1.7.102: Smash placeholder = grey faded Smash ball; non-Smash keeps hammer-ruler
             try
             {
                 string missing55 = Path.Combine(tmp, "no_such_mod55");
@@ -1341,7 +1341,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("55. Smash-ball placeholder", false, ex.ToString()); }
 
 
-            // 56. v1.7.101: install-menu thumbnail gallery + orange slot-conflict notice + Fighter Slots button
+            // 56. v1.7.102: install-menu thumbnail gallery + orange slot-conflict notice + Fighter Slots button
             try
             {
                 var gal56 = InstallModFromLinkDialog.GalleryUrlsForInstallV1786(
@@ -1414,7 +1414,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("56. install gallery + slot conflict", false, ex.ToString()); }
 
 
-            // 57. v1.7.101: empty states outrank gallery mode (launch regression:
+            // 57. v1.7.102: empty states outrank gallery mode (launch regression:
             // persisted gallery collapsed the table host holding the overlay,
             // leaving only "No mods to show." even disconnected/connected).
             try
@@ -1469,7 +1469,7 @@ namespace SwitchAutoUpdater
                     && emptyTxt57().Contains("match your search/filter");
                 // Clear filter: gallery cards back, overlay stays hidden.
                 win57.ClearSearchForTest();
-                win57.PumpGalleryForTestV1793(); win57.UpdateLayout();   // v1.7.101 chunk=1
+                win57.PumpGalleryForTestV1793(); win57.UpdateLayout();   // v1.7.102 chunk=1
                 bool mods57 = !overlay57() && gallery57() && win57.GalleryCardCountForTestV1780 == 2;
                 check("57. empty states outrank gallery (disconnected/connected-empty/loading/filtered/mods)",
                     disc57 && conn57 && load57 && filt57 && mods57,
@@ -1480,7 +1480,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("57. empty states vs gallery", false, ex.ToString()); }
 
 
-            // 58. v1.7.101: gallery 4-squares icon centered + ~20% smaller
+            // 58. v1.7.102: gallery 4-squares icon centered + ~20% smaller
             // (was 14px with asymmetric margins overflowing cells -> shifted
             // down/right; now 11px, symmetric margins, center-aligned).
             try
@@ -1540,7 +1540,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("58. gallery icon centered/smaller", false, ex.ToString()); }
 
 
-            // 59. v1.7.101: startup sequence with persisted gallery ON.
+            // 59. v1.7.102: startup sequence with persisted gallery ON.
             // Launch disconnected -> connected/loading (rows still 0, this
             // consumed the old overlay transition) -> scan rows land via
             // SyncLiveView path -> gallery MUST show cards; toggle off/on.
@@ -1566,7 +1566,7 @@ namespace SwitchAutoUpdater
                     new ComponentRow { Component = "ModB59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModB59" },
                     new ComponentRow { Component = "ModC59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModC59" }
                 });
-                win59.PumpGalleryForTestV1793(); win59.UpdateLayout();   // v1.7.101 chunk=1
+                win59.PumpGalleryForTestV1793(); win59.UpdateLayout();   // v1.7.102 chunk=1
                 bool landed59 = win59.EmptyListStateForTestV1787 == "mods"
                     && win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
                     && win59.GalleryCardCountForTestV1780 == 3
@@ -1577,7 +1577,7 @@ namespace SwitchAutoUpdater
                     && win59.GalleryHostForTestV1787.Visibility == Visibility.Collapsed
                     && win59.VisibleRowCountForTest == 3;
                 win59.SetGalleryModeForTestV1780(true);
-                win59.PumpGalleryForTestV1793(); win59.UpdateLayout();   // v1.7.101 chunk=1
+                win59.PumpGalleryForTestV1793(); win59.UpdateLayout();   // v1.7.102 chunk=1
                 bool back59 = win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
                     && win59.GalleryCardCountForTestV1780 == 3;
                 check("59. startup persisted-gallery scan landing (launch/loading/landed/toggle)",
@@ -1590,7 +1590,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("59. startup persisted-gallery scan landing", false, ex.ToString()); }
 
-            // 60. v1.7.101: auto-update one restart - fresh re-check re-targets newer
+            // 60. v1.7.102: auto-update one restart - fresh re-check re-targets newer
             try
             {
                 Func<string, string, bool, string, AppReleaseInfo> mk60 = (tag, err60, avail60, zip60) =>
@@ -1609,25 +1609,25 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("60. auto-update freshest re-target", false, ex.ToString()); }
 
-            // 61. v1.7.101: auto-update loop guard + staged version verification
+            // 61. v1.7.102: auto-update loop guard + staged version verification
             try
             {
                 DateTime now61 = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
                 string recent61 = now61.AddHours(-1).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 string old61 = now61.AddHours(-25).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 bool guard61 =
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.101", recent61, "v1.7.101", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.7.101", recent61, "v1.7.101", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.101", recent61, "v1.7.102", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.101", old61, "v1.7.101", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.101", "garbage", "v1.7.101", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.7.101", now61);
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.102", recent61, "v1.7.102", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.7.102", recent61, "v1.7.102", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.102", recent61, "v1.7.102", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.102", old61, "v1.7.102", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.102", "garbage", "v1.7.102", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.7.102", now61);
                 bool ver61 =
-                    SelfUpdater.VersionMatchesTagV1792("1.7.101.0", "v1.7.101") &&
-                    SelfUpdater.VersionMatchesTagV1792("1.7.101", "1.7.101") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.7.101") &&
-                    !SelfUpdater.VersionMatchesTagV1792("", "v1.7.101") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.7.101.0", "");
+                    SelfUpdater.VersionMatchesTagV1792("1.7.102.0", "v1.7.102") &&
+                    SelfUpdater.VersionMatchesTagV1792("1.7.102", "1.7.102") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.7.102") &&
+                    !SelfUpdater.VersionMatchesTagV1792("", "v1.7.102") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.7.102.0", "");
                 // swap batch: rename trick + error log + exact PID + retries
                 string bat61 = SelfUpdater.WriteSwapBatch(4242, "C:\\tmp\\staged.exe", "C:\\app\\SwitchModsAutoUpdater.exe", "", "", "C:\\tmp\\stage", true);
                 string batText61 = File.ReadAllText(bat61);
@@ -1638,9 +1638,9 @@ namespace SwitchAutoUpdater
                 string pref61 = Path.Combine(Path.GetTempPath(), "sua_t61_" + Guid.NewGuid().ToString("N") + ".json");
                 string prevOverride61 = UiPrefsV166.OverridePathForTest;
                 UiPrefsV166.OverridePathForTest = pref61;
-                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.7.101";
+                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.7.102";
                 UiPrefsV166.AutoUpdateAttemptUtcV1792 = recent61;
-                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.7.101" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
+                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.7.102" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
                 UiPrefsV166.OverridePathForTest = prevOverride61;
                 try { File.Delete(pref61); } catch { }
                 check("61. auto-update loop guard + staged version verify + swap hardening", guard61 && ver61 && batch61 && prefOk61,
@@ -1648,7 +1648,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("61. auto-update loop guard", false, ex.ToString()); }
 
-            // 62. v1.7.101: gallery startup headroom - incremental chunks,
+            // 62. v1.7.102: gallery startup headroom - incremental chunks,
             // capped fetches, thumbnails viewport-first/last.
             try
             {
@@ -1667,7 +1667,7 @@ namespace SwitchAutoUpdater
                 bool thumbs62 = win62.PendingThumbsForTestV1793 > 0
                     && MainWindow.GalleryFetchCapV1793 == 3
                     && MainWindow.GalleryFetchMaxForTestV1793 <= MainWindow.GalleryFetchCapV1793;
-                // v1.7.101: refresh with the same rows reuses built cards
+                // v1.7.102: refresh with the same rows reuses built cards
                 // (append-only) instead of restarting from panel #1.
                 win62.RefreshGalleryV1780();
                 bool stale62 = win62.GalleryCardCountForTestV1780 == 30
@@ -1683,7 +1683,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("62. gallery incremental/viewport thumbs", false, ex.ToString()); }
 
-            // 63. v1.7.101: staged-version mismatch retries once with fresh
+            // 63. v1.7.102: staged-version mismatch retries once with fresh
             // no-cache assets; asset URLs cache-busted.
             try
             {
@@ -1694,8 +1694,8 @@ namespace SwitchAutoUpdater
                     && !SelfUpdater.ShouldRetryStagedMismatchV1795("Could not extract the downloaded release: bad zip", false)
                     && !SelfUpdater.ShouldRetryStagedMismatchV1795("", false)
                     && !SelfUpdater.ShouldRetryStagedMismatchV1795(null, false)
-                    && SelfUpdater.CacheBustAssetUrlV1795("https://github.com/twoonymice/SwitchModsAutoUpdater/releases/download/v1.7.101/SwitchModsAutoUpdater-share.zip", 12345)
-                        == "https://github.com/twoonymice/SwitchModsAutoUpdater/releases/download/v1.7.101/SwitchModsAutoUpdater-share.zip?nocache=12345"
+                    && SelfUpdater.CacheBustAssetUrlV1795("https://github.com/twoonymice/SwitchModsAutoUpdater/releases/download/v1.7.102/SwitchModsAutoUpdater-share.zip", 12345)
+                        == "https://github.com/twoonymice/SwitchModsAutoUpdater/releases/download/v1.7.102/SwitchModsAutoUpdater-share.zip?nocache=12345"
                     && SelfUpdater.CacheBustAssetUrlV1795("https://x/y.exe?token=1", 99) == "https://x/y.exe?token=1&nocache=99"
                     && SelfUpdater.CacheBustAssetUrlV1795("", 99) == "";
                 check("63. staged mismatch retry-once decision + asset cache-bust", ok63,
@@ -1703,7 +1703,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("63. staged mismatch retry/cache-bust", false, ex.ToString()); }
 
-            // 64. v1.7.101: gallery panels load one by one like the regular
+            // 64. v1.7.102: gallery panels load one by one like the regular
             // list; Smash placeholder gaps 100% transparent, ball 40%.
             try
             {
@@ -1729,7 +1729,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("64. gallery one-by-one/Smash transparency", false, ex.ToString()); }
 
 
-            // 65. v1.7.101: Compact shrinks gallery panels (list tightening
+            // 65. v1.7.102: Compact shrinks gallery panels (list tightening
             // kept); Details toggle next to Gallery shows/hides the extra
             // detail columns in regular list view, persisted, default on.
             try
@@ -1767,7 +1767,7 @@ namespace SwitchAutoUpdater
                 var parent65 = galT65 != null ? VisualTreeHelper.GetParent(galT65) as StackPanel : null;
                 bool adjacent65 = parent65 != null && detT65 != null
                     && parent65.Children.IndexOf(detT65) == parent65.Children.IndexOf(galT65) + 1;
-                // v1.7.101: Gallery-on above turned Details off (exclusive
+                // v1.7.102: Gallery-on above turned Details off (exclusive
                 // List Views); turning Details on switches back to list.
                 bool exclusive65 = !win65.ListDetailsModeForTestV1797 && !win65.GalleryModeForTestV1780;
                 win65.SetListDetailsModeForTestV1797(true, false); win65.UpdateLayout();
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("65. compact gallery/Details toggle", false, ex.ToString()); }
 
 
-            // 66. v1.7.101: startup update gate (check first, mods gated <=5s)
+            // 66. v1.7.102: startup update gate (check first, mods gated <=5s)
             try
             {
                 bool pure66 =
@@ -1824,7 +1824,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("66. startup update gate", false, ex.ToString()); }
 
-            // 67. v1.7.101: exclusive List Views (Gallery xor Details,
+            // 67. v1.7.102: exclusive List Views (Gallery xor Details,
             // "List View:" label before Gallery) + search/filter opacity -50%.
             try
             {
@@ -1881,7 +1881,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("67. exclusive List Views/opacity", false, ex.ToString()); }
 
 
-            // 68. v1.7.101: gallery append-only during streaming - list
+            // 68. v1.7.102: gallery append-only during streaming - list
             // updates reuse built panels, only new rows append one by
             // one, only changed rows rebuild, removed rows drop out.
             try
@@ -1947,7 +1947,7 @@ namespace SwitchAutoUpdater
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
         }
-        // v1.7.101: gaps/background alpha 0, ball alpha 255, grey (r==g==b).
+        // v1.7.102: gaps/background alpha 0, ball alpha 255, grey (r==g==b).
         static bool SmashBallAlphaKeyOkV1796()
         {
             var img = ModThumbnailsV161.SmashBallGreyImageV1794();

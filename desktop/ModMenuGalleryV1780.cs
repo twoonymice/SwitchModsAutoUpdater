@@ -220,13 +220,36 @@ namespace SwitchAutoUpdater
             });
         }
 
+        // v1.7.102 (Eric): non-square thumbnails biased left in the square
+        // box. Center by default and let the box widen with the image
+        // aspect, up to 16:9 (wider images center-crop symmetrically).
+        internal static Size ThumbBoxSizeV17102(double aspect, double baseH, double maxW)
+        {
+            if (aspect <= 1.0 || double.IsNaN(aspect) || double.IsInfinity(aspect))
+                return new Size(baseH, baseH);
+            double capped = Math.Min(aspect, 16.0 / 9.0);
+            double w = Math.Min(maxW, baseH * capped);
+            return new Size(w, w / capped);
+        }
+        internal static void AdaptThumbBoxV17102(Border thumb, BitmapSource bmp)
+        {
+            if (thumb == null || bmp == null || bmp.PixelHeight <= 0) return;
+            double baseH = thumb.MinHeight > 0 ? thumb.MinHeight : thumb.Height;
+            if (double.IsNaN(baseH) || baseH <= 0) baseH = 104;
+            double maxW = baseH <= 72 ? 128 : 168;   // compact / normal+menu
+            var size = ThumbBoxSizeV17102((double)bmp.PixelWidth / bmp.PixelHeight, baseH, maxW);
+            thumb.Width = size.Width; thumb.Height = size.Height;
+            thumb.Clip = new RectangleGeometry(new Rect(0, 0, size.Width, size.Height), 6, 6);
+        }
+
         internal static bool SetThumbImageV1784(Border thumb, BitmapSource bmp)
         {
             if (thumb == null || bmp == null) return false;
             var g = thumb.Child as Grid;
             if (g == null) { g = new Grid(); thumb.Child = g; }
             g.Children.Clear();
-            g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, Tag = "RemoteThumbImageV1784" });
+            g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "RemoteThumbImageV1784" });
+            AdaptThumbBoxV17102(thumb, bmp);
             string tag = Convert.ToString(thumb.Tag);
             thumb.Tag = tag.EndsWith(":fallback", StringComparison.Ordinal)
                 ? tag.Substring(0, tag.Length - ":fallback".Length) + ":image" : tag + ":image";
@@ -331,6 +354,8 @@ namespace SwitchAutoUpdater
             var head = new DockPanel();
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
             var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash);   // v1.7.85 Smash-ball placeholder for Smash mods
+            thumb.MinHeight = 96;
+            AdaptThumbBoxV17102(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             DockPanel.SetDock(thumb, Dock.Left);
@@ -987,6 +1012,8 @@ namespace SwitchAutoUpdater
             var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash);   // v1.7.85
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
+            thumb.MinHeight = compact ? 72 : 104;   // v1.7.102 base for 16:9 adapt
+            AdaptThumbBoxV17102(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(thumb, Dock.Left);
             info.Children.Add(thumb);

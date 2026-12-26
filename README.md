@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.102
+
+- **Gallery thumbnails centered, wider images supported**: mod thumbnails in gallery view no longer bias toward the left when the image isn't square. Images are centered by default and the thumbnail box widens with the image aspect up to 16:9 (wider images center-crop symmetrically); square/tall images keep the square box.
+
 ## What's new in v1.7.101
 
 - **Whole Smash Ball glows white while active**: the regular glow rings around the header Smash Ball are back to green while the heartbeat/connection is active and red while inactive, and now the whole Smash Ball itself glows white at 85% opacity (pulsing, clipped to the ball) while active. While inactive there is no white glow, just the red rings.
