@@ -541,7 +541,12 @@ namespace SwitchAutoUpdater
                 string browserUrl = rowForItem != null ? BrowserLinks.UrlFor(rowForItem) : (it.Repo.Length > 0 ? "https://github.com/" + it.Repo : "");
                 if (browserUrl.Length > 0)
                 {
-                    var linkBtn = new Button { Content = "↗", Width = 22, Height = 20, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(0), FontSize = 12, ToolTip = "Open in browser: " + browserUrl, Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)), VerticalAlignment = VerticalAlignment.Center };
+                    // v1.7.38: same external-link icon as the mod list (box + arrow Path, #94A3B8).
+                    var extPath = new System.Windows.Shapes.Path { Stroke = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)), StrokeThickness = 2.2, StrokeStartLineCap = System.Windows.Media.PenLineCap.Round, StrokeEndLineCap = System.Windows.Media.PenLineCap.Round, StrokeLineJoin = System.Windows.Media.PenLineJoin.Round, Data = System.Windows.Media.Geometry.Parse("M18,13 V19 A2,2 0 0 1 16,21 H5 A2,2 0 0 1 3,19 V8 A2,2 0 0 1 5,6 H11 M15,3 H21 V9 M10,14 L21,3") };
+                    var extCanvas = new Canvas { Width = 24, Height = 24 }; extCanvas.Children.Add(extPath);
+                    var linkBtn = new Button { Content = new Viewbox { Width = 13, Height = 13, Child = extCanvas }, Width = 16, Height = 18, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(0), ToolTip = "Open in browser: " + browserUrl, Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+                    linkBtn.MouseEnter += (s2, e2) => extPath.Stroke = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
+                    linkBtn.MouseLeave += (s2, e2) => extPath.Stroke = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
                     string urlCap = browserUrl;
                     linkBtn.Click += (s2, e2) => BrowserLinks.Open(urlCap);
                     nameRow.Children.Add(linkBtn);

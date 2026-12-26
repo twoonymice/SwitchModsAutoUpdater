@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.38
+
+- Push Updates browser icon now matches the mod list's external-link icon exactly.
+
 ## What's new in v1.7.37
 
 - Central SD write gate: starting a second write (push, revert, Starter install, backup restore, toggle) while one is running is refused with a visible warning naming the running write, instead of silently overlapping. (v1.7.36's modeless menus ship here too; its build failed on a typo.)
