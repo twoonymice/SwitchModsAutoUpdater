@@ -89,6 +89,11 @@ namespace SwitchAutoUpdater
         ComboBox statusFilterBox;
         Border compactToggle;
         TextBlock compactToggleText;
+        Border detailsToggleV1797;
+        TextBlock detailsToggleTextV1797;
+        bool listDetailsModeV1797 = true;   // v1.7.97
+        DataGridColumn updateTypeColV1797;
+        DataGridColumn compatColV1797;
         string searchQuery = "";
         string statusFilter = RowSearch.All;
         bool compactMode = false;
@@ -108,10 +113,9 @@ namespace SwitchAutoUpdater
 
         static void SaveCompactPref(bool on)
         {
-            try { string arcKey = ArcProfilePrefsV1420.Load();   // v1.4.20: keep the saved ARCropolis profile/workspace choice
-                string arcJson = ArcProfilePrefsV1420.EscapeForJsonV1420(arcKey);
-                bool gal = UiPrefsV166.GalleryViewV1780;
-                File.WriteAllText(CompactPrefPath, "{\r\n  \"compact_mode\": " + (on ? "true" : "false") + ",\r\n  \"gallery_view\": " + (gal ? "true" : "false") + (arcKey.Length > 0 ? ",\r\n  \"arc_profile_workspace\": \"" + arcJson + "\"" : "") + "\r\n}\r\n", new UTF8Encoding(false)); }
+            // v1.7.97: upsert only compact_mode so gallery/details/auto-update
+            // and ARCropolis keys in ui_prefs.json are never clobbered.
+            try { UiPrefsV166.CompactRowDensity = on; }
             catch { }
         }
 
@@ -127,11 +131,12 @@ namespace SwitchAutoUpdater
             compactToggle = new Border
             {
                 Child = compactToggleText, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 3, 11, 3),
-                Background = Panel2, Cursor = Cursors.Hand, ToolTip = "Compact Mode: tighter rows, smaller text and buttons so more mods fit on screen."
+                Background = Panel2, Cursor = Cursors.Hand, ToolTip = "Compact Mode: tighter rows in list view and smaller panels in gallery view, so more mods fit on screen."
             };
             compactToggle.MouseLeftButtonUp += (s, e) => SetCompactMode(!compactMode, true);
             right.Children.Add(compactToggle);
             right.Children.Add(BuildGalleryToggleV1780());   // v1.7.80: gallery view next to Compact
+            right.Children.Add(BuildDetailsToggleV1797());   // v1.7.97: Details next to Gallery (regular list view)
             DockPanel.SetDock(right, Dock.Right);
             dp.Children.Add(right);
 
@@ -344,6 +349,39 @@ namespace SwitchAutoUpdater
             ApplyRowFilter();
         }
 
+        // ---------------- Details toggle (regular list view) ----------------
+        Border BuildDetailsToggleV1797()
+        {
+            detailsToggleTextV1797 = new TextBlock { Text = "Details", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Tag = "DetailsToggleTextV1797" };
+            detailsToggleV1797 = new Border
+            {
+                Child = detailsToggleTextV1797, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 3, 11, 3),
+                Margin = new Thickness(8, 0, 0, 0), Background = Panel2, Cursor = Cursors.Hand, Tag = "DetailsToggleV1797",
+                ToolTip = "Details: show or hide the extra detail columns in regular list view (Update Type, Online Risk / Wi-Fi Safe, Conflicts, Compatibility)."
+            };
+            detailsToggleV1797.MouseLeftButtonUp += (s, e) => SetListDetailsModeV1797(!listDetailsModeV1797, true);
+            return detailsToggleV1797;
+        }
+
+        void SetListDetailsModeV1797(bool on, bool save)
+        {
+            listDetailsModeV1797 = on;
+            if (detailsToggleV1797 != null)
+            {
+                detailsToggleV1797.Background = on ? Accent : Panel2;
+                detailsToggleTextV1797.Foreground = on ? Brushes.White : Fg;
+                detailsToggleTextV1797.Text = on ? "Details \u2713" : "Details";
+            }
+            var vis = on ? Visibility.Visible : Visibility.Collapsed;
+            if (updateTypeColV1797 != null) updateTypeColV1797.Visibility = vis;
+            if (safetyCol != null) safetyCol.Visibility = vis;
+            if (compatColV1797 != null) compatColV1797.Visibility = vis;
+            // Conflicts is Smash-only even when Details is on.
+            if (conflictsCol != null) conflictsCol.Visibility = on && activePage == AppPage.Smash ? Visibility.Visible : Visibility.Collapsed;
+            if (save) UiPrefsV166.ListDetailsV1797 = on;
+            try { Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth)); } catch { }
+        }
+
         // ---------------- Compact Mode ----------------
         void SetCompactMode(bool on, bool save)
         {
@@ -368,6 +406,10 @@ namespace SwitchAutoUpdater
                 compactToggleText.Text = on ? "Compact ✓" : "Compact";
             }
             if (save) SaveCompactPref(on);
+            // v1.7.97: Compact also shrinks gallery panels (see
+            // BuildGalleryCardV1780); rebuild so it applies immediately.
+            // Regular-list tightening above is unchanged.
+            if (galleryModeV1780) RefreshGalleryV1780();
         }
 
         // ---------------- test hooks ----------------
@@ -400,6 +442,28 @@ namespace SwitchAutoUpdater
         public string StatusFilterForTest { get { return statusFilter; } }
         public bool SearchBarPresentForTest { get { return searchBar != null && searchBar.Parent != null && DockPanel.GetDock(searchBar) == Dock.Top; } }
         public void SetCompactModeForTest(bool on) { SetCompactMode(on, false); }
+        public bool ListDetailsModeForTestV1797 { get { return listDetailsModeV1797; } }
+        public string DetailsToggleTextForTestV1797 { get { return detailsToggleTextV1797 != null ? detailsToggleTextV1797.Text : ""; } }
+        public void SetListDetailsModeForTestV1797(bool on, bool save) { SetListDetailsModeV1797(on, save); }
+        public bool DetailsColumnsVisibleForTestV1797
+        {
+            get
+            {
+                return updateTypeColV1797 != null && updateTypeColV1797.Visibility == Visibility.Visible
+                    && safetyCol != null && safetyCol.Visibility == Visibility.Visible
+                    && compatColV1797 != null && compatColV1797.Visibility == Visibility.Visible;
+            }
+        }
+        public bool DetailsColumnsCollapsedForTestV1797
+        {
+            get
+            {
+                return updateTypeColV1797 != null && updateTypeColV1797.Visibility == Visibility.Collapsed
+                    && safetyCol != null && safetyCol.Visibility == Visibility.Collapsed
+                    && compatColV1797 != null && compatColV1797.Visibility == Visibility.Collapsed
+                    && conflictsCol != null && conflictsCol.Visibility == Visibility.Collapsed;
+            }
+        }
         public bool CompactModeForTest { get { return compactMode; } }
         public double RowHeightForTest { get { return grid.RowHeight; } }
         public int AllRowCountForTest { get { return allRows.Count; } }

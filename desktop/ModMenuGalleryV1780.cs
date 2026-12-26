@@ -770,17 +770,21 @@ namespace SwitchAutoUpdater
         Border BuildGalleryCardV1780(ComponentRow r, int seq)
         {
             bool disabled = r.IsDisabledState;
+            // v1.7.97 (Eric): Compact shrinks gallery panels too, so more
+            // fit on screen; regular-list compact tightening is unchanged.
+            bool compact = compactMode;
             var card = new Border
             {
-                Width = 356, Height = 178, Margin = new Thickness(4), Padding = new Thickness(10),
-                CornerRadius = new CornerRadius(10), Tag = "GalleryCardV1780",
+                Width = compact ? 272 : 356, Height = compact ? 132 : 178,
+                Margin = new Thickness(compact ? 3 : 4), Padding = new Thickness(compact ? 7 : 10),
+                CornerRadius = new CornerRadius(compact ? 8 : 10), Tag = "GalleryCardV1780",
                 Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x1C, 0x22, 0x30)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1)
             };
             var dock = new DockPanel();
 
             // Buttons stay fully opaque/clickable even when the mod is disabled.
-            var btns = new WrapPanel { Tag = "GalleryCardActionsV1780", Margin = new Thickness(0, 6, 0, 0) };
+            var btns = new WrapPanel { Tag = "GalleryCardActionsV1780", Margin = new Thickness(0, compact ? 4 : 6, 0, 0) };
             var rr = r;
             if (rr.ShowLinkSource)
                 btns.Children.Add(MenuBtnV1784("Link Source…", () => OpenLinkSourceFor(rr), "link"));
@@ -797,13 +801,19 @@ namespace SwitchAutoUpdater
             string url = SourceUrlV1780(rr);
             if (url.Length > 0)
                 btns.Children.Add(EssentialsSourceV171.MakeBrowserIcon(url, rr.Component));
+            if (compact)
+                foreach (UIElement el in btns.Children)
+                {
+                    var cb = el as Button;
+                    if (cb != null) { cb.FontSize = 10.5; cb.Padding = new Thickness(6, 2, 6, 2); cb.Margin = new Thickness(0, 0, 4, 4); }
+                }
             DockPanel.SetDock(btns, Dock.Bottom);
             dock.Children.Add(btns);
 
             // Info area greys out when disabled.
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
-            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, 104, 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash);   // v1.7.85
+            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash);   // v1.7.85
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.VerticalAlignment = VerticalAlignment.Top;
@@ -811,17 +821,17 @@ namespace SwitchAutoUpdater
             info.Children.Add(thumb);
             RegisterPendingThumbV1793(thumb, card, url, seq);   // v1.7.93: viewport-first, loads last
 
-            var text = new StackPanel { Margin = new Thickness(8, 0, 30, 0) };   // v1.7.84: room for top-right menu button
-            var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), 13.5, Brushes.White, true);
-            name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 36;
+            var text = new StackPanel { Margin = new Thickness(compact ? 6 : 8, 0, compact ? 26 : 30, 0) };   // v1.7.84: room for top-right menu button
+            var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), compact ? 12 : 13.5, Brushes.White, true);
+            name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = compact ? 30 : 36;
             text.Children.Add(name);
-            text.Children.Add(TxtV1780(rr.Installed + "  →  " + rr.Latest, 11.5, Muted, false));
-            text.Children.Add(TxtV1780(rr.Status, 11.5,
+            text.Children.Add(TxtV1780(rr.Installed + "  →  " + rr.Latest, compact ? 10.5 : 11.5, Muted, false));
+            text.Children.Add(TxtV1780(rr.Status, compact ? 10.5 : 11.5,
                 rr.StatusKind == "update" ? new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D))
                 : rr.StatusKind == "ok" ? new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)) : Muted, true));
-            var desc = TxtV1780(ShortDescriptionV1780(rr), 11.5, Fg, false);
+            var desc = TxtV1780(ShortDescriptionV1780(rr), compact ? 10.5 : 11.5, Fg, false);
             desc.Tag = "GalleryDescriptionV1780";
-            desc.MaxHeight = 52; desc.TextTrimming = TextTrimming.CharacterEllipsis;
+            desc.MaxHeight = compact ? 34 : 52; desc.TextTrimming = TextTrimming.CharacterEllipsis;
             text.Children.Add(desc);
             info.Children.Add(text);
             dock.Children.Add(info);
@@ -834,8 +844,8 @@ namespace SwitchAutoUpdater
             menuBtn.HorizontalAlignment = HorizontalAlignment.Right;
             menuBtn.VerticalAlignment = VerticalAlignment.Top;
             menuBtn.Margin = new Thickness(0);
-            menuBtn.Padding = new Thickness(7, 1, 7, 1);
-            menuBtn.FontSize = 12;
+            menuBtn.Padding = compact ? new Thickness(5, 0, 5, 0) : new Thickness(7, 1, 7, 1);
+            menuBtn.FontSize = compact ? 11 : 12;
             menuBtn.MinWidth = 0;
             var cardOverlay = new Grid();
             cardOverlay.Children.Add(dock);

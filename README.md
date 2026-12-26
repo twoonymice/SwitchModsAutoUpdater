@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.97
+
+- **Compact now shrinks gallery panels too**: with **Compact** on, gallery panels are smaller (thumbnail, text and buttons included) so more fit on screen. Compact's regular-list tightening (tighter rows, smaller text) is unchanged, and toggling it applies immediately in either view.
+- New **Details** toggle next to **Gallery**: shows or hides the extra detail columns in regular list view (**Update Type**, **Online Risk / Wi-Fi Safe**, **Conflicts** on the Smash page, **Compatibility**), with a checkmark when on. On by default and remembered.
+
 ## What's new in v1.7.96
 
 - **Smash ball placeholder transparency**: the cross gaps are now 100% transparent and the rest of the ball is 40% transparent.
