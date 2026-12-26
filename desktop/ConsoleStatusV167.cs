@@ -21,6 +21,8 @@ namespace SwitchAutoUpdater
         Border consoleSmashBallBorderV168;   // v1.6.8: same glow tracing the Smash Ball on the Smash Mods page
         Border consoleSmashBallInnerBorderV1783;   // v1.7.83: brighter inner accent ring (inner side 15% thicker)
         System.Windows.Shapes.Ellipse consoleSmashBallWhiteGlowV17101;   // v1.7.101: whole-ball white glow while active
+        Image consoleSmashBallArtV17117;   // v1.7.117: ball art overlay, 70% effective opacity while glowing
+        public Image ConsoleSmashBallArtForTestV17117 { get { return consoleSmashBallArtV17117; } }
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
         public Border ConsoleSmashBallInnerBorderForTestV1783 { get { return consoleSmashBallInnerBorderV1783; } }
         public System.Windows.Shapes.Ellipse ConsoleSmashBallWhiteGlowForTestV17101 { get { return consoleSmashBallWhiteGlowV17101; } }
@@ -144,7 +146,7 @@ namespace SwitchAutoUpdater
         }
         // Ten taps inside a short window flip the latch; slower taps expire.
         public const int BallTapCountV17105 = 10;
-        public const long BallTapWindowMsV17105 = 3000;
+        public const long BallTapWindowMsV17105 = 5000;   // v1.7.117: 3s was too tight to land 10 clicks
         public static bool BallTapSequenceV17105(List<long> times, long nowMs)
         {
             if (times == null) return false;
@@ -164,19 +166,42 @@ namespace SwitchAutoUpdater
             double dx = (x - cx) / rx, dy = (y - cy) / ry;
             return dx * dx + dy * dy <= 1.0;
         }
-        static bool IsBlankTapSourceV17105(object source)
+        // v1.7.117 (Eric): 10-click toggle was not working - the ball area is
+        // mostly covered by gallery panels / list rows, which the old blank
+        // check rejected, and the exact ellipse was hard to hit. Hit area is
+        // now the ball bounding box padded 15%, and panel/row/text clicks
+        // count; only real controls (buttons, inputs, sliders, menus) don't,
+        // so repeated clicking never fires an action.
+        public static bool PointInSmashBallHitV17117(double x, double y, double scale, double ox, double oy)
+        {
+            if (scale <= 0) return false;
+            double padX = (SmashBallRV168 - SmashBallLV168) * 0.15 * scale;
+            double padY = (SmashBallBV168 - SmashBallTV168) * 0.15 * scale;
+            return x >= ox + SmashBallLV168 * scale - padX && x <= ox + SmashBallRV168 * scale + padX
+                && y >= oy + SmashBallTV168 * scale - padY && y <= oy + SmashBallBV168 * scale + padY;
+        }
+        public static bool IsBlankTapSourceV17117(object source)
         {
             var d = source as DependencyObject;
             while (d != null)
             {
                 if (d is ButtonBase || d is TextBoxBase || d is PasswordBox || d is ComboBox
-                    || d is Slider || d is ScrollBar || d is MenuItem || d is ListBoxItem
-                    || d is DataGridCell || d is DataGridRow || d is DataGridColumnHeader)
+                    || d is Slider || d is ScrollBar || d is MenuItem)
                     return false;
                 if (!(d is Visual)) return true;
                 d = VisualTreeHelper.GetParent(d);
             }
             return true;
+        }
+        // v1.7.117 (Eric): while the whole ball glows white, the background
+        // Smash ball itself sits at 70% opacity (off by default until the
+        // latch is triggered or the heartbeat reads green/connected).
+        public const double SmashBallBgGlowOpacityV17117 = 0.70;
+        public static double SmashBallArtOverlayOpacityV17117(double bgOpacity)
+        {
+            if (bgOpacity >= SmashBallBgGlowOpacityV17117) return 0;
+            if (bgOpacity < 0) bgOpacity = 0;
+            return (SmashBallBgGlowOpacityV17117 - bgOpacity) / (1.0 - bgOpacity);
         }
         public bool RegisterBallTapForTestV17105(long nowMs)
         {
@@ -191,11 +216,11 @@ namespace SwitchAutoUpdater
             try
             {
                 if (activePage != AppPage.Smash || consoleStatusOverlayV167 == null) return;
-                if (!IsBlankTapSourceV17105(e.OriginalSource)) return;
+                if (!IsBlankTapSourceV17117(e.OriginalSource)) return;
                 Point p = e.GetPosition(consoleStatusOverlayV167);
                 double scale, ox, oy;
                 GetConsoleBgMappingV169(out scale, out ox, out oy);
-                if (!PointInSmashBallV17105(p.X, p.Y, scale, ox, oy)) return;
+                if (!PointInSmashBallHitV17117(p.X, p.Y, scale, ox, oy)) return;
                 RegisterBallTapForTestV17105(Environment.TickCount);
             }
             catch { }
@@ -287,7 +312,24 @@ namespace SwitchAutoUpdater
                             new ImageBrush(ballMask) { Stretch = Stretch.Fill };
                 }
                 catch { }
+                // v1.7.117: ball-art overlay (alpha-keyed pieces, gaps clear)
+                // shown only while glowing, lifting the background ball to
+                // 70% effective opacity over the dimmed artwork.
+                try
+                {
+                    var ballArt = ModThumbnailsV161.SmashBallGreyImageV1794();
+                    if (ballArt != null)
+                        consoleSmashBallArtV17117 = new Image
+                        {
+                            Tag = "ConsoleSmashBallArtV17117", Source = ballArt, Stretch = Stretch.Fill,
+                            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                            IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+                            Opacity = SmashBallArtOverlayOpacityV17117(UiPrefsV166.BgArtworkOpacity)
+                        };
+                }
+                catch { }
                 consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
+                if (consoleSmashBallArtV17117 != null) consoleStatusOverlayV167.Children.Add(consoleSmashBallArtV17117);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallWhiteGlowV17101);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallInnerBorderV1783);
@@ -430,6 +472,13 @@ namespace SwitchAutoUpdater
                         consoleSmashBallWhiteGlowV17101.Height = bh;
                         consoleSmashBallWhiteGlowV17101.Clip = SmashBallWhiteGlowClipV17106(bw, bh);
                     }
+                    if (consoleSmashBallArtV17117 != null)
+                    {
+                        consoleSmashBallArtV17117.Margin = new Thickness(ox + SmashBallLV168 * scale, oy + SmashBallTV168 * scale, 0, 0);
+                        consoleSmashBallArtV17117.Width = bw;
+                        consoleSmashBallArtV17117.Height = bh;
+                        consoleSmashBallArtV17117.Clip = SmashBallWhiteGlowClipV17106(bw, bh);
+                    }
                 }
             }
             catch { }
@@ -464,8 +513,14 @@ namespace SwitchAutoUpdater
                     if (ids != null) { ids.Color = SmashBallGlowRingColorV17101(connected); ids.Opacity = 0.9; }
                 }
                 // v1.7.101: the whole ball glows white only while active (Smash page).
+                bool ballGlowingV17117 = SmashBallWhiteGlowVisibleV17105(connected, smash, ballGlowLatchV17105);
                 if (consoleSmashBallWhiteGlowV17101 != null)
-                    consoleSmashBallWhiteGlowV17101.Visibility = SmashBallWhiteGlowVisibleV17105(connected, smash, ballGlowLatchV17105) ? Visibility.Visible : Visibility.Collapsed;
+                    consoleSmashBallWhiteGlowV17101.Visibility = ballGlowingV17117 ? Visibility.Visible : Visibility.Collapsed;
+                if (consoleSmashBallArtV17117 != null)
+                {
+                    consoleSmashBallArtV17117.Opacity = SmashBallArtOverlayOpacityV17117(UiPrefsV166.BgArtworkOpacity);
+                    consoleSmashBallArtV17117.Visibility = ballGlowingV17117 ? Visibility.Visible : Visibility.Collapsed;
+                }
                 consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;   // v1.6.9
                 // Switch Mods page: Switch screen border. Smash Mods page: Smash Ball perimeter.
                 consoleStatusOverlayV167.Visibility = Visibility.Visible;

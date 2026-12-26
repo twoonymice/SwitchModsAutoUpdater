@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.117
+
+- A small hidden surprise, easier to trigger.
+- While the Smash Ball glows, the background ball itself is brighter (70% opacity); it stays off until triggered or the heartbeat reads green.
+
 ## What's new in v1.7.116
 
 - **Compact gallery panels narrowed by 18px** (272px → 254px, from the right edge): with the full button set (Update / Disable / Revert / Uninstall + browser icon) the top-right ☰ button's right edge now aligns with the browser icon's right edge. The narrower width applies to every compact panel, including ones without the complete set of buttons.
