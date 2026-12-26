@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.98.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.98.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.99.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.99.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1799" || args[0] == "--selftest-v1799" || args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1798.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1799.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.98";
+        public const string AppVersion = "1.7.99";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1725,18 +1725,47 @@ namespace SwitchAutoUpdater
             return vb;
         }
 
-        // Button label shows the page it switches TO: on the Switch page -> Smash icon + "Smash Mods →".
+        // v1.7.99 (Eric): larger, more prominent page-switcher arrow.
+        // Thick drawn arrow 24x16 - same height as the 16px page icon,
+        // so it fits the button with no height/size changes elsewhere
+        // (the old 12px text glyph was barely visible).
+        static FrameworkElement MakePageSwitchArrowV1799(bool right)
+        {
+            var pts = right
+                ? new[] { new Point(0, 5.5), new Point(13, 5.5), new Point(13, 0), new Point(24, 8), new Point(13, 16), new Point(13, 10.5), new Point(0, 10.5) }
+                : new[] { new Point(24, 5.5), new Point(11, 5.5), new Point(11, 0), new Point(0, 8), new Point(11, 16), new Point(11, 10.5), new Point(24, 10.5) };
+            var fig = new PathFigure { StartPoint = pts[0], IsClosed = true };
+            for (int i = 1; i < pts.Length; i++) fig.Segments.Add(new LineSegment(pts[i], true));
+            var geo = new PathGeometry(); geo.Figures.Add(fig); geo.Freeze();
+            return new System.Windows.Shapes.Path
+            {
+                Data = geo, Fill = Brushes.White, Width = 24, Height = 16,
+                Stretch = Stretch.None, SnapsToDevicePixels = true,
+                VerticalAlignment = VerticalAlignment.Center, Tag = "PageSwitchArrowV1799"
+            };
+        }
+
+        // Button label shows the page it switches TO: on the Switch page -> Smash icon + "Smash Mods" + arrow.
         object MakePageSwitchContent(bool currentlySmash)
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon;
             string text;
-            if (currentlySmash) { icon = MakeHandheldIcon(); text = "Switch to Switch Mods"; sp.Children.Add(new TextBlock { Text = "←", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) }); }
+            if (currentlySmash)
+            {
+                icon = MakeHandheldIcon(); text = "Switch to Switch Mods";
+                var arrowL = MakePageSwitchArrowV1799(false); arrowL.Margin = new Thickness(0, 0, 6, 0);
+                sp.Children.Add(arrowL);
+            }
             else { icon = MakeImpactSparkIcon(); text = "Switch to Smash Mods"; }
             icon.Margin = new Thickness(0, 0, 6, 0);
             sp.Children.Add(icon);
             sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-            if (!currentlySmash) sp.Children.Add(new TextBlock { Text = "→", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 0) });
+            if (!currentlySmash)
+            {
+                var arrowR = MakePageSwitchArrowV1799(true); arrowR.Margin = new Thickness(6, 0, 0, 0);
+                sp.Children.Add(arrowR);
+            }
             return sp;
         }
 
