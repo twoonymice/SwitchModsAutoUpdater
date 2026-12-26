@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.72
+
+- The per-mod Revert button in the main list is now clearly orange.
+- The Smash heartbeat status in the header wraps instead of ever being cut off, whatever it reads.
+- Header statuses show fuller information again: Smash heartbeat, Switch firmware, SSBU version, last checked, last pinged, sources, app version and last scanned (with item count) — wrapping, never cut off.
+- Embedded offline extraction now also embeds its System.Memory/Buffers/Unsafe dependencies, so .rar extraction works with no installs or downloads.
+
 ## What's new in v1.7.71
 
 - Archive extraction is now fully offline and lighter: SharpCompress (MIT, pure C#) is embedded in the exe, so .rar/.7z/.tar/.gz/.bz2/.xz extract with no installs and no downloads. Installed 7-Zip is still used as a fallback if present.

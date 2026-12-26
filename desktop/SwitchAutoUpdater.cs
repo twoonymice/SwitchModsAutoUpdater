@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.71.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.71.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.72.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.72.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1771" || args[0] == "--selftest-v1771"
+            if (args.Length >= 2 && (args[0] == "--test-v1772" || args[0] == "--selftest-v1772"
+                || args[0] == "--test-v1771" || args[0] == "--selftest-v1771"
                 || args[0] == "--test-v1770" || args[0] == "--selftest-v1770"
                 || args[0] == "--test-v1769" || args[0] == "--selftest-v1769"
                 || args[0] == "--test-v1768" || args[0] == "--selftest-v1768"
@@ -302,7 +303,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1771.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1772.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -911,7 +912,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.71";
+        public const string AppVersion = "1.7.72";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -922,8 +923,8 @@ namespace SwitchAutoUpdater
         public class Result
         {
             public List<string> Log = new List<string>();
-            public string SourcesText = "Sources: local";
-            public string AppText = "App v" + AppVersion;
+            public string SourcesText = "Sources: local catalog";
+            public string AppText = "App version: v" + AppVersion;
             public bool AppUpdateAvailable = false;
             public bool SourcesChanged = false;
         }
@@ -1169,7 +1170,7 @@ namespace SwitchAutoUpdater
                 if (json == null)
                 {
                     res.Log.Add("Remote sources manifest: could not fetch " + cfg.ManifestUrl + " (" + lastErr + ") — keeping local sources.");
-                    res.SourcesText = "Sources: local (remote unreachable)";
+                    res.SourcesText = "Sources: local catalog (remote manifest unreachable)";
                 }
                 else
                 {
@@ -1179,12 +1180,12 @@ namespace SwitchAutoUpdater
                         if (File.Exists(Catalog.Path_)) n += CatalogSync.Apply(json, res.Log);
                         res.SourcesChanged = n > 0;
                         res.Log.Add("Remote sources manifest: fetched " + used + (n == 0 ? " — sources already match." : ""));
-                        res.SourcesText = n == 0 ? "Sources: remote" : "Sources: updated (" + n + ")";
+                        res.SourcesText = n == 0 ? "Sources: remote manifest (up to date)" : "Sources: remote manifest, " + n + " update(s) applied";
                     }
                     catch (Exception ex)
                     {
                         res.Log.Add("Remote sources manifest: could not apply (" + ex.Message + ") — keeping local sources.");
-                        res.SourcesText = "Sources: local (error)";
+                        res.SourcesText = "Sources: local catalog (remote manifest error)";
                     }
                 }
             }
@@ -1195,7 +1196,7 @@ namespace SwitchAutoUpdater
                 if (!IsRepoSlug(repo))
                 {
                     res.Log.Add("App self-update: '" + cfg.SelfUpdateRepo + "' is not a GitHub owner/repo — skipped.");
-                    res.AppText = "App v" + AppVersion + " (self-update repo invalid)";
+                    res.AppText = "App version: v" + AppVersion + " (self-update repo invalid)";
                 }
                 else
                 {
@@ -1225,19 +1226,19 @@ namespace SwitchAutoUpdater
                         if (CompareVer(tag, AppVersion) > 0)
                         {
                             res.AppUpdateAvailable = true;
-                            res.AppText = "App update available: " + tag + " (installed v" + AppVersion + ")";
+                            res.AppText = "App version: v" + AppVersion + " (update " + tag + " available)";
                             res.Log.Add("App self-update: newer Switch Mods Auto-Updater release " + tag + " is available (installed v" + AppVersion + "). " + url);
                         }
                         else
                         {
-                            res.AppText = "App v" + AppVersion + " (up to date)";
+                            res.AppText = "App version: v" + AppVersion + " (up to date)";
                             res.Log.Add("App self-update: v" + AppVersion + " is up to date (latest release " + tag + ").");
                         }
                     }
                     catch (Exception ex)
                     {
                         res.Log.Add("App self-update: check failed (" + ex.Message + ").");
-                        res.AppText = "App v" + AppVersion + " (self-update check failed)";
+                        res.AppText = "App version: v" + AppVersion + " (update check failed)";
                     }
                 }
             }
@@ -1284,7 +1285,7 @@ namespace SwitchAutoUpdater
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         StackPanel infoPanelV1752;
-        StackPanel infoRow1V1753, infoRow2V1753;   // v1.7.71: retired fixed rows, kept for older self-test compiles
+        StackPanel infoRow1V1753, infoRow2V1753;   // v1.7.72: retired fixed rows, kept for older self-test compiles
         WrapPanel infoWrapV1766;
         public TextBlock BusyTextForTestV1752 { get { return busyText; } }
         public StackPanel InfoPanelForTestV1752 { get { return infoPanelV1752; } }
@@ -1431,7 +1432,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.71: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.72: popup if app update available
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
@@ -1877,7 +1878,7 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
 
-            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.71: stretch in star column (Right shrink-wrap left a gap)
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.72: stretch in star column (Right shrink-wrap left a gap)
             Grid.SetColumn(right, 1);
             linkText = MakeText("Checking Switch Wi-Fi connection…", 13, Muted, FontWeights.SemiBold);
             linkText.HorizontalAlignment = HorizontalAlignment.Left;   // v1.7.1: left-aligned with the lines below
@@ -1888,32 +1889,32 @@ namespace SwitchAutoUpdater
             linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
-            // v1.7.71: one stretched WrapPanel for all header details. The fixed
+            // v1.7.72: one stretched WrapPanel for all header details. The fixed
             // horizontal rows overflowed the star column and clipped on the right;
             // wrapping uses as many lines as necessary above the header lower bound.
             // No fixed heights, no MaxHeight clip, no MaxWidth/ellipsis caps.
-            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 12, 0) };   // v1.7.71: stretch + clearance from Credits column
-            var infoWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.71
+            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 12, 0) };   // v1.7.72: stretch + clearance from Credits column
+            var infoWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.72
             infoWrapV1766 = infoWrap;
-            hbText = MakeText("Heartbeat: …", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
-            checkedText = MakeText("Checked —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
+            hbText = MakeText("Smash heartbeat: …", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
+            checkedText = MakeText("Last checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
             pingedText = MakeText("Last Pinged: —", 12, Muted); pingedText.Margin = new Thickness(0, 0, 16, 0);
-            sourcesText = MakeText("Sources: local", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
-            appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 12, Muted); appUpdateText.Margin = new Thickness(0, 0, 16, 0);
-            fwBadgeText = MakeBadge("FW: …");
-            ssbuBadgeText = MakeBadge("SSBU: …");
+            sourcesText = MakeText("Sources: local catalog", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
+            appUpdateText = MakeText("App version: v" + RemoteSources.AppVersion, 12, Muted); appUpdateText.Margin = new Thickness(0, 0, 16, 0);
+            fwBadgeText = MakeBadge("Switch firmware: …");
+            ssbuBadgeText = MakeBadge("SSBU version: …");
             linkText.Margin = new Thickness(0, 0, 16, 0);   // v1.5.14: connection status is the top line of the right details stack; keep header compact
             info.Children.Add(linkText);
             // v1.7.52: Last Checked / Sources / Scanned restored (v1.7.52 removed too much);
-            // Last Pinged + App version text stay removed. Each item stays on one line
-            // (NoWrap) at full width; the WrapPanel breaks between items instead.
+            // v1.7.72: Last Pinged + App version restored with fuller labels; items wrap
+            // (never clip) and the WrapPanel breaks between items.
             hbText.Margin = new Thickness(0, 1, 8, 1);
             hbText.FontSize = 11; hbText.VerticalAlignment = VerticalAlignment.Center;
-            hbText.TextWrapping = TextWrapping.NoWrap; hbText.TextTrimming = TextTrimming.None; hbText.MaxWidth = double.PositiveInfinity;
-            foreach (var tb in new[] { checkedText, sourcesText }) { tb.FontSize = 11; tb.Margin = new Thickness(0, 1, 8, 1); tb.VerticalAlignment = VerticalAlignment.Center; tb.TextWrapping = TextWrapping.NoWrap; tb.TextTrimming = TextTrimming.None; tb.MaxWidth = double.PositiveInfinity; }
-            foreach (var bb in badgeBorders) { bb.VerticalAlignment = VerticalAlignment.Center; bb.Margin = new Thickness(0, 1, 8, 1); var bt = bb.Child as TextBlock; if (bt != null) { bt.FontSize = 11; bt.TextWrapping = TextWrapping.NoWrap; bt.TextTrimming = TextTrimming.None; bt.MaxWidth = double.PositiveInfinity; } }
+            hbText.TextWrapping = TextWrapping.Wrap; hbText.TextTrimming = TextTrimming.None; hbText.MaxWidth = double.PositiveInfinity;   // v1.7.72: longest readout "Heartbeat: Smash running" wraps instead of clipping in a narrow column
+            foreach (var tb in new[] { checkedText, pingedText, sourcesText, appUpdateText }) { tb.FontSize = 11; tb.Margin = new Thickness(0, 1, 8, 1); tb.VerticalAlignment = VerticalAlignment.Center; tb.TextWrapping = TextWrapping.Wrap; tb.TextTrimming = TextTrimming.None; tb.MaxWidth = double.PositiveInfinity; }
+            foreach (var bb in badgeBorders) { bb.VerticalAlignment = VerticalAlignment.Center; bb.Margin = new Thickness(0, 1, 8, 1); var bt = bb.Child as TextBlock; if (bt != null) { bt.FontSize = 11; bt.TextWrapping = TextWrapping.Wrap; bt.TextTrimming = TextTrimming.None; bt.MaxWidth = double.PositiveInfinity; } }
             infoWrap.Children.Add(hbText); infoWrap.Children.Add(badgeBorders[0]); infoWrap.Children.Add(badgeBorders[1]);
-            infoWrap.Children.Add(checkedText); infoWrap.Children.Add(sourcesText);
+            infoWrap.Children.Add(checkedText); infoWrap.Children.Add(pingedText); infoWrap.Children.Add(sourcesText); infoWrap.Children.Add(appUpdateText);
             info.Children.Add(infoWrap);
             infoPanelV1752 = info;
             appUpdateBtn = MakeButton("Update App", false, (s, e) => OpenSelfUpdateDialog());
@@ -1921,8 +1922,8 @@ namespace SwitchAutoUpdater
             appUpdateBtn.Padding = new Thickness(9, 2, 9, 2);
             appUpdateBtn.Margin = new Thickness(0, 1, 0, 1); appUpdateBtn.VerticalAlignment = VerticalAlignment.Center;
             appUpdateBtn.ToolTip = "Check GitHub for a newer version of Switch Mods Auto-Updater and update automatically.";
-            scanText = MakeText("Scanned: —", 11, Muted); scanText.Margin = new Thickness(0, 1, 8, 1); scanText.VerticalAlignment = VerticalAlignment.Center;
-            scanText.TextWrapping = TextWrapping.NoWrap; scanText.TextTrimming = TextTrimming.None; scanText.MaxWidth = double.PositiveInfinity;
+            scanText = MakeText("Last scanned: —", 11, Muted); scanText.Margin = new Thickness(0, 1, 8, 1); scanText.VerticalAlignment = VerticalAlignment.Center;
+            scanText.TextWrapping = TextWrapping.Wrap; scanText.TextTrimming = TextTrimming.None; scanText.MaxWidth = double.PositiveInfinity;
             infoWrap.Children.Add(scanText); infoWrap.Children.Add(appUpdateBtn);
             right.Children.Add(info);
             hs.Children.Add(right);
@@ -1994,7 +1995,7 @@ namespace SwitchAutoUpdater
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             checkBtn = MakeButton("Check for Updates", true, (s, e) => { OnManualRefreshV165(); RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch); });   // v1.6.5
             bar.Children.Add(checkBtn);
-            // v1.7.71: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
+            // v1.7.72: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
             // (each button collapsed on the other page, so the visible one is always right after Check).
             popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
             popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;
@@ -2488,7 +2489,7 @@ namespace SwitchAutoUpdater
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
                 "<DockPanel LastChildFill='True'>" +
-                "<Button DockPanel.Dock='Right' Tag='RevertMod' Content='Revert' ToolTip='Revert to a previous version (local backup or online release)' VerticalAlignment='Center' Margin='6,0,0,0' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False' Background='#2A2230' BorderBrush='#5A3A44' Foreground='#E3A3AE'/>" +
+                "<Button DockPanel.Dock='Right' Tag='RevertMod' Content='Revert' ToolTip='Revert to a previous version (local backup or online release)' VerticalAlignment='Center' Margin='6,0,0,0' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False' Background='#4A2A0E' BorderBrush='#E07B1F' Foreground='#FFB25E'/>" +
                 "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
                 "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
                 "<Style.Triggers>" +
@@ -2911,7 +2912,7 @@ namespace SwitchAutoUpdater
                         if (gen != scanGeneration) return;
                         foreach (var l in log) AppendLog(l);
                         StopProgress(null);
-                        scanText.Text = "Scanned: nothing reachable"; scanText.ToolTip = NotConnectedMsg;
+                        scanText.Text = "Last scanned: nothing reachable"; scanText.ToolTip = NotConnectedMsg;
                         NoteConnOfflineV1438();   // v1.4.38
                         EnterDisconnectedListStateV152();   // v1.5.2
                         scanLoading = false;   // v1.6.7: clear before SetBusy so buttons are re-enabled correctly
@@ -2933,7 +2934,7 @@ namespace SwitchAutoUpdater
                     overlayHotkey = hkCombo; overlayHotkeySource = hkSrc;
                     if (cvRef != null) UpdateVersionBadges(cvRef);
                     if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
-                    scanText.Text = "Scanned: " + (kindRef == "ftp" ? "Wi-Fi FTP" : kindRef == "sd" ? "SD card" : scanRef.SourceDescription); scanText.ToolTip = scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
+                    scanText.Text = "Last scanned: " + (kindRef == "ftp" ? "Wi-Fi FTP (" + scanRef.SourceDescription + ")" : kindRef == "sd" ? "SD card (" + scanRef.SourceDescription + ")" : scanRef.SourceDescription) + (targetPage == AppPage.Switch ? " · patches: " + scanRef.PatchStyle : " · Smash Mods"); scanText.ToolTip = scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
@@ -3000,7 +3001,8 @@ namespace SwitchAutoUpdater
                     }
                     UpdateOverlayBanner(true);
                     RecheckOverlayPresenceV1511();   // v1.5.11
-                    checkedText.Text = "Checked " + DateTime.Now.ToString("hh:mm tt", CultureInfo.InvariantCulture); checkedText.ToolTip = "Last checked " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
+                    scanText.Text = scanText.Text + " · " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " loaded";
+                    checkedText.Text = "Last checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture); checkedText.ToolTip = "Last checked " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
                     double secs = scanWatch.Elapsed.TotalSeconds;
                     scanLoading = false;   // v1.6.7: clear BEFORE SetBusy so the button refresh sees the finished scan
                     UpdateDisconnectedListUiV152();   // v1.7.52: refresh empty/no-mods overlay
@@ -4445,7 +4447,7 @@ namespace SwitchAutoUpdater
             try
             {
                 string f = Path.Combine(Program.BaseDir, "update_status.txt");
-                if (!File.Exists(f)) { checkedText.Text = "Checked never"; pingedText.Text = "Last Pinged: never"; return; }
+                if (!File.Exists(f)) { checkedText.Text = "Last checked: never"; pingedText.Text = "Last Pinged: never"; return; }
                 string lc = null, lp = null, link = null;
                 foreach (string l in File.ReadAllLines(f))
                 {
@@ -4453,7 +4455,7 @@ namespace SwitchAutoUpdater
                     else if (l.StartsWith("last_pinged=")) lp = l.Substring(12).Trim();
                     else if (l.StartsWith("link=")) link = l.Substring(5).Trim();
                 }
-                checkedText.Text = "Checked " + ShortCheckedV1756(lc); checkedText.ToolTip = "Last checked " + (lc ?? "unknown");
+                checkedText.Text = "Last checked: " + (lc ?? "unknown"); checkedText.ToolTip = "Last checked " + (lc ?? "unknown");
                 pingedText.Text = "Last Pinged: " + (lp ?? "never");
                 if (link != null && linkText.Text.StartsWith("Checking"))
                 {
@@ -4486,8 +4488,8 @@ namespace SwitchAutoUpdater
         internal void ApplyDisconnectedVersionBadgesV158()
         {
             versionsNotDetectedV158 = true;
-            if (fwBadgeText != null) { fwBadgeText.Text = "FW: not detected"; fwBadgeText.Foreground = Red; fwBadgeText.ToolTip = "No Switch connection detected. The firmware version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
-            if (ssbuBadgeText != null) { ssbuBadgeText.Text = "SSBU: not detected"; ssbuBadgeText.Foreground = Red; ssbuBadgeText.ToolTip = "No Switch connection detected. The SSBU version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
+            if (fwBadgeText != null) { fwBadgeText.Text = "Switch firmware: Not detected"; fwBadgeText.Foreground = Red; fwBadgeText.ToolTip = "No Switch connection detected. The firmware version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
+            if (ssbuBadgeText != null) { ssbuBadgeText.Text = "SSBU version: Not detected"; ssbuBadgeText.Foreground = Red; ssbuBadgeText.ToolTip = "No Switch connection detected. The SSBU version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
         }
         internal void ClearDisconnectedVersionBadgesV158()
         {
