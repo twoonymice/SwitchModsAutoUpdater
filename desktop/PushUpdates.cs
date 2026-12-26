@@ -706,7 +706,7 @@ namespace SwitchAutoUpdater
         void Start(List<PushItem> sel)
         {
             running = true; cancel = false;
-            MainWriteNotifierV1435.Begin(Owner, "Pushing updates");   // v1.7.36: modeless dialog still registers as SD write
+            if (!MainWriteNotifierV1435.TryBegin(Owner, "Pushing updates")) { running = false; pushBtn.IsEnabled = true; closeBtn.Content = "Close"; foreach (var c in checks) c.IsEnabled = true; allBtn.IsEnabled = true; noneBtn.IsEnabled = true; progress.IsIndeterminate = false; MessageBox.Show(this, "⚠ Another SD write is already running. Wait for it to finish, then push again.", "Push Updates", MessageBoxButton.OK, MessageBoxImage.Warning); return; }   // v1.7.37 gate
             allBtn.IsEnabled = false; noneBtn.IsEnabled = false; foreach (var c in checks) c.IsEnabled = false;
             pushBtn.IsEnabled = false; closeBtn.Content = "Cancel";
             progress.IsIndeterminate = true; summaryText.Text = "";

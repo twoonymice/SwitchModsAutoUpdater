@@ -166,8 +166,24 @@ namespace SwitchAutoUpdater
         }
 
         // Marks the main window as writing (install from link / local file / Popular Mods) until EndExternalWriteV1435.
+        string activeWriteWhyV1737;
+        // v1.7.37: central atomic write gate. Returns false (with a visible refusal) if a write is already running.
+        public bool TryBeginWriteV1737(string why)
+        {
+            if (externalWriteDepthV1435 > 0 || (busy && !scanLoading && !readOnlyBusyV168))
+            {
+                string msg = "⚠ Another SD write is already running" + (activeWriteWhyV1737 != null ? " (" + activeWriteWhyV1737 + ")" : "") + ". Wait for it to finish before starting another write.";
+                AppendLog(msg);
+                RunOnUiV1710(() => { if (busyText != null) busyText.Text = msg; });
+                return false;
+            }
+            BeginExternalWriteV1435(why);
+            return true;
+        }
+
         public void BeginExternalWriteV1435(string why)
         {
+            if (externalWriteDepthV1435 == 0) activeWriteWhyV1737 = why;
             SupersedeScanForWriteV1435(why);
             externalWriteDepthV1435++;
             externalWriteV1435 = true;
@@ -183,7 +199,7 @@ namespace SwitchAutoUpdater
         public void EndExternalWriteV1435()
         {
             if (externalWriteDepthV1435 > 0) externalWriteDepthV1435--;
-            if (externalWriteDepthV1435 == 0) externalWriteV1435 = false;
+            if (externalWriteDepthV1435 == 0) { externalWriteV1435 = false; activeWriteWhyV1737 = null; }
             UpdateSleepGuardV159();   // v1.5.9
             RunOnUiV1710(() =>
             {
@@ -201,6 +217,12 @@ namespace SwitchAutoUpdater
             var m = owner as MainWindow;
             if (m == null) return;
             try { if (m.Dispatcher.CheckAccess()) m.BeginExternalWriteV1435(why); else m.Dispatcher.Invoke(new Action(() => m.BeginExternalWriteV1435(why))); } catch { }
+        }
+        public static bool TryBegin(Window owner, string why)
+        {
+            var m = owner as MainWindow;
+            if (m == null) return true;
+            try { return m.Dispatcher.CheckAccess() ? m.TryBeginWriteV1737(why) : (bool)m.Dispatcher.Invoke(new Func<bool>(() => m.TryBeginWriteV1737(why))); } catch { return true; }
         }
         public static void End(Window owner)
         {

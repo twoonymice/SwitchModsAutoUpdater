@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.37
+
+- Central SD write gate: starting a second write (push, revert, Starter install, backup restore, toggle) while one is running is refused with a visible warning naming the running write, instead of silently overlapping. (v1.7.36's modeless menus ship here too; its build failed on a typo.)
+
 ## What's new in v1.7.36
 
 - Menu windows (Push Updates, Fighter Slots and other tools, Revert, Starter, Backups) are modeless now — the main window stays usable while they're open. Reopening a tool focuses its existing window. Confirmations and safety warnings stay modal.

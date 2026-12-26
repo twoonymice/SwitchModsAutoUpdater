@@ -225,7 +225,7 @@ namespace SwitchAutoUpdater
         void RunAsync(Func<string> work)
         {
             busy = true; status.Text = "Working…";
-            MainWriteNotifierV1435.Begin(Owner, "Reverting");   // v1.7.36
+            if (!MainWriteNotifierV1435.TryBegin(Owner, "Reverting")) { status.Text = "⚠ Another SD write is already running. Wait for it to finish."; busy = false; return; }   // v1.7.37 gate
             var t = new Thread(() =>
             {
                 string msg;

@@ -523,13 +523,16 @@ namespace SwitchAutoUpdater
             if (li == null) { status.Text = "Select a backup first."; return; }
             var bi = (BackupInfo)li.Tag;
             if (MessageBox.Show(this, "Restore backup \"" + bi.Name + "\" to the Switch?\n\n" + bi.BackedUp + " file(s) will be put back and " + bi.NewFiles + " file(s) that this action newly added will be removed. The current files are backed up first, and the Smash heartbeat guard runs before anything changes.", "Restore Backup", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!MainWriteNotifierV1435.TryBegin(Owner, "Restoring backup")) { status.Text = "⚠ Another SD write is already running. Wait for it to finish."; return; }   // v1.7.37 gate
             status.Text = "Restoring…";
             var t = new Thread(() =>
             {
                 ISwitchFs fs = null; try { fs = openTarget(); } catch { }
                 var target = fs != null ? PushEngine.Wrap(fs, null) : null;
-                var res = BackupManager.Restore(bi.Dir, target, m => { if (log != null) log(m); });
-                Dispatcher.BeginInvoke(new Action(() => { status.Text = res.Message; if (res.Ok && onDone != null) onDone(); }));
+                BackupManager.RestoreResult res;
+                try { res = BackupManager.Restore(bi.Dir, target, m => { if (log != null) log(m); }); }
+                catch (Exception ex) { res = new BackupManager.RestoreResult { Ok = false, Message = "Restore failed: " + ex.Message }; }
+                Dispatcher.BeginInvoke(new Action(() => { MainWriteNotifierV1435.End(Owner); status.Text = res.Message; if (res.Ok && onDone != null) onDone(); }));
             });
             t.IsBackground = true; t.Start();
         }
