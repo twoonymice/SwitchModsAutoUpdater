@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.97.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.97.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.98.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.98.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1798" || args[0] == "--selftest-v1798" || args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1797.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1798.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.97";
+        public const string AppVersion = "1.7.98";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1395,6 +1395,7 @@ namespace SwitchAutoUpdater
         public MainWindow(bool testMode)
         {
             isTestMode = testMode;
+            startupGatePendingV1798 = !testMode && !Program.SelfTestRunV1422;   // v1.7.98: gated from construction until check resolves / 5s timeout (timer armed on Loaded)
             Title = "Switch Mods Auto-Updater";
             MinWidth = 900; MinHeight = 600;
             var wa0 = System.Windows.SystemParameters.WorkArea;
@@ -1445,7 +1446,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info), info => TryAutoUpdateOnStartV1782(info)); StartAppUpdateInactivityCheckV1781(); };   // v1.7.73: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) { ArmStartupUpdateGateV1798(); AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info), info => TryAutoUpdateOnStartV1782(info), autoHandled => OnStartupGateResolvedV1798(autoHandled)); } StartAppUpdateInactivityCheckV1781(); };   // v1.7.98: update check first, mods gated up to 5s
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
@@ -1575,6 +1576,7 @@ namespace SwitchAutoUpdater
 
         void StartupAfterRender()
         {
+            if (startupGatePendingV1798) { startupAfterRenderDeferredV1798 = true; return; }   // v1.7.98
             if (isTestMode) return;
             LoadStatusFileIntoHeader();
             AppendLog("Switch Mods Auto-Updater v" + RemoteSources.AppVersion + " started. Folder: " + Program.BaseDir);
@@ -2297,10 +2299,10 @@ namespace SwitchAutoUpdater
             statusCol.MinWidth = 170;   // v1.7.52: readable minimum (status text + Revert button), then h-scrollbar
             grid.Columns.Add(statusCol);
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
-            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; updateTypeColV1797 = utCol; grid.Columns.Add(utCol);   // v1.7.97: Details toggle
+            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; updateTypeColV1797 = utCol; grid.Columns.Add(utCol);   // v1.7.98: Details toggle
             safetyCol = SafetyCol(); grid.Columns.Add(safetyCol);   // v1.4.15: Wi-Fi Safe (Smash) / Online Risk (Switch)
             conflictsCol = ConflictsCol(); conflictsCol.Visibility = Visibility.Collapsed; grid.Columns.Add(conflictsCol);   // v1.4.16: Conflicts (Smash Mods only)
-            var compat = TextCol("Compatibility", "Compat", 1, false); compatColV1797 = compat;   // v1.7.97: Details toggle
+            var compat = TextCol("Compatibility", "Compat", 1, false); compatColV1797 = compat;   // v1.7.98: Details toggle
             compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
             compat.MinWidth = 110;
             grid.Columns.Add(compat);
@@ -2357,7 +2359,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(sb12, Dock.Top);
             root.Children.Add(sb12);
             SetCompactMode(LoadCompactPref(), false);
-            SetListDetailsModeV1797(UiPrefsV166.ListDetailsV1797, false);   // v1.7.97
+            SetListDetailsModeV1797(UiPrefsV166.ListDetailsV1797, false);   // v1.7.98
             tableHostV1780 = WrapTableWithDisconnectedOverlayV152(grid);
             var listHostV1780 = new Grid();   // v1.7.81: single DockPanel fill child for table + gallery
             listHostV1780.Children.Add(tableHostV1780);
@@ -2893,6 +2895,82 @@ namespace SwitchAutoUpdater
         }
         public void ApplyAppReleaseInfoForTestV1781(AppReleaseInfo info) { ApplyAppReleaseInfoV1781(info); }
 
+
+        // v1.7.98: startup update gate. Eric: check for an app update and
+        // restart right away BEFORE loading mods; if nothing is found
+        // within 5 seconds, resume startup. Mod loading (launch hydration
+        // + scan, plus any scan triggered meanwhile) is deferred while
+        // the gate is pending. Auto-update taking over keeps the gate
+        // closed until the swap/relaunch or a failure (then popup +
+        // release); popup/no-update/error release immediately; a check
+        // still running at 5s releases on timeout (a late auto-update
+        // then falls back to the existing busy-wait).
+        public const int StartupGateTimeoutMsV1798 = 5000;
+        bool startupGatePendingV1798 = false;
+        bool startupAfterRenderDeferredV1798 = false;
+        string deferredScanLabelV1798 = null;
+        string deferredScanModeV1798 = null;
+        bool deferredScanPublishV1798 = false;
+        string deferredScanArgsV1798 = "-Mode Check";
+        System.Windows.Threading.DispatcherTimer startupGateTimerV1798;
+        public static bool ShouldReleaseStartupGateV1798(long elapsedMs, bool checkResolved, bool autoUpdateHandled)
+        {
+            if (autoUpdateHandled) return false;   // installing/restarts first
+            return checkResolved || elapsedMs >= StartupGateTimeoutMsV1798;
+        }
+        public bool StartupGatePendingForTestV1798 { get { return startupGatePendingV1798; } }
+        public bool StartupAfterRenderDeferredForTestV1798 { get { return startupAfterRenderDeferredV1798; } }
+        public string DeferredScanLabelForTestV1798 { get { return deferredScanLabelV1798; } }
+        public void ArmStartupGateForTestV1798() { startupGatePendingV1798 = true; }
+        public void StartupAfterRenderForTestV1798() { StartupAfterRender(); }
+        public string ReleaseStartupGateForTestV1798() { return ReleaseStartupGateV1798("test", false); }
+        public void DeferScanForTestV1798() { RunUniversalScan("Gate test scan", null, false); }
+        void ArmStartupUpdateGateV1798()
+        {
+            startupGatePendingV1798 = true;
+            AppendLog("Checking for app update before loading mods (up to 5 seconds)...");
+            if (startupGateTimerV1798 != null) startupGateTimerV1798.Stop();
+            startupGateTimerV1798 = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(StartupGateTimeoutMsV1798) };
+            startupGateTimerV1798.Tick += (s, e) =>
+            {
+                startupGateTimerV1798.Stop();
+                if (ShouldReleaseStartupGateV1798(StartupGateTimeoutMsV1798, false, autoUpdateOnStartRunningV1782))
+                    ReleaseStartupGateV1798("no update found within 5 seconds", true);
+            };
+            startupGateTimerV1798.Start();
+        }
+        // Returns the deferred scan label (or "startup") for tests/logging.
+        string ReleaseStartupGateV1798(string reason, bool executeDeferred)
+        {
+            if (!startupGatePendingV1798) return null;
+            startupGatePendingV1798 = false;
+            if (startupGateTimerV1798 != null) startupGateTimerV1798.Stop();
+            bool runStartup = startupAfterRenderDeferredV1798;
+            startupAfterRenderDeferredV1798 = false;
+            string label = deferredScanLabelV1798;
+            string mode = deferredScanModeV1798;
+            bool publish = deferredScanPublishV1798;
+            string args = deferredScanArgsV1798;
+            deferredScanLabelV1798 = null; deferredScanModeV1798 = null;
+            AppendLog("Startup update gate released (" + reason + "); loading mods.");
+            if (executeDeferred)
+            {
+                if (runStartup) StartupAfterRender();
+                else if (label != null) RunUniversalScan(label, mode, publish, args);
+            }
+            return runStartup ? "startup" : label;
+        }
+        void OnStartupGateResolvedV1798(bool autoUpdateHandled)
+        {
+            if (autoUpdateHandled)
+            {
+                if (startupGateTimerV1798 != null) startupGateTimerV1798.Stop();
+                AppendLog("App update found; installing before loading mods.");
+                return;   // gate stays closed until swap or failure release
+            }
+            ReleaseStartupGateV1798("update check finished", true);
+        }
+
         // v1.7.82: auto-update on start (tick box next to Update App, ON by
         // default). Pure decision for tests: install only when ticked, an
         // update is available, a package exists, and the check did not error.
@@ -2924,7 +3002,8 @@ namespace SwitchAutoUpdater
             AppendLog("Auto-update on start: " + info.LatestTag + " available (installed v" + RemoteSources.AppVersion + "); will download and install automatically.");
             int waits = 0;
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            timer.Tick += (s, e) =>
+            Action attemptV1798 = null;
+            attemptV1798 = () =>
             {
                 if (busy || MutatingBusyV1435)
                 {
@@ -2932,6 +3011,7 @@ namespace SwitchAutoUpdater
                     timer.Stop();
                     autoUpdateOnStartRunningV1782 = false;
                     AppendLog("Auto-update on start: app still busy, not installing automatically; showing update popup instead.");
+                    ReleaseStartupGateV1798("auto-update gave up (busy)", true);   // v1.7.98
                     try { new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
                     return;
                 }
@@ -2985,6 +3065,7 @@ namespace SwitchAutoUpdater
                         {
                             autoUpdateOnStartRunningV1782 = false;
                             AppendLog("Auto-update on start failed: " + err + " Showing update popup instead.");
+                            ReleaseStartupGateV1798("auto-update failed", true);   // v1.7.98: mods load now
                             try { new AppUpdateAvailableDialogV1757(this, finalInfo1791.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
                             return;
                         }
@@ -2993,7 +3074,9 @@ namespace SwitchAutoUpdater
                     }));
                 });
             };
+            timer.Tick += (s, e) => attemptV1798();
             timer.Start();
+            attemptV1798();   // v1.7.98: right away, no initial 5s timer wait
             return true;
         }
 
@@ -3076,6 +3159,15 @@ namespace SwitchAutoUpdater
         // Falls back to switch_updater.ps1 if no source is reachable.
         void RunUniversalScan(string label, string modeOverride, bool publish, string fallbackArgs = "-Mode Check")
         {
+            if (startupGatePendingV1798)
+            {
+                // v1.7.98: defer (latest wins) until the startup update
+                // gate releases; dropped if launch startup also deferred.
+                deferredScanLabelV1798 = label; deferredScanModeV1798 = modeOverride;
+                deferredScanPublishV1798 = publish; deferredScanArgsV1798 = fallbackArgs;
+                AppendLog("Mod scan deferred until startup update check finishes: " + label);
+                return;
+            }
             if (externalWriteV1435) return;            // v1.4.35: an install is writing to the Switch / SD card
             if (busy && !scanLoading) return;          // another non-scan operation is running
             FullScanCountForTest++;
@@ -3661,7 +3753,7 @@ namespace SwitchAutoUpdater
             try { UpdateConsoleStatusV167(); } catch { }   // v1.6.8: console screen glow only on the Switch Mods page
             bool isSmash = target == AppPage.Smash;
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
-            if (conflictsCol != null) conflictsCol.Visibility = isSmash && listDetailsModeV1797 ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16 + v1.7.97 Details toggle
+            if (conflictsCol != null) conflictsCol.Visibility = isSmash && listDetailsModeV1797 ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16 + v1.7.98 Details toggle
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.52
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
