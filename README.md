@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.36
+
+- Menu windows (Push Updates, Fighter Slots and other tools, Revert, Starter, Backups) are modeless now — the main window stays usable while they're open. Reopening a tool focuses its existing window. Confirmations and safety warnings stay modal.
+
 ## What's new in v1.7.35
 
 - Push Updates rows now have the open-in-browser icon and Details button (same as the mod list), update type, and previous versions (local backups + online releases).

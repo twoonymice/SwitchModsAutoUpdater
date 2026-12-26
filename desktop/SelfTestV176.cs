@@ -1,4 +1,4 @@
-// v1.7.35: Self-tests (--test-v176) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// v1.7.36: Self-tests (--test-v176) for the 50-mod findings: vc_<fighter>_cheer_cXX
 // crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
 // motion, and the leftover old-slot filename safety-net warning.
 // Strictly local: temp staging folders only. NEVER touches a real Switch.
@@ -52,11 +52,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.35" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.35.0";
-                    check("1. App version is 1.7.35 (1.7.35.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.36" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.36.0";
+                    check("1. App version is 1.7.36 (1.7.36.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.35 (1.7.35.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.36 (1.7.36.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try

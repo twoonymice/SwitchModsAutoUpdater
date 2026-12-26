@@ -161,7 +161,13 @@ namespace SwitchAutoUpdater
             LastToolDialogForTestV1514 = w;
             w.Owner = this;
             if (Program.SelfTestRunV1422) { w.ShowInTaskbar = false; w.ShowActivated = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -32000; w.Top = -32000; w.Opacity = 0; w.Show(); }
-            else { w.WindowStartupLocation = WindowStartupLocation.CenterOwner; w.ShowDialog(); }
+            else
+            {
+                // v1.7.36: modeless — main window stays usable; reopening focuses the existing window.
+                foreach (Window open in Application.Current.Windows)
+                    if (open != w && open.Title == w.Title && open.IsVisible) { open.Activate(); return; }
+                w.WindowStartupLocation = WindowStartupLocation.CenterOwner; w.Show();
+            }
         }
 
         // Local SD root if an SD card is connected, else "".

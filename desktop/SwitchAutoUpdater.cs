@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.35.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.35.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.36.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.36.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1735" || args[0] == "--selftest-v1735"
+            if (args.Length >= 2 && (args[0] == "--test-v1736" || args[0] == "--selftest-v1736"
+                || args[0] == "--test-v1735" || args[0] == "--selftest-v1735"
                 || args[0] == "--test-v1734" || args[0] == "--selftest-v1734"
                 || args[0] == "--test-v1733" || args[0] == "--selftest-v1733"
                 || args[0] == "--test-v1732" || args[0] == "--selftest-v1732"
@@ -264,9 +265,9 @@ namespace SwitchAutoUpdater
                 || args[0] == "--test-v173" || args[0] == "--selftest-v173"
                 || args[0] == "--test-v172" || args[0] == "--selftest-v172"))
             {
-                // v1.7.35: the latest suite supersedes v172-v174; all flags run it
+                // v1.7.36: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1735.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1736.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -875,7 +876,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.35";
+        public const string AppVersion = "1.7.36";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1335,9 +1336,9 @@ namespace SwitchAutoUpdater
             Title = "Switch Mods Auto-Updater";
             MinWidth = 900; MinHeight = 600;
             var wa0 = System.Windows.SystemParameters.WorkArea;
-            Width = Math.Min(1400, Math.Max(980, wa0.Width * 0.86));   // v1.7.35: open at ~86% of work area
+            Width = Math.Min(1400, Math.Max(980, wa0.Width * 0.86));   // v1.7.36: open at ~86% of work area
             Height = Math.Min(860, Math.Max(600, wa0.Height * 0.86));
-            // v1.7.35: restore last window dimensions/position when remember-bounds is on.
+            // v1.7.36: restore last window dimensions/position when remember-bounds is on.
             if (!testMode && UiPrefsV166.RememberWindowBounds && UiPrefsV166.SavedWindowWidth >= 900 && UiPrefsV166.SavedWindowHeight >= 560)
             {
                 Width = Math.Min(UiPrefsV166.SavedWindowWidth, wa0.Width);
@@ -1351,7 +1352,7 @@ namespace SwitchAutoUpdater
                 }
             }
             Background = Bg; Foreground = Fg;
-            if (WindowStartupLocation != WindowStartupLocation.Manual) WindowStartupLocation = WindowStartupLocation.CenterScreen;   // v1.7.35: keep restored position
+            if (WindowStartupLocation != WindowStartupLocation.Manual) WindowStartupLocation = WindowStartupLocation.CenterScreen;   // v1.7.36: keep restored position
             FontFamily = new FontFamily("Segoe UI");
             FontSize = 13;
             logFile = Path.Combine(Program.BaseDir, "desktop_app.log");
@@ -1401,7 +1402,7 @@ namespace SwitchAutoUpdater
             InitEjectSdV154();        // v1.5.4: "Eject SD" button next to the connection label
             InitGuardsV159();   // v1.5.9: sleep guard + close confirmation while busy
             InitExfatBannerV159();   // v1.5.9
-            // v1.7.35: remember window dimensions (debounced save on resize/move, final save on close).
+            // v1.7.36: remember window dimensions (debounced save on resize/move, final save on close).
             if (!testMode)
             {
                 var boundsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
@@ -1432,7 +1433,7 @@ namespace SwitchAutoUpdater
             return pageRows.Count > 0;
         }
 
-        // v1.7.35: Push Updates dialog row helpers (same buttons as the main list).
+        // v1.7.36: Push Updates dialog row helpers (same buttons as the main list).
         internal ComponentRow RowForPushItemV1735(string name)
         {
             foreach (var r in switchRows) if (r.Component == name) return r;
@@ -1445,6 +1446,14 @@ namespace SwitchAutoUpdater
             if (SwitchModDetailsV171.ShowDetails(rr)) OpenSwitchModDetailsV171(rr);
             else if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr);
             else OpenSmashModDetailsV170(rr);
+        }
+
+        // v1.7.36: modeless show with focus-existing dedupe by type+title.
+        void ShowModelessV1736(Window w)
+        {
+            foreach (Window open in Application.Current.Windows)
+                if (open != w && open.GetType() == w.GetType() && open.Title == w.Title && open.IsVisible) { open.Activate(); return; }
+            w.Show();
         }
 
         void SaveWindowBoundsV1732()
@@ -2075,13 +2084,13 @@ namespace SwitchAutoUpdater
                 e2.Handled = true;
                 OnRowDisableToggleClick(b.DataContext as ComponentRow);
             }));
-            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.35: per-row Revert
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.36: per-row Revert
             {
                 var b = e2.OriginalSource as Button;
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "RevertMod") return;
                 e2.Handled = true;
                 var rr = b.DataContext as ComponentRow;
-                if (rr != null) new RevertDialogV1727(this, rr, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after revert", null, false); }).ShowDialog();
+                if (rr != null) new RevertDialogV1727(this, rr, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after revert", null, false); }).Show();   // v1.7.36: modeless
             }));
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.16: click conflict badge to inspect mod conflicts
             {
@@ -2148,8 +2157,8 @@ namespace SwitchAutoUpdater
             latestCol.MinWidth = 80;
             grid.Columns.Add(latestCol);   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
             var statusCol = StatusCol();
-            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.35: narrower by default
-            statusCol.MinWidth = 170;   // v1.7.35: readable minimum (status text + Revert button), then h-scrollbar
+            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.36: narrower by default
+            statusCol.MinWidth = 170;   // v1.7.36: readable minimum (status text + Revert button), then h-scrollbar
             grid.Columns.Add(statusCol);
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
             var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; grid.Columns.Add(utCol);
@@ -2181,7 +2190,7 @@ namespace SwitchAutoUpdater
             {
                 FitColumnsToWidth();
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(FitColumnsToWidth));
-                // v1.7.35: late-populating buttons/statuses/conflicts column can change the
+                // v1.7.36: late-populating buttons/statuses/conflicts column can change the
                 // available width after fetches land; refit a few times as startup settles.
                 foreach (var ms in new[] { 800, 2000, 4000 })
                 {
@@ -2189,7 +2198,7 @@ namespace SwitchAutoUpdater
                     t.Tick += (s3, e3) => { t.Stop(); FitColumnsToWidth(); };
                     t.Start();
                 }
-                // v1.7.35: a manual width adjustment fixes the cut-off list; do that nudge
+                // v1.7.36: a manual width adjustment fixes the cut-off list; do that nudge
                 // automatically ~1s in (widen 3px, then restore) to force a fresh layout/fit.
                 if (!isTestMode)
                 {
@@ -2202,7 +2211,7 @@ namespace SwitchAutoUpdater
                             if (WindowState != WindowState.Normal) return;
                             double w0 = Width;
                             Width = w0 + 3;
-                            var back = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5000) };   // v1.7.35: hold widened 5s
+                            var back = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(5000) };   // v1.7.36: hold widened 5s
                             back.Tick += (s4, e4) => { back.Stop(); try { Width = w0; } catch { } FitColumnsToWidth(); };
                             back.Start();
                         }
@@ -2259,7 +2268,7 @@ namespace SwitchAutoUpdater
             double avail = grid.ActualWidth - 4;
             var sv = FindScrollViewer(grid);
             if (sv != null && sv.ViewportWidth > 0 && sv.ViewportWidth <= grid.ActualWidth) avail = sv.ViewportWidth;
-            // v1.7.35: always reserve the vertical scrollbar width. Rows load after the first fit,
+            // v1.7.36: always reserve the vertical scrollbar width. Rows load after the first fit,
             // the scrollbar then appears and shrinks the viewport without resizing the grid, which
             // left the right edge cut off on open.
             avail -= System.Windows.SystemParameters.VerticalScrollBarWidth;
@@ -2267,7 +2276,7 @@ namespace SwitchAutoUpdater
             double fixedW = 0;
             foreach (var c in grid.Columns)
                 if (c.Visibility == Visibility.Visible && !starWeights.ContainsKey(c)) fixedW += c.ActualWidth > 0 ? c.ActualWidth : c.Width.DisplayValue;
-            // v1.7.35: if even readable minimums overflow, shrink fixed columns toward their
+            // v1.7.36: if even readable minimums overflow, shrink fixed columns toward their
             // MinWidth first; only past that does the horizontal scrollbar take over.
             double starMin = stars.Sum(c => c.MinWidth);
             if (avail - fixedW < starMin)
@@ -3147,12 +3156,12 @@ namespace SwitchAutoUpdater
                     if (isGameBanana)
                     {
                         var dlg = new GameBananaCandidatesDialog(this, row, l => AppendLog(l), () => ReloadLinkedGameBananaRow(row), resultObj as DeepScanGbResult, true);
-                        dlg.ShowDialog();
+                        ShowModelessV1736(dlg);
                     }
                     else
                     {
                         var dlg = new LinkSourceDialog(this, row, l => AppendLog(l), () => RefreshRowSourceInPlace(row), resultObj as DeepScanGhResult, true);
-                        dlg.ShowDialog();
+                        ShowModelessV1736(dlg);
                     }
                 }));
             });
@@ -3330,7 +3339,7 @@ namespace SwitchAutoUpdater
             bool isSmash = target == AppPage.Smash;
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
             if (conflictsCol != null) conflictsCol.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16
-            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.35
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.36
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
             if (titleText != null) titleText.Text = pageTitle;
@@ -3395,7 +3404,7 @@ namespace SwitchAutoUpdater
         void OpenSelfUpdateDialog()
         {
             var dlg = new SelfUpdateDialog(this, l => AppendLog(l));
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         Func<ISwitchFs> OpenSwitchFunc()
@@ -3484,17 +3493,17 @@ namespace SwitchAutoUpdater
             PushDialog dlg = null;   // v1.4.7: refresh only the overlay row in place, no full page rescan
             dlg = new PushDialog(this, new List<PushItem> { item }, OpenSwitchFunc(), l => AppendLog(l), () => { AppendLog("Refreshing the SwitchUpdater overlay row after install (single row, no full rescan)…"); RefreshRowsAfterPush(dlg.LastResult, new List<PushItem> { item }); });
             dlg.Title = "Install Switch Overlay";
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         void OpenStarter()
         {
-            new StarterDialog(this, OpenSwitchFunc(), l => AppendLog(l), activePage == AppPage.Smash).ShowDialog();
+            new StarterDialog(this, OpenSwitchFunc(), l => AppendLog(l), activePage == AppPage.Smash).Show();   // v1.7.36: modeless
         }
 
         void OpenBackups()
         {
-            new BackupsDialog(this, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after restore", null, false); }).ShowDialog();
+            new BackupsDialog(this, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after restore", null, false); }).Show();   // v1.7.36: modeless
         }
 
         void OpenConnectGuide() { OpenConnectGuide(-1); }
@@ -3515,7 +3524,7 @@ namespace SwitchAutoUpdater
                 dlg.Show();
                 return;
             }
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         // v1.3.5: opens the GameBanana candidates picker for an unlinked cosmetic mod.
@@ -3524,7 +3533,7 @@ namespace SwitchAutoUpdater
             if (r == null || MutatingBusyV1435) return;   // v1.4.35
             Action afterDone = () => ReloadLinkedGameBananaRow(r);   // v1.3.10: reload only this row, no full page scan
             var dlg = new GameBananaCandidatesDialog(this, r, l => AppendLog(l), afterDone);
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         void OnRowUpdateClick(ComponentRow r)
@@ -3561,7 +3570,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 var cdlg = new CosmeticModUpdateDialog(this, r, openFs, l => AppendLog(l), afterDone, () => ReloadLinkedGameBananaRow(r));   // v1.3.10
-                cdlg.ShowDialog();
+                cShowModelessV1736(dlg);
                 return;
             }
 
@@ -3600,7 +3609,7 @@ namespace SwitchAutoUpdater
             PushDialog dlg = null;   // v1.4.7: refresh only this row in place
             dlg = new PushDialog(this, new List<PushItem> { item }, openFs, l => AppendLog(l), () => { AppendLog("Refreshing " + r.Component + " in place after update (single row, no full rescan)…"); RefreshRowsAfterPush(dlg.LastResult, new List<PushItem> { item }); });
             dlg.Title = "Update " + r.Component;
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
 
@@ -3635,7 +3644,7 @@ namespace SwitchAutoUpdater
             string fpMode = scanModeOverride;
             BinaryFingerprint.FsProvider = () => { var lg = new List<string>(); string k; return SwitchScanner.OpenSource(AppSettings.Load(), fpMode, lg, out k); };
             var dlg = new LinkSourceDialog(this, r, l => AppendLog(l), () => RefreshRowSourceInPlace(r));
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         // Re-evaluates ONLY this row after its source link changed (no full rescan).
@@ -3779,7 +3788,7 @@ namespace SwitchAutoUpdater
                 RefreshRowsAfterPush(dlg.LastResult, items);
             });
             dlg.Title = chosen.Count > 1 ? "Update bundle (" + chosen.Count + " mods)" : "Update " + r.Component;
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         // v1.4.12: single Disable / Enable toggle — moves/flags the item, then refreshes ONLY this row in place.
@@ -3864,7 +3873,7 @@ namespace SwitchAutoUpdater
                     UpdatePushButton();
                 }
             });
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         void ToggleRowEnabled(ComponentRow row)
@@ -4133,7 +4142,7 @@ namespace SwitchAutoUpdater
             {
                 RemoveUninstalledRowInPlace(r);
             });
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         void BuildFilterPills()
@@ -4202,7 +4211,7 @@ namespace SwitchAutoUpdater
             foreach (var r in rows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; }
             summaryText.Text = rows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "");
             summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
-            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.35: refit once rows (and scrollbar) exist
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.36: refit once rows (and scrollbar) exist
         }
 
         void OpenSettings()
@@ -4828,7 +4837,7 @@ namespace SwitchAutoUpdater
                 () => { var log = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind); },
                 l => AppendLog(l),
                 () => { RefreshRowsAfterPush(dlg.LastResult, items); });   // v1.4.17: update pushed rows in place (no full rescan)
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         // ---------------- push plugin ----------------
@@ -4851,7 +4860,7 @@ namespace SwitchAutoUpdater
                 everything = cat.Where(c => c.Enabled && c.Repo.Length > 0 && !CompanionBundling.IsCompanion(c)).Select(c => new BundleItem { Name = c.Name, Category = c.Category, Repo = c.Repo, Asset = c.Asset, TargetPath = c.TargetPath }).ToList();
             everything = everything.Where(b => !FirmwareExclusionGuardV1513.IsSwitchFirmware(b)).ToList();
             var dlg = new BundleDialog(this, updates, selected, everything);
-            dlg.ShowDialog();
+            ShowModelessV1736(dlg);
         }
 
         // v1.4.17: insert or update a Switch Mods row after Install from Link without triggering a full rescan.

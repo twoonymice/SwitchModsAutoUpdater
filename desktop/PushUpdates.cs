@@ -706,6 +706,7 @@ namespace SwitchAutoUpdater
         void Start(List<PushItem> sel)
         {
             running = true; cancel = false;
+            MainWriteNotifierV1435.Begin(Owner, "Pushing updates");   // v1.7.36: modeless dialog still registers as SD write
             allBtn.IsEnabled = false; noneBtn.IsEnabled = false; foreach (var c in checks) c.IsEnabled = false;
             pushBtn.IsEnabled = false; closeBtn.Content = "Cancel";
             progress.IsIndeterminate = true; summaryText.Text = "";
@@ -719,6 +720,7 @@ namespace SwitchAutoUpdater
                 try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    MainWriteNotifierV1435.End(Owner);   // v1.7.36
                     running = false;
                     progress.IsIndeterminate = false; progress.Value = 100;
                     closeBtn.Content = "Close";

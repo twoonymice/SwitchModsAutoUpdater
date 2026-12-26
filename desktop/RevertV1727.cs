@@ -225,11 +225,12 @@ namespace SwitchAutoUpdater
         void RunAsync(Func<string> work)
         {
             busy = true; status.Text = "Working…";
+            MainWriteNotifierV1435.Begin(Owner, "Reverting");   // v1.7.36
             var t = new Thread(() =>
             {
                 string msg;
                 try { msg = work(); } catch (Exception ex) { msg = "Failed: " + ex.Message; }
-                Dispatcher.BeginInvoke(new Action(() => { busy = false; status.Text = msg; if (log != null) log(msg); if (onDone != null) onDone(); }));
+                Dispatcher.BeginInvoke(new Action(() => { MainWriteNotifierV1435.End(Owner); busy = false; status.Text = msg; if (log != null) log(msg); if (onDone != null) onDone(); }));
             });
             t.IsBackground = true; t.Start();
         }
