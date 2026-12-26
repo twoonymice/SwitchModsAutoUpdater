@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.131
+
+- Thumbnail cache store writes its kind sidecar before the picture lands, so a cache hit always knows offline/unsourced/online (check 91 race fix).
+
 ## What's new in v1.7.130
 
 - Full merge of the Popular Mods / Popular Homebrew button

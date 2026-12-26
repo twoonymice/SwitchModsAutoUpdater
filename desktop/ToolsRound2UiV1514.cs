@@ -1050,8 +1050,6 @@ namespace SwitchAutoUpdater
                     enc.Frames.Add(BitmapFrame.Create(img));
                     string tmp = png + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     using (var fs = File.Create(tmp)) enc.Save(fs);
-                    if (File.Exists(png)) File.Delete(png);
-                    File.Move(tmp, png);
                     long len = 0, mt = 0;
                     if (!string.IsNullOrEmpty(sourcePath) && File.Exists(sourcePath))
                     {
@@ -1066,7 +1064,13 @@ namespace SwitchAutoUpdater
                         + "\",\"sourceMtimeUtcTicks\":\"" + mt
                         + "\",\"sourceUrl\":\"" + JsonEscV17129(sourceUrl)
                         + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\"}";
+                    // v1.7.131: sidecar BEFORE the png lands, so a
+                    // cache hit always has its kind/fingerprint --
+                    // previously the png appeared first and a reader
+                    // (check 91) could hit before the kind was written.
                     File.WriteAllText(png + ".json", json, new System.Text.UTF8Encoding(false));
+                    if (File.Exists(png)) File.Delete(png);
+                    File.Move(tmp, png);
                     System.Threading.Interlocked.Increment(ref ThumbCacheStoresForTestV17129);
                 }
             }
