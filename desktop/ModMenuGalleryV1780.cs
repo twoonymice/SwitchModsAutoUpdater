@@ -1,0 +1,533 @@
+// v1.7.80: ☰ mod menu (Fighter Slots + gallery), main-list gallery view, disabled greying.
+// Reuses: EssentialsDetailsFetcherV171 (fetched details + gallery ImageUrls), PopularGalleryV1763,
+// ImageLightbox.ShowGallery, ModThumbnailsV161, GbThumbnails, and the existing main-list row
+// action handlers (update / uninstall / revert / toggle / link source / reset / sync / conflicts).
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace SwitchAutoUpdater
+{
+    public partial class MainWindow
+    {
+        // ---------- shared helpers ----------
+        internal ComponentRow RowForSlotModV1780(FighterSlotEntryV1514 e)
+        {
+            if (e == null) return null;
+            try
+            {
+                return smashRows.Concat(allRows).Concat(switchRows).Distinct().FirstOrDefault(r =>
+                    string.Equals(ModConflictDetector.ExtractModFolderName(r), e.ModName, StringComparison.OrdinalIgnoreCase));
+            }
+            catch { return null; }
+        }
+
+        static ComponentRow SyntheticRowV1780(string folder)
+        {
+            return new ComponentRow
+            {
+                Component = folder, ModFolder = folder, IsCosmeticMod = true,
+                SwitchPath = "ultimate/mods/" + folder, Installed = "Installed", Status = "Unknown", StatusKind = "unknown"
+            };
+        }
+
+        static string SourceUrlV1780(ComponentRow r)
+        {
+            if (r == null) return "";
+            string u = "";
+            try { u = BrowserLinks.UrlFor(r) ?? ""; } catch { }
+            if (BrowserLinks.IsWebUrl(u)) return u;
+            if (!string.IsNullOrEmpty(r.GameBananaId)) return "https://gamebanana.com/mods/" + r.GameBananaId;
+            if (!string.IsNullOrEmpty(r.Repo) && r.Repo.Contains("/")) return "https://github.com/" + r.Repo.Trim('/');
+            return "";
+        }
+
+        static TextBlock TxtV1780(string t, double size, Brush fg, bool bold)
+        {
+            return new TextBlock
+            {
+                Text = t ?? "", FontSize = size, Foreground = fg ?? Brushes.White, TextWrapping = TextWrapping.Wrap,
+                FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(0, 1, 0, 1)
+            };
+        }
+
+        Button MenuBtnV1780(string label, Action act, bool primary)
+        {
+            var b = MakeButton(label, primary, (s, e) =>
+            {
+                try { act(); }
+                catch (Exception ex) { NotifyDetailsErrorV1777(this, label, ex); }
+            });
+            b.Margin = new Thickness(0, 0, 6, 6); b.Padding = new Thickness(9, 3, 9, 3); b.FontSize = 11.5;
+            b.Tag = "ModMenuActionV1780:" + label;
+            return b;
+        }
+
+        // All main-list row options except Details itself. ownerWin = window the menu lives in;
+        // after = refresh callback (slot rebuild / gallery refresh) run after mutating actions.
+        WrapPanel BuildRowActionsV1780(Window ownerWin, ComponentRow r, FighterSlotEntryV1514 slot, Action after)
+        {
+            var panel = new WrapPanel { Tag = "ModMenuActionsV1780" };
+            Action done = () => { if (after != null) after(); RefreshGalleryV1780(); };
+            if (r == null)
+            {
+                panel.Children.Add(TxtV1780("This mod isn't in the main list yet (scan the Smash page first). You can still link a source:", 11.5, Muted, false));
+                string folder = slot != null ? slot.ModName : "";
+                panel.Children.Add(MenuBtnV1780("Link Source…", () => OpenLinkSourceFor(SyntheticRowV1780(folder)), true));
+                return panel;
+            }
+            var rr = r;
+            if (rr.ShowLinkSource)
+                panel.Children.Add(MenuBtnV1780("Link Source…", () => OpenLinkSourceFor(rr), true));
+            else
+                panel.Children.Add(MenuBtnV1780("Update", () => { OnRowUpdateClick(rr); done(); }, rr.StatusKind == "update"));
+            if (rr.ShowDisableToggle)
+                panel.Children.Add(MenuBtnV1780(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); done(); }, false));
+            panel.Children.Add(MenuBtnV1780("Revert", () =>
+            {
+                var dlg = new RevertDialogV1727(ownerWin ?? this, rr, OpenSwitchFunc(), l => AppendLog(l), () => done());
+                ShowDetailsWindowV1777(ownerWin ?? this, dlg);
+            }, false));
+            panel.Children.Add(MenuBtnV1780("Uninstall", () => { OnRowUninstallClick(rr); done(); }, false));
+            string url = SourceUrlV1780(rr);
+            if (url.Length > 0)
+                panel.Children.Add(MenuBtnV1780("Open Source Page", () => BrowserLinks.Open(url), false));
+            panel.Children.Add(MenuBtnV1780(rr.SourceLinked && rr.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…",
+                () => OpenLinkSourceFor(rr), false));
+            if (SourceLinks.HasCustom(SourceLinks.RowKey(rr)))
+                panel.Children.Add(MenuBtnV1780("Reset Source to Default", () =>
+                {
+                    SourceLinks.ResetCustom(SourceLinks.RowKey(rr));
+                    AppendLog("Reset source of " + rr.Component + " to the catalog default.");
+                    RefreshRowSourceInPlace(rr); done();
+                }, false));
+            if (ArcMetadataV1430.IsLinkedArcMod(rr))
+                panel.Children.Add(MenuBtnV1780("Sync ARCropolis Metadata…", () => OpenPerModMetadataDialogV1430(rr), false));
+            if (rr.IsConflictClickable)
+                panel.Children.Add(MenuBtnV1780("Inspect Conflicts", () => OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)), false));
+            if (PostPushState.IsPendingReboot(rr.Component))
+                panel.Children.Add(MenuBtnV1780("I've Rebooted — Clear Reboot Reminder", () => { DismissRebootReminder(rr.Component); done(); }, false));
+            return panel;
+        }
+
+        // ---------- ☰ details-style mod menu ----------
+        internal Window OpenModMenuV1780(Window origin, ComponentRow row, FighterSlotEntryV1514 slot, Action after, bool galleryMoreInfo)
+        {
+            string title = row != null ? row.Component : (slot != null ? slot.ModName : "Mod");
+            var win = new Window
+            {
+                Title = title + " — Mod Menu", Width = 640, Height = 620, MinWidth = 460, MinHeight = 420,
+                Background = new SolidColorBrush(Color.FromRgb(0x14, 0x18, 0x24)), Foreground = Fg,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+                Tag = "ModMenuV1780"
+            };
+            var dock = new DockPanel { Margin = new Thickness(14) };
+
+            // Header: thumbnail left, title/status right.
+            var head = new DockPanel();
+            string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
+            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780");
+            thumb.Cursor = Cursors.Hand;
+            thumb.ToolTip = "Click for gallery";
+            DockPanel.SetDock(thumb, Dock.Left);
+            head.Children.Add(thumb);
+            var headText = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            headText.Children.Add(TxtV1780(title, 17, Brushes.White, true));
+            if (row != null)
+            {
+                headText.Children.Add(TxtV1780("Installed: " + row.Installed + "   Latest: " + row.Latest, 12, Muted, false));
+                headText.Children.Add(TxtV1780(row.Status + (row.IsDisabledState ? "  (disabled)" : ""), 12,
+                    row.StatusKind == "update" ? new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D)) : Muted, true));
+            }
+            else if (slot != null)
+                headText.Children.Add(TxtV1780(FighterSlotsV1514.DisplayName(slot.Fighter) + " " + slot.Slot + (slot.Enabled ? "  [ENABLED]" : "  [DISABLED]"), 12, Muted, true));
+            head.Children.Add(headText);
+            DockPanel.SetDock(head, Dock.Top);
+            dock.Children.Add(head);
+
+            // Actions pinned at the bottom.
+            var actionsHost = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            actionsHost.Children.Add(TxtV1780("Actions", 12.5, Brushes.White, true));
+            actionsHost.Children.Add(BuildRowActionsV1780(win, row, slot, after));
+            DockPanel.SetDock(actionsHost, Dock.Bottom);
+            dock.Children.Add(actionsHost);
+
+            // Tabs: Details (+ More Info in gallery mode).
+            var tabs = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(0, 10, 0, 0) };
+            var detailsScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var details = new StackPanel { Margin = new Thickness(4) };
+            detailsScroll.Content = details;
+            tabs.Items.Add(new TabItem { Header = "Details", Content = detailsScroll, Tag = "ModMenuDetailsTabV1780" });
+            if (galleryMoreInfo)
+            {
+                var moreScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                moreScroll.Content = BuildMoreInfoV1780(row, slot);
+                tabs.Items.Add(new TabItem { Header = "More Info", Content = moreScroll, Tag = "ModMenuMoreInfoTabV1780" });
+            }
+            dock.Children.Add(tabs);
+            win.Content = dock;
+
+            string url = SourceUrlV1780(row);
+            var desc = TxtV1780(url.Length > 0 ? "Loading details from source…" : "No source linked for this mod yet.", 12.5, Fg, false);
+            desc.Tag = "ModMenuDescriptionV1780";
+            details.Children.Add(desc);
+            var meta = TxtV1780("", 11.5, Muted, false);
+            details.Children.Add(meta);
+            var galleryStrip = new WrapPanel { Tag = "ModMenuGalleryV1780", Margin = new Thickness(0, 8, 0, 0) };
+            details.Children.Add(galleryStrip);
+
+            if (url.Length == 0)
+            {
+                var linkBtn = MenuBtnV1780("Link a Source…", () =>
+                {
+                    var target = row ?? SyntheticRowV1780(slot != null ? slot.ModName : title);
+                    OpenLinkSourceFor(target);
+                }, true);
+                details.Children.Add(linkBtn);
+                thumb.MouseLeftButtonUp += (s, e) => { };
+            }
+            else
+            {
+                // Fetched details + gallery, async like Popular Mods details.
+                var cached = EssentialsDetailsFetcherV171.Cached(url);
+                Action<EssentialsLiveDetailsV171> apply = d =>
+                {
+                    if (d == null) { desc.Text = "Could not load details from the source."; return; }
+                    desc.Text = !string.IsNullOrEmpty(d.Description) ? d.Description
+                        : (!string.IsNullOrEmpty(d.Note) ? d.Note : "No description on the source page.");
+                    var bits = new List<string>();
+                    if (!string.IsNullOrEmpty(d.Author)) bits.Add("Author: " + d.Author);
+                    if (!string.IsNullOrEmpty(d.Version)) bits.Add("Version: " + d.Version);
+                    if (!string.IsNullOrEmpty(d.LatestTag)) bits.Add("Latest release: " + d.LatestTag + (d.LatestDate.Length > 0 ? " (" + d.LatestDate + ")" : ""));
+                    if (!string.IsNullOrEmpty(d.Updated)) bits.Add("Updated: " + d.Updated);
+                    if (!string.IsNullOrEmpty(d.Stars)) bits.Add("Stars: " + d.Stars);
+                    if (!string.IsNullOrEmpty(d.License)) bits.Add("License: " + d.License);
+                    bits.Add("Source: " + url);
+                    meta.Text = string.Join("\n", bits.ToArray());
+                    galleryStrip.Children.Clear();
+                    var urls = d.ImageUrls ?? new List<string>();
+                    for (int i = 0; i < urls.Count; i++)
+                    {
+                        int idx = i;
+                        var cell = new Border
+                        {
+                            Width = 120, Height = 84, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(6),
+                            Background = Panel2, Cursor = Cursors.Hand, Tag = "ModMenuGalleryCellV1780",
+                            ToolTip = "Click to view gallery"
+                        };
+                        var img = new Image { Stretch = Stretch.UniformToFill };
+                        cell.Child = img;
+                        LoadRemoteImageV1780(urls[idx], img, win);
+                        cell.MouseLeftButtonUp += (s, e) =>
+                            ImageLightbox.ShowGallery(win, title, urls, idx, img.Source, null);
+                        galleryStrip.Children.Add(cell);
+                    }
+                    thumb.MouseLeftButtonUp += (s, e) =>
+                    {
+                        if (urls.Count > 0) ImageLightbox.ShowGallery(win, title, urls, 0, null, null);
+                    };
+                };
+                if (cached != null) apply(cached);
+                else Task.Run(() =>
+                {
+                    var d = EssentialsDetailsFetcherV171.Fetch(url);
+                    try { win.Dispatcher.BeginInvoke(new Action(() => { if (win.IsVisible) apply(d); })); } catch { }
+                });
+            }
+
+            ShowDetailsWindowV1777(origin ?? this, win);
+            return win;
+        }
+
+        static void LoadRemoteImageV1780(string url, Image img, Window owner)
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    byte[] bytes;
+                    using (var wc = new System.Net.WebClient())
+                    {
+                        wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "SwitchAutoUpdater/" + RemoteSources.AppVersion;
+                        bytes = wc.DownloadData(url);
+                    }
+                    var bmp = GbThumbnails.Decode(bytes);
+                    if (bmp == null) return;
+                    img.Dispatcher.BeginInvoke(new Action(() => { if (owner == null || owner.IsVisible) img.Source = bmp; }));
+                }
+                catch { }
+            });
+        }
+
+        StackPanel BuildMoreInfoV1780(ComponentRow r, FighterSlotEntryV1514 slot)
+        {
+            var sp = new StackPanel { Margin = new Thickness(4), Tag = "ModMenuMoreInfoV1780" };
+            Action<string, string> line = (k, v) =>
+            {
+                if (string.IsNullOrEmpty(v)) return;
+                var t = TxtV1780(k + ": " + v, 12, Fg, false);
+                t.Tag = "MoreInfo:" + k;
+                sp.Children.Add(t);
+            };
+            if (slot != null)
+            {
+                line("Fighter", FighterSlotsV1514.DisplayName(slot.Fighter));
+                line("Slot", slot.Slot);
+                line("Folder", slot.ModName);
+                line("Path", slot.ModPath);
+                line("Enabled", slot.Enabled ? "Yes" : "No");
+            }
+            if (r != null)
+            {
+                line("Component", r.Component);
+                line("Installed", r.Installed);
+                line("Latest", r.Latest);
+                line("Status", r.Status);
+                line("Update type", r.UpdateType);
+                line("Category", r.Category);
+                line("Section", r.Section);
+                line("Compatibility", r.Compat);
+                line("Online risk / Wi-Fi", r.SafetyLabel + (string.IsNullOrEmpty(r.SafetyReason) ? "" : " — " + r.SafetyReason));
+                line("Conflicts", r.ConflictLabel);
+                line("Authors", r.ModAuthors);
+                line("Mod folder", r.ModFolder);
+                line("Switch path", r.SwitchPath);
+                line("Repository", r.Repo);
+                line("GameBanana ID", r.GameBananaId);
+                line("Source", SourceUrlV1780(r));
+                line("Disabled", r.IsDisabledState ? "Yes" : "No");
+            }
+            if (sp.Children.Count == 0) sp.Children.Add(TxtV1780("No additional information.", 12, Muted, false));
+            return sp;
+        }
+
+        // ---------- main-list gallery view ----------
+        bool galleryModeV1780;
+        Border galleryToggleV1780;
+        TextBlock galleryToggleTextV1780;
+        ScrollViewer galleryHostV1780;
+        WrapPanel galleryPanelV1780;
+        UIElement tableHostV1780;
+        int galleryRefreshSeqV1780;
+
+        internal Border BuildGalleryToggleV1780()
+        {
+            galleryToggleTextV1780 = new TextBlock
+            {
+                Text = "▦ Gallery", FontSize = 12, FontWeight = FontWeights.SemiBold,
+                Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Tag = "GalleryToggleTextV1780"
+            };
+            galleryToggleV1780 = new Border
+            {
+                Child = galleryToggleTextV1780, CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(11, 3, 11, 3), Margin = new Thickness(8, 0, 0, 0),
+                Background = Panel2, Cursor = Cursors.Hand, Tag = "GalleryToggleV1780",
+                ToolTip = "Gallery view: medium panels with thumbnails and short descriptions instead of the table."
+            };
+            galleryToggleV1780.MouseLeftButtonUp += (s, e) => SetGalleryModeV1780(!galleryModeV1780, true);
+            return galleryToggleV1780;
+        }
+
+        internal ScrollViewer BuildGalleryHostV1780()
+        {
+            galleryPanelV1780 = new WrapPanel { Tag = "GalleryPanelV1780", Margin = new Thickness(2) };
+            galleryHostV1780 = new ScrollViewer
+            {
+                Content = galleryPanelV1780, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Visibility = Visibility.Collapsed, Tag = "GalleryHostV1780"
+            };
+            return galleryHostV1780;
+        }
+
+        internal void SetGalleryModeV1780(bool on, bool save)
+        {
+            galleryModeV1780 = on;
+            if (galleryToggleV1780 != null)
+            {
+                galleryToggleV1780.Background = on ? Accent : Panel2;
+                galleryToggleTextV1780.Foreground = on ? Brushes.White : Fg;
+                galleryToggleTextV1780.Text = on ? "▦ Gallery ✓" : "▦ Gallery";
+            }
+            if (tableHostV1780 != null) tableHostV1780.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            if (galleryHostV1780 != null) galleryHostV1780.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (save) UiPrefsV166.GalleryViewV1780 = on;
+            if (on) RefreshGalleryV1780();
+        }
+
+        internal void RefreshGalleryV1780()
+        {
+            if (!galleryModeV1780 || galleryPanelV1780 == null) return;
+            int seq = ++galleryRefreshSeqV1780;
+            galleryPanelV1780.Children.Clear();
+            var rows = new List<ComponentRow>();
+            try
+            {
+                var view = grid != null ? grid.ItemsSource as ICollectionView : null;
+                if (view != null) foreach (var o in view) { var r = o as ComponentRow; if (r != null) rows.Add(r); }
+            }
+            catch { }
+            if (rows.Count == 0)
+            {
+                galleryPanelV1780.Children.Add(TxtV1780("No mods to show.", 13, Muted, false));
+                return;
+            }
+            string lastSection = null;
+            foreach (var r in rows)
+            {
+                if (r.Section != lastSection)
+                {
+                    lastSection = r.Section;
+                    var hdr = TxtV1780(lastSection ?? "", 13, Brushes.White, true);
+                    hdr.Margin = new Thickness(6, 10, 0, 4);
+                    hdr.Tag = "GallerySectionV1780";
+                    // Full-width-ish header inside the wrap: wide fixed width forces its own line.
+                    var hdrHost = new Border { Width = 4000, Child = hdr };
+                    galleryPanelV1780.Children.Add(hdrHost);
+                }
+                galleryPanelV1780.Children.Add(BuildGalleryCardV1780(r, seq));
+            }
+        }
+
+        Border BuildGalleryCardV1780(ComponentRow r, int seq)
+        {
+            bool disabled = r.IsDisabledState;
+            var card = new Border
+            {
+                Width = 356, Height = 178, Margin = new Thickness(4), Padding = new Thickness(10),
+                CornerRadius = new CornerRadius(10), Tag = "GalleryCardV1780",
+                Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x1C, 0x22, 0x30)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1)
+            };
+            var dock = new DockPanel();
+
+            // Buttons stay fully opaque/clickable even when the mod is disabled.
+            var btns = new WrapPanel { Tag = "GalleryCardActionsV1780", Margin = new Thickness(0, 6, 0, 0) };
+            var rr = r;
+            if (rr.ShowLinkSource)
+                btns.Children.Add(MenuBtnV1780("Link Source…", () => OpenLinkSourceFor(rr), true));
+            else
+                btns.Children.Add(MenuBtnV1780("Update", () => { OnRowUpdateClick(rr); RefreshGalleryV1780(); }, rr.StatusKind == "update"));
+            if (rr.ShowDisableToggle)
+                btns.Children.Add(MenuBtnV1780(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); RefreshGalleryV1780(); }, false));
+            btns.Children.Add(MenuBtnV1780("☰", () => OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true), false));
+            btns.Children.Add(MenuBtnV1780("Revert", () =>
+            {
+                var dlg = new RevertDialogV1727(this, rr, OpenSwitchFunc(), l => AppendLog(l), () => RefreshGalleryV1780());
+                ShowDetailsWindowV1777(this, dlg);
+            }, false));
+            btns.Children.Add(MenuBtnV1780("Uninstall", () => { OnRowUninstallClick(rr); RefreshGalleryV1780(); }, false));
+            string url = SourceUrlV1780(rr);
+            if (url.Length > 0)
+                btns.Children.Add(EssentialsSourceV171.MakeBrowserIcon(url, rr.Component));
+            DockPanel.SetDock(btns, Dock.Bottom);
+            dock.Children.Add(btns);
+
+            // Info area greys out when disabled.
+            var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
+            string modDir = ResolveLocalModDirForDetailsV170(rr);
+            var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, 104, 104, "★", "GalleryThumbV1780");
+            thumb.Cursor = Cursors.Hand;
+            thumb.ToolTip = "Click for gallery";
+            thumb.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(thumb, Dock.Left);
+            info.Children.Add(thumb);
+
+            var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+            var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), 13.5, Brushes.White, true);
+            name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 36;
+            text.Children.Add(name);
+            text.Children.Add(TxtV1780(rr.Installed + "  →  " + rr.Latest, 11.5, Muted, false));
+            text.Children.Add(TxtV1780(rr.Status, 11.5,
+                rr.StatusKind == "update" ? new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D))
+                : rr.StatusKind == "ok" ? new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)) : Muted, true));
+            var desc = TxtV1780(ShortDescriptionV1780(rr), 11.5, Fg, false);
+            desc.Tag = "GalleryDescriptionV1780";
+            desc.MaxHeight = 52; desc.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.Children.Add(desc);
+            info.Children.Add(text);
+            dock.Children.Add(info);
+            card.Child = dock;
+
+            // Thumbnail click = gallery (fetched images when a source is linked).
+            thumb.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                if (url.Length == 0) { OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true); return; }
+                var cached = EssentialsDetailsFetcherV171.Cached(url);
+                if (cached != null && cached.ImageUrls != null && cached.ImageUrls.Count > 0)
+                    ImageLightbox.ShowGallery(this, rr.Component, cached.ImageUrls, 0, null, null);
+                else
+                    ImageLightbox.ShowGallery(this, rr.Component, new List<string>(), 0, null,
+                        () =>
+                        {
+                            var d = EssentialsDetailsFetcherV171.Fetch(url);
+                            return d != null && d.ImageUrls != null ? d.ImageUrls : new List<string>();
+                        });
+            };
+
+            // Lazily fetch the short description if we don't have one locally.
+            if (url.Length > 0 && EssentialsDetailsFetcherV171.Cached(url) == null
+                && (rr.GbInfoToml == null || string.IsNullOrEmpty(rr.GbInfoToml.Description)))
+            {
+                Task.Run(() =>
+                {
+                    var d = EssentialsDetailsFetcherV171.Fetch(url);
+                    if (d == null || string.IsNullOrEmpty(d.Description)) return;
+                    try
+                    {
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (seq == galleryRefreshSeqV1780 && galleryModeV1780)
+                                desc.Text = TrimDescV1780(d.Description);
+                        }));
+                    }
+                    catch { }
+                });
+            }
+            return card;
+        }
+
+        static string TrimDescV1780(string s)
+        {
+            s = (s ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            while (s.Contains("  ")) s = s.Replace("  ", " ");
+            return s.Length <= 180 ? s : s.Substring(0, 180).TrimEnd() + "…";
+        }
+
+        string ShortDescriptionV1780(ComponentRow r)
+        {
+            if (r.GbInfoToml != null && !string.IsNullOrEmpty(r.GbInfoToml.Description))
+                return TrimDescV1780(r.GbInfoToml.Description);
+            string url = SourceUrlV1780(r);
+            var cached = url.Length > 0 ? EssentialsDetailsFetcherV171.Cached(url) : null;
+            if (cached != null && !string.IsNullOrEmpty(cached.Description)) return TrimDescV1780(cached.Description);
+            if (url.Length == 0) return "No source linked — use ☰ to link one and see details.";
+            return "Loading description…";
+        }
+
+        // ---------- test hooks ----------
+        public bool GalleryModeForTestV1780 { get { return galleryModeV1780; } }
+        public string GalleryToggleTextForTestV1780 { get { return galleryToggleTextV1780 != null ? galleryToggleTextV1780.Text : ""; } }
+        public int GalleryCardCountForTestV1780
+        {
+            get
+            {
+                if (galleryPanelV1780 == null) return -1;
+                int n = 0;
+                foreach (UIElement c in galleryPanelV1780.Children)
+                    if (Convert.ToString((c as FrameworkElement).Tag) == "GalleryCardV1780") n++;
+                return n;
+            }
+        }
+        public void SetGalleryModeForTestV1780(bool on) { SetGalleryModeV1780(on, false); }
+    }
+}

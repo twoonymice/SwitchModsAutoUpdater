@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.80
+
+- **Fighter Slots**: Enable/Disable and **Swap…** swapped places, and each mod card gets a **☰** button (top-right) opening a mod menu with fetched details, a gallery when a source is linked (or **Link a Source** when none is), and all the main-list actions (Update, Uninstall, Revert, Link/Change Source, etc.).
+- **Gallery view** for the main list: a **▦ Gallery** toggle next to **Compact** (checkmark when on, remembered) showing medium panels with a thumbnail on the left (click for gallery), key info, a short description, and the same actions; anything not shown is in the **More Info** tab of the ☰ menu.
+- Disabled mods now grey out in both list and gallery view (buttons stay clickable), and mods without a thumbnail show a grey faded hammer-and-ruler placeholder.
+
 ## What's new in v1.7.79
 
 - Header top-left (title, icon, page switcher, How to Connect) moved up to align with the bullet connection status to their right.

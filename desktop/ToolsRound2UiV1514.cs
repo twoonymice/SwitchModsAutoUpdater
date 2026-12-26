@@ -857,11 +857,11 @@ namespace SwitchAutoUpdater
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
-            else g.Children.Add(new TextBlock { Text = glyph, FontSize = Math.Max(12, h * 0.5), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            else g.Children.Add(PlaceholderHammerRulerV1780());   // v1.7.80: grey faded hammer-and-ruler placeholder
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                Background = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
                 Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
                 ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
@@ -877,17 +877,54 @@ namespace SwitchAutoUpdater
             return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null);
         }
 
+        // v1.7.80: drawn grey faded hammer-and-ruler placeholder for mods without a thumbnail
+        // (vector paths drawn in code — no external icon/licensing/embedding needed).
+        public static FrameworkElement PlaceholderHammerRulerV1780()
+        {
+            var grey = new SolidColorBrush(Color.FromArgb(0x8C, 0x9A, 0xA1, 0xB2));
+            var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderHammerRulerV1780", Opacity = 0.75 };
+            // Ruler: diagonal bar bottom-left to top-right with tick marks.
+            var ruler = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M18,78 L78,18 L88,28 L28,88 Z"),
+                Fill = grey, Stroke = grey, StrokeThickness = 1
+            };
+            canvas.Children.Add(ruler);
+            foreach (double t in new[] { 0.25, 0.45, 0.65, 0.85 })
+            {
+                double x = 18 + 60 * t, y = 78 - 60 * t;
+                canvas.Children.Add(new System.Windows.Shapes.Line
+                {
+                    X1 = x, Y1 = y, X2 = x + 5, Y2 = y + 5,
+                    Stroke = new SolidColorBrush(Color.FromArgb(0xB0, 0x2A, 0x2E, 0x36)), StrokeThickness = 2
+                });
+            }
+            // Hammer: head top-left, handle crossing the ruler.
+            var hammer = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M14,26 L38,14 L46,24 L34,30 L72,72 L62,82 L24,40 L18,38 Z"),
+                Fill = grey, Stroke = grey, StrokeThickness = 1, StrokeLineJoin = PenLineJoin.Round
+            };
+            canvas.Children.Add(hammer);
+            return new Viewbox
+            {
+                Child = canvas, Stretch = Stretch.Uniform,
+                Margin = new Thickness(6), Tag = "PlaceholderHammerRulerV1780",
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot)
         {
             string path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill });
-            else g.Children.Add(new TextBlock { Text = glyph, FontSize = Math.Max(12, h * 0.5), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            else g.Children.Add(PlaceholderHammerRulerV1780());   // v1.7.80: grey faded hammer-and-ruler placeholder
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                Background = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
                 Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
                 ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",

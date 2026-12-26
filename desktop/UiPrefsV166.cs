@@ -51,6 +51,13 @@ namespace SwitchAutoUpdater
             set { WriteBool("compact_mode", value); }
         }
 
+        // v1.7.80: main-list gallery view toggle.
+        public static bool GalleryViewV1780
+        {
+            get { return ReadBool("gallery_view", false); }
+            set { WriteBool("gallery_view", value); }
+        }
+
         public static bool AutoCheckAppUpdates
         {
             get { return ReadBool("auto_check_app_updates", true); }

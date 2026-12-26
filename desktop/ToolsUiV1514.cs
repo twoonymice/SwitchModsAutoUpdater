@@ -594,11 +594,12 @@ namespace SwitchAutoUpdater
                                 msg => { setSlotStatusV1710(msg); rebuild(); },
                                 ex => { setSlotStatusV1710("Swap failed: " + ex.Message); });
                         });
-                        swap.FontSize = 10.5; row.Children.Add(swap);
+                        swap.FontSize = 10.5;   // v1.7.80: added after the toggle (positions swapped)
                         var tog = ToolBtnV1514(e.Enabled && !e.InDisabledFolder ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { setSlotStatusV1710(FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root)); }); rebuild(); });
                         tog.FontSize = 10.5;
                         StyleFighterSlotToggleV170(tog, e.Enabled);   // v1.7.0: colored enabled/disabled slot toggle
                         row.Children.Add(tog);
+                        row.Children.Add(swap);   // v1.7.80: Enable/Disable now before Swap…
                         var loc = ToolBtnV1514("Open", () =>
                         {
                             try
@@ -616,7 +617,10 @@ namespace SwitchAutoUpdater
                         var un = ToolBtnV1514("Uninstall", () => { if (ConfirmV1514(win, "Uninstall " + ee.ModName + "? It is moved to a backup folder, not deleted.")) { SdWriteGuardV162("Uninstalling fighter slot mod", () => { status.Text = FighterSlotsV1514.Uninstall(ee, root); }); rebuild(); } });
                         un.FontSize = 10.5; row.Children.Add(un);
                         // v1.6.7: whole mod card is draggable (except buttons / thumbnail), grip handle on the right, thumbnail click = lightbox.
-                        sp.Children.Add(BuildFighterSlotCardV167(win, root, fighter, ss, ee, thumb, labels, row, setSlotStatusV1710, () => rebuild()));
+                        var menuBtn = ToolBtnV1514("\u2630", () => OpenModMenuV1780(win, RowForSlotModV1780(ee), ee, () => rebuild(), false));
+                        menuBtn.ToolTip = "More options: details, gallery and all mod actions";
+                        menuBtn.Tag = "FighterSlotMenuV1780";
+                        sp.Children.Add(BuildFighterSlotCardV167(win, root, fighter, ss, ee, thumb, labels, row, setSlotStatusV1710, () => rebuild(), menuBtn));
                     }
                     col.Child = sp;
                     AttachFighterSlotDropTargetV167(win, col, root, fighter, slot, stateText, setSlotStatusV1710, () => rebuild());   // v1.6.7

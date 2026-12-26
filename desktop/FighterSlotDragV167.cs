@@ -487,6 +487,13 @@ namespace SwitchAutoUpdater
         internal Border BuildFighterSlotCardV167(Window win, string root, string fighter, string slot, FighterSlotEntryV1514 e,
             Border thumb, FrameworkElement labels, FrameworkElement buttonsRow, Action<string> setStatus, Action rebuild)
         {
+            return BuildFighterSlotCardV167(win, root, fighter, slot, e, thumb, labels, buttonsRow, setStatus, rebuild, null);
+        }
+
+        // v1.7.80: menuButton (☰) pinned top-right of the card; disabled mods grey out except buttons.
+        internal Border BuildFighterSlotCardV167(Window win, string root, string fighter, string slot, FighterSlotEntryV1514 e,
+            Border thumb, FrameworkElement labels, FrameworkElement buttonsRow, Action<string> setStatus, Action rebuild, Button menuButton)
+        {
             var card = new Border
             {
                 Tag = "FighterSlotCardV167",
@@ -619,7 +626,27 @@ namespace SwitchAutoUpdater
                 stack.Children.Add(buttonsRow);
             }
             outer.Children.Add(stack);
-            card.Child = outer;
+            if (!e.Enabled)
+            {
+                // v1.7.80: grey the card content; buttons/menu stay opaque and clickable.
+                if (badgeEl != null) badgeEl.Opacity = 0.55;
+                mid.Opacity = 0.55;
+                if (nameEl != null) nameEl.Opacity = 0.55;
+            }
+            if (menuButton != null)
+            {
+                menuButton.HorizontalAlignment = HorizontalAlignment.Right;
+                menuButton.VerticalAlignment = VerticalAlignment.Top;
+                menuButton.Margin = new Thickness(0);
+                menuButton.Padding = new Thickness(5, 0, 5, 0);
+                menuButton.FontSize = 12;
+                menuButton.MinWidth = 0;
+                var overlay = new Grid();
+                overlay.Children.Add(outer);
+                overlay.Children.Add(menuButton);
+                card.Child = overlay;
+            }
+            else card.Child = outer;
             FighterCardsBuiltV168++;
 
             var data = new FighterSlotDragDataV167 { Root = root, Fighter = fighter, Slot = slot, ModName = e.ModName, ModPath = e.ModPath, Enabled = e.Enabled };

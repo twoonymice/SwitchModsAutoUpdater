@@ -1,4 +1,4 @@
-// v1.7.79: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// v1.7.80: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
 // crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
 // motion, and the leftover old-slot filename safety-net warning.
 // Strictly local: temp staging folders only. NEVER touches a real Switch.
@@ -58,11 +58,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.79" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.79.0";
-                    check("1. App version is 1.7.79 (1.7.79.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.80" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.80.0";
+                    check("1. App version is 1.7.80 (1.7.80.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.79 (1.7.79.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.80 (1.7.80.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -139,7 +139,7 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
 
-                // 6. v1.7.79 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
+                // 6. v1.7.80 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
                 try
                 {
                     string mod = Path.Combine(tmp, "mod_178");
@@ -164,9 +164,9 @@ namespace SwitchAutoUpdater
                         && prcxml.Contains("n02_index") && prcxml.Contains("c02_index")
                         && prcxml.Contains("characall_label_c02") && prcxml.Contains("vc_narration_characall_gamewatch_c02")
                         && yml.Contains("body/c02") && csk.Contains(": 2");
-                    check("6. v1.7.79 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
+                    check("6. v1.7.80 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
                 }
-                catch (Exception ex) { check("6. v1.7.79 layout batch", false, ex.ToString()); }
+                catch (Exception ex) { check("6. v1.7.80 layout batch", false, ex.ToString()); }
 
                 // 7. Progress phases reported during a swap
                 try
@@ -180,13 +180,13 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("7. progress phases reported", false, ex.ToString()); }
             }
-            catch (Exception ex) { check("v1.7.79 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.7.80 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
             }
 
-            // ---- 8-10. Real UI paths (v1.7.79): drag-drop, toggle, red error panel ----
+            // ---- 8-10. Real UI paths (v1.7.80): drag-drop, toggle, red error panel ----
             try
             {
                 string sd = Path.Combine(tmp, "uisd");
@@ -197,7 +197,7 @@ namespace SwitchAutoUpdater
                 MainWindow.ToolRootOverrideForTestV1514 = sd;
                 var win = new MainWindow(true);
                 win.Show();
-                // v1.7.79 structural header assertions (pass by construction; WPF layout
+                // v1.7.80 structural header assertions (pass by construction; WPF layout
                 // itself is verified in-app by Eric, not here).
                 try
                 {
@@ -264,7 +264,7 @@ namespace SwitchAutoUpdater
                     dropDone && dropErr == null && movedUi && dropMsg != null && dropMsg.StartsWith("Moved ", StringComparison.Ordinal),
                     "done=" + dropDone + " err=" + (dropErr == null ? "none" : dropErr.Message) + " moved=" + movedUi + " msg=" + dropMsg);
                 var entry = FighterSlotsV1514.ScanAll(sd).FirstOrDefault(x => x.ModName == "ModA");
-                // v1.7.79: toggle is preset-config only; this fixture has no ARCropolis
+                // v1.7.80: toggle is preset-config only; this fixture has no ARCropolis
                 // preset, so it must refuse clearly and never move the folder.
                 ModConflictDetector.Cache.ArcState = null;
                 string togMsg = entry == null ? "no entry" : FighterSlotsV1514.SetEnabled(entry, false, sd);
@@ -501,7 +501,7 @@ namespace SwitchAutoUpdater
 
             try
             {
-                // v1.7.79 retention: last 3 batches or 50 mods, whichever longer, whole batches.
+                // v1.7.80 retention: last 3 batches or 50 mods, whichever longer, whole batches.
                 bool ok20 = BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10 }) == 4
                     && BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10, 10, 10, 10 }) == 5
                     && BackupManager.BatchesToKeep(new List<int> { 60, 5, 5, 5 }) == 3
@@ -555,25 +555,25 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("24. revert inside status", false, ex.ToString()); }
 
-            // 25. v1.7.79: startup update popup dismissal logic (pure)
+            // 25. v1.7.80: startup update popup dismissal logic (pure)
             try
             {
                 bool ok25 =
-                    AppUpdatePopupV1757.ShouldShow("v1.7.79", "", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.7.79", "v1.7.79", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("1.7.79", "v1.7.79", true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.79", "v1.7.79", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.7.79", "", false) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.80", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.7.80", "v1.7.80", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("1.7.80", "v1.7.80", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.80", "v1.7.80", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.7.80", "", false) &&
                     !AppUpdatePopupV1757.ShouldShow("", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.79", null, true);
-                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.7.79" };
-                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.7.79",
+                    AppUpdatePopupV1757.ShouldShow("v1.7.80", null, true);
+                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.7.80" };
+                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.7.80",
                     "shows when available+not dismissed; hidden for dismissed tag (v-prefix tolerant); newer tag shows again; never when unavailable/empty");
             }
             catch (Exception ex) { check("25. update popup dismissal logic", false, ex.ToString()); }
 
-            // 26. v1.7.79: shared archive extractor (Popular/link/file/push all delegate)
+            // 26. v1.7.80: shared archive extractor (Popular/link/file/push all delegate)
             try
             {
                 string dir26 = Path.Combine(Path.GetTempPath(), "sua_t26_" + Guid.NewGuid().ToString("N"));
@@ -601,8 +601,8 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("26. shared extractor", false, ex.ToString()); }
 
-            log.Add("v1.7.79 self-test: " + passed + " passed, " + failed + " failed.");
-            // 27. v1.7.79: Popular Details model + HTML strip (pure)
+            log.Add("v1.7.80 self-test: " + passed + " passed, " + failed + " failed.");
+            // 27. v1.7.80: Popular Details model + HTML strip (pure)
             try
             {
                 string stripped = PopularDetailsModelV1762.StripHtml("<p>Hello <b>world</b> &amp; friends</p><script>alert(1)</script><ul><li>One</li><li>Two</li></ul>");
@@ -620,7 +620,7 @@ namespace SwitchAutoUpdater
                     "strip tags/entities/script, meta/stats mapping, live description wins, unavailable fallback");
             }
             catch (Exception ex) { check("27. popular details model", false, ex.ToString()); }
-            // 28. v1.7.79: gallery image-list parsing + nav wrap (pure)
+            // 28. v1.7.80: gallery image-list parsing + nav wrap (pure)
             try
             {
                 string gbJson = "{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile530\":\"530-90_a.jpg\",\"_sFile\":\"a.jpg\"},{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"b.png\"},{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"a.jpg\"}]}}";
@@ -635,7 +635,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("28. gallery parsing + nav wrap", false, ex.ToString()); }
             check("29. lightbox full-owner coverage for click-off dismiss", ImageLightbox.Coverage >= 1.0, "coverage=" + ImageLightbox.Coverage);
-            // 30. v1.7.79: Smash Ball glow ring outside the ball (inner edge traces ball outer edge)
+            // 30. v1.7.80: Smash Ball glow ring outside the ball (inner edge traces ball outer edge)
             try
             {
                 double gt30, iw30, ih30, ow30, oh30;
@@ -651,7 +651,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("30. smash ball glow geometry", false, ex.ToString()); }
 
-            // 31. v1.7.79: full-res URL upgrade for details main image
+            // 31. v1.7.80: full-res URL upgrade for details main image
             try
             {
                 bool ok31 = PopularGalleryV1763.FullResUrl("https://images.gamebanana.com/img/ss/mods/530-90_a.jpg") == "https://images.gamebanana.com/img/ss/mods/a.jpg"
@@ -663,7 +663,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("31. full-res image URL upgrade", false, ex.ToString()); }
 
-            // 32. v1.7.79: details/popular dialogs don't own taskbar slot; owner restore is safe
+            // 32. v1.7.80: details/popular dialogs don't own taskbar slot; owner restore is safe
             try
             {
                 var win32 = new MainWindow(true); win32.Show();
@@ -677,7 +677,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("32. details close owner restore", false, ex.ToString()); }
 
-            // 33. v1.7.79: kit SD-not-current-connection notice (pure)
+            // 33. v1.7.80: kit SD-not-current-connection notice (pure)
             try
             {
                 string nNone = KitSdNoticeV1769.Evaluate("", "", "", new string[0]);
@@ -695,7 +695,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("33. kit SD notice", false, ex.ToString()); }
 
-            // 34. v1.7.79: no separate Ultimate Latency in kit/catalog; Online Deluxe renamed in Optional
+            // 34. v1.7.80: no separate Ultimate Latency in kit/catalog; Online Deluxe renamed in Optional
             try
             {
                 var kit34 = SmashStarterKit.Definitions();
@@ -710,7 +710,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("34. ultimate latency removal", false, ex.ToString()); }
 
-            // 35. v1.7.79: kit rows get browser icon + Details (same helpers as Push Updates)
+            // 35. v1.7.80: kit rows get browser icon + Details (same helpers as Push Updates)
             try
             {
                 var all35 = StarterEssentials.Definitions().Concat(SmashStarterKit.Definitions()).ToList();

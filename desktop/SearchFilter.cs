@@ -110,7 +110,8 @@ namespace SwitchAutoUpdater
         {
             try { string arcKey = ArcProfilePrefsV1420.Load();   // v1.4.20: keep the saved ARCropolis profile/workspace choice
                 string arcJson = ArcProfilePrefsV1420.EscapeForJsonV1420(arcKey);
-                File.WriteAllText(CompactPrefPath, "{\r\n  \"compact_mode\": " + (on ? "true" : "false") + (arcKey.Length > 0 ? ",\r\n  \"arc_profile_workspace\": \"" + arcJson + "\"" : "") + "\r\n}\r\n", new UTF8Encoding(false)); }
+                bool gal = UiPrefsV166.GalleryViewV1780;
+                File.WriteAllText(CompactPrefPath, "{\r\n  \"compact_mode\": " + (on ? "true" : "false") + ",\r\n  \"gallery_view\": " + (gal ? "true" : "false") + (arcKey.Length > 0 ? ",\r\n  \"arc_profile_workspace\": \"" + arcJson + "\"" : "") + "\r\n}\r\n", new UTF8Encoding(false)); }
             catch { }
         }
 
@@ -130,6 +131,7 @@ namespace SwitchAutoUpdater
             };
             compactToggle.MouseLeftButtonUp += (s, e) => SetCompactMode(!compactMode, true);
             right.Children.Add(compactToggle);
+            right.Children.Add(BuildGalleryToggleV1780());   // v1.7.80: gallery view next to Compact
             DockPanel.SetDock(right, Dock.Right);
             dp.Children.Add(right);
 
@@ -313,6 +315,7 @@ namespace SwitchAutoUpdater
                 try { if (liveView.Filter != (Predicate<object>)RowPassesFilter) liveView.Filter = RowPassesFilter; else liveView.Refresh(); } catch { }
             }
             UpdateFilterCount();
+            RefreshGalleryV1780();   // v1.7.80: keep gallery panels in sync with filter/sort
             ReapplySortAfterFilterV1419();   // v1.4.19: keep the active column sort on rebuilt / refiltered views
         }
 
