@@ -281,25 +281,24 @@ namespace SwitchAutoUpdater
         }
 
         // ---------- Fix SD Archive Bits ----------
-        internal void AddFixArchiveButtonV159(Panel bar)
+        // v1.7.78: no utility-toolbar Fix SD Archive Bits button (it duplicated the
+        // SD Card Options menu entry in SafeEjectSdV154.cs, which still calls
+        // StartFixArchiveBitsV159 below). fixArchiveBtnV159 stays null so older
+        // self-test accessors still compile; UpdateFixArchiveButtonV159 below is a
+        // null-guarded no-op for its existing callers.
+        internal void AddRcmDongleButtonV1742(Panel bar)
         {
-            fixArchiveBtnV159 = MakeButton("Fix SD Archive Bits", false, (s, e) => StartFixArchiveBitsV159());
-            fixArchiveBtnV159.ToolTip = "Clear the Archive attribute on homebrew folders (atmosphere, bootloader, switch, ultimate, config, sept) and root .bin/.ini files on the connected SD card. The Nintendo folder is never touched.";
+            // v1.7.42: RCM Dongle broken out of Tools into the utility bar.
+            rcmDongleBtnV1742 = MakeButton("RCM Dongle…", false, (s, e) => ShowToolWindowV1514(BuildDongleDialogV1514()));
+            rcmDongleBtnV1742.ToolTip = "RCM Dongle Manager: detect your dongle, assign payload targets per slot, and update payloads.";
             int idx = -1;
             for (int i = 0; i < bar.Children.Count; i++)
             {
                 var b = bar.Children[i] as Button;
                 if (b != null && Convert.ToString(b.Content) == "Backups…") { idx = i; break; }
             }
-            if (idx >= 0) bar.Children.Insert(idx + 1, fixArchiveBtnV159); else bar.Children.Add(fixArchiveBtnV159);
-            // v1.7.42: RCM Dongle broken out of Tools into the utility bar.
-            rcmDongleBtnV1742 = MakeButton("RCM Dongle…", false, (s, e) => ShowToolWindowV1514(BuildDongleDialogV1514()));
-            rcmDongleBtnV1742.ToolTip = "RCM Dongle Manager: detect your dongle, assign payload targets per slot, and update payloads.";
-            int fi = bar.Children.IndexOf(fixArchiveBtnV159);
-            bar.Children.Insert(fi + 1, rcmDongleBtnV1742);
+            if (idx >= 0) bar.Children.Insert(idx + 1, rcmDongleBtnV1742); else bar.Children.Add(rcmDongleBtnV1742);
             rcmDongleBtnV1742.Margin = new Thickness(rcmDongleBtnV1742.Margin.Left, rcmDongleBtnV1742.Margin.Top, rcmDongleBtnV1742.Margin.Right, ToolbarRowGapV1424);
-            fixArchiveBtnV159.Margin = new Thickness(fixArchiveBtnV159.Margin.Left, fixArchiveBtnV159.Margin.Top, fixArchiveBtnV159.Margin.Right, ToolbarRowGapV1424);
-            UpdateFixArchiveButtonV159();
         }
 
         internal void UpdateFixArchiveButtonV159()

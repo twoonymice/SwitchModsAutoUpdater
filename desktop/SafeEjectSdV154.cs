@@ -374,7 +374,9 @@ namespace SwitchAutoUpdater
         public Button SdOptionsButtonForTestV1742 { get { return sdOptionsBtnV1742; } }
 
         // v1.7.42: SD Card Options context menu (moved out of Tools).
-        internal void ShowSdCardOptionsMenuV1742()
+        // v1.7.78: builder split out so self-tests can inspect the menu without opening it;
+        // Fix SD Archive Bits lives here (utility-toolbar duplicate removed).
+        internal ContextMenu BuildSdCardOptionsMenuV1742()
         {
             bool hasSd = ToolSdRootV1514().Length > 0;
             var cm = new ContextMenu();
@@ -385,6 +387,12 @@ namespace SwitchAutoUpdater
             add("Fix SD Archive Bits", () => StartFixArchiveBitsV159(), hasSd);
             add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()), hasSd);
             add("SD Storage & Cleanup…", () => ShowToolWindowV1514(BuildStorageDialogV1514()), hasSd);
+            return cm;
+        }
+
+        internal void ShowSdCardOptionsMenuV1742()
+        {
+            var cm = BuildSdCardOptionsMenuV1742();
             if (sdOptionsBtnV1742 != null) { cm.PlacementTarget = sdOptionsBtnV1742; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; }
             cm.IsOpen = true;
         }

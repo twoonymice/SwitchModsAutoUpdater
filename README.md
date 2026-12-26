@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.78
+
+- Removed the duplicate **Fix SD Archive Bits** button from the utility toolbar; it remains in the **SD Card Options** menu under Eject.
+- Smash Ball glow (red/green) is 10% thicker; its inner edge still traces the ball.
+
 ## What's new in v1.7.77
 
 - Fixed Details buttons appearing to do nothing (notably in Push Updates): details windows were owned by the main window and could open behind the Push dialog. Every Details button (main list, Push Updates, Popular Mods, both Essentials kits) now opens its window in front of the dialog you clicked it in, immediately with a loading state; load failures and GitHub rate limits are shown inside the dialog, and any failure to open is reported instead of silently ignored.
