@@ -18,6 +18,14 @@ namespace SwitchAutoUpdater
             return i < 0 ? i + count : i;
         }
 
+        // v1.7.66: GameBanana size variants (530-90_x.jpg, 220-90_x.jpg) -> original full-res file (x.jpg).
+        // Non-GameBanana / already-original URLs pass through unchanged.
+        public static string FullResUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return url ?? "";
+            return Regex.Replace(url, @"/\d+-\d+_", "/");
+        }
+
         public static string Counter(int index, int count)
         {
             return count > 1 ? (index + 1) + " / " + count : "";

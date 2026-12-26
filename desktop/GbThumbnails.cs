@@ -135,6 +135,26 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v1.7.66: full-resolution decode for the Popular Mods details main image (cap 2048px wide).
+        public static BitmapSource DecodeFull(byte[] bytes)
+        {
+            try
+            {
+                var bi = new BitmapImage();
+                using (var ms = new MemoryStream(bytes))
+                {
+                    bi.BeginInit();
+                    bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.DecodePixelWidth = 2048;
+                    bi.StreamSource = ms;
+                    bi.EndInit();
+                }
+                bi.Freeze();
+                return bi;
+            }
+            catch { return null; }
+        }
+
         // Decodes off the UI thread and freezes the result so it can be handed to the UI thread.
         public static BitmapSource Decode(byte[] bytes)
         {

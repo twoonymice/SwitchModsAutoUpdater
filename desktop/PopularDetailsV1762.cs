@@ -287,34 +287,52 @@ namespace SwitchAutoUpdater
             if (d != null && d.ImageUrls != null && d.ImageUrls.Count > 0) SetGallery(d.ImageUrls);   // v1.7.63
             if (thumbImg.Source == null && d != null && d.PreviewBytes != null)
             {
-                var bmp = GbThumbnails.Decode(d.PreviewBytes);
+                var bmp = GbThumbnails.DecodeFull(d.PreviewBytes);   // v1.7.66 full-res
                 if (bmp != null) { thumbImg.Source = bmp; thumbPlaceholder.Visibility = Visibility.Collapsed; }
             }
             else if (thumbImg.Source == null && d != null && !string.IsNullOrEmpty(d.PreviewUrl))
                 LoadThumbAsync(d.PreviewUrl);
         }
 
+        // v1.7.66: main details image loads full resolution by default (gallery switches too).
+        // Progressive: thumbnail variant shows first, full-res original swaps in when downloaded.
         void LoadThumbAsync(string url)
         {
             if (string.IsNullOrEmpty(url) || GbThumbnails.DisableLoading) return;
+            string fullUrl = PopularGalleryV1763.FullResUrl(url);
             var th = new Thread(() =>
             {
                 try
                 {
-                    byte[] bytes = GbThumbnails.DownloadHook != null ? GbThumbnails.DownloadHook(url) : Download(url);
-                    if (bytes == null || bytes.Length == 0) return;
-                    var bmp = GbThumbnails.Decode(bytes);
-                    if (bmp == null) return;
-                    Dispatcher.BeginInvoke(new Action(() =>   // v1.7.63: ignore stale loads after navigation
+                    // Fast path: thumbnail variant (skipped when it is already the original).
+                    if (!string.Equals(fullUrl, url, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (closed) return;
-                        if (galleryUrls.Count > 0 && !string.Equals(galleryUrls[galleryIndex], url, StringComparison.OrdinalIgnoreCase)) return;
-                        thumbImg.Source = bmp; thumbPlaceholder.Visibility = Visibility.Collapsed;
-                    }));
+                        byte[] tb = GbThumbnails.DownloadHook != null ? GbThumbnails.DownloadHook(url) : Download(url);
+                        if (tb != null && tb.Length > 0)
+                        {
+                            var tbmp = GbThumbnails.DecodeFull(tb);
+                            if (tbmp != null) ShowMainImage(tbmp, url);
+                        }
+                    }
+                    byte[] bytes = GbThumbnails.DownloadHook != null ? GbThumbnails.DownloadHook(fullUrl) : Download(fullUrl);
+                    if (bytes == null || bytes.Length == 0) return;
+                    var bmp = GbThumbnails.DecodeFull(bytes);
+                    if (bmp == null) return;
+                    ShowMainImage(bmp, url);
                 }
                 catch { }
             });
             th.IsBackground = true; th.Start();
+        }
+
+        void ShowMainImage(System.Windows.Media.Imaging.BitmapSource bmp, string forUrl)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>   // ignore stale loads after navigation
+            {
+                if (closed) return;
+                if (galleryUrls.Count > 0 && !string.Equals(galleryUrls[galleryIndex], forUrl, StringComparison.OrdinalIgnoreCase)) return;
+                thumbImg.Source = bmp; thumbPlaceholder.Visibility = Visibility.Collapsed;
+            }));
         }
 
         static byte[] Download(string url)
