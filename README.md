@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.60
+
+- Popular Mods button sits immediately after Check Smash Updates on the Smash Mods page, matching the Switch page.
+
 ## What's new in v1.7.59
 
 - Header connection label in normal layout flow above detail rows (no overlay, no overlap).
