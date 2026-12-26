@@ -13,8 +13,8 @@ namespace SwitchAutoUpdater
         static void DecodeBc4Channel(byte[] src, int off, bool signed, byte[] out16)
         {
             if (off + 8 > src.Length) return;
-            int e0 = signed ? (sbyte)src[off] : src[off];
-            int e1 = signed ? (sbyte)src[off + 1] : src[off + 1];
+            int e0 = signed ? (int)(sbyte)src[off] : (int)src[off];
+            int e1 = signed ? (int)(sbyte)src[off + 1] : (int)src[off + 1];
             int[] pal = new int[8];
             pal[0] = e0;
             pal[1] = e1;

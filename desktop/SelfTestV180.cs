@@ -1654,17 +1654,17 @@ namespace SwitchAutoUpdater
                 var win99 = new MainWindow(true);
                 win99.Show();
                 win99.SetGalleryModeForTestV1780(true);
-                win99.SetCompactModeForTestV1797(false);
-                win99.SwitchPageForTestV1426(false); // Switch Regular -> slot 0
+                win99.SetCompactModeForTest(false);
+                win99.SwitchPageForTest(false); // Switch Regular -> slot 0
                 win99.RefreshGalleryForTestV17118();
                 int slot0 = win99.ActiveGallerySlotForTestV180;
-                win99.SetCompactModeForTestV1797(true); // Switch Compact -> slot 1
+                win99.SetCompactModeForTest(true); // Switch Compact -> slot 1
                 win99.RefreshGalleryForTestV17118();
                 int slot1 = win99.ActiveGallerySlotForTestV180;
-                win99.SwitchPageForTestV1426(true); // Smash Compact -> slot 3
+                win99.SwitchPageForTest(true); // Smash Compact -> slot 3
                 win99.RefreshGalleryForTestV17118();
                 int slot3 = win99.ActiveGallerySlotForTestV180;
-                win99.SetCompactModeForTestV1797(false); // Smash Regular -> slot 2
+                win99.SetCompactModeForTest(false); // Smash Regular -> slot 2
                 win99.RefreshGalleryForTestV17118();
                 int slot2 = win99.ActiveGallerySlotForTestV180;
                 bool visOk = win99.GetGallerySlotScrollForTestV180(2).Visibility == Visibility.Visible
