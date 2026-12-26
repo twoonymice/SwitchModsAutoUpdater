@@ -253,9 +253,13 @@ namespace SwitchAutoUpdater
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             if (show)
             {
+                // v1.7.46: connected-but-no-mods empty state is separate from disconnected state.
+                // Connected: giant Install Starter Essentials Kit + Start from Unmodded only.
+                // Disconnected: Get Started / How to Connect / RCM panel only.
                 if (emptyStartBtnV155 != null) { emptyStartBtnV155.Visibility = Visibility.Visible; emptyStartBtnV155.IsEnabled = true; }
-                if (emptyHowToBtnV155 != null) { emptyHowToBtnV155.Visibility = Visibility.Visible; emptyHowToBtnV155.IsEnabled = true; }
-                if (emptyRcmPanelV157 != null) emptyRcmPanelV157.Visibility = Visibility.Visible;
+                if (emptyHowToBtnV155 != null) { emptyHowToBtnV155.Visibility = noMods ? Visibility.Collapsed : Visibility.Visible; emptyHowToBtnV155.IsEnabled = !noMods; }
+                if (emptyStarterBtnV1741 != null) { emptyStarterBtnV1741.Visibility = noMods ? Visibility.Visible : Visibility.Collapsed; emptyStarterBtnV1741.IsEnabled = noMods; }
+                if (emptyRcmPanelV157 != null) emptyRcmPanelV157.Visibility = noMods ? Visibility.Collapsed : Visibility.Visible;
             }
             UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
             UpdateOfflineDisabledControlsV1510();   // v1.5.10

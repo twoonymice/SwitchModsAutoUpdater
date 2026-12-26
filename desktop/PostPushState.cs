@@ -353,7 +353,13 @@ namespace SwitchAutoUpdater
         static string LatestTagFor(ComponentRow row)
         {
             if (LatestTagHookForTest != null) return LatestTagHookForTest(row.Repo ?? "") ?? "";
-            try { return ReleaseChecker.Latest(row.Repo)[0] ?? ""; } catch { return ""; }
+            try
+            {
+                // v1.7.45: overlay/HUD latest comes from version.json, not a release tag.
+                var ce = Catalog.Load().FirstOrDefault(c => c.Id.Equals(row.CatalogId ?? "", StringComparison.OrdinalIgnoreCase));
+                if (ce != null && ce.VersionUrl.Length > 0) return ReleaseChecker.LatestFromVersionJson(ce.VersionUrl, ce.VersionJsonKey);
+                return ReleaseChecker.Latest(row.Repo)[0] ?? "";
+            } catch { return ""; }
         }
 
         // Returns true when every recorded file still exists on the Switch with the recorded SHA-256.

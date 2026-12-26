@@ -23,7 +23,8 @@ namespace SwitchAutoUpdater
         public string Asset = "", TargetPath = "";
         public string CompanionOf = "";
         // v1.7.20: non-GitHub source — direct download URL template, {version}/{tag} substituted.
-        public string DownloadUrl = "";   // v1.3.5: catalog id of the parent mod this data/companion file belongs to (bundled into the parent's single row)
+        public string DownloadUrl = "";
+        public string VersionUrl = "", VersionJsonKey = "";   // v1.7.45: latest version from a JSON file instead of release tag   // v1.3.5: catalog id of the parent mod this data/companion file belongs to (bundled into the parent's single row)
         public bool IsAssetComponent { get { return Asset.Length > 0 && TargetPath.Length > 0; } }
     }
 
@@ -135,6 +136,8 @@ namespace SwitchAutoUpdater
                 e.TargetPath = JsonLite.Str(o, "target_path").Replace('\\', '/').TrimStart('/');
                 e.CompanionOf = JsonLite.Str(o, "companion_of").Trim();
                 e.DownloadUrl = JsonLite.Str(o, "download_url").Trim();
+                e.VersionUrl = JsonLite.Str(o, "version_url").Trim();
+                e.VersionJsonKey = JsonLite.Str(o, "version_json_key").Trim();
                 if (e.CompanionOf.Length == 0 && e.Id == "moonydetect-geoip") e.CompanionOf = "moonydetect";   // v1.3.5: older catalogs without companion_of
                 // detect block
                 string det = o;
@@ -153,7 +156,7 @@ namespace SwitchAutoUpdater
             return list;
         }
 
-        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "companion_of", "download_url", "enabled" }, StringComparer.Ordinal);
+        static readonly HashSet<string> KnownKeys = new HashSet<string>(new[] { "id", "name", "category", "repo", "update_type", "detect", "version", "version_file", "version_regex", "note", "custom", "asset", "target_path", "companion_of", "download_url", "version_url", "version_json_key", "enabled" }, StringComparer.Ordinal);
 
         public static void Save(List<CatalogEntry> list)
         {
@@ -189,6 +192,8 @@ namespace SwitchAutoUpdater
                 if (e.TargetPath.Length > 0) sb.Append(",\"target_path\":\"" + JsonLite.Esc(e.TargetPath) + "\"");
                 if (e.CompanionOf.Length > 0) sb.Append(",\"companion_of\":\"" + JsonLite.Esc(e.CompanionOf) + "\"");
                 if (e.DownloadUrl.Length > 0) sb.Append(",\"download_url\":\"" + JsonLite.Esc(e.DownloadUrl) + "\"");
+                if (e.VersionUrl.Length > 0) sb.Append(",\"version_url\":\"" + JsonLite.Esc(e.VersionUrl) + "\"");
+                if (e.VersionJsonKey.Length > 0) sb.Append(",\"version_json_key\":\"" + JsonLite.Esc(e.VersionJsonKey) + "\"");
                 foreach (var oo in oldObjs)
                 {
                     if (!string.Equals(JsonLite.Str(oo, "id"), e.Id, StringComparison.OrdinalIgnoreCase)) continue;
@@ -1485,6 +1490,25 @@ namespace SwitchAutoUpdater
             return result;
         }
 
+        static readonly Dictionary<string, string> VersionJsonCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public static string LatestFromVersionJson(string url, string key)
+        {
+            string ck = url + "|" + key;
+            lock (VersionJsonCache) { string v; if (VersionJsonCache.TryGetValue(ck, out v)) return v; }
+            string got = "";
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "SwitchAutoUpdater"; req.Timeout = 15000;
+                using (var r = req.GetResponse())
+                using (var sr = new StreamReader(r.GetResponseStream()))
+                    got = JsonLite.Str(sr.ReadToEnd(), key).Trim();
+            }
+            catch { got = ""; }
+            lock (VersionJsonCache) { VersionJsonCache[ck] = got; }
+            return got;
+        }
+
         static int[] Parts(string v)
         {
             var m = Regex.Match(v ?? "", @"(\d+(?:\.\d+)*)");
@@ -1672,7 +1696,13 @@ namespace SwitchAutoUpdater
                 row.Installed = unversioned ? label : installed;
                 if (!queryGitHub) { row.Status = "Detected"; row.StatusKind = "none"; row.Compat = "Run Check for Updates to compare with GitHub"; rows.Add(row); continue; }
                 scan.QueriedRepos.Add(c.Repo);
-                var rel = Latest(c.Repo);
+                // v1.7.45: entries with version_url compare against that JSON (e.g. overlay repo
+                // version.json), never the repo release tag. Fetch failure = unknown, no prompt.
+                var rel = c.Entry != null && c.Entry.VersionUrl.Length > 0
+                    ? new[] { LatestFromVersionJson(c.Entry.VersionUrl, c.Entry.VersionJsonKey), "https://github.com/" + c.Repo, "" }
+                    : Latest(c.Repo);
+                if (c.Entry != null && c.Entry.VersionUrl.Length > 0 && rel[0].Length == 0)
+                { row.Latest = "—"; row.Status = "Installed"; row.StatusKind = "ok"; row.Compat = "Latest version could not be checked — no update prompt until it can."; rows.Add(row); continue; }
                 if (rel[0].Length == 0) { row.Latest = "ERROR"; row.Status = "GitHub error"; row.StatusKind = "error"; row.Compat = "GitHub check failed — re-run Check for Updates"; rows.Add(row); continue; }
                 row.Latest = rel[0];
                 if (unversioned)

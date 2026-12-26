@@ -503,18 +503,25 @@ namespace SwitchAutoUpdater
         // v1.2.3: catalog components with "asset" + "target_path" — download exactly that release asset and place it at target_path.
         static BundleOutcome BuildAsset(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress, BundleOutcome o)
         {
+            // v1.7.45: catalog download_url (overlay/HUD raw files) needs no release/tag at all.
+            string directUrl = (it.DownloadUrl ?? "").Trim();
+            if (directUrl.Length == 0)
+            {
+                try { var ce4 = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase)); if (ce4 != null) directUrl = (ce4.DownloadUrl ?? "").Trim(); } catch { }
+            }
             string tag = (it.TagOverride ?? "").Length > 0 ? it.TagOverride : LatestTag(it.Repo);
-            if (tag.Length == 0) tag = ReleaseChecker.Latest(it.Repo)[0];
+            if (tag.Length == 0 && directUrl.Length == 0) tag = ReleaseChecker.Latest(it.Repo)[0];
+            if (tag.Length == 0 && directUrl.Length > 0) tag = "latest";
             string page = "https://github.com/" + it.Repo + "/releases";
             if (tag.Length == 0) { o.Detail = "Could not find the latest release of " + it.Repo + ". Download it from " + page; return o; }
             o.Version = tag;
             page = "https://github.com/" + it.Repo + "/releases/tag/" + Uri.EscapeDataString(tag);
-            string url = AssetUrls(it.Repo, tag).FirstOrDefault(a => string.Equals(AssetName(a), it.Asset, StringComparison.OrdinalIgnoreCase));
+            string url = directUrl.Length > 0 ? directUrl : AssetUrls(it.Repo, tag).FirstOrDefault(a => string.Equals(AssetName(a), it.Asset, StringComparison.OrdinalIgnoreCase));
             if (url == null && it.Asset.Equals("SwitchUpdater.ovl", StringComparison.OrdinalIgnoreCase))
-                url = "https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sd_card_files/switch/.overlays/SwitchUpdater.ovl";
+                url = "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/switch/.overlays/SwitchUpdater.ovl";
             // v1.7.25: HUD plugin likewise ships in the repo, not as a release asset.
             if (url == null && it.Asset.Equals("libswitch_updater_hud.nro", StringComparison.OrdinalIgnoreCase))
-                url = "https://raw.githubusercontent.com/twoonymice/SwitchModsAutoUpdater/main/sd_card_files/optional_smash_hud/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro";
+                url = "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/hud/libswitch_updater_hud.nro";
             if (url == null) { o.Detail = "The latest release " + tag + " has no file named " + it.Asset + ". Get it manually: " + page; return o; }
             progress("Downloading " + it.Name + " " + tag + ": " + it.Asset);
             string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(it.Asset, "[^A-Za-z0-9._-]", "_"));

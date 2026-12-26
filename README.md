@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.46
+
+- Connected-but-no-mods empty state (giant Install Starter Essentials Kit + Start from Unmodded) is separate from the disconnected state (Get Started / How to Connect / RCM).
+- Eject button keeps its original size; SD Card Options is a normal button under it without resizing other header buttons.
+
+## What's new in v1.7.45
+
+- SwitchUpdater overlay + HUD moved to twoonymice/SwitchUpdaterOverlay and version independently; app releases no longer prompt overlay updates.
+
 ## What's new in v1.7.44
 
 - SD format now chains Windows format → PowerShell Format-Volume → Ridgecrop fat32format (downloaded on demand), so FAT32 works on cards over 32 GB.

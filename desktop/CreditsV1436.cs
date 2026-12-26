@@ -109,7 +109,7 @@ namespace SwitchAutoUpdater
             E("ftpsrv", "ITotalJustice", "https://github.com/ITotalJustice/ftpsrv"),
             E("sys-patch", "impeeza", "https://github.com/impeeza/sys-patch"),
             E("Horizon-OC", "Horizon-OC", "https://github.com/Horizon-OC/Horizon-OC"),
-            E("SwitchUpdater.ovl & Switch Updater HUD", "MoonyTwice", "https://github.com/twoonymice/SwitchModsAutoUpdater"),
+            E("SwitchUpdater.ovl & Switch Updater HUD", "MoonyTwice", "https://github.com/twoonymice/SwitchUpdaterOverlay"),
         };
 
         public static readonly CreditsEntryV1436[] SmashCreditsV1436 = new[]

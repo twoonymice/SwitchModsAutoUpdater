@@ -52,7 +52,7 @@ namespace SwitchAutoUpdater
                 new StarterEssential { Id = "ftpsrv", Name = "ftpsrv", CatalogId = "ftpsrv", Category = "Sysmodule", Repo = "ITotalJustice/ftpsrv", DetectPaths = new[] { "atmosphere/contents/420000000000011B/exefs.nsp", "switch/ftpsrv/ftpsrv.nro" } },
                 new StarterEssential { Id = "nx-ovlloader", Name = "nx-ovlloader", CatalogId = "nx-ovlloader", Category = "Sysmodule", Repo = "ppkantorski/nx-ovlloader", DetectPaths = new[] { "atmosphere/contents/420000000007E51A/exefs.nsp" } },
                 new StarterEssential { Id = "ultrahand", Name = "Ultrahand Overlay", CatalogId = "ultrahand", Category = "Overlay", Repo = "ppkantorski/Ultrahand-Overlay", DetectPaths = new[] { "switch/.overlays/ovlmenu.ovl" } },
-                new StarterEssential { Id = "switchupdater-ovl", Name = "SwitchUpdater.ovl", CatalogId = "switchupdater-ovl", Category = "Overlay", Repo = "twoonymice/SwitchModsAutoUpdater", DetectPaths = new[] { "switch/.overlays/SwitchUpdater.ovl" } },
+                new StarterEssential { Id = "switchupdater-ovl", Name = "SwitchUpdater.ovl", CatalogId = "switchupdater-ovl", Category = "Overlay", Repo = "twoonymice/SwitchUpdaterOverlay", DetectPaths = new[] { "switch/.overlays/SwitchUpdater.ovl" } },
             };
         }
 

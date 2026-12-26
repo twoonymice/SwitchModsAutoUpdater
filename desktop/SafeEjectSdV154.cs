@@ -367,15 +367,28 @@ namespace SwitchAutoUpdater
                 {
                     Content = "SD Card Options ▾", FontSize = 12, FontWeight = FontWeights.SemiBold,
                     Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 4, 0, 0),
-                    Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(0x2F, 0x6F, 0xD6)),
+                    Foreground = Brushes.White, Background = Panel2,
                     BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = "SD card tools: guided SD-to-SD migration, format details, open SD card, fix archive bits, health check, storage cleanup."
                 };
                 sdOptionsBtnV1742.Click += (s, e) => ShowSdCardOptionsMenuV1742();
-                var ejectStackV1742 = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Stretch };
+                var ejectStackV1742 = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Top };
                 ejectStackV1742.Children.Add(ejectSdBtnV154);
                 ejectStackV1742.Children.Add(sdOptionsBtnV1742);
                 pushRowP.Children.Insert(si + 1, ejectStackV1742);
+                // v1.7.46: eject keeps its original size (height of the Offline/Start stack beside it);
+                // SD Card Options is a normal button under it and must not resize any other button.
+                Action syncEjectHeightV1746 = () =>
+                {
+                    double h = sideCol.ActualHeight;
+                    if (h > 0)
+                    {
+                        ejectSdBtnV154.Height = h;
+                        if (pushBtn != null) { pushBtn.VerticalAlignment = VerticalAlignment.Top; pushBtn.Height = h; }
+                    }
+                };
+                sideCol.SizeChanged += (s2, e2) => syncEjectHeightV1746();
+                syncEjectHeightV1746();
                 ejectPlacedV155 = true;
                 UpdateEjectSdButtonV154();
             }

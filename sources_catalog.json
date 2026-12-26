@@ -9,7 +9,7 @@
   "components": [
     {
       "id": "atmosphere",
-      "name": "Atmosphère",
+      "name": "Atmosph\u00e8re",
       "category": "CFW",
       "repo": "Atmosphere-NX/Atmosphere",
       "update_type": "Hekate Reboot",
@@ -314,7 +314,7 @@
       "id": "switchupdater-ovl",
       "name": "SwitchUpdater Overlay",
       "category": "Overlay",
-      "repo": "twoonymice/SwitchModsAutoUpdater",
+      "repo": "twoonymice/SwitchUpdaterOverlay",
       "update_type": "Hekate Reboot",
       "detect": {
         "files": [
@@ -325,7 +325,10 @@
       "enabled": true,
       "version_file": "switch/.overlays/SwitchUpdater.ovl",
       "version_regex": "v(\\d+\\.\\d+\\.\\d+)",
-      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl). Releases: https://github.com/twoonymice/SwitchModsAutoUpdater/releases"
+      "note": "Switch Mods Auto-Updater Home Menu overlay (file SwitchUpdater.ovl), versioned independently in twoonymice/SwitchUpdaterOverlay.",
+      "download_url": "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/switch/.overlays/SwitchUpdater.ovl",
+      "version_url": "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/version.json",
+      "version_json_key": "ovl"
     },
     {
       "id": "hb-jksv",
@@ -495,7 +498,7 @@
         ]
       },
       "version": "atmosphere",
-      "note": "bundled with Atmosphère; version = installed Atmosphère version",
+      "note": "bundled with Atmosph\u00e8re; version = installed Atmosph\u00e8re version",
       "enabled": true
     },
     {
@@ -510,7 +513,7 @@
         ]
       },
       "version": "atmosphere",
-      "note": "bundled with Atmosphère; version = installed Atmosphère version",
+      "note": "bundled with Atmosph\u00e8re; version = installed Atmosph\u00e8re version",
       "enabled": true
     },
     {
@@ -525,7 +528,7 @@
         ]
       },
       "version": "atmosphere",
-      "note": "bundled with Atmosphère; version = installed Atmosphère version",
+      "note": "bundled with Atmosph\u00e8re; version = installed Atmosph\u00e8re version",
       "enabled": true
     },
     {
@@ -706,7 +709,7 @@
       },
       "version": "nacp",
       "enabled": true,
-      "note": "Switch build is by m4xw (Patreon/GBAtemp), not in upstream PPSSPP releases — update manually."
+      "note": "Switch build is by m4xw (Patreon/GBAtemp), not in upstream PPSSPP releases \u2014 update manually."
     },
     {
       "id": "hb-scummvm",
@@ -1061,7 +1064,7 @@
       "version": "unknown",
       "enabled": true,
       "suggested_sources": [
-        "saad-script/ssbu-online-deluxe|SSBU Online Deluxe (official upstream, saad-script)|Ultimate Latency is a fork/rename of SSBU Online Deluxe (it still exports ssbu_online_deluxe_set_render_config). Official releases ship libssbu_online_deluxe.nro, not libultimate_latency.nro — linking installs that file under the installed name|single||"
+        "saad-script/ssbu-online-deluxe|SSBU Online Deluxe (official upstream, saad-script)|Ultimate Latency is a fork/rename of SSBU Online Deluxe (it still exports ssbu_online_deluxe_set_render_config). Official releases ship libssbu_online_deluxe.nro, not libultimate_latency.nro \u2014 linking installs that file under the installed name|single||"
       ],
       "source_note": "Ultimate Latency has no public GitHub release of its own, and official SSBU Online Deluxe releases do not ship libultimate_latency.nro."
     },
@@ -1134,7 +1137,7 @@
       "id": "switchupdater-hud",
       "name": "Switch Mods Auto-Updater HUD",
       "category": "Smash Plugin",
-      "repo": "twoonymice/SwitchModsAutoUpdater",
+      "repo": "twoonymice/SwitchUpdaterOverlay",
       "update_type": "Wi-Fi Push",
       "detect": {
         "files": [
@@ -1145,7 +1148,10 @@
       "version_file": "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro",
       "version_regex": "SwitchUpdaterHUD v(\\d+\\.\\d+\\.\\d+)",
       "enabled": true,
-      "note": "Optional Smash in-game HUD + heartbeat guard (libswitch_updater_hud.nro), shipped in the Switch Mods Auto-Updater release zip."
+      "note": "Optional Smash in-game HUD + heartbeat guard (libswitch_updater_hud.nro), versioned independently in twoonymice/SwitchUpdaterOverlay.",
+      "download_url": "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/hud/libswitch_updater_hud.nro",
+      "version_url": "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/version.json",
+      "version_json_key": "hud"
     },
     {
       "id": "online-deluxe",

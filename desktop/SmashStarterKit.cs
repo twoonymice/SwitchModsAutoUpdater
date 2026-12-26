@@ -29,6 +29,8 @@ namespace SwitchAutoUpdater
                     DetectPaths = new[] { pd + "/libsmashline_plugin.nro" } },
 
                 // Optional Smash Add-ons
+                new StarterEssential { Id = "ultimate-latency", Name = "Ultimate Latency (delay mod)", CatalogId = "ultimate-latency", Category = "Smash Plugin", Repo = "", Smash = true, Core = false,
+                    DetectPaths = new[] { pd + "/libultimate_latency.nro" }, ManualNote = "Ultimate Latency has no public release source — install it manually, or link a source with Link Source… in the Smash Mods table." },
                 new StarterEssential { Id = "online-deluxe", Name = "SSBU Online Deluxe", CatalogId = "online-deluxe", Category = "Smash Plugin", Repo = "saad-script/ssbu-online-deluxe", Smash = true, Core = false,
                     DetectPaths = new string[0], DetectPatterns = new[] { "*online_deluxe*", "*onlinedeluxe*" }, ManualNote = "SSBU Online Deluxe is installed from the official saad-script/ssbu-online-deluxe release." },
                 new StarterEssential { Id = "pia-manager", Name = "SSBU PIA Manager", CatalogId = "pia-manager", Category = "Smash Plugin", Repo = "project-ultelier/ssbu-pia-interface", Smash = true, Core = false,
@@ -39,7 +41,7 @@ namespace SwitchAutoUpdater
                     DetectPaths = new[] { pd + "/libtraining_modpack.nro" } },
                 new StarterEssential { Id = "moonydetect", Name = "MoonyDetect (+ GeoIP DB)", CatalogId = "moonydetect", Category = "Smash Plugin", Repo = "twoonymice/MoonyDetect", Smash = true, Core = false,
                     DetectPaths = new string[0], DetectPatterns = new[] { "libmoonydetect*.nro", "*moony*.nro" } },
-                new StarterEssential { Id = "switchupdater-hud", Name = "Switch Updater HUD", CatalogId = "switchupdater-hud", Category = "Smash Plugin", Repo = "twoonymice/SwitchModsAutoUpdater", Smash = true, Core = false,
+                new StarterEssential { Id = "switchupdater-hud", Name = "Switch Updater HUD", CatalogId = "switchupdater-hud", Category = "Smash Plugin", Repo = "twoonymice/SwitchUpdaterOverlay", Smash = true, Core = false,
                     DetectPaths = new[] { pd + "/libswitch_updater_hud.nro" }, Asset = "libswitch_updater_hud.nro" },
             };
         }
