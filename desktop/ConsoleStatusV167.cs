@@ -81,15 +81,15 @@ namespace SwitchAutoUpdater
         // v1.7.83: whiter tints for the inner accent ring, both colours.
         static readonly Color ConsoleGreenInnerV1783 = Color.FromRgb(0x86, 0xEF, 0xAC);
         static readonly Color ConsoleRedInnerV1783 = Color.FromRgb(0xFC, 0xA5, 0xA5);
-        // v1.8.0 (Eric): Smash Ball glow is WHITE at 85% opacity while the
+        // v1.7.100 (Eric): Smash Ball glow is WHITE at 85% opacity while the
         // heartbeat/connection is active (instead of green); red stays for
         // inactive/disconnected. The Switch screen glow keeps green/red.
-        public const double SmashBallGlowWhiteOpacityV1800 = 0.85;
-        public static Color SmashBallGlowColorV1800(bool active)
+        public const double SmashBallGlowWhiteOpacityV17100 = 0.85;
+        public static Color SmashBallGlowColorV17100(bool active)
         {
             return active ? Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF) : ConsoleRedV168;   // 0xD9 = 85% alpha
         }
-        public static Color SmashBallGlowStrokeV1800(bool active)
+        public static Color SmashBallGlowStrokeV17100(bool active)
         {
             return active ? Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF) : ConsoleRedBrightV168;
         }
@@ -297,19 +297,19 @@ namespace SwitchAutoUpdater
                 // Smash Ball: white 85% while active, red while inactive.
                 if (consoleSmashBallBorderV168 != null)
                 {
-                    consoleSmashBallBorderV168.BorderBrush = new SolidColorBrush(SmashBallGlowStrokeV1800(connected));
+                    consoleSmashBallBorderV168.BorderBrush = new SolidColorBrush(SmashBallGlowStrokeV17100(connected));
                     var ds = consoleSmashBallBorderV168.Effect as DropShadowEffect;
-                    if (ds != null) { ds.Color = SmashBallGlowColorV1800(connected); ds.Opacity = SmashBallGlowWhiteOpacityV1800; }
+                    if (ds != null) { ds.Color = SmashBallGlowColorV17100(connected); ds.Opacity = SmashBallGlowWhiteOpacityV17100; }
                 }
                 if (consoleSmashBallInnerBorderV1783 != null)
                 {
                     consoleSmashBallInnerBorderV1783.BorderBrush = new SolidColorBrush(
-                        connected ? SmashBallGlowStrokeV1800(true) : ConsoleRedInnerV1783);
+                        connected ? SmashBallGlowStrokeV17100(true) : ConsoleRedInnerV1783);
                     var ids = consoleSmashBallInnerBorderV1783.Effect as DropShadowEffect;
                     if (ids != null)
                     {
-                        ids.Color = SmashBallGlowColorV1800(connected);
-                        ids.Opacity = connected ? SmashBallGlowWhiteOpacityV1800 : 0.9;
+                        ids.Color = SmashBallGlowColorV17100(connected);
+                        ids.Opacity = connected ? SmashBallGlowWhiteOpacityV17100 : 0.9;
                     }
                 }
                 consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;   // v1.6.9

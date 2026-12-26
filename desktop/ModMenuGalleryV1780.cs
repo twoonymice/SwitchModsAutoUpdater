@@ -526,7 +526,7 @@ namespace SwitchAutoUpdater
         // its own Background dispatcher turn, so something is visible
         // right away and panels stream in individually.
         internal const int GalleryChunkSizeV1793 = 1;
-        // v1.8.0 (Eric): gallery is append-only / incremental during scan
+        // v1.7.100 (Eric): gallery is append-only / incremental during scan
         // streaming. Previously every list update (streamed row, filter,
         // scan completion, empty-state refresh) cleared the panel and
         // restarted the one-by-one build from panel #1, so panels visibly
@@ -537,7 +537,7 @@ namespace SwitchAutoUpdater
         // and only changed rows rebuild their own card. Removed rows
         // drop out (kept in a small cache so clearing a filter reuses
         // their cards instead of rebuilding).
-        class GalleryEntryV1800
+        class GalleryEntryV17100
         {
             public string Key;
             public ComponentRow Row;          // null for section headers
@@ -549,24 +549,24 @@ namespace SwitchAutoUpdater
             public string Sig = "";
             public bool Built { get { return Element != null; } }
         }
-        readonly List<GalleryEntryV1800> galleryEntriesV1800 = new List<GalleryEntryV1800>();
-        readonly Dictionary<string, GalleryEntryV1800> galleryEntryCacheV1800 =
-            new Dictionary<string, GalleryEntryV1800>(StringComparer.OrdinalIgnoreCase);
-        bool galleryChunkScheduledV1800;
+        readonly List<GalleryEntryV17100> galleryEntriesV17100 = new List<GalleryEntryV17100>();
+        readonly Dictionary<string, GalleryEntryV17100> galleryEntryCacheV17100 =
+            new Dictionary<string, GalleryEntryV17100>(StringComparer.OrdinalIgnoreCase);
+        bool galleryChunkScheduledV17100;
         public int GalleryPendingForTestV1793
         {
-            get { return galleryEntriesV1800.Count(e => !e.IsHeader && !e.Built); }
+            get { return galleryEntriesV17100.Count(e => !e.IsHeader && !e.Built); }
         }
         public void PumpGalleryForTestV1793()
         {
             int guard = 0;
             while (GalleryPendingForTestV1793 > 0 && guard++ < 100000) BuildGalleryChunkV1793(galleryRefreshSeqV1780);
         }
-        static string GalleryRowKeyV1800(ComponentRow r)
+        static string GalleryRowKeyV17100(ComponentRow r)
         {
             return ((r.ModFolder ?? "") + "|" + (r.Component ?? "") + "|" + (r.SwitchPath ?? "") + "|" + (r.CatalogId ?? "")).ToLowerInvariant();
         }
-        string GalleryCardSigV1800(ComponentRow r)
+        string GalleryCardSigV17100(ComponentRow r)
         {
             // Everything the card paints / wires. Description text is
             // excluded: it updates in place when its fetch lands, and
@@ -595,7 +595,7 @@ namespace SwitchAutoUpdater
         {
             if (thumb == null || string.IsNullOrEmpty(url)) return;
             if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return;
-            if (pendingThumbsV1793.Any(pt => ReferenceEquals(pt.Thumb, thumb))) return;   // v1.8.0: reused cards re-register
+            if (pendingThumbsV1793.Any(pt => ReferenceEquals(pt.Thumb, thumb))) return;   // v1.7.100: reused cards re-register
             pendingThumbsV1793.Add(new PendingThumbV1793 { Thumb = thumb, Card = card, Url = url, Seq = seq });
             ScheduleVisibleThumbsV1793();
         }
@@ -621,10 +621,10 @@ namespace SwitchAutoUpdater
                     pendingThumbsV1793.RemoveAt(i);
                     continue;
                 }
-                // v1.8.0: card filtered/removed out of the desired list:
+                // v1.7.100: card filtered/removed out of the desired list:
                 // drop its pending thumb (re-registering on reuse). Cards
                 // still desired but not yet laid out keep waiting below.
-                if (!galleryEntriesV1800.Any(e => ReferenceEquals(e.Element, pt.Card)))
+                if (!galleryEntriesV17100.Any(e => ReferenceEquals(e.Element, pt.Card)))
                 {
                     pendingThumbsV1793.RemoveAt(i);
                     continue;
@@ -650,7 +650,7 @@ namespace SwitchAutoUpdater
                 var pt = kv.Value; int seq = pt.Seq;
                 var cardRef = pt.Card;
                 EnsureRemoteThumbV1793(pt.Thumb, pt.Url,
-                    () => galleryModeV1780 && galleryEntriesV1800.Any(e => ReferenceEquals(e.Element, cardRef)));
+                    () => galleryModeV1780 && galleryEntriesV17100.Any(e => ReferenceEquals(e.Element, cardRef)));
             }
         }
         System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
@@ -756,14 +756,22 @@ namespace SwitchAutoUpdater
             // so toggling gallery (or restoring the persisted preference at
             // launch) can never hide the disconnected / connected-empty
             // overlay. Refresh only when the gallery will actually be shown.
+            int refreshSeqBeforeV17100 = galleryRefreshSeqV1780;
             UpdateDisconnectedListUiV152();
-            if (on && !emptyOverlayShowV1787) RefreshGalleryV1780();
+            // v1.7.100: UpdateDisconnectedListUiV152 already refreshes the
+            // gallery when it is the visible host. Refreshing again here
+            // built a second panel inline (append-only progress), breaking
+            // the one-by-one pacing (and self-test checks 62/64/68, which
+            // assert exactly one panel after toggling gallery on). Only
+            // refresh here if that call did not (early return in ctor).
+            if (on && !emptyOverlayShowV1787 && galleryRefreshSeqV1780 == refreshSeqBeforeV17100)
+                RefreshGalleryV1780();
         }
 
         internal void RefreshGalleryV1780()
         {
             if (!galleryModeV1780 || galleryPanelV1780 == null) return;
-            int seq = galleryRefreshSeqV1780;   // v1.8.0: stable across incremental refreshes
+            int seq = ++galleryRefreshSeqV1780;   // v1.7.100: counts refreshes (SetGalleryMode dedupe); card reuse is by entry key/sig, not seq
             var rows = new List<ComponentRow>();
             try
             {
@@ -776,10 +784,10 @@ namespace SwitchAutoUpdater
                 // v1.7.87: distinct empty texts. Disconnected / connected-empty
                 // never reach here (overlay outranks gallery); this is either
                 // still loading, or mods exist but the filter hides them all.
-                // v1.8.0: park built/pending entries in the cache so rows
+                // v1.7.100: park built/pending entries in the cache so rows
                 // coming back (filter cleared, scan lands) reuse their cards.
-                foreach (var e in galleryEntriesV1800) galleryEntryCacheV1800[e.Key] = e;
-                galleryEntriesV1800.Clear();
+                foreach (var e in galleryEntriesV17100) galleryEntryCacheV17100[e.Key] = e;
+                galleryEntriesV17100.Clear();
                 galleryPanelV1780.Children.Clear();
                 string emptyMsgV1787 = allRows.Count > 0
                     ? "No mods match your search/filter."
@@ -791,7 +799,7 @@ namespace SwitchAutoUpdater
                 return;
             }
             // Desired sequence: section header (on section change) + cards.
-            var desired = new List<GalleryEntryV1800>();
+            var desired = new List<GalleryEntryV17100>();
             var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             string lastSection = null;
             foreach (var r in rows)
@@ -801,29 +809,29 @@ namespace SwitchAutoUpdater
                     lastSection = r.Section;
                     string hk = "\u00a7" + (lastSection ?? "");
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
-                    desired.Add(new GalleryEntryV1800 { Key = hk + "#" + hc, Section = lastSection, IsHeader = true });
+                    desired.Add(new GalleryEntryV17100 { Key = hk + "#" + hc, Section = lastSection, IsHeader = true });
                 }
-                string rk = GalleryRowKeyV1800(r);
+                string rk = GalleryRowKeyV17100(r);
                 int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
-                desired.Add(new GalleryEntryV1800 { Key = rk + "#" + rc, Row = r, Section = r.Section });
+                desired.Add(new GalleryEntryV17100 { Key = rk + "#" + rc, Row = r, Section = r.Section });
             }
             // Reconcile: reuse unchanged entries, rebuild only changed,
             // append only new. Nothing already built is thrown away.
-            var oldByKey = new Dictionary<string, GalleryEntryV1800>(StringComparer.OrdinalIgnoreCase);
-            foreach (var e in galleryEntriesV1800) oldByKey[e.Key] = e;
-            var next = new List<GalleryEntryV1800>();
+            var oldByKey = new Dictionary<string, GalleryEntryV17100>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in galleryEntriesV17100) oldByKey[e.Key] = e;
+            var next = new List<GalleryEntryV17100>();
             foreach (var d in desired)
             {
-                GalleryEntryV1800 e;
-                if (!oldByKey.TryGetValue(d.Key, out e) && !galleryEntryCacheV1800.TryGetValue(d.Key, out e))
+                GalleryEntryV17100 e;
+                if (!oldByKey.TryGetValue(d.Key, out e) && !galleryEntryCacheV17100.TryGetValue(d.Key, out e))
                     e = d;
                 else
                 {
                     oldByKey.Remove(d.Key);
-                    galleryEntryCacheV1800.Remove(d.Key);
+                    galleryEntryCacheV17100.Remove(d.Key);
                     if (!e.IsHeader)
                     {
-                        string sig = GalleryCardSigV1800(d.Row);
+                        string sig = GalleryCardSigV17100(d.Row);
                         // A different row object (closures would be stale)
                         // or a changed signature rebuilds only this card.
                         if (e.Built && (!ReferenceEquals(e.Row, d.Row) || e.Sig != sig))
@@ -835,16 +843,16 @@ namespace SwitchAutoUpdater
                         e.Row = d.Row; e.Section = d.Section; e.Sig = sig;
                     }
                 }
-                if (!e.IsHeader && e.Sig.Length == 0) e.Sig = GalleryCardSigV1800(e.Row);
+                if (!e.IsHeader && e.Sig.Length == 0) e.Sig = GalleryCardSigV17100(e.Row);
                 next.Add(e);
             }
             foreach (var leftover in oldByKey.Values)
             {
                 if (leftover.Element != null) galleryPanelV1780.Children.Remove(leftover.Element);
-                galleryEntryCacheV1800[leftover.Key] = leftover;   // filter-clear reuse
+                galleryEntryCacheV17100[leftover.Key] = leftover;   // filter-clear reuse
             }
-            galleryEntriesV1800.Clear();
-            galleryEntriesV1800.AddRange(next);
+            galleryEntriesV17100.Clear();
+            galleryEntriesV17100.AddRange(next);
             // Drop any empty-state text, then order built elements to match
             // the desired sequence (moves only; elements are not rebuilt).
             for (int i = galleryPanelV1780.Children.Count - 1; i >= 0; i--)
@@ -854,7 +862,7 @@ namespace SwitchAutoUpdater
                     galleryPanelV1780.Children.RemoveAt(i);
             }
             int pos = 0;
-            foreach (var e in galleryEntriesV1800)
+            foreach (var e in galleryEntriesV17100)
             {
                 if (!e.Built) continue;
                 int cur = galleryPanelV1780.Children.IndexOf(e.Element);
@@ -875,28 +883,28 @@ namespace SwitchAutoUpdater
 
         void ScheduleGalleryChunkV1793(int seq)
         {
-            if (galleryChunkScheduledV1800 || GalleryPendingForTestV1793 == 0) return;
-            galleryChunkScheduledV1800 = true;
+            if (galleryChunkScheduledV17100 || GalleryPendingForTestV1793 == 0) return;
+            galleryChunkScheduledV17100 = true;
             try
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                 {
-                    galleryChunkScheduledV1800 = false;
+                    galleryChunkScheduledV17100 = false;
                     if (!galleryModeV1780) return;
                     BuildGalleryChunkV1793(seq);
                     ScheduleGalleryChunkV1793(seq);
                 }));
             }
-            catch { galleryChunkScheduledV1800 = false; }
+            catch { galleryChunkScheduledV17100 = false; }
         }
 
         void BuildGalleryChunkV1793(int seq)
         {
             if (galleryPanelV1780 == null) return;
             int built = 0;
-            for (int i = 0; i < galleryEntriesV1800.Count && built < GalleryChunkSizeV1793; i++)
+            for (int i = 0; i < galleryEntriesV17100.Count && built < GalleryChunkSizeV1793; i++)
             {
-                var e = galleryEntriesV1800[i];
+                var e = galleryEntriesV17100[i];
                 if (e.Built) continue;
                 if (e.IsHeader)
                 {
@@ -904,33 +912,33 @@ namespace SwitchAutoUpdater
                     // them, never as a wall of headers up front. A header
                     // with no following card stays pending.
                     bool hasCardAfter = false;
-                    for (int j = i + 1; j < galleryEntriesV1800.Count; j++)
-                        if (!galleryEntriesV1800[j].IsHeader) { hasCardAfter = true; break; }
+                    for (int j = i + 1; j < galleryEntriesV17100.Count; j++)
+                        if (!galleryEntriesV17100[j].IsHeader) { hasCardAfter = true; break; }
                     if (!hasCardAfter) continue;
                     var hdr = TxtV1780(e.Section ?? "", 13, Brushes.White, true);
                     hdr.Margin = new Thickness(6, 10, 0, 4);
                     hdr.Tag = "GallerySectionV1780";
                     e.Element = new Border { Width = 4000, Child = hdr };
-                    InsertGalleryElementV1800(i, e.Element);
+                    InsertGalleryElementV17100(i, e.Element);
                     continue;
                 }
                 e.Element = BuildGalleryCardV1780(e.Row, seq, e);
-                InsertGalleryElementV1800(i, e.Element);
+                InsertGalleryElementV17100(i, e.Element);
                 built++;
             }
             ScheduleVisibleThumbsV1793();
         }
 
-        void InsertGalleryElementV1800(int entryIndex, Border element)
+        void InsertGalleryElementV17100(int entryIndex, Border element)
         {
             int pos = 0;
-            for (int i = 0; i < entryIndex && i < galleryEntriesV1800.Count; i++)
-                if (galleryEntriesV1800[i].Built) pos++;
+            for (int i = 0; i < entryIndex && i < galleryEntriesV17100.Count; i++)
+                if (galleryEntriesV17100[i].Built) pos++;
             if (pos > galleryPanelV1780.Children.Count) pos = galleryPanelV1780.Children.Count;
             galleryPanelV1780.Children.Insert(pos, element);
         }
 
-        Border BuildGalleryCardV1780(ComponentRow r, int seq, GalleryEntryV1800 entry)
+        Border BuildGalleryCardV1780(ComponentRow r, int seq, GalleryEntryV17100 entry)
         {
             bool disabled = r.IsDisabledState;
             // v1.7.97 (Eric): Compact shrinks gallery panels too, so more
