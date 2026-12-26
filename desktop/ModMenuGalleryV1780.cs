@@ -521,7 +521,11 @@ namespace SwitchAutoUpdater
         // Dispatcher Background priority, yielding to input/scan/connect
         // work between chunks. A newer refresh bumps the sequence and the
         // stale chunk chain cancels itself.
-        internal const int GalleryChunkSizeV1793 = 12;
+        // v1.7.96 (Eric): panels load ONE BY ONE like the regular list —
+        // chunk of 1, first panel inline immediately, each next panel on
+        // its own Background dispatcher turn, so something is visible
+        // right away and panels stream in individually.
+        internal const int GalleryChunkSizeV1793 = 1;
         List<ComponentRow> galleryPendingRowsV1793;
         int galleryPendingIndexV1793;
         string galleryPendingSectionV1793;
@@ -596,13 +600,14 @@ namespace SwitchAutoUpdater
         }
         System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
         // v1.7.89: rows stream in one by one during a scan; rebuild gallery
-        // panels at most ~3x/sec instead of per row (cards build thumbnails).
+        // panels debounced instead of per row (cards build thumbnails).
+        // v1.7.96: 350ms -> 75ms so streamed panels appear with minimal delay.
         internal void ScheduleGalleryRefreshV1789()
         {
             if (!galleryModeV1780 || galleryPanelV1780 == null) return;
             if (galleryRefreshTimerV1789 == null)
             {
-                galleryRefreshTimerV1789 = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                galleryRefreshTimerV1789 = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(75) };
                 galleryRefreshTimerV1789.Tick += (s, e) => { galleryRefreshTimerV1789.Stop(); if (!emptyOverlayShowV1787) RefreshGalleryV1780(); };
             }
             galleryRefreshTimerV1789.Stop(); galleryRefreshTimerV1789.Start();

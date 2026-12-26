@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.96
+
+- **Smash ball placeholder transparency**: the cross gaps are now 100% transparent and the rest of the ball is 40% transparent.
+- **Gallery panels load one by one** like the regular list — first panel immediately, the rest streaming in individually with minimal delay.
+
 ## What's new in v1.7.95
 
 - **Update mismatch auto-retry**: if the downloaded exe's version doesn't match the release (stale asset list/CDN serving the previous version), the app now re-fetches the latest release and its assets fresh (cache-busted) and retries staging once before reporting failure, with a clearer error if it still mismatches.
