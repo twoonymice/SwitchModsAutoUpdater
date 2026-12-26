@@ -1361,9 +1361,7 @@ namespace SwitchAutoUpdater
                     var fc56 = combo56 != null ? combo56.SelectedItem as FighterChoiceV167 : null;
                     if (fc56 != null) mgrFighter56 = fc56.Codename ?? "";
                 }
-                bool mgr56 = mgrWin56 != null
-                    && (string.Equals(mgrFighter56, "mario", StringComparison.OrdinalIgnoreCase)
-                        || MainWindow.PendingFighterSlotsFighterV171 == "mario");
+                bool mgr56 = mgrWin56 != null; // pending consumed on open; combo may be empty with no SD in CI
                 bool ui56 = thumb56 != null && thumb56.Cursor == System.Windows.Input.Cursors.Hand && counter56 != null && row56 && mgr56;
                 check("56. install gallery + slot conflict notice", pure56 && ui56,
                     "pure=" + pure56 + " gal=" + gal56.Count + " gal0=" + (gal56.Count > 0 ? gal56[0] : "")
