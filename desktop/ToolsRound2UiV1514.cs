@@ -779,6 +779,29 @@ namespace SwitchAutoUpdater
         public const string ThumbKindUnsourcedV17129 = "unsourced";
         public const string ThumbKindOnlineV17129 = "online";
         static readonly object thumbCacheGateV17129 = new object();
+        // v1.7.136: tracks cache keys confirmed persisted on disk this session so
+        // memory-cache hits during page/view switching never re-stat disk JSON/PNG.
+        static readonly HashSet<string> persistedThumbKeysV17136 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Brush ThumbImgBgFrozenV17136 = MakeFrozenThumbGradV17136();
+        static readonly Brush ThumbFallbackBgFrozenV17136 = MakeFrozenSolidV17136(0x2A, 0x2E, 0x36);
+        static readonly Brush ThumbBorderFrozenV17136 = MakeFrozenSolidV17136(0x3A, 0x41, 0x55);
+        static Brush MakeFrozenThumbGradV17136()
+        {
+            var b = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0);
+            b.Freeze();
+            return b;
+        }
+        static Brush MakeFrozenSolidV17136(byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
+        }
+        public static int ThumbCacheDiskChecksForTestV17136;
+        public static void ClearPersistedThumbKeysForTestV17136()
+        {
+            lock (thumbCacheGateV17129) persistedThumbKeysV17136.Clear();
+        }
         public static int ThumbCacheHitsForTestV17129;
         public static int ThumbCacheStoresForTestV17129;
         public static string LastThumbCacheErrorV17133 = "";
@@ -1100,6 +1123,7 @@ namespace SwitchAutoUpdater
                     File.Move(tmp, png);
                     if (!File.Exists(png) || !File.Exists(png + ".json"))
                         throw new IOException("thumb cache store did not land: " + png);
+                    persistedThumbKeysV17136.Add(dir + "|" + key);
                     System.Threading.Interlocked.Increment(ref ThumbCacheStoresForTestV17129);
                 }
             }
@@ -1191,17 +1215,31 @@ namespace SwitchAutoUpdater
                         .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
                     foreach (var f in imgs) if (CanDecodeImage(f)) return f;
 
-                    // Local Smash Ultimate .bntx render extraction (cached as PNG in %LOCALAPPDATA%\SwitchModsAutoUpdater\thumb_cache)
+                    // v1.7.136: banner/cover/preview subfolder images
+                    string extraImg = ExpandedThumbDiscoveryV17136.ResolveExtraPreviewImage(modDir, IsImageExt, CanDecodeImage);
+                    if (extraImg.Length > 0) return extraImg;
+
+                    // Local Smash Ultimate .bntx/.nutexb render extraction (cached as PNG in thumb_cache)
                     string bntxPng = BntxDecoderV166.ResolveLocalBntxAsPng(modDir, preferStage, hintName, hintSlot);
                     if (bntxPng.Length > 0) return bntxPng;
-                    // v1.7.122: non-fighter/non-stage artwork under ui/
-                    // (arena background, title wallpaper, menu...) -- the
-                    // chara/stage-only search above never found it.
+                    // v1.7.122/v1.7.136: non-fighter/non-stage artwork under ui/ (.bntx, .nutexb, raster)
                     if (string.IsNullOrEmpty(hintName))
                     {
                         string uiPng = ResolveUiImageV17122(modDir, modName,
                             ReplacementCategoryCachedV17122(modDir, modName));
                         if (uiPng.Length > 0) return uiPng;
+                    }
+                    // v1.7.136: stage model diffuse texture fallback (stage/<name>/.../*.nutexb or *.bntx)
+                    if (string.IsNullOrEmpty(hintName) || preferStage)
+                    {
+                        string stageTexPng = ExpandedThumbDiscoveryV17136.ResolveStageModelTexAsPng(modDir, 512);
+                        if (stageTexPng.Length > 0) return stageTexPng;
+                    }
+                    // v1.7.136: Switch homebrew .nro embedded ASET icon extraction
+                    if (string.IsNullOrEmpty(hintName))
+                    {
+                        string nroPng = NroIconExtractorV17136.ResolveLocalNroIconAsPng(modDir, 256);
+                        if (nroPng.Length > 0) return nroPng;
                     }
                 }
                 string name = !string.IsNullOrEmpty(modName) ? modName : (!string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "");
@@ -1278,8 +1316,8 @@ namespace SwitchAutoUpdater
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                Background = bmp != null ? ThumbImgBgFrozenV17136 : ThumbFallbackBgFrozenV17136,
+                BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                 Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
                 ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1529,16 +1567,17 @@ namespace SwitchAutoUpdater
                 {
                     if (++scanned > 8000) break;
                     string ext = (Path.GetExtension(f) ?? "").ToLowerInvariant();
-                    bool isBntx = ext == ".bntx";
-                    if (!isBntx && !IsImageExt(f)) continue;
+                    bool isTex = ext == ".bntx" || ext == ".nutexb";
+                    if (!isTex && !IsImageExt(f)) continue;
                     string rel = f.Substring(full.Length).TrimStart('\\', '/')
                         .Replace('\\', '/').ToLowerInvariant();
                     var seg = rel.Split('/');
                     if (Array.IndexOf(seg, "ui") < 0) continue;   // artwork lives under ui/
-                    if (rel.Contains("/ui/message/") || rel.Contains("/font/")) continue;
+                    string relSlash = "/" + rel;
+                    if (relSlash.Contains("/ui/message/") || relSlash.Contains("/font/")) continue;
                     int w, h;
-                    bool dims = isBntx
-                        ? BntxDecoderV166.TryGetDimensionsV17122(f, out w, out h)
+                    bool dims = isTex
+                        ? ExpandedThumbDiscoveryV17136.TryGetAnyTextureDimensions(f, out w, out h)
                         : TryRasterDimensionsV17122(f, out w, out h);
                     if (!dims) continue;
                     int maxDim = Math.Max(w, h);
@@ -1550,20 +1589,22 @@ namespace SwitchAutoUpdater
                     foreach (string kw in keywords)
                     {
                         if (file.Contains(kw)) score += 45;
-                        else if (rel.Contains("/" + kw + "/") || rel.Contains(kw + "_")) score += 25;
+                        else if (relSlash.Contains("/" + kw + "/") || rel.Contains(kw + "_")) score += 25;
                     }
-                    if (file.Contains("bg") || file.Contains("background") || file.Contains("wallpaper")) score += 30;
+                    if (file.Contains("bg") || file.Contains("background") || file.Contains("wallpaper") || file.Contains("banner")) score += 30;
                     // Incidental fighter/stage icons lose to the real art,
                     // unless that is exactly the category being shown.
                     if (Regex.IsMatch(rel, @"chara_\d+_") && category != "Roster Icons"
                         && category != "Character Select") score -= 70;
                     if (Regex.IsMatch(file, @"^stage_\d+_") && category != "Stage Select" && category != "Stage" && category != "Result Screen") score -= 70;
-                    // Real SSBU stage UI: ui/replace/stage/stage_N/stage_N_<stage>.bntx, stage_2 is the big picture.
-                    if (rel.Contains("/ui/replace/stage/stage_2/") || rel.Contains("/ui/replace_patch/stage/stage_2/")) score += 120;
-                    else if (rel.Contains("/ui/replace/stage/stage_1/")) score += 80;
-                    else if (rel.Contains("/ui/replace/stage/")) score += 40;
-                    if (rel.Contains("/result/") || file.Contains("result")) score += category=="Result Screen"?120:20;
-                    if (rel.Contains("/arena/") || file.Contains("arena")) score += category=="Arena Background"?120:20;
+                    // Real SSBU stage UI: ui/replace[_patch]/stage/stage_N/stage_N_<stage>.bntx|.nutexb, stage_2 is the big picture.
+                    if (relSlash.Contains("/ui/replace/stage/stage_2/") || relSlash.Contains("/ui/replace_patch/stage/stage_2/")) score += 120;
+                    else if (relSlash.Contains("/ui/replace/stage/stage_3/") || relSlash.Contains("/ui/replace_patch/stage/stage_3/")) score += 95;
+                    else if (relSlash.Contains("/ui/replace/stage/stage_1/") || relSlash.Contains("/ui/replace_patch/stage/stage_1/")) score += 80;
+                    else if (relSlash.Contains("/ui/replace/stage/") || relSlash.Contains("/ui/replace_patch/stage/")) score += 40;
+                    if (relSlash.Contains("/ui/layout/")) score += 15;
+                    if (relSlash.Contains("/result/") || file.Contains("result")) score += category=="Result Screen"?120:20;
+                    if (relSlash.Contains("/arena/") || file.Contains("arena")) score += category=="Arena Background"?120:20;
                     if (file.Contains("icon") && !iconCategory) score -= 25;
                     scored.Add(new KeyValuePair<double, string>(score, f));
                 }
@@ -1571,11 +1612,11 @@ namespace SwitchAutoUpdater
             foreach (var cand in scored.OrderByDescending(c => c.Key).Take(8))
             {
                 string f = cand.Value;
-                if ((Path.GetExtension(f) ?? "").Equals(".bntx", StringComparison.OrdinalIgnoreCase))
+                if (ExpandedThumbDiscoveryV17136.IsTextureExt(f))
                 {
                     // 512px decode: gallery thumb is small, but the picture
                     // viewer shows this same image -- keep it higher-res.
-                    string png = BntxDecoderV166.DecodeBntxToCachedPng(f, 512);
+                    string png = ExpandedThumbDiscoveryV17136.DecodeAnyTextureToCachedPng(f, 512);
                     if (png.Length > 0 && LoadNoLock(png) != null) return png;
                 }
                 else if (CanDecodeImage(f) && LoadNoLock(f) != null) return f;
@@ -1796,20 +1837,31 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(hintName)
                 && TryGetMemThumbV17130(modDir, modName, sourceKind, out memBmp30, out memKind30))
             {
-                // v1.7.132: a memory hit must not skip the disk
-                // store -- if the original async store has not
-                // landed yet, queue it again (no-op once a valid
-                // entry exists) so the marked cache persists.
-                string memDiskPath32, memDiskKind32;
-                if (!TryGetCachedThumbV17129(modDir, modName, memKind30, out memDiskPath32, out memDiskKind32))
-                    QueueStoreCachedThumbV17129(modDir, modName, memKind30, "", memBmp30, "");
+                // v1.7.136: skip synchronous disk JSON/PNG stat when this key was
+                // already confirmed persisted in the current session (massive win on view/page switch).
+                string pKey36 = ThumbCacheDirV17129() + "|" + ModThumbKeyV17129(modDir, modName);
+                bool alreadyPersisted36;
+                lock (thumbCacheGateV17129) alreadyPersisted36 = persistedThumbKeysV17136.Contains(pKey36);
+                if (!alreadyPersisted36)
+                {
+                    System.Threading.Interlocked.Increment(ref ThumbCacheDiskChecksForTestV17136);
+                    string memDiskPath32, memDiskKind32;
+                    if (TryGetCachedThumbV17129(modDir, modName, memKind30, out memDiskPath32, out memDiskKind32))
+                    {
+                        lock (thumbCacheGateV17129) persistedThumbKeysV17136.Add(pKey36);
+                    }
+                    else
+                    {
+                        QueueStoreCachedThumbV17129(modDir, modName, memKind30, "", memBmp30, "");
+                    }
+                }
                 var mg30 = new Grid();
                 mg30.Children.Add(new Image { Source = memBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                 var mbox30 = new Border
                 {
                     Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                    Background = (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                    Background = ThumbImgBgFrozenV17136,
+                    BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                     Child = mg30, Tag = tag + ":image", DataContext = memKind30,
                     ToolTip = "Mod thumbnail (" + memKind30 + " cache)",
                     Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1829,8 +1881,8 @@ namespace SwitchAutoUpdater
                     var cbox29 = new Border
                     {
                         Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                        Background = (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
-                        BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                        Background = ThumbImgBgFrozenV17136,
+                        BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                         Child = cg29, Tag = tag + ":image", DataContext = cachedKind29,
                         ToolTip = "Mod thumbnail (" + cachedKind29 + " cache)",
                         Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1862,8 +1914,8 @@ namespace SwitchAutoUpdater
                     var obox30 = new Border
                     {
                         Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                        Background = (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
-                        BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                        Background = ThumbImgBgFrozenV17136,
+                        BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                         Child = og30, Tag = tag + ":image", DataContext = ThumbKindOnlineV17129,
                         ToolTip = "Mod thumbnail (online cache)",
                         Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1899,8 +1951,8 @@ namespace SwitchAutoUpdater
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                Background = bmp != null ? ThumbImgBgFrozenV17136 : ThumbFallbackBgFrozenV17136,
+                BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                 Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
                 ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center

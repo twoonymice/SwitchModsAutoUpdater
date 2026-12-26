@@ -287,6 +287,10 @@ namespace SwitchAutoUpdater
             b = (c & 31) * 255 / 31;
         }
 
+        internal static void DecodeBc1Internal(byte[] src, int w, int h, byte[] bgra) { DecodeBc1(src, w, h, bgra); }
+        internal static void DecodeBc3Internal(byte[] src, int w, int h, byte[] bgra) { DecodeBc3(src, w, h, bgra); }
+        internal static void DecodeBc7Internal(byte[] src, int w, int h, byte[] bgra) { DecodeBc7(src, w, h, bgra); }
+
         static void DecodeBc1(byte[] src, int w, int h, byte[] bgra)
         {
             int bw = (w + 3) / 4, bh = (h + 3) / 4;
@@ -628,10 +632,14 @@ namespace SwitchAutoUpdater
 
         static string CacheKeyPath(string sourcePath, int maxDim = 256)
         {
+            return CacheKeyPathInternal(sourcePath, maxDim, "");
+        }
+
+        internal static string CacheKeyPathInternal(string sourcePath, int maxDim, string prefix)
+        {
             var fi = new FileInfo(sourcePath);
-            // v1.7.122: maxDim in key so a 512px UI decode is not served
-            // the older 256px cached PNG (and vice versa).
-            string raw = sourcePath.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|" + maxDim;
+            // v1.7.122/v1.7.136: maxDim + optional format prefix in key.
+            string raw = (prefix ?? "") + sourcePath.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|" + maxDim;
             using (var sha = SHA256.Create())
             {
                 byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
@@ -639,6 +647,31 @@ namespace SwitchAutoUpdater
                 for (int i = 0; i < 16; i++) sb.Append(h[i].ToString("x2"));
                 return Path.Combine(GetThumbCacheDir(), sb.ToString() + ".png");
             }
+        }
+
+        internal static string SaveBitmapToCachedPngInternal(Bitmap bmp, string cached, int maxDim)
+        {
+            if (bmp == null) return "";
+            int tw = bmp.Width, th = bmp.Height;
+            if (tw > maxDim || th > maxDim)
+            {
+                double scale = Math.Min((double)maxDim / tw, (double)maxDim / th);
+                tw = Math.Max(1, (int)Math.Round(tw * scale));
+                th = Math.Max(1, (int)Math.Round(th * scale));
+            }
+            using (var resized = new Bitmap(tw, th, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(resized))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(bmp, 0, 0, tw, th);
+                }
+                string tmp = cached + ".tmp";
+                resized.Save(tmp, ImageFormat.Png);
+                if (File.Exists(cached)) File.Delete(cached);
+                File.Move(tmp, cached);
+            }
+            return cached;
         }
 
         // Decodes a .bntx to a resized PNG in thumb_cache (or returns cached PNG path if fresh). Never writes to SD.
@@ -653,39 +686,27 @@ namespace SwitchAutoUpdater
                 {
                     if (bmp == null) return "";
                     BntxDecodeCountForTest++;
-                    int tw = bmp.Width, th = bmp.Height;
-                    if (tw > maxDim || th > maxDim)
-                    {
-                        double scale = Math.Min((double)maxDim / tw, (double)maxDim / th);
-                        tw = Math.Max(1, (int)Math.Round(tw * scale));
-                        th = Math.Max(1, (int)Math.Round(th * scale));
-                    }
-                    using (var resized = new Bitmap(tw, th, PixelFormat.Format32bppArgb))
-                    {
-                        using (var g = Graphics.FromImage(resized))
-                        {
-                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                            g.DrawImage(bmp, 0, 0, tw, th);
-                        }
-                        string tmp = cached + ".tmp";
-                        resized.Save(tmp, ImageFormat.Png);
-                        if (File.Exists(cached)) File.Delete(cached);
-                        File.Move(tmp, cached);
-                    }
+                    return SaveBitmapToCachedPngInternal(bmp, cached, maxDim);
                 }
-                return cached;
             }
             catch { return ""; }
         }
 
         static readonly string[] CharaPriority = { "chara_1", "chara_3", "chara_4", "chara_0", "chara_6" };
-        static readonly string[] StagePriority = { "stage_2", "stage_1", "stage_0", "stage_3", "stage_4" };
+        static readonly string[] StagePriority = { "stage_2", "stage_3", "stage_4", "stage_1", "stage_0" };
 
         static List<string> FindBntxInGroup(string modDir, string group, string[] subPriority, string hintName, string hintSlot)
         {
             var found = new List<string>();
             if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return found;
-            string[] roots = { Path.Combine(modDir, "ui", "replace", group), Path.Combine(modDir, "ui", "replace_patch", group) };
+            // v1.7.136: scan across packaging roots (mod root, prebuilt;, stream;, romfs, atmosphere/contents/<tid>/romfs)
+            // and both ui/replace/ and ui/replace_patch/, matching both *.bntx and *.nutexb.
+            var roots = new List<string>();
+            foreach (string modRoot in ExpandedThumbDiscoveryV17136.EnumerateModRoots(modDir))
+            {
+                roots.Add(Path.Combine(modRoot, "ui", "replace", group));
+                roots.Add(Path.Combine(modRoot, "ui", "replace_patch", group));
+            }
             string slotNum = "";
             if (!string.IsNullOrEmpty(hintSlot))
             {
@@ -698,17 +719,17 @@ namespace SwitchAutoUpdater
                 {
                     string dir = Path.Combine(r, sub);
                     if (!Directory.Exists(dir)) continue;
-                    string[] files;
-                    try { files = Directory.GetFiles(dir, "*.bntx", SearchOption.TopDirectoryOnly); }
-                    catch { continue; }
-                    if (files.Length == 0) continue;
-                    Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                    var list = new List<string>();
+                    try { list.AddRange(Directory.GetFiles(dir, "*.bntx", SearchOption.TopDirectoryOnly)); } catch { }
+                    try { list.AddRange(Directory.GetFiles(dir, "*.nutexb", SearchOption.TopDirectoryOnly)); } catch { }
+                    if (list.Count == 0) continue;
+                    list.Sort(StringComparer.OrdinalIgnoreCase);
 
                     // Prefer exact fighter+slot or stage match first
                     if (!string.IsNullOrEmpty(hintName))
                     {
                         string hn = hintName.ToLowerInvariant();
-                        var exact = files.Where(f =>
+                        var exact = list.Where(f =>
                         {
                             string fn = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
                             if (!fn.Contains(hn)) return false;
@@ -717,16 +738,16 @@ namespace SwitchAutoUpdater
                         }).ToList();
                         foreach (var e in exact) if (!found.Contains(e)) found.Add(e);
 
-                        var nameOnly = files.Where(f => Path.GetFileNameWithoutExtension(f).ToLowerInvariant().Contains(hn)).ToList();
+                        var nameOnly = list.Where(f => Path.GetFileNameWithoutExtension(f).ToLowerInvariant().Contains(hn)).ToList();
                         foreach (var e in nameOnly) if (!found.Contains(e)) found.Add(e);
                     }
-                    foreach (var f in files) if (!found.Contains(f)) found.Add(f);
+                    foreach (var f in list) if (!found.Contains(f)) found.Add(f);
                 }
             }
             return found;
         }
 
-        // Finds the best decodable .bntx inside a mod folder and returns the cached PNG path (or "" if none decodable).
+        // Finds the best decodable .bntx/.nutexb inside a mod folder and returns the cached PNG path (or "" if none decodable).
         public static string ResolveLocalBntxAsPng(string modDir, bool preferStage = false, string hintName = null, string hintSlot = null)
         {
             try
@@ -743,19 +764,34 @@ namespace SwitchAutoUpdater
                     candidates.AddRange(FindBntxInGroup(modDir, "chara", CharaPriority, hintName, hintSlot));
                     candidates.AddRange(FindBntxInGroup(modDir, "stage", StagePriority, hintName, null));
                 }
-                // Any other .bntx under ui/replace/ as last local bntx fallback
+                // v1.7.136: any other .bntx/.nutexb under ui/replace/, ui/replace_patch/, or ui/layout/ across packaging roots
                 if (candidates.Count == 0)
                 {
-                    string rep = Path.Combine(modDir, "ui", "replace");
-                    if (Directory.Exists(rep))
+                    foreach (string modRoot in ExpandedThumbDiscoveryV17136.EnumerateModRoots(modDir))
                     {
-                        try { candidates.AddRange(Directory.GetFiles(rep, "*.bntx", SearchOption.AllDirectories).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(6)); }
-                        catch { }
+                        string[] uiDirs = {
+                            Path.Combine(modRoot, "ui", "replace"),
+                            Path.Combine(modRoot, "ui", "replace_patch"),
+                            Path.Combine(modRoot, "ui", "layout")
+                        };
+                        foreach (string rep in uiDirs)
+                        {
+                            if (!Directory.Exists(rep)) continue;
+                            try
+                            {
+                                var found = Directory.GetFiles(rep, "*.*", SearchOption.AllDirectories)
+                                    .Where(ExpandedThumbDiscoveryV17136.IsTextureExt)
+                                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                                    .Take(8);
+                                foreach (string f in found) if (!candidates.Contains(f)) candidates.Add(f);
+                            }
+                            catch { }
+                        }
                     }
                 }
-                foreach (var bntx in candidates)
+                foreach (var tex in candidates)
                 {
-                    string png = DecodeBntxToCachedPng(bntx);
+                    string png = ExpandedThumbDiscoveryV17136.DecodeAnyTextureToCachedPng(tex);
                     if (png.Length > 0) return png;
                 }
             }

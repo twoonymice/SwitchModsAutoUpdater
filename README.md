@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.136
+
+- Expanded gallery thumbnail discovery for both regular and compact views:
+  - Pure C# `.nutexb` texture decoder (Tegra X1 block-linear & linear RGBA8, BGRA8, BC1, BC3, and BC7) alongside `.bntx`.
+  - Deeper stage and UI mod discovery: scans `ui/replace_patch/`, `ui/layout/`, `prebuilt;/`, `stream;/`, and `romfs/` packaging roots, falls back to stage model diffuse/albedo textures (skipping normal/PRM/mask maps) when a stage mod has no `ui/replace/stage/` preview, and checks mod preview/screenshot subfolders.
+  - Switch homebrew `.nro` embedded ASET icon extraction for the Switch Mods page.
+- Performance and cleanup:
+  - Eliminated synchronous disk JSON/PNG checks on in-memory thumbnail cache hits during view and page switching, froze per-card/thumbnail WPF brushes, fixed O(n^2) gallery card selection deduplication, and extended local mod-folder lookup caching.
+  - Halved the Windows self-test suite (97 -> 46 high-signal checks) and removed 133 retired/unreferenced historical `SelfTestV17*.cs` files (~5 MB of dead code) for faster builds and a leaner binary.
+
 ## What's new in v1.7.135
 
 - Removed the category placeholder thumbnails (stage, UI/menu,

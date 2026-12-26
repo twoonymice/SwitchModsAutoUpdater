@@ -680,7 +680,7 @@ namespace SwitchAutoUpdater
             string key = GalleryRowKeyV17100(r);
             KeyValuePair<string, DateTime> hit;
             if (galleryModDirCacheV17134.TryGetValue(key, out hit)
-                && (DateTime.UtcNow - hit.Value).TotalSeconds < 60) return hit.Key;
+                && (DateTime.UtcNow - hit.Value).TotalSeconds < 300) return hit.Key;
             string dir = ResolveLocalModDirForDetailsV170(r) ?? "";
             galleryModDirCacheV17134[key] = new KeyValuePair<string, DateTime>(dir, DateTime.UtcNow);
             return dir;
@@ -1603,6 +1603,8 @@ namespace SwitchAutoUpdater
         // v1.7.127 (Eric): single-click selects a gallery panel and it
         // STAYS highlighted like details-list selection (#243247).
         internal static readonly Brush GalleryCardSelectedBgV17127 = FrozenBrush2(0xFF, 0x24, 0x32, 0x47);
+        static readonly Brush StatusUpdateBrushV17136 = FrozenBrush2(0xFF, 0xFF, 0xB8, 0x4D);
+        static readonly Brush StatusOkBrushV17136 = FrozenBrush2(0xFF, 0x3D, 0xD6, 0x8C);
         string selectedGalleryKeyV17127 = "";
         internal string SelectedGalleryKeyForTestV17127 { get { return selectedGalleryKeyV17127; } }
         internal void SelectGalleryCardForTestV17127(Border card) { SelectGalleryCardV17127(card); }
@@ -1620,16 +1622,20 @@ namespace SwitchAutoUpdater
         System.Collections.Generic.List<Border> AllGalleryCardsV17127()
         {
             var list = new System.Collections.Generic.List<Border>();
+            var seen = new System.Collections.Generic.HashSet<Border>();
             try
             {
                 foreach (var e in galleryEntryCacheV17100.Values)
-                    if (e != null && e.Element is Border && Convert.ToString(((Border)e.Element).Tag) == "GalleryCardV1780")
-                        list.Add((Border)e.Element);
+                {
+                    var b = e != null ? e.Element as Border : null;
+                    if (b != null && Convert.ToString(b.Tag) == "GalleryCardV1780" && seen.Add(b))
+                        list.Add(b);
+                }
                 if (galleryPanelV1780 != null)
                     foreach (UIElement c in galleryPanelV1780.Children)
                     {
                         var b = c as Border;
-                        if (b != null && Convert.ToString(b.Tag) == "GalleryCardV1780" && !list.Contains(b)) list.Add(b);
+                        if (b != null && Convert.ToString(b.Tag) == "GalleryCardV1780" && seen.Add(b)) list.Add(b);
                     }
             }
             catch { }
@@ -1732,8 +1738,8 @@ namespace SwitchAutoUpdater
             text.Children.Add(name);
             text.Children.Add(TxtV1780(rr.Installed + "  →  " + rr.Latest, compact ? 10.5 : 11.5, Muted, false));
             text.Children.Add(TxtV1780(rr.Status, compact ? 10.5 : 11.5,
-                rr.StatusKind == "update" ? new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D))
-                : rr.StatusKind == "ok" ? new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x8C)) : Muted, true));
+                rr.StatusKind == "update" ? StatusUpdateBrushV17136
+                : rr.StatusKind == "ok" ? StatusOkBrushV17136 : Muted, true));
             var desc = TxtV1780(ShortDescriptionV1780(rr), compact ? 10.5 : 11.5, Fg, false);
             desc.Tag = "GalleryDescriptionV1780";
             desc.MaxHeight = compact ? 34 : 52; desc.TextTrimming = TextTrimming.CharacterEllipsis;
