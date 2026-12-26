@@ -138,7 +138,7 @@ namespace SwitchAutoUpdater
             nextBtn = MakeNavBtn("›", HorizontalAlignment.Right, 1);
             counterText = new TextBlock { Text = "", Foreground = Fg, FontSize = 11, FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6),
-                Background = B(0xB0, 0x10, 0x15, 0x22), Padding = new Thickness(7, 1, 7, 1), Visibility = Visibility.Collapsed };
+                Background = B(0x10, 0x15, 0x22), Padding = new Thickness(7, 1, 7, 1), Visibility = Visibility.Collapsed };
             thumbGrid.Children.Add(prevBtn);
             thumbGrid.Children.Add(nextBtn);
             thumbGrid.Children.Add(counterText);
@@ -185,7 +185,7 @@ namespace SwitchAutoUpdater
         Button MakeNavBtn(string glyph, HorizontalAlignment align, int delta)
         {
             var b = new Button { Content = glyph, Width = 30, Height = 44, FontSize = 20, FontWeight = FontWeights.Bold,
-                Background = B(0xB0, 0x1A, 0x20, 0x30), Foreground = Fg, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
+                Background = B(0x1A, 0x20, 0x30), Foreground = Fg, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
                 HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Center,
                 Margin = align == HorizontalAlignment.Left ? new Thickness(6, 0, 0, 0) : new Thickness(0, 0, 6, 0),
                 ToolTip = delta < 0 ? "Previous image" : "Next image", Visibility = Visibility.Collapsed };
