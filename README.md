@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.106
+
+- **Smash Ball gaps stay transparent**: the white whole-ball glow now covers only the ball pieces — the cross gaps between them are 100% transparent (clipped out and masked by the ball art itself).
+
+- **Bolder page-switcher text**: the "Switch to Smash Mods" / "Switch to Switch Mods" label is now bold. The button's horizontal padding trims by exactly the measured bold width gain, so the button's total width and the size/position of everything beside it are unchanged.
+
 ## What's new in v1.7.105
 
 - A small hidden surprise.

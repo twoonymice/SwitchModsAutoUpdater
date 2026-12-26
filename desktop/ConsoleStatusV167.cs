@@ -108,6 +108,40 @@ namespace SwitchAutoUpdater
         {
             return smashPage && (active || latch);
         }
+        // v1.7.106 (Eric): the gaps between the Smash Ball pieces stay
+        // 100% transparent - the white glow covers the ball pieces only,
+        // never the cross gaps. Gap rects measured on the real art crop
+        // (236x223 at x521..757, y83..306): vertical gap x50..98,
+        // horizontal gap y134..151. The overlay is clipped to the ball
+        // ellipse MINUS both gap rects, and additionally opacity-masked
+        // by the alpha-keyed ball art (gaps alpha 0) when it loads.
+        public static Rect SmashBallVerticalGapV17106(double bw, double bh)
+        {
+            return new Rect(bw * 50.0 / 236.0, 0, bw * 48.0 / 236.0, bh);
+        }
+        public static Rect SmashBallHorizontalGapV17106(double bw, double bh)
+        {
+            return new Rect(0, bh * 134.0 / 223.0, bw, bh * 17.0 / 223.0);
+        }
+        public static bool SmashBallWhiteGlowCoversV17106(double x, double y, double bw, double bh)
+        {
+            if (bw <= 0 || bh <= 0) return false;
+            double dx = (x - bw / 2) / (bw / 2), dy = (y - bh / 2) / (bh / 2);
+            if (dx * dx + dy * dy > 1.0) return false;
+            if (SmashBallVerticalGapV17106(bw, bh).Contains(x, y)) return false;
+            if (SmashBallHorizontalGapV17106(bw, bh).Contains(x, y)) return false;
+            return true;
+        }
+        public static Geometry SmashBallWhiteGlowClipV17106(double bw, double bh)
+        {
+            Geometry g = new EllipseGeometry(new Point(bw / 2, bh / 2), bw / 2, bh / 2);
+            g = new CombinedGeometry(GeometryCombineMode.Exclude, g,
+                new RectangleGeometry(SmashBallVerticalGapV17106(bw, bh)));
+            g = new CombinedGeometry(GeometryCombineMode.Exclude, g,
+                new RectangleGeometry(SmashBallHorizontalGapV17106(bw, bh)));
+            g.Freeze();
+            return g;
+        }
         // Ten taps inside a short window flip the latch; slower taps expire.
         public const int BallTapCountV17105 = 10;
         public const long BallTapWindowMsV17105 = 3000;
@@ -241,6 +275,18 @@ namespace SwitchAutoUpdater
                     IsHitTestVisible = false,
                     Visibility = Visibility.Collapsed
                 };
+                // v1.7.106: mask the white glow with the alpha-keyed ball
+                // art itself (cross gaps alpha 0, pieces alpha 255), so
+                // the gaps are 100% transparent exactly as drawn. The
+                // geometry clip in Layout is the fallback if art fails.
+                try
+                {
+                    var ballMask = ModThumbnailsV161.SmashBallGreyImageV1794();
+                    if (ballMask != null)
+                        consoleSmashBallWhiteGlowV17101.OpacityMask =
+                            new ImageBrush(ballMask) { Stretch = Stretch.Fill };
+                }
+                catch { }
                 consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallWhiteGlowV17101);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);
@@ -373,14 +419,16 @@ namespace SwitchAutoUpdater
                         consoleSmashBallInnerBorderV1783.Clip = iclip;
                     }
                     // v1.7.101: white overlay covers the whole ball (bw x bh at the
-                    // ball's own bounds) and is clipped to the ball ellipse, so the
-                    // white glow never spills past the ball onto the rings/artwork.
+                    // ball's own bounds), never spilling past the ball onto the
+                    // rings/artwork. v1.7.106 (Eric): clipped to the ball ellipse
+                    // MINUS the cross gaps, so the gaps between the pieces stay
+                    // 100% transparent (plus the alpha-art opacity mask above).
                     if (consoleSmashBallWhiteGlowV17101 != null)
                     {
                         consoleSmashBallWhiteGlowV17101.Margin = new Thickness(ox + SmashBallLV168 * scale, oy + SmashBallTV168 * scale, 0, 0);
                         consoleSmashBallWhiteGlowV17101.Width = bw;
                         consoleSmashBallWhiteGlowV17101.Height = bh;
-                        consoleSmashBallWhiteGlowV17101.Clip = new EllipseGeometry(new Point(bw / 2, bh / 2), bw / 2, bh / 2);
+                        consoleSmashBallWhiteGlowV17101.Clip = SmashBallWhiteGlowClipV17106(bw, bh);
                     }
                 }
             }
