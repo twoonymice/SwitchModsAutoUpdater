@@ -214,6 +214,11 @@ namespace SwitchAutoUpdater
         static readonly Queue<KeyValuePair<Action, Func<bool>>> GalleryFetchHighQueueV1793 =
             new Queue<KeyValuePair<Action, Func<bool>>>();
         static int galleryFetchActiveV1793, galleryFetchMaxV1793;
+        static readonly HashSet<string> descFetchQueuedV17134 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static bool DescFetchQueuedV17134(string url)
+        {
+            lock (descFetchQueuedV17134) return descFetchQueuedV17134.Add(url);
+        }
         public static int GalleryFetchMaxForTestV1793 { get { lock (RemoteThumbGateV1784) return galleryFetchMaxV1793; } }
         public static int GalleryFetchPendingForTestV1793 { get { lock (RemoteThumbGateV1784) return GalleryFetchQueueV1793.Count + GalleryFetchHighQueueV1793.Count + galleryFetchActiveV1793; } }
         internal static void EnqueueGalleryFetchV1793(Action work, Func<bool> stillValid)
@@ -629,7 +634,57 @@ namespace SwitchAutoUpdater
         System.Windows.Controls.Primitives.UniformGrid galleryIconV1782;   // v1.7.82: true 4-squares icon
         public FrameworkElement GalleryIconForTestV1782 { get { return galleryIconV1782; } }
         ScrollViewer galleryHostV1780;
+        Grid galleryHostWrapV17134;
+        Border galleryProgressWrapV17134;
+        ProgressBar galleryProgressBarV17134;
+        TextBlock galleryProgressTextV17134;
         WrapPanel galleryPanelV1780;
+        // v1.7.134 (Eric: stalls switching views/pages): shown-entry
+        // keys + pending-thumb set keep refresh/preload O(n) instead
+        // of Any()/FirstOrDefault() scans per row (O(n^2) at 200+ mods,
+        // run synchronously on every switch).
+        readonly HashSet<string> galleryShownKeysV17134 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<Border> pendingThumbSetV17134 = new HashSet<Border>();
+        readonly Dictionary<string, KeyValuePair<long, Dictionary<string, ComponentRow>>> galleryDesiredCacheV17134 =
+            new Dictionary<string, KeyValuePair<long, Dictionary<string, ComponentRow>>>();
+        readonly Dictionary<string, KeyValuePair<string, DateTime>> galleryModDirCacheV17134 =
+            new Dictionary<string, KeyValuePair<string, DateTime>>(StringComparer.OrdinalIgnoreCase);
+        public bool GalleryProgressVisibleForTestV17134
+        { get { return galleryProgressWrapV17134 != null && galleryProgressWrapV17134.Visibility == Visibility.Visible; } }
+        public double GalleryProgressValueForTestV17134
+        { get { return galleryProgressBarV17134 != null ? galleryProgressBarV17134.Value : -1; } }
+        // Time-sliced panel building: first panel inline (switch is
+        // visible immediately), then batches within a frame budget
+        // so WrapPanel lays out once per batch, not once per panel.
+        internal const int GalleryChunkBudgetMsV17134 = 10;
+        internal const int GalleryChunkMaxV17134 = 16;
+        internal const int ViewPreloadBudgetMsV17134 = 8;
+        internal const int ViewPreloadMaxV17134 = 16;
+        void UpdateGalleryProgressV17134()
+        {
+            if (galleryProgressWrapV17134 == null) return;
+            int total = 0, built = 0;
+            foreach (var e in galleryEntriesV17100)
+                if (!e.IsHeader) { total++; if (e.Built) built++; }
+            bool show = galleryModeV1780 && total > 0 && built < total;
+            galleryProgressWrapV17134.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show)
+            {
+                galleryProgressBarV17134.Maximum = total;
+                galleryProgressBarV17134.Value = built;
+                galleryProgressTextV17134.Text = "Loading panels " + built + " / " + total;
+            }
+        }
+        string GalleryModDirV17134(ComponentRow r)
+        {
+            string key = GalleryRowKeyV17100(r);
+            KeyValuePair<string, DateTime> hit;
+            if (galleryModDirCacheV17134.TryGetValue(key, out hit)
+                && (DateTime.UtcNow - hit.Value).TotalSeconds < 60) return hit.Key;
+            string dir = ResolveLocalModDirForDetailsV170(r) ?? "";
+            galleryModDirCacheV17134[key] = new KeyValuePair<string, DateTime>(dir, DateTime.UtcNow);
+            return dir;
+        }
         UIElement tableHostV1780;
         int galleryRefreshSeqV1780;
         // v1.7.93: incremental panel building. First chunk builds inline so
@@ -767,7 +822,7 @@ namespace SwitchAutoUpdater
         {
             if (thumb == null || string.IsNullOrEmpty(url)) return;
             if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return;
-            if (pendingThumbsV1793.Any(pt => ReferenceEquals(pt.Thumb, thumb))) return;   // v1.7.100: reused cards re-register
+            if (!pendingThumbSetV17134.Add(thumb)) return;   // v1.7.134 O(1); reused cards re-register
             pendingThumbsV1793.Add(new PendingThumbV1793 { Thumb = thumb, Card = card, Url = url, Seq = seq, ModDir = modDir ?? "", ModName = modName ?? "" });
             ScheduleVisibleThumbsV1793();
         }
@@ -784,21 +839,23 @@ namespace SwitchAutoUpdater
         {
             if (galleryHostV1780 == null || pendingThumbsV1793.Count == 0) return;
             double vh = galleryHostV1780.ActualHeight, vw = galleryHostV1780.ActualWidth;
+            var shownCardsV17134 = new HashSet<Border>();
+            foreach (var e in galleryEntriesV17100) if (e.Element != null) shownCardsV17134.Add(e.Element);
             var ready = new List<KeyValuePair<double, PendingThumbV1793>>();
             for (int i = pendingThumbsV1793.Count - 1; i >= 0; i--)
             {
                 var pt = pendingThumbsV1793[i];
                 if (!galleryModeV1780)
                 {
-                    pendingThumbsV1793.RemoveAt(i);
+                    pendingThumbSetV17134.Remove(pt.Thumb); pendingThumbsV1793.RemoveAt(i);
                     continue;
                 }
                 // v1.7.100: card filtered/removed out of the desired list:
                 // drop its pending thumb (re-registering on reuse). Cards
                 // still desired but not yet laid out keep waiting below.
-                if (!galleryEntriesV17100.Any(e => ReferenceEquals(e.Element, pt.Card)))
+                if (!shownCardsV17134.Contains(pt.Card))
                 {
-                    pendingThumbsV1793.RemoveAt(i);
+                    pendingThumbSetV17134.Remove(pt.Thumb); pendingThumbsV1793.RemoveAt(i);
                     continue;
                 }
                 double dist = 0;
@@ -814,7 +871,7 @@ namespace SwitchAutoUpdater
                     }
                     catch { visible = false; }   // not in visual tree yet; retry on scroll/layout
                 }
-                if (visible) { ready.Add(new KeyValuePair<double, PendingThumbV1793>(dist, pt)); pendingThumbsV1793.RemoveAt(i); }
+                if (visible) { ready.Add(new KeyValuePair<double, PendingThumbV1793>(dist, pt)); pendingThumbSetV17134.Remove(pt.Thumb); pendingThumbsV1793.RemoveAt(i); }
             }
             ready.Sort((a, b) => a.Key.CompareTo(b.Key));   // viewport-centre first
             foreach (var kv in ready)
@@ -822,7 +879,7 @@ namespace SwitchAutoUpdater
                 var pt = kv.Value; int seq = pt.Seq;
                 var cardRef = pt.Card;
                 EnsureRemoteThumbV17130(pt.Thumb, pt.Url,
-                    () => galleryModeV1780 && galleryEntriesV17100.Any(e => ReferenceEquals(e.Element, cardRef)),
+                    () => galleryModeV1780 && galleryShownKeysV17134.Count >= 0 && shownCardsV17134.Contains(cardRef),
                     pt.ModDir, pt.ModName);   // v1.7.130
             }
         }
@@ -884,18 +941,46 @@ namespace SwitchAutoUpdater
             return galleryToggleV1780;
         }
 
-        internal ScrollViewer BuildGalleryHostV1780()
+        internal UIElement BuildGalleryHostV1780()
         {
             galleryPanelV1780 = new WrapPanel { Tag = "GalleryPanelV1780", Margin = new Thickness(2, 0, 2, 2) };   // v1.7.112: no top gap under search bar
             galleryHostV1780 = new ScrollViewer
             {
                 Content = galleryPanelV1780, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Visibility = Visibility.Collapsed, Tag = "GalleryHostV1780"
+                Tag = "GalleryHostV1780"
             };
             galleryHostV1780.ScrollChanged += (s, e) => ProcessVisibleThumbsV1793();
             galleryHostV1780.SizeChanged += (s, e) => ScheduleVisibleThumbsV1793();
-            return galleryHostV1780;
+            // v1.7.134 (Eric): progress bar while panels populate
+            // one by one after a view/page switch; the switch itself
+            // is instant (first panel + buttons inline, rest stream).
+            galleryProgressBarV17134 = new ProgressBar
+            {
+                Height = 6, Minimum = 0, Maximum = 1, Value = 0,
+                Tag = "GalleryProgressBarV17134", Margin = new Thickness(0, 2, 0, 0)
+            };
+            galleryProgressTextV17134 = TxtV1780("", 11, Muted, false);
+            galleryProgressTextV17134.Tag = "GalleryProgressTextV17134";
+            var progStack = new StackPanel();
+            progStack.Children.Add(galleryProgressTextV17134);
+            progStack.Children.Add(galleryProgressBarV17134);
+            galleryProgressWrapV17134 = new Border
+            {
+                Child = progStack, Tag = "GalleryProgressV17134",
+                Background = Panel2, CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 4, 10, 6), Margin = new Thickness(8),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Visibility = Visibility.Collapsed, IsHitTestVisible = false
+            };
+            galleryHostWrapV17134 = new Grid
+            {
+                Visibility = Visibility.Collapsed, Tag = "GalleryHostWrapV17134"
+            };
+            galleryHostWrapV17134.Children.Add(galleryHostV1780);
+            galleryHostWrapV17134.Children.Add(galleryProgressWrapV17134);
+            return galleryHostWrapV17134;
         }
 
         internal void SetGalleryModeV1780(bool on, bool save)
@@ -939,7 +1024,7 @@ namespace SwitchAutoUpdater
             // refresh here if that call did not (early return in ctor).
             if (on && !emptyOverlayShowV1787 && galleryRefreshSeqV1780 == refreshSeqBeforeV17100)
                 RefreshGalleryV1780();
-            ScheduleViewPreloadV17119();   // v1.7.128: current view changed -> re-prioritize background queue
+            ScheduleViewPreloadDeferredV17134();   // v1.7.134: after the switch paints, not during it
         }
 
         internal void RefreshGalleryV1780()
@@ -976,6 +1061,8 @@ namespace SwitchAutoUpdater
                 // coming back (filter cleared, scan lands) reuse their cards.
                 foreach (var e in galleryEntriesV17100) galleryEntryCacheV17100[e.Key] = e;
                 galleryEntriesV17100.Clear();
+                galleryShownKeysV17134.Clear();
+                UpdateGalleryProgressV17134();
                 galleryPanelV1780.Children.Clear();
                 string emptyMsgV1787 = allRows.Count > 0
                     ? "No mods match your search/filter."
@@ -989,6 +1076,12 @@ namespace SwitchAutoUpdater
             // Desired sequence: section header (on section change) + cards.
             var desired = new List<GalleryEntryV17100>();
             var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var sectionCountsV17134 = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r0 in rows)
+            {
+                int c0; sectionCountsV17134.TryGetValue(r0.Section ?? "", out c0);
+                sectionCountsV17134[r0.Section ?? ""] = c0 + 1;
+            }
             string lastSection = null;
             for (int ri = 0; ri < rows.Count; ri++)
             {
@@ -998,8 +1091,7 @@ namespace SwitchAutoUpdater
                     lastSection = r.Section;
                     string hk = "\u00a7" + (lastSection ?? "");
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
-                    int sectionCount = 0;
-                    for (int rj = ri; rj < rows.Count && rows[rj].Section == lastSection; rj++) sectionCount++;
+                    int sectionCount; sectionCountsV17134.TryGetValue(lastSection ?? "", out sectionCount);
                     desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount, Collapsed = IsCategoryCollapsedV1420(lastSection) });
                 }
                 // v1.7.118 (Eric): gallery categories collapse like details
@@ -1042,7 +1134,7 @@ namespace SwitchAutoUpdater
                         if (e.Built && (!ReferenceEquals(e.Row, d.Row) || e.Sig != sig))
                         {
                             StashThumbV17130(e);   // v1.7.130: rebuilt card repaints from cache, no reload
-                            pendingThumbsV1793.RemoveAll(pt => ReferenceEquals(pt.Card, e.Element));
+                            pendingThumbsV1793.RemoveAll(pt => { if (ReferenceEquals(pt.Card, e.Element)) { pendingThumbSetV17134.Remove(pt.Thumb); return true; } return false; });
                             galleryPanelV1780.Children.Remove(e.Element);
                             e.Element = null; e.Thumb = null; e.Url = "";
                         }
@@ -1059,6 +1151,8 @@ namespace SwitchAutoUpdater
             }
             galleryEntriesV17100.Clear();
             galleryEntriesV17100.AddRange(next);
+            galleryShownKeysV17134.Clear();
+            foreach (var e in next) galleryShownKeysV17134.Add(e.Key);
             // Drop any empty-state text, then order built elements to match
             // the desired sequence (moves only; elements are not rebuilt).
             for (int i = galleryPanelV1780.Children.Count - 1; i >= 0; i--)
@@ -1067,25 +1161,35 @@ namespace SwitchAutoUpdater
                 if (fe != null && Convert.ToString(fe.Tag) == "GalleryEmptyTextV1787")
                     galleryPanelV1780.Children.RemoveAt(i);
             }
-            int pos = 0;
+            // v1.7.134: one-pass ordering. The old IndexOf+Remove+
+            // Insert per card was O(n^2) and invalidated WrapPanel
+            // layout on every move -- a visible stall on page switch
+            // with 200+ built panels. Compare first; rebuild the
+            // child list once only when order actually differs.
+            bool orderOkV17134 = true; int pos = 0;
             foreach (var e in galleryEntriesV17100)
             {
                 if (!e.Built) continue;
-                int cur = galleryPanelV1780.Children.IndexOf(e.Element);
-                if (cur < 0) galleryPanelV1780.Children.Insert(pos, e.Element);
-                else if (cur != pos)
-                {
-                    galleryPanelV1780.Children.RemoveAt(cur);
-                    galleryPanelV1780.Children.Insert(pos, e.Element);
-                }
-                if (!e.IsHeader && e.Thumb != null) RegisterPendingThumbV17130(e.Thumb, e.Element, e.Url, seq, e.ModDir, e.Row != null ? e.Row.Component : "");   // v1.7.130
+                if (pos >= galleryPanelV1780.Children.Count
+                    || !ReferenceEquals(galleryPanelV1780.Children[pos], e.Element)) { orderOkV17134 = false; break; }
                 pos++;
             }
+            if (orderOkV17134 && pos != galleryPanelV1780.Children.Count) orderOkV17134 = false;
+            if (!orderOkV17134)
+            {
+                galleryPanelV1780.Children.Clear();
+                foreach (var e in galleryEntriesV17100)
+                    if (e.Built) galleryPanelV1780.Children.Add(e.Element);
+            }
+            foreach (var e in galleryEntriesV17100)
+                if (e.Built && !e.IsHeader && e.Thumb != null)
+                    RegisterPendingThumbV17130(e.Thumb, e.Element, e.Url, seq, e.ModDir, e.Row != null ? e.Row.Component : "");
             // One new/changed panel inline (immediate progress), the rest
             // one by one in the background. Already-built panels stay put.
             BuildGalleryChunkV1793(seq);
             ScheduleGalleryChunkV1793(seq);
-            ScheduleViewPreloadV17119();   // v1.7.119: other variants in background
+            UpdateGalleryProgressV17134();
+            ScheduleViewPreloadDeferredV17134();   // v1.7.134: deferred past first paint
         }
 
         // v1.7.119 (Eric): all currently cached listed mods start a
@@ -1106,6 +1210,25 @@ namespace SwitchAutoUpdater
         {
             get { return galleryEntryCacheV17100.Values.Count(e => e.Built && !e.IsHeader); }
         }
+        bool viewPreloadDeferredV17134;
+        // v1.7.134 (Eric): scheduling preload used to run
+        // synchronously inside every view/page switch (O(n^2) scans),
+        // stalling the switch itself. Defer it to a Background turn
+        // after the switch has painted; coalesce repeat requests.
+        internal void ScheduleViewPreloadDeferredV17134()
+        {
+            if (viewPreloadDeferredV17134) return;
+            viewPreloadDeferredV17134 = true;
+            try
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                {
+                    viewPreloadDeferredV17134 = false;
+                    ScheduleViewPreloadV17119();
+                }));
+            }
+            catch { viewPreloadDeferredV17134 = false; ScheduleViewPreloadV17119(); }
+        }
         internal void ScheduleViewPreloadV17119()
         {
             try
@@ -1115,22 +1238,22 @@ namespace SwitchAutoUpdater
                     switchRows.Count > 0 ? switchRows : (activePage == AppPage.Switch ? allRows : switchRows)));
                 pages.Add(new KeyValuePair<bool, List<ComponentRow>>(true,
                     smashRows.Count > 0 ? smashRows : (activePage == AppPage.Smash ? allRows : smashRows)));
-                // v1.7.128 (Eric): background processing priority is
-                // the current page first -- its current view, then
-                // compact gallery, then regular gallery, then the
-                // details list -- and only then the same order on
-                // the other page. Enqueue in that rank order (the
-                // queue is also re-sorted below, since entries may
-                // already be queued from before a view/page change).
+                // v1.7.128 priority (current page current view ->
+                // compact -> regular -> details, then other page),
+                // v1.7.134 O(n): shown/queued lookups are hash sets
+                // (was Any/FirstOrDefault per row per variant), and
+                // each page's rows are section-ordered once, not
+                // once per variant.
                 bool curSmash128 = activePage == AppPage.Smash;
                 int curKind128 = CurrentViewKindV17128();
+                var queuedByKeyV17134 = new Dictionary<string, GalleryEntryV17100>(StringComparer.OrdinalIgnoreCase);
+                foreach (var q in viewPreloadQueueV17119) queuedByKeyV17134[q.Key] = q;
                 foreach (var pg in pages.OrderBy(p => p.Key == curSmash128 ? 0 : 1))
                 {
-                    foreach (bool compact in new[] { true, false }
-                        .OrderBy(c => BackgroundViewRankV17128(true, c ? 0 : 1, curKind128)))
-                    {
                     var ordered = pg.Value.Where(r => r != null)
                         .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+                    foreach (bool compact in new[] { true, false }
+                        .OrderBy(c => BackgroundViewRankV17128(true, c ? 0 : 1, curKind128)))
                     {
                         var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                         foreach (var r in ordered)
@@ -1139,20 +1262,22 @@ namespace SwitchAutoUpdater
                             int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
                             string key = (pg.Key ? "smash\u001f" : "switch\u001f")
                                 + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
-                            if (galleryEntriesV17100.Any(en => en.Key == key)) continue;   // v1.7.122: CS0136 lambda vs local e   // shown variant builds via gallery chunk
+                            if (galleryShownKeysV17134.Contains(key)) continue;   // shown variant builds via gallery chunk
                             GalleryEntryV17100 e;
                             string sig = GalleryCardSigV17119(r, compact, pg.Key);
                             if (galleryEntryCacheV17100.TryGetValue(key, out e)
                                 && e.Built && ReferenceEquals(e.Row, r) && e.Sig == sig) continue;
-                            var queued128 = viewPreloadQueueV17119.FirstOrDefault(q => q.Key == key);
-                            if (queued128 != null) { queued128.Row = r; queued128.Sig = sig; continue; }
-                            viewPreloadQueueV17119.Enqueue(new GalleryEntryV17100
+                            GalleryEntryV17100 queued128;
+                            if (queuedByKeyV17134.TryGetValue(key, out queued128))
+                            { queued128.Row = r; queued128.Sig = sig; continue; }
+                            var entry = new GalleryEntryV17100
                             {
                                 Key = key, Row = r, Section = r.Section, Compact = compact,
                                 Smash = pg.Key, PreloadOnly = true, Sig = sig
-                            });
+                            };
+                            viewPreloadQueueV17119.Enqueue(entry);
+                            queuedByKeyV17134[key] = entry;
                         }
-                    }
                     }
                 }
             }
@@ -1179,8 +1304,16 @@ namespace SwitchAutoUpdater
         }
         public static int BackgroundViewRankV17128(bool currentPage, int kind, int currentKind)
         {
-            int idx = Array.IndexOf(BackgroundViewOrderV17128(currentKind), kind);
-            if (idx < 0) idx = 9;
+            // v1.7.134: allocation-free (was building the order
+            // list/array on every call, inside queue sorts).
+            int idx;
+            if (kind == currentKind) idx = 0;
+            else if (kind < 0 || kind > 2) idx = 9;
+            else
+            {
+                idx = 1;
+                for (int k = 0; k < kind; k++) if (k != currentKind) idx++;
+            }
             return (currentPage ? 0 : 10) + idx;
         }
         // Re-sort the pending queue to the v1.7.128 priority (stable
@@ -1215,16 +1348,35 @@ namespace SwitchAutoUpdater
             // stale panel then rebuilt one by one after the switch.
             var rows = smash ? smashRows : switchRows;
             if (rows.Count == 0 && (activePage == AppPage.Smash) == smash) rows = allRows;
-            var desired = new Dictionary<string, ComponentRow>(StringComparer.OrdinalIgnoreCase);
-            var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var r in rows.Where(x => x != null)
-                .OrderBy(x => SectionMap.OrderOf(x.Section)))
+            // v1.7.134: this runs on the 100ms background-% tick;
+            // cache the desired-key map (was sort + key strings for
+            // every row on every tick). Fingerprint = count + row
+            // identity sum + first/last refs; row fields mutating
+            // in place don't change keys, and freshness is still
+            // checked per panel below via signature.
+            long fpV17134 = rows.Count;
+            foreach (var r in rows) if (r != null) fpV17134 = fpV17134 * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(r);
+            string cacheKeyV17134 = (smash ? "s" : "w") + (compact ? "c" : "f");
+            KeyValuePair<long, Dictionary<string, ComponentRow>> cachedDesiredV17134;
+            Dictionary<string, ComponentRow> desired;
+            if (galleryDesiredCacheV17134.TryGetValue(cacheKeyV17134, out cachedDesiredV17134)
+                && cachedDesiredV17134.Key == fpV17134)
+                desired = cachedDesiredV17134.Value;
+            else
             {
-                string rk = GalleryRowKeyV17100(r);
-                int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
-                string key = (smash ? "smash\u001f" : "switch\u001f")
-                    + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
-                desired[key] = r;
+                desired = new Dictionary<string, ComponentRow>(StringComparer.OrdinalIgnoreCase);
+                var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in rows.Where(x => x != null)
+                    .OrderBy(x => SectionMap.OrderOf(x.Section)))
+                {
+                    string rk = GalleryRowKeyV17100(r);
+                    int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
+                    string key = (smash ? "smash\u001f" : "switch\u001f")
+                        + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
+                    desired[key] = r;
+                }
+                galleryDesiredCacheV17134[cacheKeyV17134] =
+                    new KeyValuePair<long, Dictionary<string, ComponentRow>>(fpV17134, desired);
             }
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in galleryEntriesV17100.Concat(galleryEntryCacheV17100.Values))
@@ -1265,17 +1417,21 @@ namespace SwitchAutoUpdater
             viewPreloadScheduledV17119 = true;
             try
             {
-                // Headroom (Eric): Background priority (below input /
-                // render), one panel per turn, a short idle gap
-                // between panels, and a full pause while foreground
-                // work (scan / busy / external write) is running --
-                // unless this preload IS the background loading phase
-                // being reported, which must keep moving.
+                // v1.7.134 (Eric: regular gallery was NOT preloaded
+                // when switched to): the old pump built ONE panel
+                // per Background turn plus a 12ms gap timer, and
+                // paused entirely while busy/scanning -- 200+ mods
+                // x 2 variants x 2 pages took minutes, so the
+                // regular variant (queued after compact) was still
+                // pending at switch time. Now: time-sliced batches
+                // (budget per turn, then yield to input/render via
+                // a fresh Background turn, no gap timer), and
+                // foreground scan/busy only shrinks the budget
+                // instead of pausing -- headroom without starvation.
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                 {
                     viewPreloadScheduledV17119 = false;
-                    bool bgPhase = bgRunningV165 && bgPanelPhaseV17126 > 0;
-                    if (externalWriteV1435 || (!bgPhase && (busy || scanLoading)))
+                    if (externalWriteV1435)
                     {
                         var retry = new System.Windows.Threading.DispatcherTimer
                             { Interval = TimeSpan.FromMilliseconds(250) };
@@ -1283,12 +1439,16 @@ namespace SwitchAutoUpdater
                         retry.Start();
                         return;
                     }
-                    BuildOneViewPreloadV17119();
-                    if (viewPreloadQueueV17119.Count == 0) return;
-                    var gap = new System.Windows.Threading.DispatcherTimer
-                        { Interval = TimeSpan.FromMilliseconds(bgPhase ? 2 : 12) };
-                    gap.Tick += (s2, e2) => { gap.Stop(); PumpViewPreloadV17119(); };
-                    gap.Start();
+                    int budgetMs = (busy || scanLoading) ? ViewPreloadBudgetMsV17134 / 2 : ViewPreloadBudgetMsV17134;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    int builtBatch = 0;
+                    while (viewPreloadQueueV17119.Count > 0 && builtBatch < ViewPreloadMaxV17134)
+                    {
+                        BuildOneViewPreloadV17119();
+                        builtBatch++;
+                        if (sw.ElapsedMilliseconds >= budgetMs) break;
+                    }
+                    if (viewPreloadQueueV17119.Count > 0) PumpViewPreloadV17119();
                 }));
             }
             catch { viewPreloadScheduledV17119 = false; }
@@ -1324,7 +1484,7 @@ namespace SwitchAutoUpdater
             if (viewPreloadQueueV17119.Count == 0) return;
             var e = viewPreloadQueueV17119.Dequeue();
             // Stale by the time we get here (row replaced / already shown)?
-            if (galleryEntriesV17100.Any(x => x.Key == e.Key)) return;
+            if (galleryShownKeysV17134.Contains(e.Key)) return;   // v1.7.134 O(1)
             // Paint/signature from the row as it is NOW (it may have
             // resolved since queueing), so the built panel is fresh
             // and reused on page switch instead of rebuilt.
@@ -1343,15 +1503,36 @@ namespace SwitchAutoUpdater
             galleryChunkScheduledV17100 = true;
             try
             {
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                // v1.7.134 (Eric): panels populate one by one with
+                // buttons, but in time-sliced batches at Input
+                // priority (after input, before background work;
+                // render/layout runs between batches). One panel
+                // per Background turn meant 200+ layout passes and
+                // a long visible trickle; a batch lays out once.
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
                 {
                     galleryChunkScheduledV17100 = false;
-                    if (!galleryModeV1780) return;
-                    BuildGalleryChunkV1793(seq);
+                    if (!galleryModeV1780) { UpdateGalleryProgressV17134(); return; }
+                    BuildGalleryChunkBatchV17134(seq);
+                    UpdateGalleryProgressV17134();
                     ScheduleGalleryChunkV1793(seq);
+                    ScheduleVisibleThumbsV1793();
                 }));
             }
             catch { galleryChunkScheduledV17100 = false; }
+        }
+        void BuildGalleryChunkBatchV17134(int seq)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int builtBatch = 0;
+            while (GalleryPendingForTestV1793 > 0 && builtBatch < GalleryChunkMaxV17134)
+            {
+                int before = GalleryPendingForTestV1793;
+                BuildGalleryChunkV1793(seq);   // one panel (with its header)
+                if (GalleryPendingForTestV1793 >= before) break;   // no progress (header-only tail)
+                builtBatch++;
+                if (sw.ElapsedMilliseconds >= GalleryChunkBudgetMsV17134) break;
+            }
         }
 
         void BuildGalleryChunkV1793(int seq)
@@ -1529,7 +1710,7 @@ namespace SwitchAutoUpdater
 
             // Info area greys out when disabled.
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
-            string modDir = ResolveLocalModDirForDetailsV170(rr);
+            string modDir = GalleryModDirV17134(rr);   // v1.7.134: cached (was Directory.Exists per card per variant)
             // v1.7.109: no-source non-fighter card shows what it replaces.
             // v1.7.130: memory -> persistent marked cache -> online
             // cache -> folder walk, in that order (MakeBoxV17130).
@@ -1608,14 +1789,18 @@ namespace SwitchAutoUpdater
             card.MouseLeave += (s, e) => ApplyGallerySelectionV17127(card);   // selected stays highlighted
 
             // Lazily fetch the short description if we don't have one locally.
+            // v1.7.134: dedupe by URL -- both variants x both pages
+            // used to enqueue the same fetch up to 4x per mod.
             if (url.Length > 0 && EssentialsDetailsFetcherV171.Cached(url) == null
-                && (rr.GbInfoToml == null || string.IsNullOrEmpty(rr.GbInfoToml.Description)))
+                && (rr.GbInfoToml == null || string.IsNullOrEmpty(rr.GbInfoToml.Description))
+                && DescFetchQueuedV17134(url))
             {
                 string descUrl = url; int descSeq = seq;
                 EnqueueGalleryFetchV1793(() =>
                 {
                     var d = EssentialsDetailsFetcherV171.Fetch(descUrl);
-                    if (d == null || string.IsNullOrEmpty(d.Description)) return;
+                    if (d == null || string.IsNullOrEmpty(d.Description))
+                    { lock (descFetchQueuedV17134) descFetchQueuedV17134.Remove(descUrl); return; }
                     try
                     {
                         Dispatcher.BeginInvoke(new Action(() =>

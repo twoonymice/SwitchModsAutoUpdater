@@ -9,6 +9,20 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.134
+
+- Switching list views or pages no longer stalls: the switch
+  paints immediately (first gallery panel, buttons included),
+  remaining panels populate one by one in time-sliced batches
+  with a progress bar, and preload scheduling no longer runs
+  synchronously inside the switch.
+- Background panel loading is much faster: batches instead of
+  one panel per turn with gaps, no pause while a scan runs
+  (smaller batches instead), O(n) scheduling/ordering instead
+  of per-row scans, cached mod-folder lookups, and duplicate
+  description fetches removed -- so the regular gallery view
+  is actually preloaded when you switch to it.
+
 ## What's new in v1.7.133
 
 - Thumbnail cache stores are now synchronous (cache-miss

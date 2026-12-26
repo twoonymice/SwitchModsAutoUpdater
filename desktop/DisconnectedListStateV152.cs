@@ -29,7 +29,7 @@ namespace SwitchAutoUpdater
         public string EmptyListStateForTestV1787 { get { return EmptyListStateV1787(); } }
         public bool EmptyOverlayShownForTestV1787 { get { return emptyOverlayShowV1787; } }
         public UIElement TableHostForTestV1787 { get { return tableHostV1780; } }
-        public UIElement GalleryHostForTestV1787 { get { return galleryHostV1780; } }
+        public UIElement GalleryHostForTestV1787 { get { return (UIElement)galleryHostWrapV17134 ?? galleryHostV1780; } }
         public Button EmptyHowToForTestV1787 { get { return emptyHowToBtnV155; } }
         public FrameworkElement EmptyRcmPanelForTestV1787 { get { return emptyRcmPanelV157; } }
         // Distinct list-area states: disconnected (incl. launch, before any
@@ -307,7 +307,8 @@ namespace SwitchAutoUpdater
             // hosts follow gallery mode. On leaving the empty state in gallery
             // mode, rebuild panels so no stale "No mods to show." remains.
             if (tableHostV1780 != null) tableHostV1780.Visibility = (show || !galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
-            if (galleryHostV1780 != null) galleryHostV1780.Visibility = (!show && galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
+            if (galleryHostWrapV17134 != null) galleryHostWrapV17134.Visibility = (!show && galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
+            else if (galleryHostV1780 != null) galleryHostV1780.Visibility = (!show && galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
             // v1.7.89: refresh whenever gallery is the visible host, not only
             // on the overlay->hidden transition. At launch with persisted
             // gallery, ExitDisconnected fires while rows are still 0 (that

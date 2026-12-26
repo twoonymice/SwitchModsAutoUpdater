@@ -415,7 +415,7 @@ namespace SwitchAutoUpdater
             // Conflicts is Smash-only even when Details is on.
             if (conflictsCol != null) conflictsCol.Visibility = on && activePage == AppPage.Smash ? Visibility.Visible : Visibility.Collapsed;
             if (save) PersistListViewV17111();
-            ScheduleViewPreloadV17119();   // v1.7.119: preload other view variants
+            ScheduleViewPreloadDeferredV17134();   // v1.7.134: after switch paints
             try { Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth)); } catch { }
         }
 
@@ -447,7 +447,7 @@ namespace SwitchAutoUpdater
             // BuildGalleryCardV1780); rebuild so it applies immediately.
             // Regular-list tightening above is unchanged.
             if (galleryModeV1780) RefreshGalleryV1780();
-            ScheduleViewPreloadV17119();   // v1.7.119: both compact variants stay loaded
+            ScheduleViewPreloadDeferredV17134();   // v1.7.134: after switch paints
         }
 
         // ---------------- test hooks ----------------
