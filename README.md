@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.74
+
+- Fixed Switch firmware / SSBU version badges stuck on "Not detected" with an SD card connected: detected versions were applied before the app left its disconnected state, so they were discarded. Badges (and the Smash heartbeat readout) now update on reconnect/scan.
+
 ## What's new in v1.7.73
 
 - App version is back next to the Update App button as a badge, highlighted green when up to date and orange when an update is available (neutral until the check resolves), like the firmware and SSBU version badges.

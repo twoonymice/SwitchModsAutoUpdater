@@ -226,6 +226,10 @@ namespace SwitchAutoUpdater
             isSwitchDisconnectedV152 = false;
             UpdateDisconnectedListUiV152();
             ClearDisconnectedVersionBadgesV158();   // v1.5.8
+            // v1.7.74: versions detected while the disconnected guard was up were stored
+            // but never shown; re-apply them now that we are connected again.
+            if (consoleVersions != null) UpdateVersionBadges(consoleVersions);
+            else if (LastConsoleVersions != null) UpdateVersionBadges(LastConsoleVersions);
             if (triggerRescan && wasDisconnected && allRows.Count == 0 && !busy && !scanLoading && !isTestMode && !Program.SelfTestRunV1422)
             {
                 bool isSmash = activePage == AppPage.Smash;
