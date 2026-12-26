@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.104
+
+- Version bump only; no feature changes from v1.7.103.
+
 ## What's new in v1.7.103
 
 - Build fix only: removed stale self-test files that referenced renamed helpers and broke compilation. No feature changes; gallery thumbnails, Smash Ball glow, and all v1.7.100-v1.7.102 behavior are unchanged, and the full self-test suite (checks 1-69) is preserved in the newest test file.
