@@ -154,7 +154,7 @@ namespace SwitchAutoUpdater
 
             listBoxV1433 = BuildVirtualListV1433(listItemsV1433);   // v1.4.33
             listBoxV1433.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => { if (e.VerticalChange != 0) lastScrollV1431 = DateTime.UtcNow; }));
-            Closed += (s, e) => { PopularDetailsDialogV1762.RestoreOwnerChainV1768(owner); closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); };   // v1.4.31: stop background enrichment & thumbnail fetches
+            Closed += (s, e) => { PopularDetailsDialogV1762.RestoreOwnerChainV1768(Owner); closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); };   // v1.4.31: stop background enrichment & thumbnail fetches
             root.Children.Add(listBoxV1433);
             Content = root;
         }
