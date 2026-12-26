@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.73
+
+- App version is back next to the Update App button as a badge, highlighted green when up to date and orange when an update is available (neutral until the check resolves), like the firmware and SSBU version badges.
+
 ## What's new in v1.7.72
 
 - The per-mod Revert button in the main list is now clearly orange.
