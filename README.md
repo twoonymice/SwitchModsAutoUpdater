@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.0
+
+- **Smash Ball glow is white while active**: the header Smash Ball glow is now white at 85% opacity while the heartbeat/connection is active (instead of green); it stays red while inactive/disconnected.
+- **Gallery panels no longer restart while loading**: gallery view is now append-only during scan/streaming — panels already shown stay put (thumbnails included), new mods append one by one, and only a mod whose info actually changed rebuilds its own panel. Previously each list update restarted the one-by-one panel count from the beginning.
+
 ## What's new in v1.7.99
 
 - **List View buttons are exclusive**: a **List View:** label now sits before **Gallery**, and only one of **Gallery** / **Details** can be toggled on at a time — turning one on turns the other off (turning the active one off gives the plain list). Previously both could show as enabled and Details appeared to do nothing while gallery panels were showing.
