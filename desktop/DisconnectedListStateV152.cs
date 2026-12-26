@@ -20,6 +20,37 @@ namespace SwitchAutoUpdater
         TextBlock disconnectedListSubV152;
         bool isSwitchDisconnectedV152;
         bool emptyShownV1741;
+        // v1.7.87: last computed empty-overlay state, shared with gallery host
+        // visibility. Gallery mode must never hide this overlay (it lives in
+        // the table host gallery mode collapses — launch showed only the
+        // gallery's "No mods to show." even disconnected / connected-empty).
+        bool emptyOverlayShowV1787;
+        bool emptyNoModsV1787;
+        public string EmptyListStateForTestV1787 { get { return EmptyListStateV1787(); } }
+        public bool EmptyOverlayShownForTestV1787 { get { return emptyOverlayShowV1787; } }
+        public UIElement TableHostForTestV1787 { get { return tableHostV1780; } }
+        public UIElement GalleryHostForTestV1787 { get { return galleryHostV1780; } }
+        public Button EmptyHowToForTestV1787 { get { return emptyHowToBtnV155; } }
+        public FrameworkElement EmptyRcmPanelForTestV1787 { get { return emptyRcmPanelV157; } }
+        // Distinct list-area states: disconnected (incl. launch, before any
+        // connection) / connected-empty (scanned, zero mods) show the overlay;
+        // loading and filtered-empty never do.
+        // Test seam: drive each empty state without a real Switch/scan.
+        public void SetEmptyStateForTestV1787(bool disconnected, bool scanned, bool loading)
+        {
+            isSwitchDisconnectedV152 = disconnected;
+            if (activePage == AppPage.Smash) smashScanned = scanned; else switchScanned = scanned;
+            scanLoading = loading;
+            UpdateDisconnectedListUiV152();
+        }
+        internal string EmptyListStateV1787()
+        {
+            if (isSwitchDisconnectedV152) return "disconnected";
+            bool scanned = activePage == AppPage.Smash ? smashScanned : switchScanned;
+            if (allRows.Count == 0 && scanned && !scanLoading) return "connected-empty";
+            if (allRows.Count == 0) return "loading";
+            return "mods";
+        }
 
         public bool ModGridVisibleForTestV1510 { get { return grid != null && grid.Visibility == Visibility.Visible; } }
         public bool IsSwitchDisconnectedForTestV1510 { get { return isSwitchDisconnectedV152; } }
@@ -242,8 +273,12 @@ namespace SwitchAutoUpdater
             if (disconnectedListOverlayV152 == null || grid == null) return;
             // v1.5.10: while the connection monitor reports Offline, background refreshes / cache loads can never bring the list back.
             if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline && !isSwitchDisconnectedV152) isSwitchDisconnectedV152 = true;
-            bool noMods = !isSwitchDisconnectedV152 && (activePage == AppPage.Smash ? smashScanned : switchScanned) && allRows.Count == 0 && !scanLoading;   // v1.7.41
-            bool show = isSwitchDisconnectedV152 || noMods;
+            string emptyStateV1787 = EmptyListStateV1787();
+            bool noMods = emptyStateV1787 == "connected-empty";   // v1.7.41
+            bool show = emptyStateV1787 == "disconnected" || noMods;
+            bool wasShowingV1787 = emptyOverlayShowV1787;
+            emptyOverlayShowV1787 = show;
+            emptyNoModsV1787 = noMods;
             if (disconnectedListTitleV152 != null)
                 disconnectedListTitleV152.Text = noMods ? "No mods detected on this SD card yet." : DisconnectedListMsgV152;
             if (show && !emptyShownV1741) { emptyShownV1741 = true; NudgeWindowForListV1740(); }   // v1.7.41: nudge when empty state appears
@@ -255,6 +290,14 @@ namespace SwitchAutoUpdater
             }
             disconnectedListOverlayV152.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            // v1.7.87: empty overlay outranks gallery mode. While it shows, the
+            // table host (overlay's parent) is visible and the gallery host is
+            // collapsed, whatever the persisted gallery preference; otherwise
+            // hosts follow gallery mode. On leaving the empty state in gallery
+            // mode, rebuild panels so no stale "No mods to show." remains.
+            if (tableHostV1780 != null) tableHostV1780.Visibility = (show || !galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
+            if (galleryHostV1780 != null) galleryHostV1780.Visibility = (!show && galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
+            if (wasShowingV1787 && !show && galleryModeV1780) RefreshGalleryV1780();
             if (show)
             {
                 // v1.7.46: connected-but-no-mods empty state is separate from disconnected state.
@@ -268,6 +311,7 @@ namespace SwitchAutoUpdater
             UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
             UpdateOfflineDisabledControlsV1510();   // v1.5.10
             if (compactToggle != null) compactToggle.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;
+            if (galleryToggleV1780 != null) galleryToggleV1780.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;   // v1.7.87
             UpdateOverlayPromptV1511();   // v1.5.11   // v1.5.10: hide Compact while not connected
         }
     }

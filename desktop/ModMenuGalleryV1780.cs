@@ -527,10 +527,13 @@ namespace SwitchAutoUpdater
                         if (rect != null) rect.Fill = on ? Brushes.White : Fg;
                     }
             }
-            if (tableHostV1780 != null) tableHostV1780.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-            if (galleryHostV1780 != null) galleryHostV1780.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             if (save) UiPrefsV166.GalleryViewV1780 = on;
-            if (on) RefreshGalleryV1780();
+            // v1.7.87: host visibility is owned by UpdateDisconnectedListUiV152
+            // so toggling gallery (or restoring the persisted preference at
+            // launch) can never hide the disconnected / connected-empty
+            // overlay. Refresh only when the gallery will actually be shown.
+            UpdateDisconnectedListUiV152();
+            if (on && !emptyOverlayShowV1787) RefreshGalleryV1780();
         }
 
         internal void RefreshGalleryV1780()
@@ -547,7 +550,16 @@ namespace SwitchAutoUpdater
             catch { }
             if (rows.Count == 0)
             {
-                galleryPanelV1780.Children.Add(TxtV1780("No mods to show.", 13, Muted, false));
+                // v1.7.87: distinct empty texts. Disconnected / connected-empty
+                // never reach here (overlay outranks gallery); this is either
+                // still loading, or mods exist but the filter hides them all.
+                string emptyMsgV1787 = allRows.Count > 0
+                    ? "No mods match your search/filter."
+                    : (scanLoading || EmptyListStateV1787() == "loading" ? "Loading mods…" : "No mods to show.");
+                var emptyTxtV1787 = TxtV1780(emptyMsgV1787, 13, Muted, false);
+                emptyTxtV1787.Tag = "GalleryEmptyTextV1787";
+                emptyTxtV1787.Margin = new Thickness(8, 8, 0, 0);
+                galleryPanelV1780.Children.Add(emptyTxtV1787);
                 return;
             }
             string lastSection = null;
