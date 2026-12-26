@@ -58,6 +58,15 @@ namespace SwitchAutoUpdater
             set { WriteBool("gallery_view", value); }
         }
 
+        // v1.7.97: Details toggle next to Gallery for the regular list
+        // view (Update Type / safety / Conflicts / Compatibility columns).
+        // ON by default so existing users keep the columns they have.
+        public static bool ListDetailsV1797
+        {
+            get { return ReadBool("list_details", true); }
+            set { WriteBool("list_details", value); }
+        }
+
         // v1.7.82: auto-update on start; ON by default for everyone
         // (including existing users) until they untick it next to Update App.
         public static bool AutoUpdateOnStartV1782

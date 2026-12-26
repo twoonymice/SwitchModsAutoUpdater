@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.96.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.96.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.97.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.97.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1797" || args[0] == "--selftest-v1797" || args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1796.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1797.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.96";
+        public const string AppVersion = "1.7.97";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2297,10 +2297,10 @@ namespace SwitchAutoUpdater
             statusCol.MinWidth = 170;   // v1.7.52: readable minimum (status text + Revert button), then h-scrollbar
             grid.Columns.Add(statusCol);
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
-            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; grid.Columns.Add(utCol);
+            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; updateTypeColV1797 = utCol; grid.Columns.Add(utCol);   // v1.7.97: Details toggle
             safetyCol = SafetyCol(); grid.Columns.Add(safetyCol);   // v1.4.15: Wi-Fi Safe (Smash) / Online Risk (Switch)
             conflictsCol = ConflictsCol(); conflictsCol.Visibility = Visibility.Collapsed; grid.Columns.Add(conflictsCol);   // v1.4.16: Conflicts (Smash Mods only)
-            var compat = TextCol("Compatibility", "Compat", 1, false);
+            var compat = TextCol("Compatibility", "Compat", 1, false); compatColV1797 = compat;   // v1.7.97: Details toggle
             compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
             compat.MinWidth = 110;
             grid.Columns.Add(compat);
@@ -2357,6 +2357,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(sb12, Dock.Top);
             root.Children.Add(sb12);
             SetCompactMode(LoadCompactPref(), false);
+            SetListDetailsModeV1797(UiPrefsV166.ListDetailsV1797, false);   // v1.7.97
             tableHostV1780 = WrapTableWithDisconnectedOverlayV152(grid);
             var listHostV1780 = new Grid();   // v1.7.81: single DockPanel fill child for table + gallery
             listHostV1780.Children.Add(tableHostV1780);
@@ -3660,7 +3661,7 @@ namespace SwitchAutoUpdater
             try { UpdateConsoleStatusV167(); } catch { }   // v1.6.8: console screen glow only on the Switch Mods page
             bool isSmash = target == AppPage.Smash;
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
-            if (conflictsCol != null) conflictsCol.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16
+            if (conflictsCol != null) conflictsCol.Visibility = isSmash && listDetailsModeV1797 ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16 + v1.7.97 Details toggle
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.52
             string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
             Title = pageTitle;
