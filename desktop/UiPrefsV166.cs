@@ -66,6 +66,18 @@ namespace SwitchAutoUpdater
             set { WriteBool("auto_update_on_start", value); }
         }
 
+        // v1.7.92: auto-update loop guard - last tag we attempted to swap to + when (UTC ISO).
+        public static string AutoUpdateAttemptTagV1792
+        {
+            get { return ReadString("auto_update_attempt_tag", ""); }
+            set { WriteString("auto_update_attempt_tag", value ?? ""); }
+        }
+        public static string AutoUpdateAttemptUtcV1792
+        {
+            get { return ReadString("auto_update_attempt_utc", ""); }
+            set { WriteString("auto_update_attempt_utc", value ?? ""); }
+        }
+
         public static bool AutoCheckAppUpdates
         {
             get { return ReadBool("auto_check_app_updates", true); }

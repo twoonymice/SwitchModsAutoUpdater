@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.91.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.91.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.92.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.92.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1791.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1792.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.91";
+        public const string AppVersion = "1.7.92";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1852,7 +1852,7 @@ namespace SwitchAutoUpdater
             // v1.7.83: Eric: title/icon (both pages)/page switcher/How to Connect up a little
             // more. RenderTransform (not negative margin) so only the title row moves — the
             // push row below and header height are unchanged.
-            titleRow.RenderTransform = new TranslateTransform(0, -2);   // v1.7.91: -5 was slightly too high (Eric), eased to -2
+            titleRow.RenderTransform = new TranslateTransform(0, -2);   // v1.7.92: -5 was slightly too high (Eric), eased to -2
             leftCol.Children.Add(titleRow);
             var pushRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };   // v1.7.52 compact header
             pushBtn = MakeButton("Push Updates to Switch", true, (s, e) => OnPrimaryCtaClick());
@@ -2907,6 +2907,17 @@ namespace SwitchAutoUpdater
         bool TryAutoUpdateOnStartV1782(AppReleaseInfo info)
         {
             if (info == null || !ShouldAutoUpdateV1782(UiPrefsV166.AutoUpdateOnStartV1782, info.UpdateAvailable, info.HasInstallPackage, info.Error)) return false;
+            // v1.7.92: loop guard - same tag already attempted within 24h
+            // (swap evidently did not take); popup + log instead of looping.
+            try
+            {
+                if (SelfUpdater.AutoUpdateLoopBlockedV1792(UiPrefsV166.AutoUpdateAttemptTagV1792, UiPrefsV166.AutoUpdateAttemptUtcV1792, info.LatestTag, DateTime.UtcNow))
+                {
+                    AppendLog("Auto-update on start: " + info.LatestTag + " was already attempted recently but the app is still v" + RemoteSources.AppVersion + " (swap may be blocked - locked/not-writable exe? see %TEMP%\\sua_selfupdate_error.log). Not auto-retrying; showing update popup for manual install.");
+                    return false;
+                }
+            }
+            catch { }
             if (autoUpdateOnStartRunningV1782) return true;
             autoUpdateOnStartRunningV1782 = true;
             AppendLog("Auto-update on start: " + info.LatestTag + " available (installed v" + RemoteSources.AppVersion + "); will download and install automatically.");
@@ -2928,7 +2939,7 @@ namespace SwitchAutoUpdater
                 System.Threading.Tasks.Task.Factory.StartNew(() =>
                 {
                     string tempDir = ""; string stagedExe = "", stagedCat = "", err = ""; bool ok = false;
-                    // v1.7.91: fresh no-cache re-check right before staging
+                    // v1.7.92: fresh no-cache re-check right before staging
                     // (after any busy wait) and again after download; if a
                     // newer release appeared, re-target and stage that
                     // instead — one restart, straight to latest. Cap loops.
@@ -2977,7 +2988,7 @@ namespace SwitchAutoUpdater
                             return;
                         }
                         AppendLog("Auto-update on start: downloaded " + finalInfo1791.LatestTag + "; swapping executable and relaunching…");
-                        SelfUpdater.LaunchSwapAndExit(stagedExe, stagedCat, tempDir);
+                        SelfUpdater.LaunchSwapAndExit(stagedExe, stagedCat, tempDir, finalInfo1791.LatestTag);   // v1.7.92
                     }));
                 });
             };
