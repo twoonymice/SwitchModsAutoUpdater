@@ -1280,9 +1280,8 @@ namespace SwitchAutoUpdater
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
                 Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
-                Child = g, Tag = tag + (bmp != null ? ":image" : replaces.Length > 0 ? ":replacement:" + replaces : ":fallback"),
-                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path)
-                    : replaces.Length > 0 ? "Replaces: " + replaces + " (no source thumbnail)" : "No mod thumbnail",
+                Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
+                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
             };
             box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
@@ -1499,7 +1498,7 @@ namespace SwitchAutoUpdater
                 {
                     KeyValuePair<DateTime, string> hit;
                     if (uiImageCacheV17122.TryGetValue(cacheKey, out hit)
-                        && (DateTime.UtcNow - hit.Key).TotalMinutes < 5)
+                        && (DateTime.UtcNow - hit.Key).TotalMinutes < 240)   // v1.7.135: session cache, no re-walk
                         return hit.Value;
                 }
                 string result = ResolveUiImageUncachedV17122(modDir, category);
@@ -1601,7 +1600,7 @@ namespace SwitchAutoUpdater
             {
                 KeyValuePair<DateTime, string> hit;
                 if (categoryCacheV17122.TryGetValue(key, out hit)
-                    && (DateTime.UtcNow - hit.Key).TotalMinutes < 5) return hit.Value;
+                    && (DateTime.UtcNow - hit.Key).TotalMinutes < 240) return hit.Value;   // v1.7.135
             }
             string cat = ReplacementCategoryV17109(modDir, modName);
             lock (uiImageCacheLockV17122)
@@ -1735,68 +1734,6 @@ namespace SwitchAutoUpdater
                 return bestScore >= 10 ? best : "";
             }
             catch { return ""; }
-        }
-
-        static string ReplacementGlyphV17109(string label)
-        {
-            switch (label)
-            {
-                case "Arena Background": return "◎";
-                case "Roster Icons": return "▦";
-                case "Title Wallpaper": return "★";
-                case "Character Select": return "▦";
-                case "Stage Select": return "▤";
-                case "Stage": return "▬";
-                case "Result Screen": return "▬";
-                case "Music": return "♪";
-                case "Sound Effects": return ")))";
-                case "Voice": return "◐";
-                case "Effects": return "✦";
-                case "Items": return "⬢";
-                case "Spirits": return "✧";
-                case "Mii": return "☺";
-                case "Movies": return "▶";
-                case "Camera": return "◉";
-                case "Plugin / Code": return "</>";
-                case "Fonts / Text": return "Aa";
-                case "UI / Menu": return "▭";
-                case "Gameplay Params": return "⚙";
-                default: return "★";
-            }
-        }
-
-        // Labeled drawn placeholder: category icon over what it replaces.
-        public static FrameworkElement PlaceholderReplacementV17109(string label)
-        {
-            var accent = new SolidColorBrush(Color.FromRgb(0x8E, 0xB8, 0xFF));
-            var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderReplacementV17109", Opacity = 0.92 };
-            var frame = new System.Windows.Shapes.Rectangle
-            {
-                Width = 84, Height = 84, RadiusX = 10, RadiusY = 10,
-                Stroke = new SolidColorBrush(Color.FromArgb(0x99, 0x8E, 0xB8, 0xFF)), StrokeThickness = 2,
-                Fill = new SolidColorBrush(Color.FromArgb(0x33, 0x3B, 0x5B, 0xDB))
-            };
-            Canvas.SetLeft(frame, 8); Canvas.SetTop(frame, 8); canvas.Children.Add(frame);
-            var glyph = new TextBlock
-            {
-                Text = ReplacementGlyphV17109(label), FontSize = 34, Foreground = accent,
-                FontWeight = FontWeights.Bold, Width = 100, TextAlignment = TextAlignment.Center,
-                Tag = "ReplacementGlyphV17109"
-            };
-            Canvas.SetLeft(glyph, 0); Canvas.SetTop(glyph, 14); canvas.Children.Add(glyph);
-            var text = new TextBlock
-            {
-                Text = label, FontSize = 11, Foreground = Brushes.White,
-                FontWeight = FontWeights.Bold, Width = 92, TextAlignment = TextAlignment.Center,
-                TextWrapping = TextWrapping.Wrap, Tag = "ReplacementLabelV17109:" + label
-            };
-            Canvas.SetLeft(text, 4); Canvas.SetTop(text, 58); canvas.Children.Add(text);
-            return new Viewbox
-            {
-                Child = canvas, Stretch = Stretch.Uniform, Margin = new Thickness(4),
-                Tag = "PlaceholderReplacementV17109",
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            };
         }
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot)
@@ -1952,20 +1889,20 @@ namespace SwitchAutoUpdater
                 QueueStoreCachedThumbV17129(modDir, modName,
                     sourceKind == ThumbKindUnsourcedV17129 ? ThumbKindUnsourcedV17129 : ThumbKindOfflineV17129,
                     path, bmp, "");
-            // v1.7.109: labeled icon only when still no picture. A fighter
-            // hint (Fighter Slots) never gets one (replaces stays "").
-            if (bmp != null) replaces = "";
+            // v1.7.135 (Eric): no category placeholder tiles (stage/ui/
+            // arena/etc.) -- only the Smash ball (Smash) or hammer-and-
+            // ruler (non-Smash). Category detection above is kept solely
+            // to score the mod's real ui/ artwork; replaces is not shown.
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-            else if (replaces.Length > 0) g.Children.Add(PlaceholderReplacementV17109(replaces));
             else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
                 Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
-                Child = g, Tag = tag + (bmp != null ? ":image" : replaces.Length > 0 ? ":replacement:" + replaces : ":fallback"),
-                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : replaces.Length > 0 ? "Replaces: " + replaces + " (offline thumbnail)" : "No mod thumbnail",
+                Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
+                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
             };
             box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);

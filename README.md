@@ -9,6 +9,19 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.135
+
+- Removed the category placeholder thumbnails (stage, UI/menu,
+  arena, roster, etc.): a mod with no picture now shows only
+  the Smash ball on the Smash page or the hammer-and-ruler
+  elsewhere. Real artwork from the mod's own ui/ folder is
+  still used whenever it exists.
+- Loading a page now shows a progress bar in every view
+  (details/plain included, not just gallery panels), and
+  panel/preload batches are larger with session-length
+  thumbnail-category caches, so page and view switches
+  populate faster without re-walking mod folders.
+
 ## What's new in v1.7.134
 
 - Switching list views or pages no longer stalls: the switch

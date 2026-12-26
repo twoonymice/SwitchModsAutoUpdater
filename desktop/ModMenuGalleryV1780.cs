@@ -656,10 +656,10 @@ namespace SwitchAutoUpdater
         // Time-sliced panel building: first panel inline (switch is
         // visible immediately), then batches within a frame budget
         // so WrapPanel lays out once per batch, not once per panel.
-        internal const int GalleryChunkBudgetMsV17134 = 10;
-        internal const int GalleryChunkMaxV17134 = 16;
-        internal const int ViewPreloadBudgetMsV17134 = 8;
-        internal const int ViewPreloadMaxV17134 = 16;
+        internal const int GalleryChunkBudgetMsV17134 = 14;   // v1.7.135: faster populate
+        internal const int GalleryChunkMaxV17134 = 24;
+        internal const int ViewPreloadBudgetMsV17134 = 12;
+        internal const int ViewPreloadMaxV17134 = 24;
         void UpdateGalleryProgressV17134()
         {
             if (galleryProgressWrapV17134 == null) return;
