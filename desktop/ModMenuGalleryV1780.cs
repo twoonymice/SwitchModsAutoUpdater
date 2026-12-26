@@ -50,6 +50,31 @@ namespace SwitchAutoUpdater
             return "";
         }
 
+        // v1.7.108 (Eric): clicking a thumbnail ALWAYS opens the picture
+        // viewer/gallery, never the details mod menu -- gallery card and
+        // mod-menu header alike. With a linked source the fetched images
+        // load into the viewer (cached instantly, lazy otherwise); with
+        // no source the viewer shows the thumbnail image itself enlarged.
+        internal static void OpenThumbGalleryV17108(Window owner, string title, Border thumb, string url)
+        {
+            var preview = ModThumbnailsV161.ExtractImageSource(thumb);
+            if (string.IsNullOrEmpty(url))
+            {
+                ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview, null);
+                return;
+            }
+            var cached = EssentialsDetailsFetcherV171.Cached(url);
+            if (cached != null && cached.ImageUrls != null && cached.ImageUrls.Count > 0)
+                ImageLightbox.ShowGallery(owner, title, cached.ImageUrls, 0, preview, null);
+            else
+                ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview,
+                    () =>
+                    {
+                        var d = EssentialsDetailsFetcherV171.Fetch(url);
+                        return d != null && d.ImageUrls != null ? d.ImageUrls : new List<string>();
+                    });
+        }
+
         static TextBlock TxtV1780(string t, double size, Brush fg, bool bold)
         {
             return new TextBlock
@@ -220,26 +245,39 @@ namespace SwitchAutoUpdater
             });
         }
 
-        // v1.7.102 (Eric): non-square thumbnails biased left in the square
-        // box. Center by default and let the box widen with the image
-        // aspect, up to 16:9 (wider images center-crop symmetrically).
-        internal static Size ThumbBoxSizeV17102(double aspect, double baseH, double maxW)
+        // v1.7.107 (Eric correction): wider thumbnails are supported
+        // WITHIN the same square box boundary (104 normal / 72 compact /
+        // 96 menu) - the boundary never expands. A wide image is
+        // letterboxed/fit centered inside the square, showing up to a
+        // 16:9 frame (wider images center-crop to that frame);
+        // square/tall images keep filling the square as before.
+        internal static Size ThumbImageSizeV17107(double aspect, double box)
         {
             if (aspect <= 1.0 || double.IsNaN(aspect) || double.IsInfinity(aspect))
-                return new Size(baseH, baseH);
+                return new Size(box, box);
             double capped = Math.Min(aspect, 16.0 / 9.0);
-            double w = Math.Min(maxW, baseH * capped);
-            return new Size(w, w / capped);
+            return new Size(box, box / capped);
         }
-        internal static void AdaptThumbBoxV17102(Border thumb, BitmapSource bmp)
+        internal static void AdaptThumbBoxV17107(Border thumb, BitmapSource bmp)
         {
             if (thumb == null || bmp == null || bmp.PixelHeight <= 0) return;
-            double baseH = thumb.MinHeight > 0 ? thumb.MinHeight : thumb.Height;
-            if (double.IsNaN(baseH) || baseH <= 0) baseH = 104;
-            double maxW = baseH <= 72 ? 128 : 168;   // compact / normal+menu
-            var size = ThumbBoxSizeV17102((double)bmp.PixelWidth / bmp.PixelHeight, baseH, maxW);
-            thumb.Width = size.Width; thumb.Height = size.Height;
-            thumb.Clip = new RectangleGeometry(new Rect(0, 0, size.Width, size.Height), 6, 6);
+            double box = thumb.MinHeight > 0 ? thumb.MinHeight : thumb.Height;
+            if (double.IsNaN(box) || box <= 0) box = 104;
+            thumb.Width = box; thumb.Height = box;   // boundary stays square
+            thumb.Clip = new RectangleGeometry(new Rect(0, 0, box, box), 6, 6);
+            var size = ThumbImageSizeV17107((double)bmp.PixelWidth / bmp.PixelHeight, box);
+            var g = thumb.Child as Grid;
+            if (g == null) return;
+            foreach (var child in g.Children)
+            {
+                var img = child as Image;
+                if (img == null) continue;
+                img.Width = size.Width; img.Height = size.Height;
+                img.Stretch = Stretch.UniformToFill;
+                img.HorizontalAlignment = HorizontalAlignment.Center;
+                img.VerticalAlignment = VerticalAlignment.Center;
+                break;
+            }
         }
 
         internal static bool SetThumbImageV1784(Border thumb, BitmapSource bmp)
@@ -249,7 +287,7 @@ namespace SwitchAutoUpdater
             if (g == null) { g = new Grid(); thumb.Child = g; }
             g.Children.Clear();
             g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "RemoteThumbImageV1784" });
-            AdaptThumbBoxV17102(thumb, bmp);
+            AdaptThumbBoxV17107(thumb, bmp);
             string tag = Convert.ToString(thumb.Tag);
             thumb.Tag = tag.EndsWith(":fallback", StringComparison.Ordinal)
                 ? tag.Substring(0, tag.Length - ":fallback".Length) + ":image" : tag + ":image";
@@ -355,7 +393,7 @@ namespace SwitchAutoUpdater
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
             var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash);   // v1.7.85 Smash-ball placeholder for Smash mods
             thumb.MinHeight = 96;
-            AdaptThumbBoxV17102(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
+            AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             DockPanel.SetDock(thumb, Dock.Left);
@@ -397,6 +435,9 @@ namespace SwitchAutoUpdater
             win.Content = dock;
 
             string url = SourceUrlV1780(row);
+            // v1.7.108: header thumbnail click = picture viewer, attached
+            // once up front so it works before/without fetched details.
+            thumb.MouseLeftButtonUp += (s, e) => { e.Handled = true; OpenThumbGalleryV17108(win, title, thumb, url); };
             EnsureRemoteThumbV1784(thumb, url);   // v1.7.84: same source images as the gallery below
             var desc = TxtV1780(url.Length > 0 ? "Loading details from source…" : "No source linked for this mod yet.", 12.5, Fg, false);
             desc.Tag = "ModMenuDescriptionV1780";
@@ -414,7 +455,6 @@ namespace SwitchAutoUpdater
                     OpenLinkSourceFor(target);
                 }, "link");
                 details.Children.Add(linkBtn);
-                thumb.MouseLeftButtonUp += (s, e) => { };
             }
             else
             {
@@ -452,10 +492,6 @@ namespace SwitchAutoUpdater
                             ImageLightbox.ShowGallery(win, title, urls, idx, img.Source, null);
                         galleryStrip.Children.Add(cell);
                     }
-                    thumb.MouseLeftButtonUp += (s, e) =>
-                    {
-                        if (urls.Count > 0) ImageLightbox.ShowGallery(win, title, urls, 0, null, null);
-                    };
                 };
                 if (cached != null) apply(cached);
                 else Task.Run(() =>
@@ -1012,8 +1048,8 @@ namespace SwitchAutoUpdater
             var thumb = ModThumbnailsV161.MakeBox(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash);   // v1.7.85
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
-            thumb.MinHeight = compact ? 72 : 104;   // v1.7.102 base for 16:9 adapt
-            AdaptThumbBoxV17102(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
+            thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
+            AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(thumb, Dock.Left);
             info.Children.Add(thumb);
@@ -1051,21 +1087,12 @@ namespace SwitchAutoUpdater
             cardOverlay.Children.Add(menuBtn);
             card.Child = cardOverlay;
 
-            // Thumbnail click = gallery (fetched images when a source is linked).
+            // v1.7.108: thumbnail click = picture viewer/gallery, never
+            // the details mod menu (that stays on the top-right menu button).
             thumb.MouseLeftButtonUp += (s, e) =>
             {
                 e.Handled = true;
-                if (url.Length == 0) { OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true); return; }
-                var cached = EssentialsDetailsFetcherV171.Cached(url);
-                if (cached != null && cached.ImageUrls != null && cached.ImageUrls.Count > 0)
-                    ImageLightbox.ShowGallery(this, rr.Component, cached.ImageUrls, 0, null, null);
-                else
-                    ImageLightbox.ShowGallery(this, rr.Component, new List<string>(), 0, null,
-                        () =>
-                        {
-                            var d = EssentialsDetailsFetcherV171.Fetch(url);
-                            return d != null && d.ImageUrls != null ? d.ImageUrls : new List<string>();
-                        });
+                OpenThumbGalleryV17108(this, rr.Component, thumb, url);
             };
 
             // Lazily fetch the short description if we don't have one locally.

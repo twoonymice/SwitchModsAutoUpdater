@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.108
+
+- **Thumbnail clicks open the picture viewer**: clicking a mod thumbnail in gallery view — or the header thumbnail inside the mod menu — now always opens the picture viewer/gallery, never the details mod menu (that stays on the ☰ button). Mods with a linked source load their source images into the viewer; mods without one show their thumbnail enlarged.
+
+## What's new in v1.7.107
+
+- **Wide gallery thumbnails fit inside the square box**: correcting v1.7.102 — the thumbnail boundary no longer widens. The box stays the same square size (104px, 72px in Compact) and a wide image is letterboxed/fit centered inside it, showing up to a 16:9 frame (wider images center-crop to that frame). Square/tall images are unchanged.
+
 ## What's new in v1.7.106
 
 - **Smash Ball gaps stay transparent**: the white whole-ball glow now covers only the ball pieces — the cross gaps between them are 100% transparent (clipped out and masked by the ball art itself).
