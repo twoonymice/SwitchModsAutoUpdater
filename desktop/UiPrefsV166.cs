@@ -67,6 +67,28 @@ namespace SwitchAutoUpdater
             set { WriteBool("list_details", value); }
         }
 
+        // v1.7.111 (Eric): default to Gallery view on first launch;
+        // afterwards remember the last used List View (Gallery /
+        // Details / neither = plain list). First launch = neither
+        // view key has ever been saved. A lone saved key keeps its
+        // old meaning (gallery off -> Details columns on; details
+        // saved -> gallery off). Both saved: as saved, Gallery wins
+        // if both are somehow on (exclusive toggles).
+        public static bool HasBoolPrefV17111(string key)
+        {
+            try { return Regex.IsMatch(ReadRaw(), "\"" + Regex.Escape(key) + "\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase); }
+            catch { return false; }
+        }
+        public static string InitialListViewV17111()
+        {
+            bool hasGallery = HasBoolPrefV17111("gallery_view");
+            bool hasDetails = HasBoolPrefV17111("list_details");
+            if (!hasGallery && !hasDetails) return "gallery";   // first launch
+            if (hasGallery && GalleryViewV1780) return "gallery";
+            if (hasDetails) return ListDetailsV1797 ? "details" : "plain";
+            return "details";   // only gallery_view=false saved (pre-Details-toggle users)
+        }
+
         // v1.7.82: auto-update on start; ON by default for everyone
         // (including existing users) until they untick it next to Update App.
         public static bool AutoUpdateOnStartV1782

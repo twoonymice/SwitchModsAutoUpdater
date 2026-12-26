@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.111
+
+- **Gallery view by default, view remembered**: the app now opens in Gallery view on first launch. After that it remembers your last used List View — Gallery, Details, or neither (plain list) — as well as the Compact toggle, across launches.
+- **Gallery category headers** are now blue tinted exactly like the details list headers (same translucent light-blue glass, chevron, title and count).
+
 ## What's new in v1.7.110
 
 - **Gallery stays loaded across page switches**: gallery cards are cached per page like the details list, so switching to the other page and back reuses the already-built panels (thumbnails and descriptions intact) instead of reloading them one by one. Panels also default to their offline/local version — local thumbnail or replacement icon and local install/status text — until the online source picture/description is fetched, instead of showing a loading placeholder.

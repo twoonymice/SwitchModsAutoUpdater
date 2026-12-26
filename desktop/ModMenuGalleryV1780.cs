@@ -605,6 +605,7 @@ namespace SwitchAutoUpdater
             public ComponentRow Row;          // null for section headers
             public string Section;
             public bool IsHeader;
+            public int Count;                 // header: rows in section
             public Border Element;            // card / header host, null while pending
             public Border Thumb;
             public string Url = "";
@@ -831,7 +832,7 @@ namespace SwitchAutoUpdater
                         if (rect != null) rect.Fill = on ? Brushes.White : Fg;
                     }
             }
-            if (save) UiPrefsV166.GalleryViewV1780 = on;
+            if (save) PersistListViewV17111();
             // v1.7.87: host visibility is owned by UpdateDisconnectedListUiV152
             // so toggling gallery (or restoring the persisted preference at
             // launch) can never hide the disconnected / connected-empty
@@ -882,14 +883,17 @@ namespace SwitchAutoUpdater
             var desired = new List<GalleryEntryV17100>();
             var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             string lastSection = null;
-            foreach (var r in rows)
+            for (int ri = 0; ri < rows.Count; ri++)
             {
+                var r = rows[ri];
                 if (r.Section != lastSection)
                 {
                     lastSection = r.Section;
                     string hk = "\u00a7" + (lastSection ?? "");
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
-                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true });
+                    int sectionCount = 0;
+                    for (int rj = ri; rj < rows.Count && rows[rj].Section == lastSection; rj++) sectionCount++;
+                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount });
                 }
                 string rk = GalleryRowKeyV17100(r);
                 int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
@@ -909,7 +913,16 @@ namespace SwitchAutoUpdater
                 {
                     oldByKey.Remove(d.Key);
                     galleryEntryCacheV17100.Remove(d.Key);
-                    if (!e.IsHeader)
+                    if (e.IsHeader)
+                    {
+                        if (e.Built && e.Count != d.Count)
+                        {
+                            galleryPanelV1780.Children.Remove(e.Element);
+                            e.Element = null;
+                        }
+                        e.Count = d.Count;
+                    }
+                    else
                     {
                         string sig = GalleryCardSigV17100(d.Row);
                         // A different row object (closures would be stale)
@@ -995,10 +1008,29 @@ namespace SwitchAutoUpdater
                     for (int j = i + 1; j < galleryEntriesV17100.Count; j++)
                         if (!galleryEntriesV17100[j].IsHeader) { hasCardAfter = true; break; }
                     if (!hasCardAfter) continue;
-                    var hdr = TxtV1780(e.Section ?? "", 13, Brushes.White, true);
-                    hdr.Margin = new Thickness(6, 10, 0, 4);
-                    hdr.Tag = "GallerySectionV1780";
-                    e.Element = new Border { Width = 4000, Child = hdr };
+                    // v1.7.111 (Eric): gallery category headers blue
+                    // tinted exactly like the details list headers
+                    // (CategoryBulkV1420): same translucent light-blue
+                    // glass background/border, chevron, ice-white
+                    // title and pale-blue count.
+                    var hdrRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+                    var chev = TxtV1780("\u25be", 13, FrozenBrush2(0xFF, 0x4C, 0x8D, 0xFF), true);
+                    chev.Width = 16; chev.FontWeight = FontWeights.Bold; chev.Tag = "GallerySectionChevronV17111";
+                    hdrRow.Children.Add(chev);
+                    var hdrTitle = TxtV1780(e.Section ?? "", 13, FrozenBrush2(0xFF, 0xEE, 0xF7, 0xFF), true);
+                    hdrTitle.Tag = "GallerySectionTitleV17111"; hdrTitle.FontWeight = FontWeights.Bold;
+                    hdrRow.Children.Add(hdrTitle);
+                    var hdrCount = TxtV1780(" (" + e.Count + ")", 13, FrozenBrush2(0xFF, 0xD6, 0xEA, 0xFF), false);
+                    hdrCount.Tag = "GallerySectionCountV17111";
+                    hdrRow.Children.Add(hdrCount);
+                    e.Element = new Border
+                    {
+                        Width = 4000, Child = hdrRow, Tag = "GallerySectionV1780",
+                        Background = FrozenBrush2(0x2E, 0x7D, 0xC3, 0xFF),
+                        BorderBrush = FrozenBrush2(0x5F, 0x91, 0xD2, 0xFF),
+                        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(8, 4, 6, 4), Margin = new Thickness(0, 6, 0, 4)
+                    };
                     InsertGalleryElementV17100(i, e.Element);
                     continue;
                 }
@@ -1182,5 +1214,6 @@ namespace SwitchAutoUpdater
             }
         }
         public void SetGalleryModeForTestV1780(bool on) { SetGalleryModeV1780(on, false); }
+        public void SetGalleryModeForTestV17111(bool on, bool save) { SetGalleryModeV1780(on, save); }
     }
 }

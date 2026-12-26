@@ -105,12 +105,25 @@ namespace SwitchAutoUpdater
 
         static bool LoadCompactPref()
         {
+            // v1.7.111: read through UiPrefs (same ui_prefs.json) so
+            // the remembered Compact toggle restores consistently.
+            try { return UiPrefsV166.CompactRowDensity; }
+            catch { return false; }
+        }
+
+        // v1.7.111: persist BOTH List View keys on every toggle so
+        // the last used view - Gallery, Details, or neither (plain
+        // list) - is remembered exactly across launches. The inner
+        // exclusivity call writes an intermediate state; the outer
+        // call writes the final one.
+        void PersistListViewV17111()
+        {
             try
             {
-                if (!File.Exists(CompactPrefPath)) return false;
-                return System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(CompactPrefPath), "\"compact_mode\"\\s*:\\s*true", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                UiPrefsV166.GalleryViewV1780 = galleryModeV1780;
+                UiPrefsV166.ListDetailsV1797 = listDetailsModeV1797;
             }
-            catch { return false; }
+            catch { }
         }
 
         static void SaveCompactPref(bool on)
@@ -401,7 +414,7 @@ namespace SwitchAutoUpdater
             if (compatColV1797 != null) compatColV1797.Visibility = vis;
             // Conflicts is Smash-only even when Details is on.
             if (conflictsCol != null) conflictsCol.Visibility = on && activePage == AppPage.Smash ? Visibility.Visible : Visibility.Collapsed;
-            if (save) UiPrefsV166.ListDetailsV1797 = on;
+            if (save) PersistListViewV17111();
             try { Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth)); } catch { }
         }
 
@@ -465,6 +478,7 @@ namespace SwitchAutoUpdater
         public string StatusFilterForTest { get { return statusFilter; } }
         public bool SearchBarPresentForTest { get { return searchBar != null && searchBar.Parent != null && DockPanel.GetDock(searchBar) == Dock.Top; } }
         public void SetCompactModeForTest(bool on) { SetCompactMode(on, false); }
+        public void SetCompactModeForTestV17111(bool on, bool save) { SetCompactMode(on, save); }
         public bool ListDetailsModeForTestV1797 { get { return listDetailsModeV1797; } }
         public string DetailsToggleTextForTestV1797 { get { return detailsToggleTextV1797 != null ? detailsToggleTextV1797.Text : ""; } }
         public void SetListDetailsModeForTestV1797(bool on, bool save) { SetListDetailsModeV1797(on, save); }
