@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.94
+
+- **Real Smash ball placeholder**: Smash mods without a thumbnail now show the actual Smash ball image (cropped from the Smash page art), greyed and faded, instead of the drawn vector ball.
+
 ## What's new in v1.7.93
 
 - **Gallery view no longer stalls startup**: panels now build incrementally (first chunk immediately, the rest in the background between other work), description/thumbnail fetching is capped instead of firing for every mod at once, and **thumbnails load last, viewport-first** — only cards on screen fetch theirs, nearest first, with more loading lazily as you scroll.
