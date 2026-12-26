@@ -110,6 +110,7 @@ namespace SwitchAutoUpdater
             E("sys-patch", "impeeza", "https://github.com/impeeza/sys-patch"),
             E("Horizon-OC", "Horizon-OC", "https://github.com/Horizon-OC/Horizon-OC"),
             E("SwitchUpdater.ovl & Switch Updater HUD", "MoonyTwice", "https://github.com/twoonymice/SwitchUpdaterOverlay"),
+            E("SharpCompress (MIT)", "adamhathcock — embedded offline archive extraction", "https://github.com/adamhathcock/sharpcompress"),
         };
 
         public static readonly CreditsEntryV1436[] SmashCreditsV1436 = new[]

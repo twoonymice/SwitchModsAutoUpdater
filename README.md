@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.71
+
+- Archive extraction is now fully offline and lighter: SharpCompress (MIT, pure C#) is embedded in the exe, so .rar/.7z/.tar/.gz/.bz2/.xz extract with no installs and no downloads. Installed 7-Zip is still used as a fallback if present.
+
 ## What's new in v1.7.70
 
 - Smash Ball glow nudged slightly right and made 25% thicker.

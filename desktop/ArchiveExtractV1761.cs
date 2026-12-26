@@ -2,9 +2,8 @@
 // from link/file, drag-drop, Push Updates staging, loadout, replace-mod, kits, firmware,
 // payloads, source-link members, self-update).
 // .zip native (zip-slip guarded). .7z/.rar/.tar family: Windows tar.exe (libarchive)
-// -> installed 7-Zip -> downloaded PORTABLE full 7-Zip (official MSI, administratively
-// extracted to the tools cache; 7z.exe+7z.dll, so RAR works) -> downloaded 7zr.exe
-// (non-RAR only; 7zr/7za cannot unpack RAR). No "install 7-Zip" dead end anywhere.
+// -> embedded SharpCompress (v1.7.71, offline, no installs/downloads)
+// -> installed 7-Zip if present. No "install 7-Zip" dead end anywhere.
 // Format detected by magic bytes, extension as fallback.
 using System;
 using System.Diagnostics;
@@ -68,27 +67,18 @@ namespace SwitchAutoUpdater
                 lastErr = Run(tarExe, "-xf \"" + archivePath + "\" -C \"" + destDir + "\"");
                 if (lastErr.Length == 0 && Directory.GetFileSystemEntries(destDir).Length > 0) return true;
             }
-            // 2. Installed 7-Zip, then 3. portable full 7-Zip downloaded to the tools
-            // cache (v1.7.70: this is what makes RAR work with no 7-Zip installed —
-            // the old chain skipped the download for .rar and dead-ended).
+            // 2. Embedded SharpCompress (v1.7.71): pure C#, in the exe, fully
+            // offline — RAR4/5, 7z, tar, gz, bz2, xz with no installs/downloads.
+            string scErr;
+            if (EmbeddedSharpCompressV1771.TryExtract(archivePath, destDir, out scErr)
+                && Directory.GetFileSystemEntries(destDir).Length > 0) return true;
+            if (scErr.Length > 0) lastErr = scErr;
+            // 3. Installed 7-Zip if the user already has it (never required).
             string installed7 = Find7Zip();
-            foreach (string seven in new[] { installed7, installed7.Length > 0 ? "" : EnsurePortable7ZipV1770() })
+            if (installed7.Length > 0)
             {
-                if (string.IsNullOrEmpty(seven)) continue;
-                // -p"" = empty password: fail fast instead of hanging on a prompt.
-                lastErr = Run(seven, "x -y -p\"\" \"-o" + destDir + "\" \"" + archivePath + "\"");
+                lastErr = Run(installed7, "x -y -p\"\" \"-o" + destDir + "\" \"" + archivePath + "\"");
                 if (lastErr.Length == 0 && Directory.GetFileSystemEntries(destDir).Length > 0) return true;
-            }
-            // 4. Downloaded standalone 7zr (cached) — 7z/xz/bz2/gz/tar only, not rar.
-            if (fmt != "rar")
-            {
-                string zr = "";
-                try { zr = Ensure7zr(); } catch (Exception ex) { lastErr = "could not download the 7z helper: " + ex.Message; }
-                if (zr.Length > 0)
-                {
-                    lastErr = Run(zr, "x -y -p\"\" \"-o" + destDir + "\" \"" + archivePath + "\"");
-                    if (lastErr.Length == 0 && Directory.GetFileSystemEntries(destDir).Length > 0) return true;
-                }
             }
             error = "Could not extract " + Path.GetFileName(archivePath) + " (." + fmt + ")"
                 + (lastErr.Length > 0 ? ": " + lastErr : ".")
@@ -186,77 +176,5 @@ namespace SwitchAutoUpdater
             };
         }
 
-        static string FindPortable7Zip(string root)
-        {
-            try
-            {
-                if (!Directory.Exists(root)) return "";
-                foreach (string exe in Directory.GetFiles(root, "7z.exe", SearchOption.AllDirectories))
-                    if (File.Exists(Path.Combine(Path.GetDirectoryName(exe), "7z.dll"))) return exe;
-            }
-            catch { }
-            return "";
-        }
-
-        // Downloads the official 7-Zip MSI once and extracts it (msiexec administrative
-        // install — no admin rights, nothing installed system-wide) into the tools
-        // cache. Returns the cached 7z.exe path, or "" if the download/extract failed.
-        public static string EnsurePortable7ZipV1770()
-        {
-            try
-            {
-                string root = Path.Combine(ToolsDirV1770(), "7zip-portable");
-                string cached = FindPortable7Zip(root);
-                if (cached.Length > 0) return cached;
-                Directory.CreateDirectory(root);
-                string msi = Path.Combine(ToolsDirV1770(), "7zip-portable.msi");
-                bool got = false;
-                foreach (string url in Portable7ZipUrlsV1770())
-                {
-                    try { DownloadTo(url, msi); got = File.Exists(msi) && new FileInfo(msi).Length > 500000; }
-                    catch { got = false; }
-                    if (got) break;
-                }
-                if (!got) return "";
-                string msiexec = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");
-                string err = Run(msiexec, "/a \"" + msi + "\" /qn TARGETDIR=\"" + root + "\"");
-                try { File.Delete(msi); } catch { }
-                if (err.Length > 0) return "";
-                return FindPortable7Zip(root);
-            }
-            catch { return ""; }
-        }
-
-        static void DownloadTo(string url, string dest)
-        {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-            req.AllowAutoRedirect = true;
-            req.Timeout = 30000;
-            req.ReadWriteTimeout = 180000;
-            using (var resp = req.GetResponse())
-            using (var s = resp.GetResponseStream())
-            using (var f = File.Create(dest))
-                s.CopyTo(f);
-        }
-
-        static string Ensure7zr()
-        {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SwitchModsAutoUpdater", "tools");
-            string exe = Path.Combine(dir, "7zr.exe");
-            if (File.Exists(exe) && new FileInfo(exe).Length > 100000) return exe;
-            Directory.CreateDirectory(dir);
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var req = (HttpWebRequest)WebRequest.Create("https://www.7-zip.org/a/7zr.exe");
-            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-            req.AllowAutoRedirect = true;
-            req.Timeout = 30000;
-            using (var resp = req.GetResponse())
-            using (var s = resp.GetResponseStream())
-            using (var f = File.Create(exe))
-                s.CopyTo(f);
-            return File.Exists(exe) && new FileInfo(exe).Length > 100000 ? exe : "";
-        }
     }
 }
