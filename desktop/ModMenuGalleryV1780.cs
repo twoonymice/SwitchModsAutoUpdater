@@ -612,6 +612,9 @@ namespace SwitchAutoUpdater
             public string Url = "";
             public string Sig = "";
             public bool Built { get { return Element != null; } }
+            public bool Compact;              // v1.7.119: card variant (both preloaded)
+            public bool Smash;                // v1.7.119: page variant (both preloaded)
+            public bool PreloadOnly;          // built in background, not currently shown
         }
         readonly List<GalleryEntryV17100> galleryEntriesV17100 = new List<GalleryEntryV17100>();
         readonly Dictionary<string, GalleryEntryV17100> galleryEntryCacheV17100 =
@@ -648,15 +651,16 @@ namespace SwitchAutoUpdater
         {
             get { return galleryEntriesV17100.Where(e => e.Built && !e.IsHeader).Select(e => e.Element).ToArray(); }
         }
-        string GalleryCardSigV17100(ComponentRow r)
+        string GalleryCardSigV17100(ComponentRow r) { return GalleryCardSigV17119(r, compactMode, activePage == AppPage.Smash); }
+        string GalleryCardSigV17119(ComponentRow r, bool compact, bool smash)
         {
             // Everything the card paints / wires. Description text is
             // excluded: it updates in place when its fetch lands, and
             // rebuilding for it would churn panels during streaming.
             return string.Join("\u001f", new[]
             {
-                compactMode ? "compact" : "full",
-                activePage == AppPage.Smash ? "smash" : "switch",
+                compact ? "compact" : "full",
+                smash ? "smash" : "switch",
                 r.Component ?? "", r.Installed ?? "", r.Latest ?? "",
                 r.Status ?? "", r.StatusKind ?? "", r.Section ?? "",
                 r.IsDisabledState ? "disabled" : "enabled",
@@ -917,7 +921,7 @@ namespace SwitchAutoUpdater
                 if (IsCategoryCollapsedV1420(r.Section)) continue;
                 string rk = GalleryRowKeyV17100(r);
                 int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
-                desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + rk + "#" + rc, Row = r, Section = r.Section });
+                desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + (compactMode ? "compact\u001f" : "full\u001f") + rk + "#" + rc, Row = r, Section = r.Section, Compact = compactMode, Smash = activePage == AppPage.Smash });
             }
             // Reconcile: reuse unchanged entries, rebuild only changed,
             // append only new. Nothing already built is thrown away.
@@ -953,7 +957,7 @@ namespace SwitchAutoUpdater
                             galleryPanelV1780.Children.Remove(e.Element);
                             e.Element = null; e.Thumb = null; e.Url = "";
                         }
-                        e.Row = d.Row; e.Section = d.Section; e.Sig = sig;
+                        e.Row = d.Row; e.Section = d.Section; e.Sig = sig; e.Compact = d.Compact; e.Smash = d.Smash; e.PreloadOnly = false;
                     }
                 }
                 if (!e.IsHeader && e.Sig.Length == 0) e.Sig = GalleryCardSigV17100(e.Row);
@@ -992,6 +996,99 @@ namespace SwitchAutoUpdater
             // one by one in the background. Already-built panels stay put.
             BuildGalleryChunkV1793(seq);
             ScheduleGalleryChunkV1793(seq);
+            ScheduleViewPreloadV17119();   // v1.7.119: other variants in background
+        }
+
+        // v1.7.119 (Eric): all currently cached listed mods start a
+        // background progress loading every list-view position --
+        // gallery full + gallery compact, both pages -- so switching
+        // views (Gallery/Details/plain, Compact on/off, page switch)
+        // never waits for panels to populate. Details/plain list rows
+        // are virtualized DataGrid rows (column visibility + row
+        // height only), already instant; the costly part was gallery
+        // cards, whose cache key/signature included Compact, so every
+        // compact toggle rebuilt one by one. Cards are now cached per
+        // variant and the inactive variants build one per Background
+        // dispatcher turn, yielding to input/scan work.
+        readonly Queue<GalleryEntryV17100> viewPreloadQueueV17119 = new Queue<GalleryEntryV17100>();
+        bool viewPreloadScheduledV17119;
+        public int ViewPreloadPendingForTestV17119 { get { return viewPreloadQueueV17119.Count; } }
+        public int ViewPreloadCachedForTestV17119
+        {
+            get { return galleryEntryCacheV17100.Values.Count(e => e.Built && !e.IsHeader); }
+        }
+        internal void ScheduleViewPreloadV17119()
+        {
+            try
+            {
+                var pages = new List<KeyValuePair<bool, List<ComponentRow>>>();
+                pages.Add(new KeyValuePair<bool, List<ComponentRow>>(false,
+                    switchRows.Count > 0 ? switchRows : (activePage == AppPage.Switch ? allRows : switchRows)));
+                pages.Add(new KeyValuePair<bool, List<ComponentRow>>(true,
+                    smashRows.Count > 0 ? smashRows : (activePage == AppPage.Smash ? allRows : smashRows)));
+                foreach (var pg in pages)
+                {
+                    var ordered = pg.Value.Where(r => r != null)
+                        .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+                    foreach (bool compact in new[] { false, true })
+                    {
+                        var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var r in ordered)
+                        {
+                            string rk = GalleryRowKeyV17100(r);
+                            int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
+                            string key = (pg.Key ? "smash\u001f" : "switch\u001f")
+                                + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
+                            if (galleryEntriesV17100.Any(e => e.Key == key)) continue;   // shown variant builds via gallery chunk
+                            GalleryEntryV17100 e;
+                            string sig = GalleryCardSigV17119(r, compact, pg.Key);
+                            if (galleryEntryCacheV17100.TryGetValue(key, out e)
+                                && e.Built && ReferenceEquals(e.Row, r) && e.Sig == sig) continue;
+                            if (viewPreloadQueueV17119.Any(q => q.Key == key)) continue;
+                            viewPreloadQueueV17119.Enqueue(new GalleryEntryV17100
+                            {
+                                Key = key, Row = r, Section = r.Section, Compact = compact,
+                                Smash = pg.Key, PreloadOnly = true, Sig = sig
+                            });
+                        }
+                    }
+                }
+            }
+            catch { }
+            PumpViewPreloadV17119();
+        }
+        void PumpViewPreloadV17119()
+        {
+            if (viewPreloadScheduledV17119 || viewPreloadQueueV17119.Count == 0) return;
+            viewPreloadScheduledV17119 = true;
+            try
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                {
+                    viewPreloadScheduledV17119 = false;
+                    BuildOneViewPreloadV17119();
+                    PumpViewPreloadV17119();
+                }));
+            }
+            catch { viewPreloadScheduledV17119 = false; }
+        }
+        public void ScheduleViewPreloadForTestV17119() { ScheduleViewPreloadV17119(); }
+        public void PumpViewPreloadForTestV17119()
+        {
+            int guard = 0;
+            while (viewPreloadQueueV17119.Count > 0 && guard++ < 100000) BuildOneViewPreloadV17119();
+        }
+        void BuildOneViewPreloadV17119()
+        {
+            if (viewPreloadQueueV17119.Count == 0) return;
+            var e = viewPreloadQueueV17119.Dequeue();
+            // Stale by the time we get here (row replaced / already shown)?
+            if (galleryEntriesV17100.Any(x => x.Key == e.Key)) return;
+            GalleryEntryV17100 old;
+            if (galleryEntryCacheV17100.TryGetValue(e.Key, out old)
+                && old.Built && ReferenceEquals(old.Row, e.Row) && old.Sig == e.Sig) return;
+            e.Element = BuildGalleryCardV1780(e.Row, galleryRefreshSeqV1780, e);
+            galleryEntryCacheV17100[e.Key] = e;
         }
 
         void ScheduleGalleryChunkV1793(int seq)
@@ -1073,12 +1170,15 @@ namespace SwitchAutoUpdater
             galleryPanelV1780.Children.Insert(pos, element);
         }
 
+        internal static readonly Brush GalleryCardBgV17119 = FrozenBrush2(0xB0, 0x1C, 0x22, 0x30);
+        internal static readonly Brush GalleryCardBorderV17119 = FrozenBrush2(0xFF, 0x3A, 0x41, 0x55);
+        internal static readonly Brush GalleryCardHoverBgV17119 = FrozenBrush2(0xCD, 0x39, 0x70, 0x68);
         Border BuildGalleryCardV1780(ComponentRow r, int seq, GalleryEntryV17100 entry)
         {
             bool disabled = r.IsDisabledState;
             // v1.7.97 (Eric): Compact shrinks gallery panels too, so more
             // fit on screen; regular-list compact tightening is unchanged.
-            bool compact = compactMode;
+            bool compact = entry != null ? entry.Compact : compactMode;   // v1.7.119: variant being built (may be preload)
             // v1.7.116 (Eric): compact panel narrowed 18px from the right
             // (272 -> 254) so the top-right menu button's right edge aligns
             // with the bottom-right browser icon when the full button set
@@ -1089,8 +1189,8 @@ namespace SwitchAutoUpdater
                 Width = compact ? 254 : 356, Height = compact ? 132 : 178,
                 Margin = new Thickness(compact ? 3 : 4), Padding = new Thickness(compact ? 7 : 10),
                 CornerRadius = new CornerRadius(compact ? 8 : 10), Tag = "GalleryCardV1780",
-                Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x1C, 0x22, 0x30)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1)
+                Background = GalleryCardBgV17119,
+                BorderBrush = GalleryCardBorderV17119, BorderThickness = new Thickness(1)
             };
             var dock = new DockPanel();
 
@@ -1125,7 +1225,7 @@ namespace SwitchAutoUpdater
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
             // v1.7.109: no-source non-fighter card shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash, true);   // v1.7.110: offline/replacement thumb until online source lands
+            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", entry != null ? entry.Smash : activePage == AppPage.Smash, true);   // v1.7.110: offline/replacement thumb until online source lands
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
@@ -1134,7 +1234,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(thumb, Dock.Left);
             info.Children.Add(thumb);
             if (entry != null) { entry.Thumb = thumb; entry.Url = url; }
-            RegisterPendingThumbV1793(thumb, card, url, seq);   // v1.7.93: viewport-first, loads last
+            if (entry == null || !entry.PreloadOnly) RegisterPendingThumbV1793(thumb, card, url, seq);   // v1.7.93 viewport-first; preload registers on show
 
             var text = new StackPanel { Margin = new Thickness(compact ? 6 : 8, 0, compact ? 26 : 30, 0) };   // v1.7.84: room for top-right menu button
             var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), compact ? 12 : 13.5, Brushes.White, true);
@@ -1175,6 +1275,14 @@ namespace SwitchAutoUpdater
                 OpenThumbGalleryV17108(this, rr.Component, thumb, url);
             };
 
+            // v1.7.119 (Eric): gallery panels hover-highlight exactly
+            // like details-view rows -- same translucent light-blue
+            // wash (RowHoverBgV1431 alpha 95, rgb 110/185/255) over the
+            // card base and same accent border (RowHoverBorderV1431).
+            // Wash pre-blended over card base #B01C2230 = #CD397068.
+            card.MouseEnter += (s, e) => { card.Background = GalleryCardHoverBgV17119; card.BorderBrush = RowHoverBorderV1431; };
+            card.MouseLeave += (s, e) => { card.Background = GalleryCardBgV17119; card.BorderBrush = GalleryCardBorderV17119; };
+
             // Lazily fetch the short description if we don't have one locally.
             if (url.Length > 0 && EssentialsDetailsFetcherV171.Cached(url) == null
                 && (rr.GbInfoToml == null || string.IsNullOrEmpty(rr.GbInfoToml.Description)))
@@ -1188,12 +1296,11 @@ namespace SwitchAutoUpdater
                     {
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
-                            if (galleryModeV1780)
-                                desc.Text = TrimDescV1780(d.Description);
+                            desc.Text = TrimDescV1780(d.Description);   // v1.7.119: cached/preload cards too
                         }));
                     }
                     catch { }
-                }, () => galleryModeV1780);
+                }, () => true);   // v1.7.119: background preload fetches too
             }
             return card;
         }

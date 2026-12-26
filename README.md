@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.119
+
+- All currently cached listed mods now background-load every list-view
+  position (gallery full and compact, both pages), so switching between
+  Gallery / Details / plain list, toggling Compact, or switching pages
+  no longer waits for panels to populate one by one.
+- Gallery panels now hover-highlight exactly like details-view rows
+  (same translucent light-blue wash and accent border).
+
 ## What's new in v1.7.118
 
 - **Gallery categories collapsible**: clicking a gallery category header collapses/expands it exactly like the details list (shared state, chevron flips); collapsed panels return instantly on expand.
