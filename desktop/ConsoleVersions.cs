@@ -28,15 +28,15 @@ namespace SwitchAutoUpdater
 
         public string HosBadge()
         {
-            if (Hos.Length == 0) return "Switch FW: unknown" + (OfficialHos.Length > 0 ? " (latest official " + OfficialHos + ")" : "");
-            if (HosNewerAvailable) return "Switch FW: " + Hos + " → Latest " + OfficialHos;
-            return "Switch FW: " + Hos + " (Up to date)";
+            if (Hos.Length == 0) return "FW: unknown";
+            if (HosNewerAvailable) return "FW: " + Hos + " → " + OfficialHos;
+            return "FW: " + Hos;
         }
         public string SsbuBadge()
         {
-            if (Ssbu.Length == 0) return "SSBU: unknown" + (OfficialSsbu.Length > 0 ? " (latest official " + OfficialSsbu + ")" : "");
-            if (SsbuNewerAvailable) return "SSBU: " + Ssbu + " → Latest " + OfficialSsbu;
-            return "SSBU: " + Ssbu + " (Up to date)";
+            if (Ssbu.Length == 0) return "SSBU: unknown";
+            if (SsbuNewerAvailable) return "SSBU: " + Ssbu + " → " + OfficialSsbu;
+            return "SSBU: " + Ssbu;
         }
     }
 

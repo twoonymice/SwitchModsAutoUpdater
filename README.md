@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.56
+
+- Top-right header details shortened (Heartbeat/FW/Checked/Sources), tighter gap under top line, wider caps so labels don't ellipsize.
+
 ## What's new in v1.7.55
 
 - Update checks bypass HTTP cache (stale latest-release redirect could hide new versions).

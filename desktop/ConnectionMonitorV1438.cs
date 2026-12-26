@@ -161,7 +161,6 @@ namespace SwitchAutoUpdater
                     connSdDescV1438 = d;
                     connSdRootV1438 = d.StartsWith("SD card drive ", StringComparison.Ordinal) ? d.Substring(14).Trim() : "";
                     connCoreV1438.NoteSd(connSdRootV1438);
-                    if (connSdRootV1438.Length > 0) SdDirtyWarningV171.NoteSdRoot(this, connSdRootV1438);   // v1.7.1: background dirty-bit check (once per drive per session)
                 }
                 else if (kind == "ftp")
                 {
@@ -414,7 +413,7 @@ namespace SwitchAutoUpdater
                 SetLink(false, null);
                 EnterDisconnectedListStateV152();   // v1.5.2: clear stale rows on both pages & show red disconnected state
                 linkText.ToolTip = "Switch offline — last checked " + DateTime.Now.ToString("h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + " by the background connection monitor";
-                if (hbText != null) { hbText.Text = "Smash Heartbeat: unknown (Switch not reachable)"; hbText.Foreground = Red; }   // v1.5.8
+                if (hbText != null) { hbText.Text = "Heartbeat: unknown"; hbText.ToolTip = "Smash heartbeat unknown — Switch not reachable"; hbText.Foreground = Red; }   // v1.5.8
             }
             ConnMonitorUiUpdatesV1438++;
             NoteConnUiStateForEjectV154();   // v1.5.4: Eject SD button visibility + unexpected SD removal reminder

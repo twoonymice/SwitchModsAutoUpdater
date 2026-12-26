@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.55.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.55.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.56.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.56.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1755" || args[0] == "--selftest-v1755"
+            if (args.Length >= 2 && (args[0] == "--test-v1756" || args[0] == "--selftest-v1756"
+                || args[0] == "--test-v1755" || args[0] == "--selftest-v1755"
                 || args[0] == "--test-v1754" || args[0] == "--selftest-v1754"
                 || args[0] == "--test-v1753" || args[0] == "--selftest-v1753"
                 || args[0] == "--test-v1752" || args[0] == "--selftest-v1752"
@@ -286,7 +287,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1755.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1756.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -895,7 +896,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.55";
+        public const string AppVersion = "1.7.56";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -906,7 +907,7 @@ namespace SwitchAutoUpdater
         public class Result
         {
             public List<string> Log = new List<string>();
-            public string SourcesText = "Sources: local list";
+            public string SourcesText = "Sources: local";
             public string AppText = "App v" + AppVersion;
             public bool AppUpdateAvailable = false;
             public bool SourcesChanged = false;
@@ -1153,7 +1154,7 @@ namespace SwitchAutoUpdater
                 if (json == null)
                 {
                     res.Log.Add("Remote sources manifest: could not fetch " + cfg.ManifestUrl + " (" + lastErr + ") — keeping local sources.");
-                    res.SourcesText = "Sources: remote manifest unreachable (using local)";
+                    res.SourcesText = "Sources: local (remote unreachable)";
                 }
                 else
                 {
@@ -1163,12 +1164,12 @@ namespace SwitchAutoUpdater
                         if (File.Exists(Catalog.Path_)) n += CatalogSync.Apply(json, res.Log);
                         res.SourcesChanged = n > 0;
                         res.Log.Add("Remote sources manifest: fetched " + used + (n == 0 ? " — sources already match." : ""));
-                        res.SourcesText = n == 0 ? "Sources: remote manifest checked (up to date)" : "Sources: updated from remote manifest (" + n + " change" + (n == 1 ? "" : "s") + ")";
+                        res.SourcesText = n == 0 ? "Sources: remote" : "Sources: updated (" + n + ")";
                     }
                     catch (Exception ex)
                     {
                         res.Log.Add("Remote sources manifest: could not apply (" + ex.Message + ") — keeping local sources.");
-                        res.SourcesText = "Sources: manifest error (using local)";
+                        res.SourcesText = "Sources: local (error)";
                     }
                 }
             }
@@ -1856,7 +1857,7 @@ namespace SwitchAutoUpdater
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
 
-            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right };   // v1.7.56: no extra gap below top line
             Grid.SetColumn(right, 1);
             linkText = MakeText("Checking Switch Wi-Fi connection…", 13, Muted, FontWeights.SemiBold);
             linkText.HorizontalAlignment = HorizontalAlignment.Left;   // v1.7.1: left-aligned with the lines below
@@ -1867,20 +1868,20 @@ namespace SwitchAutoUpdater
             linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
             linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
-            // v1.7.55: deterministic two-row layout (was WrapPanel + MaxHeight clip, which
+            // v1.7.56: deterministic two-row layout (was WrapPanel + MaxHeight clip, which
             // cut off the third wrapped line). Fixed row heights + ellipsis trimming keep
             // header height stable whatever async status text arrives.
-            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) };
-            var infoRow1 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 19 };
-            var infoRow2 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 21, Margin = new Thickness(0, 1, 0, 0) };
+            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, 0) };
+            var infoRow1 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 17 };
+            var infoRow2 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 19, Margin = new Thickness(0, 0, 0, 0) };
             infoRow1V1753 = infoRow1; infoRow2V1753 = infoRow2;
-            hbText = MakeText("Smash Heartbeat: checking…", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
-            checkedText = MakeText("Last Checked: —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
+            hbText = MakeText("Heartbeat: …", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);
+            checkedText = MakeText("Checked —", 12, Muted); checkedText.Margin = new Thickness(0, 0, 16, 0);
             pingedText = MakeText("Last Pinged: —", 12, Muted); pingedText.Margin = new Thickness(0, 0, 16, 0);
-            sourcesText = MakeText("Sources: local list", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
+            sourcesText = MakeText("Sources: local", 12, Muted); sourcesText.Margin = new Thickness(0, 0, 16, 0);
             appUpdateText = MakeText("App v" + RemoteSources.AppVersion, 12, Muted); appUpdateText.Margin = new Thickness(0, 0, 16, 0);
-            fwBadgeText = MakeBadge("Switch FW: checking…");
-            ssbuBadgeText = MakeBadge("SSBU: checking…");
+            fwBadgeText = MakeBadge("FW: …");
+            ssbuBadgeText = MakeBadge("SSBU: …");
             linkText.Margin = new Thickness(0, 0, 16, 0);   // v1.5.14: connection status is the top line of the right details stack; keep header compact
             info.Children.Add(linkText);
             // v1.7.52: Last Checked / Sources / Scanned restored (v1.7.52 removed too much);
@@ -1888,10 +1889,10 @@ namespace SwitchAutoUpdater
             // the panel within two lines; MaxHeight cap stops async growth.
             hbText.Margin = new Thickness(0, 0, 8, 0);
             hbText.FontSize = 11; hbText.VerticalAlignment = VerticalAlignment.Center;
-            hbText.TextWrapping = TextWrapping.NoWrap; hbText.TextTrimming = TextTrimming.CharacterEllipsis; hbText.MaxWidth = 250;
+            hbText.TextWrapping = TextWrapping.NoWrap; hbText.TextTrimming = TextTrimming.CharacterEllipsis; hbText.MaxWidth = 320;
             foreach (var tb in new[] { checkedText, sourcesText }) { tb.FontSize = 11; tb.Margin = new Thickness(0, 0, 8, 0); tb.VerticalAlignment = VerticalAlignment.Center; tb.TextWrapping = TextWrapping.NoWrap; tb.TextTrimming = TextTrimming.CharacterEllipsis; }
-            checkedText.MaxWidth = 190; sourcesText.MaxWidth = 150;
-            foreach (var bb in badgeBorders) { bb.VerticalAlignment = VerticalAlignment.Center; var bt = bb.Child as TextBlock; if (bt != null) { bt.FontSize = 11; bt.TextWrapping = TextWrapping.NoWrap; bt.TextTrimming = TextTrimming.CharacterEllipsis; bt.MaxWidth = 170; } }
+            checkedText.MaxWidth = 260; sourcesText.MaxWidth = 260;
+            foreach (var bb in badgeBorders) { bb.VerticalAlignment = VerticalAlignment.Center; var bt = bb.Child as TextBlock; if (bt != null) { bt.FontSize = 11; bt.TextWrapping = TextWrapping.NoWrap; bt.TextTrimming = TextTrimming.CharacterEllipsis; bt.MaxWidth = 240; } }
             infoRow1.Children.Add(hbText); infoRow1.Children.Add(badgeBorders[0]); infoRow1.Children.Add(badgeBorders[1]);
             infoRow2.Children.Add(checkedText); infoRow2.Children.Add(sourcesText);
             info.Children.Add(infoRow1); info.Children.Add(infoRow2);
@@ -1902,8 +1903,10 @@ namespace SwitchAutoUpdater
             appUpdateBtn.Margin = new Thickness(0, 0, 8, 0); appUpdateBtn.VerticalAlignment = VerticalAlignment.Center;
             appUpdateBtn.ToolTip = "Check GitHub for a newer version of Switch Mods Auto-Updater and update automatically.";
             scanText = MakeText("Scanned: —", 11, Muted); scanText.Margin = new Thickness(0, 0, 8, 0); scanText.VerticalAlignment = VerticalAlignment.Center;
-            scanText.TextWrapping = TextWrapping.NoWrap; scanText.TextTrimming = TextTrimming.CharacterEllipsis; scanText.MaxWidth = 200;
-            infoRow2.Children.Add(scanText); infoRow2.Children.Add(appUpdateBtn);
+            scanText.TextWrapping = TextWrapping.NoWrap; scanText.TextTrimming = TextTrimming.CharacterEllipsis; scanText.MaxWidth = 320;
+            var infoRow3 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Height = 19 };   // v1.7.56: as many lines as needed above header lower bound
+            infoRow3.Children.Add(scanText); infoRow3.Children.Add(appUpdateBtn);
+            info.Children.Add(infoRow3);
             right.Children.Add(info);
             hs.Children.Add(right);
             var headerRightCol = BuildHeaderRightColumnV1432();   // v1.4.28 Support Me (Ko-fi) + v1.4.33 GitHub: MoonyTwice badge + v1.4.32 Discord: MoonySB badge
@@ -2891,7 +2894,7 @@ namespace SwitchAutoUpdater
                         if (gen != scanGeneration) return;
                         foreach (var l in log) AppendLog(l);
                         StopProgress(null);
-                        scanText.Text = "Scanned: nothing reachable — " + NotConnectedMsg;
+                        scanText.Text = "Scanned: nothing reachable"; scanText.ToolTip = NotConnectedMsg;
                         NoteConnOfflineV1438();   // v1.4.38
                         EnterDisconnectedListStateV152();   // v1.5.2
                         scanLoading = false;   // v1.6.7: clear before SetBusy so buttons are re-enabled correctly
@@ -2913,7 +2916,7 @@ namespace SwitchAutoUpdater
                     overlayHotkey = hkCombo; overlayHotkeySource = hkSrc;
                     if (cvRef != null) UpdateVersionBadges(cvRef);
                     if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
-                    scanText.Text = "Scanned: " + scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
+                    scanText.Text = "Scanned: " + (kindRef == "ftp" ? "Wi-Fi FTP" : kindRef == "sd" ? "SD card" : scanRef.SourceDescription); scanText.ToolTip = scanRef.SourceDescription + (targetPage == AppPage.Switch ? (" · patches: " + scanRef.PatchStyle) : " · Smash Mods");
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
@@ -2980,7 +2983,7 @@ namespace SwitchAutoUpdater
                     }
                     UpdateOverlayBanner(true);
                     RecheckOverlayPresenceV1511();   // v1.5.11
-                    checkedText.Text = "Last Checked: " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
+                    checkedText.Text = "Checked " + DateTime.Now.ToString("hh:mm tt", CultureInfo.InvariantCulture); checkedText.ToolTip = "Last checked " + DateTime.Now.ToString("yyyy-MM-dd hh:mm tt", CultureInfo.InvariantCulture);
                     double secs = scanWatch.Elapsed.TotalSeconds;
                     scanLoading = false;   // v1.6.7: clear BEFORE SetBusy so the button refresh sees the finished scan
                     UpdateDisconnectedListUiV152();   // v1.7.52: refresh empty/no-mods overlay
@@ -4412,12 +4415,20 @@ namespace SwitchAutoUpdater
             if (m.Success) { SetLink(true, m.Groups[1].Value + ":5000"); }
         }
 
+        static string ShortCheckedV1756(string lc)
+        {
+            if (string.IsNullOrEmpty(lc)) return "unknown";
+            DateTime dt;
+            if (DateTime.TryParse(lc, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt)) return dt.ToString("hh:mm tt", CultureInfo.InvariantCulture);
+            return lc.Length > 12 ? lc.Substring(lc.Length - 12) : lc;
+        }
+
         void LoadStatusFileIntoHeader()
         {
             try
             {
                 string f = Path.Combine(Program.BaseDir, "update_status.txt");
-                if (!File.Exists(f)) { checkedText.Text = "Last Checked: never"; pingedText.Text = "Last Pinged: never"; return; }
+                if (!File.Exists(f)) { checkedText.Text = "Checked never"; pingedText.Text = "Last Pinged: never"; return; }
                 string lc = null, lp = null, link = null;
                 foreach (string l in File.ReadAllLines(f))
                 {
@@ -4425,7 +4436,7 @@ namespace SwitchAutoUpdater
                     else if (l.StartsWith("last_pinged=")) lp = l.Substring(12).Trim();
                     else if (l.StartsWith("link=")) link = l.Substring(5).Trim();
                 }
-                checkedText.Text = "Last Checked: " + (lc ?? "unknown");
+                checkedText.Text = "Checked " + ShortCheckedV1756(lc); checkedText.ToolTip = "Last checked " + (lc ?? "unknown");
                 pingedText.Text = "Last Pinged: " + (lp ?? "never");
                 if (link != null && linkText.Text.StartsWith("Checking"))
                 {
@@ -4458,8 +4469,8 @@ namespace SwitchAutoUpdater
         internal void ApplyDisconnectedVersionBadgesV158()
         {
             versionsNotDetectedV158 = true;
-            if (fwBadgeText != null) { fwBadgeText.Text = "Switch firmware: Not detected"; fwBadgeText.Foreground = Red; fwBadgeText.ToolTip = "No Switch connection detected. The firmware version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
-            if (ssbuBadgeText != null) { ssbuBadgeText.Text = "SSBU: Not detected"; ssbuBadgeText.Foreground = Red; ssbuBadgeText.ToolTip = "No Switch connection detected. The SSBU version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
+            if (fwBadgeText != null) { fwBadgeText.Text = "FW: not detected"; fwBadgeText.Foreground = Red; fwBadgeText.ToolTip = "No Switch connection detected. The firmware version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
+            if (ssbuBadgeText != null) { ssbuBadgeText.Text = "SSBU: not detected"; ssbuBadgeText.Foreground = Red; ssbuBadgeText.ToolTip = "No Switch connection detected. The SSBU version is read once a Switch SD card or Wi-Fi connection is detected and scanned."; }
         }
         internal void ClearDisconnectedVersionBadgesV158()
         {
