@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.74.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.74.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.75.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.75.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1774" || args[0] == "--selftest-v1774"
+            if (args.Length >= 2 && (args[0] == "--test-v1775" || args[0] == "--selftest-v1775"
+                || args[0] == "--test-v1774" || args[0] == "--selftest-v1774"
                 || args[0] == "--test-v1773" || args[0] == "--selftest-v1773"
                 || args[0] == "--test-v1772" || args[0] == "--selftest-v1772"
                 || args[0] == "--test-v1771" || args[0] == "--selftest-v1771"
@@ -305,7 +306,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1774.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1775.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -914,7 +915,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.74";
+        public const string AppVersion = "1.7.75";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2955,7 +2956,7 @@ namespace SwitchAutoUpdater
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ReconcileConnectedUiAfterScanV167(kindRef);   // v1.6.7: SD/FTP found by the scan => leave the disconnected state even if the monitor had marked Offline
-                    // v1.7.74: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
+                    // v1.7.75: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
                     // "Not detected" while disconnected, so applying cv before leaving that
                     // state (the old order) left FW/SSBU stuck on Not detected with SD connected.
                     if (cvRef != null) UpdateVersionBadges(cvRef);
@@ -4548,7 +4549,7 @@ namespace SwitchAutoUpdater
                 catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    // v1.7.74: opening the SD/FTP source proves a connection; leave the
+                    // v1.7.75: opening the SD/FTP source proves a connection; leave the
                     // disconnected state before applying badges or they stay "Not detected".
                     if (sourceOpened) ReconcileConnectedUiAfterScanV167(kind);
                     if (cv != null) UpdateVersionBadges(cv);

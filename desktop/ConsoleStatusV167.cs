@@ -19,14 +19,14 @@ namespace SwitchAutoUpdater
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
         public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
-        // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 520.25..757, y 83..306 (slightly wider than tall).
+        // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
         // v1.7.67: left edge nudged 521 -> 519.5; v1.7.70: Eric: slightly too far left, so half the nudge
-        // back -> 520.25. Ring inner edge + clip ellipse derive from this bound and trace the ball.
-        public const double SmashBallLV168 = 520.25, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
+        // back -> 520.25; v1.7.75: slightly more right -> 521, outer edge fuzzier (blur 28 -> 36, opacity 0.95 -> 0.85). Ring inner edge + clip ellipse derive from this bound and trace the ball.
+        public const double SmashBallLV168 = 521, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
         // v1.7.65: the red/green glow ring sits OUTSIDE the Smash Ball: its inner edge traces the ball's
         // outer edge and neither the stroke nor the blurred glow may cover the ball edge. Same colours,
         // pulse, opacity and blur as before; only the geometry moved outward.
-        public const double SmashBallGlowBlurV1765 = 28;
+        public const double SmashBallGlowBlurV1765 = 36;
         // v1.7.70: 25% thicker ring (4 -> 5 at scale 1); inner edge still traces the ball, clip kept.
         public static double SmashBallGlowThicknessV1765(double scale) { return Math.Max(2.5, 5 * scale); }
         // Inner size = the ball itself; outer size = inner + one stroke thickness on every side, so the
@@ -104,7 +104,7 @@ namespace SwitchAutoUpdater
                     VerticalAlignment = VerticalAlignment.Top,
                     IsHitTestVisible = false,
                     Visibility = Visibility.Collapsed,
-                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = SmashBallGlowBlurV1765, ShadowDepth = 0, Opacity = 0.95 }
+                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = SmashBallGlowBlurV1765, ShadowDepth = 0, Opacity = 0.85 }
                 };
                 consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);

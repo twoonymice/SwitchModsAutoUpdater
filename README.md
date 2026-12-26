@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.75
+
+- Smash Ball glow shifted slightly right again, with a more faded/fuzzier outer edge (larger blur, slightly lower opacity); inner edge still traces the ball.
+
 ## What's new in v1.7.74
 
 - Fixed Switch firmware / SSBU version badges stuck on "Not detected" with an SD card connected: detected versions were applied before the app left its disconnected state, so they were discarded. Badges (and the Smash heartbeat readout) now update on reconnect/scan.
