@@ -380,6 +380,7 @@ namespace SwitchAutoUpdater
                 PreviewMouseLeftButtonDown += OnBallTapV17105;
                 UpdateConsoleStatusV167();
                 LayoutConsoleScreenBorderV168();
+                InitSmashBallFlamesV180();   // v1.8.0: flames inside the Smash ball while the heartbeat is active
             }
             catch { }
         }
@@ -479,6 +480,7 @@ namespace SwitchAutoUpdater
                         consoleSmashBallArtV17117.Height = bh;
                         consoleSmashBallArtV17117.Clip = SmashBallWhiteGlowClipV17106(bw, bh);
                     }
+                    LayoutSmashBallFlamesV180();
                 }
             }
             catch { }
@@ -527,6 +529,7 @@ namespace SwitchAutoUpdater
                 consoleScreenBorderV168.Visibility = smash ? Visibility.Collapsed : Visibility.Visible;
                 if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
                 if (consoleSmashBallInnerBorderV1783 != null) consoleSmashBallInnerBorderV1783.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
+                UpdateSmashBallFlamesV180();
                 LayoutConsoleScreenBorderV168();
             }
             catch { }

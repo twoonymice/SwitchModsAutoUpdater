@@ -1808,6 +1808,118 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("103. diagnostics bundle", false, ex.ToString()); }
 
+            // ---- 104. v1.8.0: Smash ball flames animation (4-piece mask + heartbeat-only gating) ----
+            try
+            {
+                var win104 = new MainWindow(true);
+                win104.Show();
+                win104.UpdateLayout();
+                win104.SwitchPageForTest(true);
+                win104.UpdateLayout();
+
+                Image flames = win104.SmashBallFlamesForTestV180;
+                bool inTree = flames != null && FindAllV180<Image>(win104).Any(im => object.ReferenceEquals(im, flames));
+
+                byte[] mask = win104.SmashBallFlamesMaskForTestV180;
+                int mw = MainWindow.SmashBallFlamesWV180, mh = MainWindow.SmashBallFlamesHV180;
+                bool maskOk = mask != null && mask.Length == mw * mh;
+                int gapMax = 0, outsideMax = 0;
+                bool qTL = false, qTR = false, qBL = false, qBR = false;
+                if (maskOk)
+                {
+                    for (int y = 0; y < mh; y++)
+                    {
+                        double cy = (y + 0.5) / mh;
+                        for (int x = 0; x < mw; x++)
+                        {
+                            double cx = (x + 0.5) / mw;
+                            double dx = (cx - 0.5) / 0.5, dy = (cy - 0.5) / 0.5;
+                            bool inside = dx * dx + dy * dy <= 1.0;
+                            bool vgap = cx >= 50.0 / 236.0 && cx < 98.0 / 236.0;
+                            bool hgap = cy >= 134.0 / 223.0 && cy < 151.0 / 223.0;
+                            int a = mask[y * mw + x];
+                            if ((vgap || hgap) && a > gapMax) gapMax = a;
+                            if (!inside && a > outsideMax) outsideMax = a;
+                            if (a > 0 && inside && !vgap && !hgap)
+                            {
+                                if (cx < 0.5 && cy < 0.5) qTL = true;
+                                if (cx > 0.5 && cy < 0.5) qTR = true;
+                                if (cx < 0.5 && cy > 0.5) qBL = true;
+                                if (cx > 0.5 && cy > 0.5) qBR = true;
+                            }
+                        }
+                    }
+                    maskOk = gapMax == 0 && outsideMax == 0 && qTL && qTR && qBL && qBR;
+                }
+
+                win104.SetLinkTextForTestV180("Not connected");
+                win104.UpdateLayout();
+                bool inactiveOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+
+                // Hidden 10-click white glow must not start the flames while inactive.
+                for (int tap = 0; tap < 10; tap++) win104.RegisterBallTapForTestV17105(1000 + tap * 10);
+                bool latchOn = win104.BallGlowLatchForTestV17105;
+                bool latchStillOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+                if (latchOn)
+                {
+                    for (int tap = 0; tap < 10; tap++) win104.RegisterBallTapForTestV17105(3000 + tap * 10);
+                }
+
+                win104.SetLinkTextForTestV180("● Switch — connected (test)");
+                win104.UpdateLayout();
+                win104.RenderSmashBallFlamesForTestV180(0.8);
+                bool activeOn = flames != null && flames.Visibility == Visibility.Visible && win104.SmashBallFlamesTimerRunningForTestV180;
+
+                bool fiery = false;
+                int fieryCount = 0, leak = 0;
+                var bmp = flames != null ? flames.Source as BitmapSource : null;
+                if (bmp != null && bmp.PixelWidth == mw && bmp.PixelHeight == mh)
+                {
+                    var conv = new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
+                    int stride = mw * 4;
+                    byte[] px = new byte[stride * mh];
+                    conv.CopyPixels(px, stride, 0);
+                    for (int y = 0; y < mh; y++)
+                    {
+                        double cy = (y + 0.5) / mh;
+                        for (int x = 0; x < mw; x++)
+                        {
+                            int i = (y * mw + x) * 4;
+                            int b = px[i], g = px[i + 1], r = px[i + 2], a = px[i + 3];
+                            double cx = (x + 0.5) / mw;
+                            double dx = (cx - 0.5) / 0.5, dy = (cy - 0.5) / 0.5;
+                            bool inside = dx * dx + dy * dy <= 1.0;
+                            bool vgap = cx >= 50.0 / 236.0 && cx < 98.0 / 236.0;
+                            bool hgap = cy >= 134.0 / 223.0 && cy < 151.0 / 223.0;
+                            if ((!inside || vgap || hgap) && a != 0) leak++;
+                            if (a > 40 && r > 140 && r > g && g >= b) fieryCount++;
+                        }
+                    }
+                    fiery = fieryCount > 200 && leak == 0;
+                }
+
+                win104.SwitchPageForTest(false);
+                win104.UpdateLayout();
+                bool switchPageOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+
+                win104.SwitchPageForTest(true);
+                win104.SetLinkTextForTestV180("● Switch — connected (test)");
+                win104.UpdateLayout();
+                bool activeAgain = flames != null && flames.Visibility == Visibility.Visible && win104.SmashBallFlamesTimerRunningForTestV180;
+                win104.Hide();
+                bool hiddenOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+
+                bool ok104 = inTree && maskOk && inactiveOff && latchOn && latchStillOff && activeOn && fiery && switchPageOff && activeAgain && hiddenOff;
+                check("104. Smash ball flames animation (4-piece mask + heartbeat-only gating)", ok104,
+                    "tree=" + inTree + " mask=" + maskOk + " gapMax=" + gapMax + " outsideMax=" + outsideMax
+                    + " quads=" + qTL + qTR + qBL + qBR + " inactiveOff=" + inactiveOff + " latch=" + latchOn
+                    + " latchStillOff=" + latchStillOff + " activeOn=" + activeOn + " fiery=" + fiery
+                    + " fieryCount=" + fieryCount + " leak=" + leak + " switchOff=" + switchPageOff
+                    + " hiddenOff=" + hiddenOff);
+                try { win104.Close(); } catch { }
+            }
+            catch (Exception ex) { check("104. Smash ball flames animation (4-piece mask + heartbeat-only gating)", false, ex.ToString()); }
+
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v180.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
