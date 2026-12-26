@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.121
+
+- Clicking a placeholder thumbnail now shows the placeholder image in
+  the picture viewer instead of a blank image.
+- HUD / auto-updater / overlay mods use the same Smash-ball placeholder
+  as the other mods (no separate UI/Menu placeholder).
+
 ## What's new in v1.7.120
 
 - Double-clicking a gallery panel opens its details mod menu.

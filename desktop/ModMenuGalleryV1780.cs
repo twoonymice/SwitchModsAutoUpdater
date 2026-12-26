@@ -57,7 +57,7 @@ namespace SwitchAutoUpdater
         // no source the viewer shows the thumbnail image itself enlarged.
         internal static void OpenThumbGalleryV17108(Window owner, string title, Border thumb, string url)
         {
-            var preview = ModThumbnailsV161.ExtractImageSource(thumb);
+            var preview = ModThumbnailsV161.ExtractPreviewImageSourceV17121(thumb); // v1.7.121: placeholder shows in viewer, not blank
             if (string.IsNullOrEmpty(url))
             {
                 ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview, null);

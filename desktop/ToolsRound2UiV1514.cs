@@ -1038,6 +1038,12 @@ namespace SwitchAutoUpdater
                     double cur; scores.TryGetValue(label, out cur); scores[label] = cur + pts;
                 };
                 string name = " " + (modName ?? "").ToLowerInvariant().Replace('_', ' ').Replace('-', ' ') + " ";
+                // v1.7.121 (Eric): HUD / auto-updater / overlay mods keep
+                // the same Smash-ball placeholder as the others -- no
+                // UI/Menu (or other) replacement label for those.
+                if (name.Contains("auto updater") || name.Contains("autoupdater")
+                    || name.Contains("switchupdater") || name.Contains(" hud ")
+                    || name.Contains("overlay")) return "";
                 // Name signals (specific phrases only, so "Arena Ferox stage"
                 // etc. do not misfire on a single loose word).
                 if (name.Contains("arena background") || name.Contains("arena bg") || name.Contains("online arena")) add("Arena Background", 40);
@@ -1269,6 +1275,53 @@ namespace SwitchAutoUpdater
             }
             var direct = box.Child as Image;
             return direct != null ? direct.Source : null;
+        }
+
+        // v1.7.121 (Eric): placeholder thumbnails opened a blank viewer
+        // because the placeholder is a nested Viewbox/Canvas (Smash ball)
+        // or drawn vector (replacement/hammer), not a direct Image child.
+        // For the viewer, find the nested image if there is one, else
+        // render the placeholder element itself -- viewer shows the
+        // placeholder again, never blank.
+        public static ImageSource ExtractPreviewImageSourceV17121(Border box)
+        {
+            if (box == null) return null;
+            var direct = ExtractImageSource(box);
+            if (direct != null) return direct;
+            var nested = FindNestedImageV17121(box);
+            if (nested != null) return nested;
+            try
+            {
+                double w = box.ActualWidth > 0 ? box.ActualWidth : (box.Width > 0 ? box.Width : 104);
+                double h = box.ActualHeight > 0 ? box.ActualHeight : (box.Height > 0 ? box.Height : 104);
+                var child = box.Child as FrameworkElement;
+                if (child != null && child.ActualWidth <= 0)
+                {
+                    child.Measure(new Size(w, h));
+                    child.Arrange(new Rect(0, 0, w, h));
+                }
+                int pw = Math.Max(1, (int)Math.Round(w * 4));
+                int ph = Math.Max(1, (int)Math.Round(h * 4));
+                var rtb = new RenderTargetBitmap(pw, ph, 384, 384, PixelFormats.Pbgra32);
+                rtb.Render(box);
+                rtb.Freeze();
+                return rtb;
+            }
+            catch { return null; }
+        }
+
+        static ImageSource FindNestedImageV17121(DependencyObject root)
+        {
+            if (root == null) return null;
+            var img = root as Image;
+            if (img != null && img.Source != null) return img.Source;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var hit = FindNestedImageV17121(VisualTreeHelper.GetChild(root, i));
+                if (hit != null) return hit;
+            }
+            return null;
         }
 
         public static void AttachPreview(Border box, Window owner, string caption, Func<ImageSource> getSource = null, Func<string> getCaption = null, Action customOpen = null)
