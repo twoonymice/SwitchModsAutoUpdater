@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.95.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.95.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.96.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.96.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1796" || args[0] == "--selftest-v1796" || args[0] == "--test-v1795" || args[0] == "--selftest-v1795" || args[0] == "--test-v1794" || args[0] == "--selftest-v1794" || args[0] == "--test-v1793" || args[0] == "--selftest-v1793" || args[0] == "--test-v1792" || args[0] == "--selftest-v1792" || args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1795.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1796.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.95";
+        public const string AppVersion = "1.7.96";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1936,7 +1936,7 @@ namespace SwitchAutoUpdater
             // horizontal rows overflowed the star column and clipped on the right;
             // wrapping uses as many lines as necessary above the header lower bound.
             // No fixed heights, no MaxHeight clip, no MaxWidth/ellipsis caps.
-            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 4, 0) };   // v1.7.95: stretch further right, slight (4px) clearance before Credits column
+            var info = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 4, 0) };   // v1.7.96: stretch further right, slight (4px) clearance before Credits column
             var infoWrap = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch };   // v1.7.73
             infoWrapV1766 = infoWrap;
             hbText = MakeText("Smash heartbeat: …", 12, Amber);   // v1.5.14: unknown = orange until Smash is confirmed off hbText.Margin = new Thickness(0, 0, 16, 0);

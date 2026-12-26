@@ -899,6 +899,10 @@ namespace SwitchAutoUpdater
         // x 521..757, y 83..306 on the 1280x720 art — same bounds the header glow
         // traces), converted to grayscale and faded. No new asset/workflow entry
         // needed; falls back to the drawn vector ball if the art cannot load.
+        // v1.7.96 (Eric): the cross gaps (and dark background) are 100%
+        // transparent — dark pixels are alpha-keyed out — and the rest of the
+        // ball is 40% transparent (canvas Opacity 0.6). The art is cleanly
+        // bimodal (dark ~25-40, ball ~250), so the key ramp is narrow.
         static BitmapSource smashBallGreyV1794;
         static bool smashBallGreyTriedV1794;
         public static BitmapSource SmashBallGreyImageV1794()
@@ -910,9 +914,23 @@ namespace SwitchAutoUpdater
                 var bg = MainWindow.LoadEmbeddedImage("bg_smash_mods.jpg");
                 if (bg == null || bg.PixelWidth < 757 || bg.PixelHeight < 306) return null;
                 var crop = new CroppedBitmap(bg, new Int32Rect(521, 83, 236, 223));
-                var grey = new FormatConvertedBitmap(crop, PixelFormats.Gray8, null, 0);
-                grey.Freeze();
-                smashBallGreyV1794 = grey;
+                var bgra = new FormatConvertedBitmap(crop, PixelFormats.Bgra32, null, 0);
+                int w96 = bgra.PixelWidth, h96 = bgra.PixelHeight, stride96 = w96 * 4;
+                var px96 = new byte[stride96 * h96];
+                bgra.CopyPixels(px96, stride96, 0);
+                for (int i96 = 0; i96 < px96.Length; i96 += 4)
+                {
+                    int lum96 = (px96[i96] + px96[i96 + 1] + px96[i96 + 2]) / 3;
+                    byte g96 = (byte)lum96;
+                    px96[i96] = g96; px96[i96 + 1] = g96; px96[i96 + 2] = g96;
+                    // gaps/background (dark) -> alpha 0; ball -> alpha 255
+                    px96[i96 + 3] = lum96 <= 80 ? (byte)0
+                        : lum96 >= 120 ? (byte)255
+                        : (byte)((lum96 - 80) * 255 / 40);
+                }
+                var keyed = BitmapSource.Create(w96, h96, 96, 96, PixelFormats.Bgra32, null, px96, stride96);
+                keyed.Freeze();
+                smashBallGreyV1794 = keyed;
             }
             catch { smashBallGreyV1794 = null; }
             return smashBallGreyV1794;
@@ -947,7 +965,8 @@ namespace SwitchAutoUpdater
         static FrameworkElement PlaceholderSmashBallVectorV1785()
         {
             var grey = new SolidColorBrush(Color.FromArgb(0x8C, 0x9A, 0xA1, 0xB2));
-            var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderSmashBallV1785", Opacity = 0.75 };
+            // v1.7.96: gaps 100% transparent (no cross drawn), ball 40% transparent.
+            var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderSmashBallV1785", Opacity = 0.6 };
             var ball = new System.Windows.Shapes.Ellipse
             {
                 Width = 76, Height = 76,
@@ -956,18 +975,6 @@ namespace SwitchAutoUpdater
             };
             Canvas.SetLeft(ball, 12); Canvas.SetTop(ball, 12);
             canvas.Children.Add(ball);
-            // Cross lines clipped to the ball: vertical right of centre, horizontal above centre.
-            var clip = new EllipseGeometry(new Point(50, 50), 38, 38);
-            canvas.Children.Add(new System.Windows.Shapes.Line
-            {
-                X1 = 60, Y1 = 12, X2 = 60, Y2 = 88,
-                Stroke = grey, StrokeThickness = 7, Clip = clip
-            });
-            canvas.Children.Add(new System.Windows.Shapes.Line
-            {
-                X1 = 12, Y1 = 40, X2 = 88, Y2 = 40,
-                Stroke = grey, StrokeThickness = 7, Clip = clip
-            });
             return new Viewbox
             {
                 Child = canvas, Stretch = Stretch.Uniform,
