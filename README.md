@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.93
+
+- **Gallery view no longer stalls startup**: panels now build incrementally (first chunk immediately, the rest in the background between other work), description/thumbnail fetching is capped instead of firing for every mod at once, and **thumbnails load last, viewport-first** — only cards on screen fetch theirs, nearest first, with more loading lazily as you scroll.
+
 ## What's new in v1.7.92
 
 - **Auto-update restart-loop fixed**: if the exe swap was blocked (locked or not writable), the old version silently relaunched and auto-update retried on every launch. Now the downloaded exe's version is verified against the release before swapping, the swap retries longer and falls back to renaming the old exe out of the way (with an error log in %TEMP% if it still fails), and auto-update will not retry the same version more than once in 24 hours — it shows the update popup for a manual install instead.

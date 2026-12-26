@@ -172,6 +172,54 @@ namespace SwitchAutoUpdater
             new Dictionary<string, List<Border>>(StringComparer.OrdinalIgnoreCase);
         static readonly object RemoteThumbGateV1784 = new object();
 
+        // v1.7.93: gallery startup must not stall the app. Remote thumbnail /
+        // description fetches go through a capped queue (max 3 concurrent,
+        // short initial delay so scan/connect/UI work gets headroom first)
+        // instead of one unbounded Task.Run per card. Stale work (superseded
+        // rebuild) is dropped before it fetches.
+        internal const int GalleryFetchCapV1793 = 3;
+        static readonly Queue<KeyValuePair<Action, Func<bool>>> GalleryFetchQueueV1793 =
+            new Queue<KeyValuePair<Action, Func<bool>>>();
+        static readonly Queue<KeyValuePair<Action, Func<bool>>> GalleryFetchHighQueueV1793 =
+            new Queue<KeyValuePair<Action, Func<bool>>>();
+        static int galleryFetchActiveV1793, galleryFetchMaxV1793;
+        public static int GalleryFetchMaxForTestV1793 { get { lock (RemoteThumbGateV1784) return galleryFetchMaxV1793; } }
+        public static int GalleryFetchPendingForTestV1793 { get { lock (RemoteThumbGateV1784) return GalleryFetchQueueV1793.Count + GalleryFetchHighQueueV1793.Count + galleryFetchActiveV1793; } }
+        internal static void EnqueueGalleryFetchV1793(Action work, Func<bool> stillValid)
+        {
+            EnqueueGalleryFetchV1793(work, stillValid, false);
+        }
+        internal static void EnqueueGalleryFetchV1793(Action work, Func<bool> stillValid, bool highPriority)
+        {
+            if (work == null) return;
+            bool start;
+            lock (RemoteThumbGateV1784)
+            {
+                (highPriority ? GalleryFetchHighQueueV1793 : GalleryFetchQueueV1793)
+                    .Enqueue(new KeyValuePair<Action, Func<bool>>(work, stillValid));
+                start = galleryFetchActiveV1793 < GalleryFetchCapV1793;
+                if (start) galleryFetchActiveV1793++;
+            }
+            if (!start) return;
+            Task.Run(() =>
+            {
+                System.Threading.Thread.Sleep(250);   // headroom for startup ops
+                while (true)
+                {
+                    KeyValuePair<Action, Func<bool>> item;
+                    lock (RemoteThumbGateV1784)
+                    {
+                        if (GalleryFetchHighQueueV1793.Count == 0 && GalleryFetchQueueV1793.Count == 0) { galleryFetchActiveV1793--; return; }
+                        item = GalleryFetchHighQueueV1793.Count > 0
+                            ? GalleryFetchHighQueueV1793.Dequeue() : GalleryFetchQueueV1793.Dequeue();
+                        int running = galleryFetchActiveV1793;
+                        if (running > galleryFetchMaxV1793) galleryFetchMaxV1793 = running;
+                    }
+                    try { if (item.Value == null || item.Value()) item.Key(); } catch { }
+                }
+            });
+        }
+
         internal static bool SetThumbImageV1784(Border thumb, BitmapSource bmp)
         {
             if (thumb == null || bmp == null) return false;
@@ -192,6 +240,10 @@ namespace SwitchAutoUpdater
         }
 
         internal static bool EnsureRemoteThumbV1784(Border thumb, string url)
+        {
+            return EnsureRemoteThumbV1793(thumb, url, null);
+        }
+        internal static bool EnsureRemoteThumbV1793(Border thumb, string url, Func<bool> stillValid)
         {
             if (thumb == null || string.IsNullOrEmpty(url)) return false;
             if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return false;   // local thumb already
@@ -216,7 +268,7 @@ namespace SwitchAutoUpdater
             }
             if (cached != null) { SetThumbImageV1784(thumb, cached); return true; }
             string srcUrl = url;
-            Task.Run(() =>
+            EnqueueGalleryFetchV1793(() =>
             {
                 BitmapSource bmp = null;
                 try
@@ -258,7 +310,7 @@ namespace SwitchAutoUpdater
                     var target = t; var image = bmp;
                     try { target.Dispatcher.BeginInvoke(new Action(() => SetThumbImageV1784(target, image))); } catch { }
                 }
-            });
+            }, stillValid, true);
             return true;
         }
 
@@ -464,6 +516,84 @@ namespace SwitchAutoUpdater
         WrapPanel galleryPanelV1780;
         UIElement tableHostV1780;
         int galleryRefreshSeqV1780;
+        // v1.7.93: incremental panel building. First chunk builds inline so
+        // something shows immediately; the rest build in small chunks at
+        // Dispatcher Background priority, yielding to input/scan/connect
+        // work between chunks. A newer refresh bumps the sequence and the
+        // stale chunk chain cancels itself.
+        internal const int GalleryChunkSizeV1793 = 12;
+        List<ComponentRow> galleryPendingRowsV1793;
+        int galleryPendingIndexV1793;
+        string galleryPendingSectionV1793;
+        public int GalleryPendingForTestV1793
+        {
+            get { return galleryPendingRowsV1793 == null ? 0 : Math.Max(0, galleryPendingRowsV1793.Count - galleryPendingIndexV1793); }
+        }
+        public void PumpGalleryForTestV1793()
+        {
+            int seq = galleryRefreshSeqV1780;
+            while (GalleryPendingForTestV1793 > 0) BuildGalleryChunkV1793(seq);
+        }
+        // v1.7.93 (Eric): thumbnails load LAST, viewport-first. Remote
+        // thumbnail fetches are not queued when a card builds; they wait
+        // until the card is actually on screen (or near it), then queue
+        // ahead of description fetches, nearest-to-viewport first. Scrolling
+        // lazily queues newly-visible cards. Off-screen cards never fetch.
+        class PendingThumbV1793 { public Border Thumb; public Border Card; public string Url; public int Seq; }
+        readonly List<PendingThumbV1793> pendingThumbsV1793 = new List<PendingThumbV1793>();
+        public int PendingThumbsForTestV1793 { get { return pendingThumbsV1793.Count; } }
+        void RegisterPendingThumbV1793(Border thumb, Border card, string url, int seq)
+        {
+            if (thumb == null || string.IsNullOrEmpty(url)) return;
+            if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return;
+            pendingThumbsV1793.Add(new PendingThumbV1793 { Thumb = thumb, Card = card, Url = url, Seq = seq });
+            ScheduleVisibleThumbsV1793();
+        }
+        void ScheduleVisibleThumbsV1793()
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(ProcessVisibleThumbsV1793));
+            }
+            catch { }
+        }
+        internal void ProcessVisibleThumbsV1793()
+        {
+            if (galleryHostV1780 == null || pendingThumbsV1793.Count == 0) return;
+            double vh = galleryHostV1780.ActualHeight, vw = galleryHostV1780.ActualWidth;
+            var ready = new List<KeyValuePair<double, PendingThumbV1793>>();
+            for (int i = pendingThumbsV1793.Count - 1; i >= 0; i--)
+            {
+                var pt = pendingThumbsV1793[i];
+                if (pt.Seq != galleryRefreshSeqV1780 || !galleryModeV1780)
+                {
+                    pendingThumbsV1793.RemoveAt(i);   // stale rebuild
+                    continue;
+                }
+                double dist = 0;
+                bool visible = vh <= 0 || vw <= 0;   // no layout yet: don't starve
+                if (!visible)
+                {
+                    try
+                    {
+                        var r = pt.Card.TransformToAncestor(galleryHostV1780)
+                            .TransformBounds(new Rect(0, 0, pt.Card.ActualWidth, pt.Card.ActualHeight));
+                        visible = r.Bottom >= -220 && r.Top <= vh + 220 && r.Right >= -60 && r.Left <= vw + 60;
+                        dist = Math.Abs((r.Top + r.Bottom) / 2 - vh / 2);
+                    }
+                    catch { visible = false; }   // not in visual tree yet; retry on scroll/layout
+                }
+                if (visible) { ready.Add(new KeyValuePair<double, PendingThumbV1793>(dist, pt)); pendingThumbsV1793.RemoveAt(i); }
+            }
+            ready.Sort((a, b) => a.Key.CompareTo(b.Key));   // viewport-centre first
+            foreach (var kv in ready)
+            {
+                var pt = kv.Value; int seq = pt.Seq;
+                EnsureRemoteThumbV1793(pt.Thumb, pt.Url,
+                    () => seq == galleryRefreshSeqV1780 && galleryModeV1780);
+            }
+        }
         System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
         // v1.7.89: rows stream in one by one during a scan; rebuild gallery
         // panels at most ~3x/sec instead of per row (cards build thumbnails).
@@ -530,6 +660,8 @@ namespace SwitchAutoUpdater
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Visibility = Visibility.Collapsed, Tag = "GalleryHostV1780"
             };
+            galleryHostV1780.ScrollChanged += (s, e) => ProcessVisibleThumbsV1793();
+            galleryHostV1780.SizeChanged += (s, e) => ScheduleVisibleThumbsV1793();
             return galleryHostV1780;
         }
 
@@ -561,6 +693,7 @@ namespace SwitchAutoUpdater
         {
             if (!galleryModeV1780 || galleryPanelV1780 == null) return;
             int seq = ++galleryRefreshSeqV1780;
+            pendingThumbsV1793.Clear();
             galleryPanelV1780.Children.Clear();
             var rows = new List<ComponentRow>();
             try
@@ -583,21 +716,50 @@ namespace SwitchAutoUpdater
                 galleryPanelV1780.Children.Add(emptyTxtV1787);
                 return;
             }
-            string lastSection = null;
-            foreach (var r in rows)
+            galleryPendingRowsV1793 = rows;
+            galleryPendingIndexV1793 = 0;
+            galleryPendingSectionV1793 = null;
+            BuildGalleryChunkV1793(seq);   // first chunk now, rest in background
+            ScheduleGalleryChunkV1793(seq);
+        }
+
+        void ScheduleGalleryChunkV1793(int seq)
+        {
+            if (galleryPendingRowsV1793 == null || galleryPendingIndexV1793 >= galleryPendingRowsV1793.Count) return;
+            try
             {
-                if (r.Section != lastSection)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                 {
-                    lastSection = r.Section;
-                    var hdr = TxtV1780(lastSection ?? "", 13, Brushes.White, true);
+                    if (seq != galleryRefreshSeqV1780 || !galleryModeV1780) return;   // stale rebuild cancelled
+                    BuildGalleryChunkV1793(seq);
+                    ScheduleGalleryChunkV1793(seq);
+                }));
+            }
+            catch { }
+        }
+
+        void BuildGalleryChunkV1793(int seq)
+        {
+            if (seq != galleryRefreshSeqV1780 || galleryPanelV1780 == null || galleryPendingRowsV1793 == null) return;
+            int built = 0;
+            while (galleryPendingIndexV1793 < galleryPendingRowsV1793.Count && built < GalleryChunkSizeV1793)
+            {
+                var r = galleryPendingRowsV1793[galleryPendingIndexV1793++];
+                if (r.Section != galleryPendingSectionV1793)
+                {
+                    galleryPendingSectionV1793 = r.Section;
+                    var hdr = TxtV1780(galleryPendingSectionV1793 ?? "", 13, Brushes.White, true);
                     hdr.Margin = new Thickness(6, 10, 0, 4);
                     hdr.Tag = "GallerySectionV1780";
-                    // Full-width-ish header inside the wrap: wide fixed width forces its own line.
                     var hdrHost = new Border { Width = 4000, Child = hdr };
                     galleryPanelV1780.Children.Add(hdrHost);
                 }
                 galleryPanelV1780.Children.Add(BuildGalleryCardV1780(r, seq));
+                built++;
             }
+            if (galleryPendingIndexV1793 >= galleryPendingRowsV1793.Count)
+                galleryPendingRowsV1793 = null;
+            ScheduleVisibleThumbsV1793();
         }
 
         Border BuildGalleryCardV1780(ComponentRow r, int seq)
@@ -642,7 +804,7 @@ namespace SwitchAutoUpdater
             thumb.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(thumb, Dock.Left);
             info.Children.Add(thumb);
-            EnsureRemoteThumbV1784(thumb, url);   // v1.7.84: lazy source thumbnail when no local preview
+            RegisterPendingThumbV1793(thumb, card, url, seq);   // v1.7.93: viewport-first, loads last
 
             var text = new StackPanel { Margin = new Thickness(8, 0, 30, 0) };   // v1.7.84: room for top-right menu button
             var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), 13.5, Brushes.White, true);
@@ -696,20 +858,21 @@ namespace SwitchAutoUpdater
             if (url.Length > 0 && EssentialsDetailsFetcherV171.Cached(url) == null
                 && (rr.GbInfoToml == null || string.IsNullOrEmpty(rr.GbInfoToml.Description)))
             {
-                Task.Run(() =>
+                string descUrl = url; int descSeq = seq;
+                EnqueueGalleryFetchV1793(() =>
                 {
-                    var d = EssentialsDetailsFetcherV171.Fetch(url);
+                    var d = EssentialsDetailsFetcherV171.Fetch(descUrl);
                     if (d == null || string.IsNullOrEmpty(d.Description)) return;
                     try
                     {
                         Dispatcher.BeginInvoke(new Action(() =>
                         {
-                            if (seq == galleryRefreshSeqV1780 && galleryModeV1780)
+                            if (descSeq == galleryRefreshSeqV1780 && galleryModeV1780)
                                 desc.Text = TrimDescV1780(d.Description);
                         }));
                     }
                     catch { }
-                });
+                }, () => descSeq == galleryRefreshSeqV1780 && galleryModeV1780);
             }
             return card;
         }
