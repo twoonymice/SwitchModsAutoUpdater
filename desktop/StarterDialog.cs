@@ -38,6 +38,11 @@ namespace SwitchAutoUpdater
         ComboBox driveBox;
         TextBlock status, targetInfo, scanIndicator, driveHint;
         Border sdNoticeBanner; TextBlock sdNoticeText; string sdNotice = "";   // v1.7.69
+        Button sdNoticeConfirmBtn; bool sdNoticeMarked;   // v1.7.76
+        CheckBox checkAllRecommended, checkAllOptional;   // v1.7.76
+        public const string SdConfirmSentenceV1776 = "Please make sure this is your Switch's SD card.";
+        public const string SdConfirmButtonTextV1776 = "This is my Switch's SD card";
+        public const string SdMarkedTextV1776 = "Marked as Switch SD card";
         readonly List<string> rowActions = new List<string>();   // v1.7.69 test record
         ProgressBar scanSpinner;
         CheckBox hekateIniBox;
@@ -87,7 +92,7 @@ namespace SwitchAutoUpdater
             var root = new StackPanel { Margin = new Thickness(18) };
             scroll.Content = root;
             root.Children.Add(new TextBlock { Text = smash ? "Smasher Essentials Kit" : "Starter Essentials Kit", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Fg });
-            root.Children.Add(new TextBlock { Text = "For a brand-new, stock, or partially modded Switch SD card. The target is scanned automatically and only the missing Recommended essentials are pre-checked; Optional items start unchecked. Existing personal configs are never overwritten, and existing files are backed up automatically before being replaced.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
+            root.Children.Add(new TextBlock { Text = "For a brand-new, stock, or partially modded Switch SD card. The target is scanned automatically and all Recommended essentials are checked by default (already-installed ones reinstall if left checked); Optional items start unchecked. Existing personal configs are never overwritten, and existing files are backed up automatically before being replaced.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
 
             // ---- 1. Target: exactly two options ----
             var tp = new StackPanel();
@@ -103,8 +108,14 @@ namespace SwitchAutoUpdater
             drivePickPanel.Children.Add(driveHint); drivePickPanel.Children.Add(driveBox);
             tp.Children.Add(drivePickPanel);
             // v1.7.69: warn when a detected SD card is not the app's current connection SD.
+            // v1.7.76: + confirm sentence and blue button collapsing to a green marked message.
             sdNoticeText = new TextBlock { Foreground = Amber, FontSize = 12, TextWrapping = TextWrapping.Wrap };
-            sdNoticeBanner = new Border { Background = new SolidColorBrush(Color.FromRgb(0x33, 0x2A, 0x14)), BorderBrush = Amber, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, Child = sdNoticeText, Tag = "KitSdNoticeV1769" };
+            sdNoticeConfirmBtn = new Button { Content = SdConfirmButtonTextV1776, Background = Accent, Foreground = Brushes.White, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Cursor = System.Windows.Input.Cursors.Hand, Tag = "KitSdConfirmV1776" };
+            sdNoticeConfirmBtn.Click += (s2, e2) => MarkSdNoticeConfirmedV1776();
+            var sdNoticePanel = new StackPanel();
+            sdNoticePanel.Children.Add(sdNoticeText);
+            sdNoticePanel.Children.Add(sdNoticeConfirmBtn);
+            sdNoticeBanner = new Border { Background = new SolidColorBrush(Color.FromRgb(0x33, 0x2A, 0x14)), BorderBrush = Amber, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, Child = sdNoticePanel, Tag = "KitSdNoticeV1769" };
             tp.Children.Add(sdNoticeBanner);
 
             rbFolder = new RadioButton { Content = LocalFolderLabel, Foreground = Fg, GroupName = "startertarget", IsChecked = true, Margin = new Thickness(0, 4, 0, 2), Tag = "StarterTargetFolderV1610" };
@@ -231,12 +242,7 @@ namespace SwitchAutoUpdater
                     currentConn = conn;
                     mountedConn = null;
                     mountedCandidates = conn == null ? mounted : new List<string>();
-                    sdNotice = KitSdNoticeV1769.Evaluate(conn == null ? "" : conn.Kind, conn == null ? "" : conn.Root, conn == null ? "" : conn.Describe, mounted);
-                    if (sdNoticeBanner != null)
-                    {
-                        sdNoticeText.Text = sdNotice;
-                        sdNoticeBanner.Visibility = sdNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    }
+                    ShowSdNoticeV1776(KitSdNoticeV1769.Evaluate(conn == null ? "" : conn.Kind, conn == null ? "" : conn.Root, conn == null ? "" : conn.Describe, mounted));
                     if (sdNotice.Length > 0 && log != null) log((smash ? "Smasher" : "Starter") + " Essentials Kit: " + sdNotice);
                     connectionResolved = true;
                     if (conn == null && mounted.Count > 0)
@@ -262,6 +268,44 @@ namespace SwitchAutoUpdater
                 }));
             });
             th.IsBackground = true; th.Start();
+        }
+
+        // v1.7.76: SD-mismatch warning + user confirmation collapsing to green.
+        void ShowSdNoticeV1776(string notice)
+        {
+            notice = notice ?? "";
+            if (notice != sdNotice) sdNoticeMarked = false;
+            sdNotice = notice;
+            if (sdNoticeBanner == null) return;
+            if (sdNotice.Length == 0) { sdNoticeBanner.Visibility = Visibility.Collapsed; return; }
+            sdNoticeBanner.Visibility = Visibility.Visible;
+            if (sdNoticeMarked) ApplySdMarkedV1776();
+            else
+            {
+                sdNoticeBanner.Background = new SolidColorBrush(Color.FromRgb(0x33, 0x2A, 0x14));
+                sdNoticeBanner.BorderBrush = Amber;
+                sdNoticeText.Foreground = Amber;
+                sdNoticeText.Text = sdNotice + " " + SdConfirmSentenceV1776;
+                sdNoticeConfirmBtn.Visibility = Visibility.Visible;
+            }
+        }
+
+        void ApplySdMarkedV1776()
+        {
+            sdNoticeBanner.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x3A, 0x2C));
+            sdNoticeBanner.BorderBrush = Green;
+            sdNoticeText.Foreground = Green;
+            sdNoticeText.Text = "\u2713 " + SdMarkedTextV1776;
+            sdNoticeConfirmBtn.Visibility = Visibility.Collapsed;
+            sdNoticeBanner.Visibility = Visibility.Visible;
+        }
+
+        void MarkSdNoticeConfirmedV1776()
+        {
+            if (sdNotice.Length == 0) return;
+            sdNoticeMarked = true;
+            ApplySdMarkedV1776();
+            if (log != null) log((smash ? "Smasher" : "Starter") + " Essentials Kit: user confirmed " + SdMarkedTextV1776 + ".");
         }
 
         void ApplyMountedPick()
@@ -394,7 +438,7 @@ namespace SwitchAutoUpdater
                     preflightPanel.Children.Clear();
                     preflightPanel.Children.Add(Preflight.Render(pf));
                     int missing = items.Count(x => !x.Installed && x.Core);
-                    status.Text = missing == 0 ? "All Recommended Starter Essentials are already installed on this target. Tick any item to reinstall it." : missing + " Recommended essential(s) missing and pre-checked. Untick anything you don't want, or tick Optional items to add them.";
+                    status.Text = missing == 0 ? "All Recommended Starter Essentials are already installed on this target and checked by default. Untick any you don't want to reinstall." : missing + " Recommended essential(s) missing. All Recommended items are checked by default; untick anything you don't want, or tick Optional items to add them.";
                     installBtn.IsEnabled = !pf.Blocked;
                 }));
             });
@@ -415,6 +459,7 @@ namespace SwitchAutoUpdater
         void RenderChecklist(List<StarterEssential> items)
         {
             listPanel.Children.Clear(); checks.Clear(); sectionHeaders.Clear(); rowBadges.Clear(); rowActions.Clear();
+            checkAllRecommended = null; checkAllOptional = null;   // v1.7.76
             string prefix = smash ? "Smash " : "";
             bool coreHeader = false, optHeader = false;
             foreach (var e in items.OrderByDescending(x => x.Core))
@@ -422,18 +467,21 @@ namespace SwitchAutoUpdater
                 if (e.Core && !coreHeader)
                 {
                     coreHeader = true;
-                    string h = "Recommended — Core " + prefix + "Essentials (pre-checked when missing)";
+                    string h = "Recommended — Core " + prefix + "Essentials (all checked by default)";
                     sectionHeaders.Add(h);
-                    listPanel.Children.Add(new TextBlock { Text = h, FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 2, 0, 2), Tag = "StarterSectionRecommendedV1610" });
+                    listPanel.Children.Add(SectionHeaderV1776(true, h, "StarterSectionRecommendedV1610"));
                 }
                 if (!e.Core && !optHeader)
                 {
                     optHeader = true;
                     string h = "Optional — " + prefix + "Add-ons (unchecked — tick any you want)";
                     sectionHeaders.Add(h);
-                    listPanel.Children.Add(new TextBlock { Text = h, FontWeight = FontWeights.Bold, Foreground = Accent, Margin = new Thickness(0, 8, 0, 2), Tag = "StarterSectionOptionalV1610" });
+                    listPanel.Children.Add(SectionHeaderV1776(false, h, "StarterSectionOptionalV1610"));
                 }
-                var cb = new CheckBox { IsChecked = e.PreChecked && (e.Id != "switchupdater-ovl" || OverlayInstallOptionV1511.Include), Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center, Tag = "StarterItemV1610:" + e.Id };
+                // v1.7.76: default = all Recommended checked (installed ones reinstall), Optional unchecked.
+                var cb = new CheckBox { IsChecked = e.Core && (e.Id != "switchupdater-ovl" || OverlayInstallOptionV1511.Include), Foreground = Fg, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center, Tag = "StarterItemV1610:" + e.Id };
+                cb.Checked += (s2, e2) => UpdateCheckAllStatesV1776();
+                cb.Unchecked += (s2, e2) => UpdateCheckAllStatesV1776();
                 var row = new DockPanel();
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb);
                 var badge = Badge(e.Core);
@@ -464,6 +512,42 @@ namespace SwitchAutoUpdater
                     listPanel.Children.Add(new TextBlock { Text = e.ManualNote, Foreground = Muted, FontSize = 11, Margin = new Thickness(22, 0, 0, 2), TextWrapping = TextWrapping.Wrap });
                 checks.Add(new KeyValuePair<CheckBox, StarterEssential>(cb, e));
             }
+            UpdateCheckAllStatesV1776();   // v1.7.76
+        }
+
+        // v1.7.76: per-category Check All (Recommended + Optional, both kits share this dialog).
+        DockPanel SectionHeaderV1776(bool core, string text, string tag)
+        {
+            var header = new DockPanel { Margin = new Thickness(0, core ? 2 : 8, 0, 2) };
+            var all = new CheckBox { Content = "Check All", IsThreeState = true, Foreground = Fg, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Tag = core ? "StarterCheckAllRecommendedV1776" : "StarterCheckAllOptionalV1776" };
+            all.Click += (s, e) =>
+            {
+                var inCat = checks.Where(c => c.Value.Core == core).ToList();
+                bool target = !inCat.All(c => c.Key.IsChecked == true);
+                foreach (var c in inCat) c.Key.IsChecked = target;
+                UpdateCheckAllStatesV1776();
+            };
+            if (core) checkAllRecommended = all; else checkAllOptional = all;
+            DockPanel.SetDock(all, Dock.Right);
+            header.Children.Add(all);
+            header.Children.Add(new TextBlock { Text = text, FontWeight = FontWeights.Bold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Tag = tag });
+            return header;
+        }
+
+        void UpdateCheckAllStatesV1776()
+        {
+            UpdateOneCheckAllV1776(checkAllRecommended, true);
+            UpdateOneCheckAllV1776(checkAllOptional, false);
+        }
+
+        void UpdateOneCheckAllV1776(CheckBox all, bool core)
+        {
+            if (all == null) return;
+            var inCat = checks.Where(c => c.Value.Core == core).ToList();
+            if (inCat.Count == 0) { all.IsChecked = false; all.IsEnabled = false; return; }
+            all.IsEnabled = true;
+            int n = inCat.Count(c => c.Key.IsChecked == true);
+            all.IsChecked = n == 0 ? (bool?)false : (n == inCat.Count ? (bool?)true : null);
         }
 
         // v1.6.10: the install plan is exactly the set of checked items.
@@ -495,6 +579,13 @@ namespace SwitchAutoUpdater
         public string SdNoticeForTestV1769 { get { return sdNotice; } }
         public bool SdNoticeVisibleForTestV1769 { get { return sdNoticeBanner != null && sdNoticeBanner.Visibility == Visibility.Visible; } }
         public List<string> RowActionsForTestV1769 { get { return new List<string>(rowActions); } }
+        public CheckBox CheckAllRecommendedForTestV1776 { get { return checkAllRecommended; } }
+        public CheckBox CheckAllOptionalForTestV1776 { get { return checkAllOptional; } }
+        public Button SdNoticeConfirmButtonForTestV1776 { get { return sdNoticeConfirmBtn; } }
+        public bool SdNoticeMarkedForTestV1776 { get { return sdNoticeMarked; } }
+        public string SdNoticeTextForTestV1776 { get { return sdNoticeText == null ? "" : sdNoticeText.Text; } }
+        public void ShowSdNoticeForTestV1776(string notice) { ShowSdNoticeV1776(notice); }
+        public void RenderChecklistForTestV1776(List<StarterEssential> items) { RenderChecklist(items); }
         public void RescanForTestV1610() { DetectConnectionAsync(true); }
         static Button FindButton(DependencyObject d, string text)
         {

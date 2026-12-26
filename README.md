@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.76
+
+- Starter and Smasher Essentials kits: each category (Recommended and Optional) now has a **Check All** option, and all Recommended items are checked by default.
+- The kit SD-card mismatch warning now asks you to make sure it is your Switch's SD card, with a blue **"This is my Switch's SD card"** button that collapses it to a green "Marked as Switch SD card" message.
+
 ## What's new in v1.7.75
 
 - Smash Ball glow shifted slightly right again, with a more faded/fuzzier outer edge (larger blur, slightly lower opacity); inner edge still traces the ball.
