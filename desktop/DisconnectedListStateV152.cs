@@ -43,6 +43,17 @@ namespace SwitchAutoUpdater
             scanLoading = loading;
             UpdateDisconnectedListUiV152();
         }
+        // v1.7.89 test seam: rows land exactly like scan completion does
+        // (allRows replaced, live view synced, scanned, loading cleared,
+        // empty-state UI refreshed) without a real Switch/scan.
+        public void SimulateScanRowsLandedForTestV1789(List<ComponentRow> rows)
+        {
+            allRows.Clear(); if (rows != null) allRows.AddRange(rows);
+            SyncLiveView();
+            if (activePage == AppPage.Smash) smashScanned = true; else switchScanned = true;
+            scanLoading = false;
+            UpdateDisconnectedListUiV152();
+        }
         internal string EmptyListStateV1787()
         {
             if (isSwitchDisconnectedV152) return "disconnected";
@@ -297,7 +308,14 @@ namespace SwitchAutoUpdater
             // mode, rebuild panels so no stale "No mods to show." remains.
             if (tableHostV1780 != null) tableHostV1780.Visibility = (show || !galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
             if (galleryHostV1780 != null) galleryHostV1780.Visibility = (!show && galleryModeV1780) ? Visibility.Visible : Visibility.Collapsed;
-            if (wasShowingV1787 && !show && galleryModeV1780) RefreshGalleryV1780();
+            // v1.7.89: refresh whenever gallery is the visible host, not only
+            // on the overlay->hidden transition. At launch with persisted
+            // gallery, ExitDisconnected fires while rows are still 0 (that
+            // consumed the transition and painted "Loading mods..."), then
+            // scan rows land via SyncLiveView/RefreshRowFilterIfActive --
+            // neither rebuilt the gallery, so it stayed empty forever even
+            // though the table had every mod.
+            if (!show && galleryModeV1780) RefreshGalleryV1780();
             if (show)
             {
                 // v1.7.46: connected-but-no-mods empty state is separate from disconnected state.

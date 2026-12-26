@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.89
+
+- **Lists loading fixed in gallery view**: with gallery view left on, launching and connecting left the list stuck on "Loading mods…" / "No mods to show." even though the scan found everything — the gallery panels were never rebuilt when scan results landed. They now populate as mods stream in and when the scan finishes; toggling between gallery and table keeps both in sync.
+
 ## What's new in v1.7.88
 
 - Gallery view toggle: the **4-squares icon is now centered** (it was shifted down and to the right) and about **20% smaller**.

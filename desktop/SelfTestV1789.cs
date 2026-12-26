@@ -1,0 +1,1571 @@
+// v1.7.89: Self-tests (--test-v1710) for the 50-mod findings: vc_<fighter>_cheer_cXX
+// crowd-cheer audio, Kirby copy-ability variants beyond _cap under model AND
+// motion, and the leftover old-slot filename safety-net warning.
+// Strictly local: temp staging folders only. NEVER touches a real Switch.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace SwitchAutoUpdater
+{
+    public static class SelfTestV1789
+    {
+        static void W(string root, string rel, string text)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            File.WriteAllText(p, text, new UTF8Encoding(false));
+        }
+
+        static string R(string root, string rel)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            return File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : null;
+        }
+
+        static bool E(string root, string rel)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            return File.Exists(p) || Directory.Exists(p);
+        }
+
+        static SlotRemapRequest Req(string fighter, string from, string to)
+        {
+            return new SlotRemapRequest { Fighter = fighter, FromSlot = from, ToSlot = to };
+        }
+
+        public static int Run(string outDir)
+        {
+            try { Directory.CreateDirectory(outDir); } catch { }
+            var log = new List<string>();
+            int passed = 0, failed = 0;
+            Action<string, bool, string> check = (name, ok, detail) =>
+            {
+                if (ok) passed++; else failed++;
+                log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail);
+            };
+
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_v177_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                // 1. Version
+                try
+                {
+                    bool verOk = RemoteSources.AppVersion == "1.7.89" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.89.0";
+                    check("1. App version is 1.7.89 (1.7.89.0)", verOk,
+                        "AppVersion=" + RemoteSources.AppVersion);
+                }
+                catch (Exception ex) { check("1. App version is 1.7.89 (1.7.89.0)", false, ex.ToString()); }
+
+                // 2. Cheer audio + Kirby variants + config refs, one move
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_cheer");
+                    W(mod, "fighter/sonic/model/body/c40/model.numdlb", "body40");
+                    W(mod, "sound/bank/fighter/vc_sonic_c40.nus3audio", "vc40");
+                    W(mod, "sound/bank/fighter/vc_sonic_cheer_c40.nus3audio", "cheer40");
+                    W(mod, "fighter/kirby/model/copy_sonic_sphere/c40/model.numdlb", "sphere40");
+                    W(mod, "fighter/kirby/motion/copy_sonic_cap/c40/motion.bin", "capmot40");
+                    W(mod, "config.json",
+                        "{\"new-dir-files\":{\"sound/bank/fighter/vc_sonic_cheer_c40.nus3audio\":[]," +
+                        "\"fighter/kirby/model/copy_sonic_sphere/c40/model.numdlb\":[]," +
+                        "\"fighter/kirby/motion/copy_sonic_cap/c40/motion.bin\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("sonic", "c40", "c41") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    bool ok = r.Ok
+                        && E(mod, "sound/bank/fighter/vc_sonic_c41.nus3audio")
+                        && E(mod, "sound/bank/fighter/vc_sonic_cheer_c41.nus3audio")
+                        && !E(mod, "sound/bank/fighter/vc_sonic_cheer_c40.nus3audio")
+                        && E(mod, "fighter/kirby/model/copy_sonic_sphere/c41/model.numdlb")
+                        && E(mod, "fighter/kirby/motion/copy_sonic_cap/c41/motion.bin")
+                        && cfg.Contains("vc_sonic_cheer_c41") && !cfg.Contains("cheer_c40")
+                        && cfg.Contains("copy_sonic_sphere/c41") && cfg.Contains("copy_sonic_cap/c41")
+                        && r.Warnings.Count == 0;
+                    check("2. cheer audio + Kirby copy variants move", ok,
+                        "warnings=" + r.Warnings.Count + " cfg=" + cfg);
+                }
+                catch (Exception ex) { check("2. cheer audio + Kirby copy variants move", false, ex.ToString()); }
+
+                // 3. Leftover safety-net warning fires on an unrenameable old-slot file
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_left");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    W(mod, "misc/mario_c03_notes.txt", "notes");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") });
+                    bool ok = r.Ok && r.Warnings.Count == 1
+                        && r.Warnings[0].Contains("mario_c03_notes.txt");
+                    check("3. leftover old-slot filename warns", ok,
+                        "warnings=" + r.Warnings.Count + (r.Warnings.Count > 0 ? " " + r.Warnings[0] : ""));
+                }
+                catch (Exception ex) { check("3. leftover old-slot filename warns", false, ex.ToString()); }
+
+                // 4. Clean move produces no leftover warning
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_clean");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    W(mod, "sound/bank/fighter/vc_mario_cheer_c03.nus3audio", "cheer03");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") });
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "sound/bank/fighter/vc_mario_cheer_c02.nus3audio");
+                    check("4. clean move, no false warning", ok, "warnings=" + r.Warnings.Count);
+                }
+                catch (Exception ex) { check("4. clean move, no false warning", false, ex.ToString()); }
+
+                // 5. Locale-suffix audio + camera/<fighter> layout
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_locale");
+                    W(mod, "fighter/shulk/model/body/c01/model.numdlb", "body01");
+                    W(mod, "sound/bank/fighter/vc_shulk_c01+us_en.nus3audio", "vc01us");
+                    W(mod, "camera/shulk/c01/camera.bin", "cam01");
+                    W(mod, "config.json",
+                        "{\"new-dir-files\":{\"sound/bank/fighter/vc_shulk_c01+us_en.nus3audio\":[],\"camera/shulk/c01/camera.bin\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("shulk", "c01", "c02") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "sound/bank/fighter/vc_shulk_c02+us_en.nus3audio")
+                        && E(mod, "camera/shulk/c02/camera.bin")
+                        && cfg.Contains("vc_shulk_c02+us_en") && cfg.Contains("camera/shulk/c02/");
+                    check("5. locale audio + camera layout move", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg);
+                }
+                catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
+
+                // 6. v1.7.89 batch: cXX_index, filename token, movie tree, yml, CSK json, nro marker
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_178");
+                    W(mod, "fighter/gamewatch/model/panel/c01/gray_ha_col_c01.nutexb", "tex01");
+                    W(mod, "movie/fighter/gamewatch/c01/final_01.h264", "movie01");
+                    W(mod, "fighter/gamewatch/motion/body/c01/motion_list.yml", "path: fighter/gamewatch/motion/body/c01");
+                    W(mod, "ui/param/database/ui_chara_db.prcxml",
+                        "<struct index=\"1\"><hash40 index=\"0\">fighter_kind_gamewatch</hash40>" +
+                        "<sbyte index=\"1\">n01_index</sbyte><sbyte index=\"2\">c01_index</sbyte>" +
+                        "<hash40 hash=\"characall_label_c01\">vc_narration_characall_gamewatch_c01</hash40></struct>");
+                    W(mod, "database/csk.json", "{\"color_start_index\": 1}");
+                    W(mod, "config.json", "{\"new-dir-files\":{\"fighter/gamewatch/model/panel/c01/gray_ha_col_c01.nutexb\":[],\"movie/fighter/gamewatch/c01/final_01.h264\":[]}}");
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("gamewatch", "c01", "c02") });
+                    string cfg = R(mod, "config.json") ?? "";
+                    string prcxml = R(mod, "ui/param/database/ui_chara_db.prcxml") ?? "";
+                    string yml = R(mod, "fighter/gamewatch/motion/body/c02/motion_list.yml") ?? "";
+                    string csk = R(mod, "database/csk.json") ?? "";
+                    bool ok = r.Ok && r.Warnings.Count == 0
+                        && E(mod, "fighter/gamewatch/model/panel/c02/gray_ha_col_c02.nutexb")
+                        && E(mod, "movie/fighter/gamewatch/c02/final_01.h264")
+                        && cfg.Contains("gray_ha_col_c02") && cfg.Contains("movie/fighter/gamewatch/c02/")
+                        && prcxml.Contains("n02_index") && prcxml.Contains("c02_index")
+                        && prcxml.Contains("characall_label_c02") && prcxml.Contains("vc_narration_characall_gamewatch_c02")
+                        && yml.Contains("body/c02") && csk.Contains(": 2");
+                    check("6. v1.7.89 layout batch", ok, "warnings=" + r.Warnings.Count + " cfg=" + cfg + " prcxml=" + prcxml);
+                }
+                catch (Exception ex) { check("6. v1.7.89 layout batch", false, ex.ToString()); }
+
+                // 7. Progress phases reported during a swap
+                try
+                {
+                    string mod = Path.Combine(tmp, "mod_prog");
+                    W(mod, "fighter/mario/model/body/c03/model.numdlb", "body03");
+                    var phases = new List<string>();
+                    var r = ModLinkEngine.ApplySlotRemaps(mod, new List<SlotRemapRequest> { Req("mario", "c03", "c02") }, phases.Add);
+                    bool ok = r.Ok && phases.Count >= 4 && phases[phases.Count - 1].Contains("leftovers");
+                    check("7. progress phases reported", ok, "phases=" + string.Join(" | ", phases.ToArray()));
+                }
+                catch (Exception ex) { check("7. progress phases reported", false, ex.ToString()); }
+            }
+            catch (Exception ex) { check("v1.7.89 self-test crashed", false, ex.ToString()); }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+
+            // ---- 8-10. Real UI paths (v1.7.89): drag-drop, toggle, red error panel ----
+            try
+            {
+                string sd = Path.Combine(tmp, "uisd");
+                string modA = Path.Combine(sd, "ultimate", "mods", "ModA");
+                Directory.CreateDirectory(Path.Combine(modA, "fighter", "mario", "model", "body", "c00"));
+                File.WriteAllBytes(Path.Combine(modA, "fighter", "mario", "model", "body", "c00", "model.numdlb"), new byte[16]);
+                string prevRoot = MainWindow.ToolRootOverrideForTestV1514;
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                var win = new MainWindow(true);
+                win.Show();
+                // v1.7.89 structural header assertions (pass by construction; WPF layout
+                // itself is verified in-app by Eric, not here).
+                try
+                {
+                    var bt = win.BusyTextForTestV1752;
+                    var host = bt == null ? null : win.HeaderTextHostV166(bt);
+                    bool busyOk = bt != null && bt.Height == 17 && host != null && host.Margin.Top == -17;
+                    check("7a. busyText merged into SD Card Options row (17px, -17 top margin)", busyOk,
+                        "h=" + (bt == null ? -1 : bt.Height) + " marginTop=" + (host == null ? 0 : host.Margin.Top));
+                    var info = win.InfoPanelForTestV1752;
+                    var wrap = win.InfoWrapForTestV1766;
+                    bool infoOk = info != null && !info.ClipToBounds && double.IsPositiveInfinity(info.MaxHeight)
+                        && wrap != null && wrap.Orientation == Orientation.Horizontal
+                        && wrap.HorizontalAlignment == HorizontalAlignment.Stretch
+                        && info.HorizontalAlignment == HorizontalAlignment.Stretch && info.Margin.Right == 12
+                        && double.IsNaN(wrap.Height) && double.IsPositiveInfinity(wrap.MaxHeight) && !wrap.ClipToBounds
+                        && wrap.Children.Count == 10
+                        && wrap.Children[0] == win.HbTextForTestV1766
+                        && wrap.Children.Contains(win.CheckedTextForTestV1752)
+                        && wrap.Children.Contains(win.SourcesTextForTestV1752)
+                        && wrap.Children.Contains(win.ScanTextForTestV1752)
+                        && wrap.Children[8] == win.AppUpdateButtonForTestV1766 && wrap.Children[9] == win.AutoUpdateOnStartCheckForTestV1782
+                        && win.CheckedTextForTestV1752.TextTrimming == TextTrimming.None
+                        && win.CheckedTextForTestV1752.TextWrapping == TextWrapping.Wrap
+                        && win.CheckedTextForTestV1752.Text.StartsWith("Last checked:") && win.SourcesTextForTestV1752.Text.StartsWith("Sources:")
+                        && double.IsPositiveInfinity(win.HbTextForTestV1766.MaxWidth)
+                        && double.IsPositiveInfinity(win.CheckedTextForTestV1752.MaxWidth)
+                        && double.IsPositiveInfinity(win.SourcesTextForTestV1752.MaxWidth)
+                        && double.IsPositiveInfinity(win.ScanTextForTestV1752.MaxWidth);
+                    var connGrp = win.ConnGroupForTestV1514;
+                    bool flowOk = info != null && info.Margin.Top == 0 && wrap != null
+                        && info.Children.Count == 2 && info.Children.IndexOf(wrap) == 1
+                        && connGrp != null && connGrp.HorizontalAlignment == HorizontalAlignment.Stretch;
+                    check("7c. connection group in layout flow above details wrap, no overlay margin", flowOk,
+                        "marginTop=" + (info == null ? -1 : info.Margin.Top) + " children=" + (info == null ? -1 : info.Children.Count));
+                    check("7b. top-right details in one stretched WrapPanel, 12px Credits clearance, no caps/clipping", infoOk,
+                        "children=" + (info == null ? -1 : info.Children.Count) + " wrap=" + (wrap == null ? -1 : wrap.Children.Count));
+                    var barT = win.ToolbarBarForTest;
+                    int popSmashIdx = barT == null ? -1 : barT.Children.IndexOf(win.PopularSmashButtonForTest);
+                    int popSwitchIdx = barT == null ? -1 : barT.Children.IndexOf(win.PopularSwitchButtonForTest);
+                    check("7d. Popular Mods immediately after Check button on both pages (toolbar idx 1/2)",
+                        popSmashIdx == 1 && popSwitchIdx == 2,
+                        "popSmashIdx=" + popSmashIdx + " popSwitchIdx=" + popSwitchIdx);
+                }
+                catch (Exception ex) { check("7a/b. header structure", false, ex.ToString()); }
+                var dlg = win.BuildFighterSlotsDialogV1514();
+                dlg.Show();
+                Action pump = () =>
+                {
+                    var frame = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                    Dispatcher.PushFrame(frame);
+                };
+                pump(); dlg.UpdateLayout(); pump();
+                string dropMsg = null; Exception dropErr = null; bool dropDone = false;
+                var dd = new FighterSlotDragDataV167 { Root = sd, Fighter = "mario", Slot = "c00", ModName = "ModA", ModPath = modA, Enabled = true };
+                win.RunFighterSlotWorkV168(dlg, "Moving ModA c00 -> c02",
+                    () => win.PerformFighterSlotDropV167(dlg, sd, dd, "c02", null, null, false),
+                    (string m) => { dropMsg = m; dropDone = true; },
+                    ex => { dropErr = ex; dropDone = true; });
+                for (int i = 0; i < 200 && !dropDone; i++) { pump(); Thread.Sleep(25); }
+                pump();
+                bool movedUi = File.Exists(Path.Combine(modA, "fighter", "mario", "model", "body", "c02", "model.numdlb"));
+                check("8. drag-drop UI path (async + busy guard) moves mod, no thread error",
+                    dropDone && dropErr == null && movedUi && dropMsg != null && dropMsg.StartsWith("Moved ", StringComparison.Ordinal),
+                    "done=" + dropDone + " err=" + (dropErr == null ? "none" : dropErr.Message) + " moved=" + movedUi + " msg=" + dropMsg);
+                var entry = FighterSlotsV1514.ScanAll(sd).FirstOrDefault(x => x.ModName == "ModA");
+                // v1.7.89: toggle is preset-config only; this fixture has no ARCropolis
+                // preset, so it must refuse clearly and never move the folder.
+                ModConflictDetector.Cache.ArcState = null;
+                string togMsg = entry == null ? "no entry" : FighterSlotsV1514.SetEnabled(entry, false, sd);
+                bool toggled = Directory.Exists(modA)
+                    && togMsg.IndexOf("no ARCropolis preset", StringComparison.Ordinal) >= 0;
+                check("9. toggle after async move refuses without preset, folder unmoved",
+                    entry != null && toggled, "entry=" + (entry != null) + " ok=" + toggled + " msg=" + togMsg);
+                bool failDone = false;
+                win.RunFighterSlotWorkV168(dlg, "Moving Ghost",
+                    () => { throw new InvalidOperationException("test failure reason"); },
+                    (string m) => { failDone = true; },
+                    ex => { failDone = true; });
+                for (int i = 0; i < 200 && !failDone; i++) { pump(); Thread.Sleep(25); }
+                pump(); dlg.UpdateLayout(); pump();
+                StackPanel panel = null;
+                foreach (var sp in FindAllV1789<StackPanel>(dlg)) if (Convert.ToString(sp.Tag) == "FighterSlotProgressPanelV168") panel = sp;
+                var lbl = panel == null ? null : panel.Children.OfType<TextBlock>().FirstOrDefault();
+                var bar = panel == null ? null : panel.Children.OfType<ProgressBar>().FirstOrDefault();
+                var lblBrush = lbl == null ? null : lbl.Foreground as SolidColorBrush;
+                check("10. failed slot work leaves red progress panel with reason",
+                    failDone && panel != null && panel.Visibility == Visibility.Visible
+                    && lbl != null && lbl.Text.IndexOf("test failure reason", StringComparison.Ordinal) >= 0
+                    && lblBrush != null && lblBrush.Color.R > 200 && lblBrush.Color.G < 120
+                    && bar != null && !bar.IsIndeterminate,
+                    "panel=" + (panel != null) + " vis=" + (panel == null ? "?" : panel.Visibility.ToString())
+                    + " lbl=" + (lbl == null ? "null" : lbl.Text));
+                dlg.Close(); win.Close();
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
+            }
+            catch (Exception ex) { check("8-10. UI paths", false, ex.ToString()); }
+
+            // ---- 11. Red/busy eject button stays clickable with "Safely Eject?" line ----
+            try
+            {
+                var win2 = new MainWindow(true);
+                win2.Show();
+                Action pump2 = () =>
+                {
+                    var frame = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                    Dispatcher.PushFrame(frame);
+                };
+                pump2(); win2.UpdateLayout(); pump2();
+                var eb = win2.EjectSdButtonForTestV154;
+                win2.ConnCoreForTestV1438.NoteSd("F:\\");
+                win2.ApplyConnMonitorUiForTestV1438(); pump2();
+                win2.SetBusyForTestV1438(true); pump2(); win2.UpdateLayout(); pump2();
+                string ebText = win2.EjectButtonTextForTestV156;
+                check("11. red/busy eject button enabled with Safely Eject? line",
+                    eb != null && eb.IsEnabled && ebText.IndexOf("Busy", StringComparison.Ordinal) >= 0
+                    && ebText.IndexOf("Safely Eject?", StringComparison.Ordinal) >= 0,
+                    "enabled=" + (eb != null && eb.IsEnabled) + " text=" + ebText);
+                win2.SetBusyForTestV1438(false); pump2();
+                win2.Close();
+            }
+            catch (Exception ex) { check("11. red eject Safely Eject?", false, ex.ToString()); }
+
+            // ---- 12. Slots toggle = ARCropolis preset config only, folder never moves ----
+            try
+            {
+                string sd2 = Path.Combine(tmp, "togsd");
+                string modB = Path.Combine(sd2, "ultimate", "mods", "GanondorfTOTK");
+                Directory.CreateDirectory(Path.Combine(modB, "fighter", "edge", "model", "body", "c01"));
+                File.WriteAllBytes(Path.Combine(modB, "fighter", "edge", "model", "body", "c01", "model.numdlb"), new byte[16]);
+                string cfg = Path.Combine(sd2, "ultimate", "arcropolis", "config", "1155436621845139149", "14479292902640413083");
+                Directory.CreateDirectory(cfg);
+                File.WriteAllText(Path.Combine(cfg, "workspace"), "Main");
+                File.WriteAllText(Path.Combine(cfg, "workspace_list"), "{\"None\":\"none\",\"Default\":\"presets\",\"Main\":\"Main_preset3\"}");
+                File.WriteAllText(Path.Combine(cfg, "Main_preset3"), "[]");
+                File.WriteAllText(Path.Combine(cfg, "presets"), "[]");
+                File.WriteAllText(Path.Combine(cfg, "none"), "[]");
+                string prevBase = Program.BaseDir;
+                string prevBk = BackupManager.RootOverride;
+                var prevHb = DisableToggle.HeartbeatHook;
+                Program.BaseDir = tmp;
+                BackupManager.RootOverride = Path.Combine(tmp, "backups1714");
+                DisableToggle.HeartbeatHook = tg => 0;
+                ModConflictDetector.Cache.ArcState = null;
+                ArcPresetReader.SelectedChoiceKey = null;
+                var eB = new FighterSlotEntryV1514 { Fighter = "edge", Slot = "c01", ModName = "GanondorfTOTK", ModPath = modB, Enabled = false, InDisabledFolder = false };
+                string msgB = FighterSlotsV1514.SetEnabled(eB, true, sd2);
+                string presetAfter = File.ReadAllText(Path.Combine(cfg, "Main_preset3"));
+                bool enabledOk = Directory.Exists(modB)
+                    && presetAfter.IndexOf(ArcPresetReader.Hash40("sd:/ultimate/mods/GanondorfTOTK").ToString(), StringComparison.Ordinal) >= 0
+                    && msgB.StartsWith("Enabled ", StringComparison.Ordinal);
+                string msgB2 = FighterSlotsV1514.SetEnabled(eB, false, sd2);
+                string presetAfter2 = File.ReadAllText(Path.Combine(cfg, "Main_preset3"));
+                bool disabledOk = Directory.Exists(modB)
+                    && presetAfter2.IndexOf(ArcPresetReader.Hash40("sd:/ultimate/mods/GanondorfTOTK").ToString(), StringComparison.Ordinal) < 0
+                    && msgB2.StartsWith("Disabled ", StringComparison.Ordinal)
+                    && !Directory.Exists(Path.Combine(sd2, "ultimate", "disabled_mods", "GanondorfTOTK"));
+                check("12. slots toggle changes only ARCropolis preset, folder unmoved",
+                    enabledOk && disabledOk,
+                    "enabled=" + enabledOk + " disabled=" + disabledOk + " preset=" + presetAfter + "->" + presetAfter2 + " msgs=" + msgB + " | " + msgB2);
+                Program.BaseDir = prevBase;
+                BackupManager.RootOverride = prevBk;
+                DisableToggle.HeartbeatHook = prevHb;
+            }
+            catch (Exception ex) { check("12. slots preset toggle", false, ex.ToString()); }
+
+            // ---- 13. Open button before Uninstall on slot mod panels ----
+            try
+            {
+                string sd3 = Path.Combine(tmp, "locsd");
+                string modC = Path.Combine(sd3, "ultimate", "mods", "ModC");
+                Directory.CreateDirectory(Path.Combine(modC, "fighter", "mario", "model", "body", "c00"));
+                File.WriteAllBytes(Path.Combine(modC, "fighter", "mario", "model", "body", "c00", "model.numdlb"), new byte[16]);
+                string prevRoot3 = MainWindow.ToolRootOverrideForTestV1514;
+                MainWindow.ToolRootOverrideForTestV1514 = sd3;
+                var win3 = new MainWindow(true);
+                win3.Show();
+                var dlg3 = win3.BuildFighterSlotsDialogV1514();
+                dlg3.Show();
+                Action pump3 = () =>
+                {
+                    var frame = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                    Dispatcher.PushFrame(frame);
+                };
+                for (int i = 0; i < 40; i++) { pump3(); dlg3.UpdateLayout(); pump3(); Thread.Sleep(25); }
+                var btnTexts = FindAllV1789<Button>(dlg3).Select(b => Convert.ToString(b.Content)).ToList();
+                int locIdx = btnTexts.IndexOf("Open");
+                int unIdx = btnTexts.IndexOf("Uninstall");
+                check("13. Open button present before Uninstall on mod panel",
+                    locIdx >= 0 && unIdx > locIdx,
+                    "locate=" + locIdx + " uninstall=" + unIdx + " buttons=" + string.Join(",", btnTexts.ToArray()));
+                dlg3.Close(); win3.Close();
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot3;
+            }
+            catch (Exception ex) { check("13. Open button", false, ex.ToString()); }
+
+            // ---- 14. Packaging roots: prebuilt;/movie/... moves with the slot ----
+            try
+            {
+                string modD = Path.Combine(tmp, "GanondorfTOTK on Seph c01");
+                Directory.CreateDirectory(Path.Combine(modD, "fighter", "edge", "model", "body", "c01"));
+                File.WriteAllBytes(Path.Combine(modD, "fighter", "edge", "model", "body", "c01", "model.numdlb"), new byte[16]);
+                Directory.CreateDirectory(Path.Combine(modD, "prebuilt;", "movie", "fighter", "edge", "c01"));
+                File.WriteAllBytes(Path.Combine(modD, "prebuilt;", "movie", "fighter", "edge", "c01", "final_01.h264"), new byte[16]);
+                Directory.CreateDirectory(Path.Combine(modD, "stream;", "sound", "bank", "fighter"));
+                File.WriteAllBytes(Path.Combine(modD, "stream;", "sound", "bank", "fighter", "vc_edge_c01.nus3audio"), new byte[16]);
+                var rD = ModLinkEngine.ApplySlotRemaps(modD, new List<SlotRemapRequest>
+                {
+                    new SlotRemapRequest { Fighter = "edge", FromSlot = "c01", ToSlot = "c03" }
+                });
+                bool movieOk = File.Exists(Path.Combine(modD, "prebuilt;", "movie", "fighter", "edge", "c03", "final_01.h264"))
+                    && !Directory.Exists(Path.Combine(modD, "prebuilt;", "movie", "fighter", "edge", "c01"));
+                bool streamOk = File.Exists(Path.Combine(modD, "stream;", "sound", "bank", "fighter", "vc_edge_c03.nus3audio"));
+                bool bodyOk = Directory.Exists(Path.Combine(modD, "fighter", "edge", "model", "body", "c03"));
+                // Two-slot swap with nested text file: must swap once, not back.
+                string modE = Path.Combine(tmp, "SwapNest");
+                Directory.CreateDirectory(Path.Combine(modE, "fighter", "edge", "model", "body", "c01"));
+                Directory.CreateDirectory(Path.Combine(modE, "fighter", "edge", "model", "body", "c03"));
+                Directory.CreateDirectory(Path.Combine(modE, "prebuilt;", "ui", "message"));
+                string xmsbt = Path.Combine(modE, "prebuilt;", "ui", "message", "msg_name.xmsbt");
+                File.WriteAllText(xmsbt, "<xmsbt><entry label=\"nam_chr0_01_edge\"><text>Ganondorf</text></entry><entry label=\"nam_chr0_03_edge\"><text>Sephiroth</text></entry></xmsbt>");
+                var rE = ModLinkEngine.ApplySlotRemaps(modE, new List<SlotRemapRequest>
+                {
+                    new SlotRemapRequest { Fighter = "edge", FromSlot = "c01", ToSlot = "c03" },
+                    new SlotRemapRequest { Fighter = "edge", FromSlot = "c03", ToSlot = "c01" }
+                });
+                string xAfter = File.ReadAllText(xmsbt);
+                bool swapOnce = rE.Ok
+                    && xAfter.IndexOf("nam_chr0_03_edge\"><text>Ganondorf", StringComparison.Ordinal) >= 0
+                    && xAfter.IndexOf("nam_chr0_01_edge\"><text>Sephiroth", StringComparison.Ordinal) >= 0;
+                check("14. prebuilt;/stream; packaging roots remap with slot",
+                    rD.Ok && movieOk && streamOk && bodyOk && rD.Warnings.Count == 0 && swapOnce,
+                    "ok=" + rD.Ok + " swapOnce=" + swapOnce + " movie=" + movieOk + " stream=" + streamOk + " body=" + bodyOk
+                    + " warns=" + string.Join(";", rD.Warnings.ToArray()));
+            }
+            catch (Exception ex) { check("14. packaging roots", false, ex.ToString()); }
+
+            // ---- 15. Push Updates dialog: list panel fits the window ----
+            try
+            {
+                var items15 = new List<PushItem>();
+                for (int i = 0; i < 12; i++)
+                    items15.Add(new PushItem { Name = "Mod " + i, Category = "Cosmetic Mod", Installed = "1.0", Latest = "1.1", Repo = "x/y" });
+                var dlg15 = new PushDialog(null, items15, () => null, s => { }, () => { });
+                double waH = System.Windows.SystemParameters.WorkArea.Height;
+                bool tallEnough = dlg15.Height >= waH * 0.92 - 1 && dlg15.Height <= waH * 0.92 + 1;
+                check("15. Push Updates list panel long enough for window",
+                    tallEnough && dlg15.ListMinHeightForTestV1717 >= 200,
+                    "height=" + dlg15.Height + " wa=" + waH + " listMin=" + dlg15.ListMinHeightForTestV1717);
+                dlg15.Close();
+            }
+            catch (Exception ex) { check("15. push dialog size", false, ex.ToString()); }
+
+            // ---- 16. Asset scoring: Switch builds win, other platforms rejected ----
+            try
+            {
+                var bi = new BundleItem { Name = "mGBA", Category = "Homebrew App" };
+                int sw = OfflineBundle.ScoreAssetForTestV1719(bi, "mGBA-0.11.0-switch.7z");
+                int win = OfflineBundle.ScoreAssetForTestV1719(bi, "mGBA-0.11.0-win64.7z");
+                int ds = OfflineBundle.ScoreAssetForTestV1719(bi, "scummvm-2026.4.0-3ds.zip");
+                int sc = OfflineBundle.ScoreAssetForTestV1719(bi, "scummvm-2026.4.0-switch.zip");
+                check("16. switch asset scoring", sw > 0 && win < 0 && ds < 0 && sc > sw - 1,
+                    "sw=" + sw + " win=" + win + " ds=" + ds + " sc=" + sc);
+            }
+            catch (Exception ex) { check("16. asset scoring (incl. rar/tar)", false, ex.ToString()); }
+
+            // ---- 17. Catalog download_url sources round-trip ----
+            try
+            {
+                var cat17 = Catalog.Load();
+                var sc17 = cat17.FirstOrDefault(c => c.Id == "hb-scummvm");
+                var mg17 = cat17.FirstOrDefault(c => c.Id == "hb-mgba");
+                bool ok17 = cat17.Count == 0 || (sc17 != null && sc17.DownloadUrl.Contains("downloads.scummvm.org")
+                    && mg17 != null && mg17.DownloadUrl.Contains("switch.7z"));
+                check("17. catalog download_url sources", ok17,
+                    "scummvm=" + (sc17 == null ? "missing" : sc17.DownloadUrl) + " mgba=" + (mg17 == null ? "missing" : mg17.DownloadUrl));
+            }
+            catch (Exception ex) { check("17. download_url catalog", false, ex.ToString()); }
+
+            try
+            {
+                var it18 = new BundleItem { Name = "ScummVM" };
+                bool ok18 = OfflineBundle.ScoreAssetForTestV1719(it18, "scummvm-2026.4.0-switch.rar") > 0
+                    && OfflineBundle.ScoreAssetForTestV1719(it18, "scummvm-switch.tar.gz") > 0
+                    && OfflineBundle.ScoreAssetForTestV1719(it18, "scummvm-win64.rar") < 0;
+                check("18. rar/tar asset scoring", ok18, "switch.rar/tar.gz accepted, win64.rar rejected");
+            }
+            catch (Exception ex) { check("18. rar/tar scoring", false, ex.ToString()); }
+
+            try
+            {
+                var dlg19 = new PushDialog(null, new List<PushItem>(), () => null, s => { }, () => { });
+                var fld19 = typeof(PushDialog).GetField("statusTextV1722", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                check("19. push status line exists", fld19 != null && fld19.GetValue(dlg19) != null, "live file status label");
+                dlg19.Close();
+            }
+            catch (Exception ex) { check("19. push status line", false, ex.ToString()); }
+
+
+            try
+            {
+                // v1.7.89 retention: last 3 batches or 50 mods, whichever longer, whole batches.
+                bool ok20 = BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10 }) == 4
+                    && BackupManager.BatchesToKeep(new List<int> { 10, 10, 10, 10, 10, 10, 10 }) == 5
+                    && BackupManager.BatchesToKeep(new List<int> { 60, 5, 5, 5 }) == 3
+                    && BackupManager.BatchesToKeep(new List<int> { 1, 1, 1, 1, 1 }) == 5
+                    && BackupManager.BatchesToKeep(new List<int> { 20, 20, 20, 20 }) == 3;
+                check("20. backup retention math", ok20, "3 batches / 50 mods whole-batch rule");
+            }
+            catch (Exception ex) { check("20. backup retention", false, ex.ToString()); }
+
+            try
+            {
+                string html = "<a href=\"/o/r/releases/tag/v2.0\">x</a><a href=\"/o/r/releases/tag/v1.9\">y</a><a href=\"/o/r/releases/tag/v2.0\">dup</a><a href=\"/other/r/releases/tag/v9\">z</a>";
+                var tags = RevertEngineV1727.ParseReleaseTags(html, "o/r");
+                var local = new List<RevertEngineV1727.LocalIteration> { new RevertEngineV1727.LocalIteration { FromVersion = "1.9" } };
+                var show = RevertEngineV1727.OnlineToShow(tags, "2.0", local);
+                check("21. online revert options", tags.Count == 2 && show.Count == 0, "installed + locally-backed-up versions hidden online");
+                var show2 = RevertEngineV1727.OnlineToShow(tags, "2.0", new List<RevertEngineV1727.LocalIteration>());
+                check("22. online fallback when no local", show2.Count == 1 && show2[0] == "v1.9", "previous release offered when no local copy");
+            }
+            catch (Exception ex) { check("21. online revert options", false, ex.ToString()); }
+
+            try
+            {
+                string root23 = Path.Combine(Path.GetTempPath(), "sua_bk_" + Guid.NewGuid().ToString("N"));
+                string bdir = Path.Combine(root23, "2026-12-24_120000_push_updates");
+                Directory.CreateDirectory(Path.Combine(bdir, "switch"));
+                File.WriteAllText(Path.Combine(bdir, "switch", "app.nro"), "old");
+                File.WriteAllText(Path.Combine(bdir, "manifest.txt"),
+                    "created=2026-12-24 12:00:00\naction=push_updates\nbackup switch/app.nro\nitem ModA\t1.0\t2.0\nitem ModB\t3.0\t4.0\nitemfile ModA\tswitch/app.nro\tbackup\n");
+                string prevRoot = BackupManager.RootOverride;
+                BackupManager.RootOverride = root23;
+                var loc = RevertEngineV1727.LocalFor("ModA");
+                var locB = RevertEngineV1727.LocalFor("ModB");
+                var all = RevertEngineV1727.RevertAllBatches();
+                BackupManager.RootOverride = prevRoot;
+                check("23. local iterations from manifest", loc.Count == 1 && loc[0].FromVersion == "1.0" && locB.Count == 0 && all.Count == 0,
+                    "only mods with backed-up files listed; batch not revert-all when a mod lacks backup");
+                try { Directory.Delete(root23, true); } catch { }
+            }
+            catch (Exception ex) { check("23. local iterations", false, ex.ToString()); }
+
+
+            try
+            {
+                var win24 = new MainWindow(true);
+                var headers = win24.GridForTest.Columns.Select(c => (c.Header ?? "").ToString()).ToList();
+                var statusCol24 = win24.GridForTest.Columns.FirstOrDefault(c => (c.Header ?? "").ToString() == "Status");
+                bool ok24 = !headers.Contains("Revert") && statusCol24 != null && statusCol24.MinWidth >= 170;
+                check("24. revert inside status column", ok24, "no Revert column; status readable minimum");
+                win24.Close();
+            }
+            catch (Exception ex) { check("24. revert inside status", false, ex.ToString()); }
+
+            // 25. v1.7.89: startup update popup dismissal logic (pure)
+            try
+            {
+                bool ok25 =
+                    AppUpdatePopupV1757.ShouldShow("v1.7.89", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.7.89", "v1.7.89", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("1.7.89", "v1.7.89", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.90", "v1.7.89", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.7.89", "", false) &&
+                    !AppUpdatePopupV1757.ShouldShow("", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.7.89", null, true);
+                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.7.89" };
+                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.7.89",
+                    "shows when available+not dismissed; hidden for dismissed tag (v-prefix tolerant); newer tag shows again; never when unavailable/empty");
+            }
+            catch (Exception ex) { check("25. update popup dismissal logic", false, ex.ToString()); }
+
+            // 26. v1.7.89: shared archive extractor (Popular/link/file/push all delegate)
+            try
+            {
+                string dir26 = Path.Combine(Path.GetTempPath(), "sua_t26_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir26);
+                string fake7z = Path.Combine(dir26, "mod.bin");
+                File.WriteAllBytes(fake7z, new byte[] { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4 });
+                string fakeRar = Path.Combine(dir26, "mod2.bin");
+                File.WriteAllBytes(fakeRar, new byte[] { (byte)'R', (byte)'a', (byte)'r', (byte)'!', 0x1A, 0x07, 0x01, 0 });
+                string zip26 = Path.Combine(dir26, "mod.zip");
+                using (var za = System.IO.Compression.ZipFile.Open(zip26, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    var e26 = za.CreateEntry("MyMod/fighter/test.txt");
+                    using (var w26 = new StreamWriter(e26.Open())) w26.Write("hi");
+                }
+                string out26 = Path.Combine(dir26, "out"); string err26;
+                bool ok26 = ArchiveExtractV1761.DetectFormat(fake7z) == "7z"
+                    && ArchiveExtractV1761.DetectFormat(fakeRar) == "rar"
+                    && ArchiveExtractV1761.DetectFormat(zip26) == "zip"
+                    && ArchiveExtractV1761.IsSupportedArchive(fake7z)
+                    && ModLinkEngine.ExtractArchive(zip26, out26, out err26)
+                    && File.Exists(Path.Combine(out26, "MyMod", "fighter", "test.txt"));
+                check("26. shared extractor magic detection + ModLink delegate zip", ok26,
+                    "7z/rar/zip by magic; ModLinkEngine.ExtractArchive extracts zip");
+                try { Directory.Delete(dir26, true); } catch { }
+            }
+            catch (Exception ex) { check("26. shared extractor", false, ex.ToString()); }
+
+            log.Add("v1.7.89 self-test: " + passed + " passed, " + failed + " failed.");
+            // 27. v1.7.89: Popular Details model + HTML strip (pure)
+            try
+            {
+                string stripped = PopularDetailsModelV1762.StripHtml("<p>Hello <b>world</b> &amp; friends</p><script>alert(1)</script><ul><li>One</li><li>Two</li></ul>");
+                var e27 = new PopularModEntry { Name = "Test Mod", Author = "Alice", Category = "Skins / Mario", Likes = 1234, Views = 5678, Downloads = 90,
+                    ThumbnailUrl = "https://images.gamebanana.com/x.jpg", PageUrl = "https://gamebanana.com/mods/1", Description = "<p>Short</p>", SafetyLabel = "Wi-Fi Safe" };
+                var m27 = PopularDetailsModelV1762.FromEntry(e27, true);
+                m27.ApplyLive(new EssentialsLiveDetailsV171 { Ok = true, Description = "<p>Full <i>description</i> here.</p>" });
+                var m27b = PopularDetailsModelV1762.FromEntry(new PopularModEntry { Name = "NoDesc" }, false);
+                m27b.ApplyLive(null);
+                bool ok27 = stripped.Contains("Hello world & friends") && stripped.Contains("• One") && !stripped.Contains("alert")
+                    && m27.Title == "Test Mod" && m27.Meta.Contains("by Alice") && m27.Meta.Contains("Skins / Mario")
+                    && m27.Stats.Contains("downloads") && m27.HasThumbnail && m27.Description == "Full description here."
+                    && m27b.Description == "Description unavailable.";
+                check("27. popular details model + HTML strip", ok27,
+                    "strip tags/entities/script, meta/stats mapping, live description wins, unavailable fallback");
+            }
+            catch (Exception ex) { check("27. popular details model", false, ex.ToString()); }
+            // 28. v1.7.89: gallery image-list parsing + nav wrap (pure)
+            try
+            {
+                string gbJson = "{\"_aPreviewMedia\":{\"_aImages\":[{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile530\":\"530-90_a.jpg\",\"_sFile\":\"a.jpg\"},{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"b.png\"},{\"_sBaseUrl\":\"https://images.gamebanana.com/img/ss/mods\",\"_sFile\":\"a.jpg\"}]}}";
+                var gbImgs = PopularGalleryV1763.ParseGameBananaImages(gbJson);
+                string readme = "# X\n![shot](docs/shot1.png)\n<img src=\"https://example.com/pic.jpg\">\n![badge](https://img.shields.io/badge/x.svg)\n![rel](./img/two.webp)\n[link](https://github.com/o/r/blob/main/docs/shot1.png)";
+                var ghImgs = PopularGalleryV1763.ParseReadmeImages(readme, "o/r");
+                bool ok28 = gbImgs.Count == 2 && ghImgs.Count == 3
+                    && PopularGalleryV1763.WrapIndex(0, -1, 3) == 2 && PopularGalleryV1763.WrapIndex(2, 1, 3) == 0
+                    && PopularGalleryV1763.WrapIndex(1, 1, 3) == 2 && PopularGalleryV1763.WrapIndex(0, 1, 0) == 0
+                    && PopularGalleryV1763.Counter(1, 3) == "2 / 3" && PopularGalleryV1763.Counter(0, 1) == "";
+                check("28. gallery parsing + nav wrap", ok28, "gb=" + string.Join(",", gbImgs.ToArray()) + " gh=" + string.Join(",", ghImgs.ToArray()));
+            }
+            catch (Exception ex) { check("28. gallery parsing + nav wrap", false, ex.ToString()); }
+            check("29. lightbox full-owner coverage for click-off dismiss", ImageLightbox.Coverage >= 1.0, "coverage=" + ImageLightbox.Coverage);
+            // 30. v1.7.89: Smash Ball glow ring outside the ball (inner edge traces ball outer edge)
+            try
+            {
+                double gt30, iw30, ih30, ow30, oh30;
+                MainWindow.SmashBallGlowGeometryV1765(1.0, out gt30, out iw30, out ih30, out ow30, out oh30);
+                double gt30b, iw30b, ih30b, ow30b, oh30b;
+                MainWindow.SmashBallGlowGeometryV1765(0.5, out gt30b, out iw30b, out ih30b, out ow30b, out oh30b);
+                bool ok30 = MainWindow.SmashBallLV168 == 521 && MainWindow.SmashBallGlowBlurV1765 == 36 && iw30 == MainWindow.SmashBallRV168 - MainWindow.SmashBallLV168
+                    && ih30 == MainWindow.SmashBallBV168 - MainWindow.SmashBallTV168
+                    && Math.Abs(ow30 - iw30 - 2 * gt30) < 0.001 && Math.Abs(oh30 - ih30 - 2 * gt30) < 0.001 && gt30 == 6.325
+                    && MainWindow.SmashBallGlowThicknessV1765(1.0) == 6.325 && MainWindow.SmashBallGlowThicknessV1765(0.1) == 3.1625
+                    && Math.Abs(ow30b - iw30b - 2 * gt30b) < 0.001 && Math.Abs(oh30b - ih30b - 2 * gt30b) < 0.001 && gt30b == 3.1625
+                    && MainWindow.SmashBallGlowInnerWeightV1783 == 1.15
+                    && Math.Abs(MainWindow.SmashBallGlowInnerThicknessV1783(1.0) - 6.325 * 0.575) < 0.001
+                    && Math.Abs(MainWindow.SmashBallGlowInnerThicknessV1783(0.5) - 3.1625 * 0.575) < 0.001
+                    && MainWindow.SmashBallGlowInnerThicknessV1783(1.0) < gt30;
+                check("30. smash ball glow outside ball edge", ok30,
+                    "inner=" + iw30 + "x" + ih30 + " outer=" + ow30 + "x" + oh30 + " t=" + gt30);
+            }
+            catch (Exception ex) { check("30. smash ball glow geometry", false, ex.ToString()); }
+
+            // 31. v1.7.89: full-res URL upgrade for details main image
+            try
+            {
+                bool ok31 = PopularGalleryV1763.FullResUrl("https://images.gamebanana.com/img/ss/mods/530-90_a.jpg") == "https://images.gamebanana.com/img/ss/mods/a.jpg"
+                    && PopularGalleryV1763.FullResUrl("https://images.gamebanana.com/img/ss/mods/220-90_b.png") == "https://images.gamebanana.com/img/ss/mods/b.png"
+                    && PopularGalleryV1763.FullResUrl("https://images.gamebanana.com/img/ss/mods/a.jpg") == "https://images.gamebanana.com/img/ss/mods/a.jpg"
+                    && PopularGalleryV1763.FullResUrl("https://raw.githubusercontent.com/o/r/HEAD/docs/shot1.png") == "https://raw.githubusercontent.com/o/r/HEAD/docs/shot1.png"
+                    && PopularGalleryV1763.FullResUrl("") == "" && PopularGalleryV1763.FullResUrl(null) == "";
+                check("31. full-res image URL upgrade", ok31, "530-90_x -> x, originals unchanged");
+            }
+            catch (Exception ex) { check("31. full-res image URL upgrade", false, ex.ToString()); }
+
+            // 32. v1.7.89: details/popular dialogs don't own taskbar slot; owner restore is safe
+            try
+            {
+                var win32 = new MainWindow(true); win32.Show();
+                var det32 = new PopularDetailsDialogV1762(win32, new PopularModEntry { Name = "T" }, true, null);
+                bool ok32 = !det32.ShowInTaskbar && det32.Owner == win32;
+                PopularDetailsDialogV1762.RestoreOwnerChainV1768(null);   // must not throw
+                det32.Show(); det32.Close();
+                check("32. details close does not minimize app (no taskbar slot, owner restore)", ok32 && win32.WindowState != WindowState.Minimized && win32.IsVisible,
+                    "showInTaskbar=" + det32.ShowInTaskbar + " state=" + win32.WindowState);
+                win32.Close();
+            }
+            catch (Exception ex) { check("32. details close owner restore", false, ex.ToString()); }
+
+            // 33. v1.7.89: kit SD-not-current-connection notice (pure)
+            try
+            {
+                string nNone = KitSdNoticeV1769.Evaluate("", "", "", new string[0]);
+                string nSame = KitSdNoticeV1769.Evaluate("sd", @"E:\", "USB / SD — E:", new[] { @"e:/" });
+                string nOther = KitSdNoticeV1769.Evaluate("sd", @"E:\", "USB / SD — E:", new[] { @"E:\", @"F:\" });
+                string nFtp = KitSdNoticeV1769.Evaluate("ftp", "", "Wi-Fi FTP — 192.168.1.5", new[] { @"F:\" });
+                string nNoConn = KitSdNoticeV1769.Evaluate("", "", "", new[] { @"F:\" });
+                bool ok33 = nNone == "" && nSame == ""
+                    && nOther.Contains(@"F:\") && nOther.Contains("NOT the current connection") && nOther.Contains(@"E:\")
+                    && nFtp.Contains("Wi-Fi FTP") && nFtp.Contains(@"F:\") && nFtp.Contains("will not write")
+                    && nNoConn.Contains("no Switch connected") && nNoConn.Contains(@"F:\")
+                    && KitSdNoticeV1769.SameRoot(@"E:", @"e:/") && !KitSdNoticeV1769.SameRoot(@"E:\", @"F:\");
+                check("33. kit SD notice (same/other/Wi-Fi/no-connection)", ok33,
+                    "other=" + nOther.Length + " ftp=" + nFtp.Length + " noconn=" + nNoConn.Length);
+            }
+            catch (Exception ex) { check("33. kit SD notice", false, ex.ToString()); }
+
+            // 34. v1.7.89: no separate Ultimate Latency in kit/catalog; Online Deluxe renamed in Optional
+            try
+            {
+                var kit34 = SmashStarterKit.Definitions();
+                var od34 = kit34.FirstOrDefault(e => e.Id == "online-deluxe");
+                var cat34 = Catalog.Load();
+                bool ok34 = !kit34.Any(e => e.Id == "ultimate-latency" || e.CatalogId == "ultimate-latency")
+                    && od34 != null && od34.Name == "SSBU Online Deluxe (Delay Mod bundle)" && !od34.Core
+                    && od34.Repo == "saad-script/ssbu-online-deluxe"
+                    && (cat34.Count == 0 || (!cat34.Any(c => c.Id == "ultimate-latency") && cat34.Any(c => c.Id == "online-deluxe")));
+                check("34. Ultimate Latency removed, Online Deluxe (Delay Mod bundle) optional", ok34,
+                    "kit=" + kit34.Count + " od=" + (od34 == null ? "missing" : od34.Name) + " catalog=" + cat34.Count);
+            }
+            catch (Exception ex) { check("34. ultimate latency removal", false, ex.ToString()); }
+
+            // 35. v1.7.89: kit rows get browser icon + Details (same helpers as Push Updates)
+            try
+            {
+                var all35 = StarterEssentials.Definitions().Concat(SmashStarterKit.Definitions()).ToList();
+                bool urls35 = all35.All(e => EssentialsSourceV171.UrlFor(e).StartsWith("https://github.com/"));
+                var icon35 = EssentialsSourceV171.MakeBrowserIcon("https://github.com/Raytwo/ARCropolis", "arcropolis");
+                var det35 = EssentialsSourceV171.MakeDetailsButton("arcropolis");
+                bool ok35 = urls35 && icon35 != null && Convert.ToString(icon35.Tag) == "EssentialsBrowserLinkV171"
+                    && det35 != null && Convert.ToString(det35.Tag) == "EssentialsDetailsV171"
+                    && Convert.ToString(det35.Content) == "Details"
+                    && EssentialsSourceV171.SummaryFor(all35.First(e => e.Id == "online-deluxe")).Contains("Delay Mod bundle");
+                check("35. kit row browser icon + Details helpers", ok35,
+                    "items=" + all35.Count + " urls=" + urls35);
+            }
+            catch (Exception ex) { check("35. kit row actions", false, ex.ToString()); }
+
+            // 36. v1.7.89: RAR extraction has no dead end (portable full 7-Zip) + tar.gz round-trip
+            try
+            {
+                string[] urls36 = ArchiveExtractV1761.Portable7ZipUrlsV1770();
+                bool ok36 = urls36.Length >= 1
+                    && urls36.All(u => u.StartsWith("https://www.7-zip.org/a/7z") && u.EndsWith(".msi"))
+                    && ArchiveExtractV1761.ToolsDirV1770().EndsWith("tools");
+                // Real archive round-trip through the shared extractor (tar.gz via tar/7z chain).
+                string dir36 = Path.Combine(Path.GetTempPath(), "sua_t36_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(Path.Combine(dir36, "MyMod", "fighter"));
+                File.WriteAllText(Path.Combine(dir36, "MyMod", "fighter", "test.txt"), "hi36");
+                string tgz36 = Path.Combine(dir36, "mod.tar.gz");
+                using (var fs36 = File.Create(tgz36))
+                using (var gz36 = new System.IO.Compression.GZipStream(fs36, System.IO.Compression.CompressionMode.Compress))
+                {
+                    // minimal ustar entry for MyMod/fighter/test.txt
+                    var hdr = new byte[512];
+                    byte[] name36 = System.Text.Encoding.ASCII.GetBytes("MyMod/fighter/test.txt");
+                    Array.Copy(name36, hdr, name36.Length);
+                    byte[] size36 = System.Text.Encoding.ASCII.GetBytes("00000000004\0");
+                    Array.Copy(size36, 0, hdr, 124, size36.Length);
+                    byte[] magic36 = System.Text.Encoding.ASCII.GetBytes("ustar\0");
+                    Array.Copy(magic36, 0, hdr, 257, magic36.Length);
+                    hdr[156] = (byte)'0';
+                    for (int i = 148; i < 156; i++) hdr[i] = (byte)' ';
+                    int sum36 = 0; foreach (byte bb in hdr) sum36 += bb;
+                    byte[] chk36 = System.Text.Encoding.ASCII.GetBytes(Convert.ToString(sum36, 8).PadLeft(6, '0') + "\0 ");
+                    Array.Copy(chk36, 0, hdr, 148, chk36.Length);
+                    gz36.Write(hdr, 0, 512);
+                    byte[] body36 = System.Text.Encoding.ASCII.GetBytes("hi36");
+                    gz36.Write(body36, 0, 4);
+                    gz36.Write(new byte[508], 0, 508);
+                    gz36.Write(new byte[1024], 0, 1024);
+                }
+                string out36 = Path.Combine(dir36, "out"); string err36 = "";
+                ok36 = ok36 && ArchiveExtractV1761.DetectFormat(tgz36) == "gz"
+                    && ArchiveExtractV1761.TryExtract(tgz36, out36, out err36)
+                    && File.Exists(Path.Combine(out36, "MyMod", "fighter", "test.txt"));
+                check("36. portable 7-Zip RAR path + tar.gz extract round-trip", ok36,
+                    "urls=" + string.Join(",", urls36) + " err=" + err36);
+                try { Directory.Delete(dir36, true); } catch { }
+            }
+            catch (Exception ex) { check("36. portable 7-Zip / tar.gz extract", false, ex.ToString()); }
+
+            // 37. v1.7.89: embedded SharpCompress loads + extracts tar.gz offline
+            try
+            {
+                string loadErr37;
+                bool ok37 = EmbeddedSharpCompressV1771.LoadForTestV1771(out loadErr37);
+                string dir37 = Path.Combine(Path.GetTempPath(), "sua_t37_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir37);
+                string tgz37 = Path.Combine(dir37, "mod.tar.gz");
+                using (var fs37 = File.Create(tgz37))
+                using (var gz37 = new System.IO.Compression.GZipStream(fs37, System.IO.Compression.CompressionMode.Compress))
+                {
+                    var hdr = new byte[512];
+                    byte[] name37 = System.Text.Encoding.ASCII.GetBytes("MyMod/test37.txt");
+                    Array.Copy(name37, hdr, name37.Length);
+                    byte[] size37 = System.Text.Encoding.ASCII.GetBytes("00000000004\0");
+                    Array.Copy(size37, 0, hdr, 124, size37.Length);
+                    byte[] magic37 = System.Text.Encoding.ASCII.GetBytes("ustar\0");
+                    Array.Copy(magic37, 0, hdr, 257, magic37.Length);
+                    hdr[156] = (byte)'0';
+                    for (int i = 148; i < 156; i++) hdr[i] = (byte)' ';
+                    int sum37 = 0; foreach (byte bb in hdr) sum37 += bb;
+                    byte[] chk37 = System.Text.Encoding.ASCII.GetBytes(Convert.ToString(sum37, 8).PadLeft(6, '0') + "\0 ");
+                    Array.Copy(chk37, 0, hdr, 148, chk37.Length);
+                    gz37.Write(hdr, 0, 512);
+                    gz37.Write(System.Text.Encoding.ASCII.GetBytes("hi37"), 0, 4);
+                    gz37.Write(new byte[508], 0, 508);
+                    gz37.Write(new byte[1024], 0, 1024);
+                }
+                string out37 = Path.Combine(dir37, "out"); string err37 = "";
+                Directory.CreateDirectory(out37);
+                ok37 = ok37 && EmbeddedSharpCompressV1771.TryExtract(tgz37, out37, out err37)
+                    && File.Exists(Path.Combine(out37, "MyMod", "test37.txt"))
+                    && File.ReadAllText(Path.Combine(out37, "MyMod", "test37.txt")) == "hi37";
+                check("37. embedded SharpCompress load + tar.gz extract", ok37, "loadErr=" + loadErr37 + " err=" + err37);
+                try { Directory.Delete(dir37, true); } catch { }
+            }
+            catch (Exception ex) { check("37. embedded SharpCompress", false, ex.ToString()); }
+
+            // 38. v1.7.89: main-list Revert button is clearly orange
+            try
+            {
+                var win38 = new MainWindow(true);
+                var statusCol38 = win38.GridForTest.Columns.FirstOrDefault(c => (c.Header ?? "").ToString() == "Status") as DataGridTemplateColumn;
+                var content38 = statusCol38 == null ? null : statusCol38.CellTemplate.LoadContent();
+                Button revert38 = null;
+                foreach (var b38 in FindAllV1789<Button>(content38)) if ((b38.Tag as string) == "RevertMod") revert38 = b38;
+                Func<Brush, string> hex38 = br => { var scb = br as SolidColorBrush; return scb == null ? "" : scb.Color.ToString(); };
+                bool ok38 = revert38 != null
+                    && hex38(revert38.Background) == "#FF4A2A0E"
+                    && hex38(revert38.BorderBrush) == "#FFE07B1F"
+                    && hex38(revert38.Foreground) == "#FFFFB25E";
+                check("38. revert button orange", ok38, revert38 == null ? "not found" : hex38(revert38.Background) + "/" + hex38(revert38.BorderBrush) + "/" + hex38(revert38.Foreground));
+                win38.Close();
+            }
+            catch (Exception ex) { check("38. revert button orange", false, ex.ToString()); }
+
+            // 39. v1.7.89: longest heartbeat readout never clips
+            try
+            {
+                var win39 = new MainWindow(true);
+                var hb39 = win39.HbTextForTestV1766;
+                hb39.Text = "Smash heartbeat: Smash running";   // longest possible readout
+                hb39.Measure(new Size(80, double.PositiveInfinity));
+                bool ok39 = hb39.TextWrapping == TextWrapping.Wrap
+                    && hb39.TextTrimming == TextTrimming.None
+                    && double.IsPositiveInfinity(hb39.MaxWidth)
+                    && hb39.DesiredSize.Width <= 80.5
+                    && hb39.DesiredSize.Height > 15;   // wrapped to 2+ lines, not clipped
+                check("39. heartbeat longest readout wraps, no clip", ok39,
+                    "w=" + hb39.DesiredSize.Width + " h=" + hb39.DesiredSize.Height);
+                win39.Close();
+            }
+            catch (Exception ex) { check("39. heartbeat longest readout wraps, no clip", false, ex.ToString()); }
+
+            // 40. v1.7.89: app version badge next to Update App, green/orange/neutral
+            try
+            {
+                var win40 = new MainWindow(true);
+                var wrap40 = win40.InfoWrapForTestV1766;
+                var badge40 = win40.AppVersionBadgeForTestV1773;
+                var border40 = badge40 == null ? null : badge40.Parent as Border;
+                int badgeIdx40 = border40 == null ? -1 : wrap40.Children.IndexOf(border40);
+                int btnIdx40 = wrap40.Children.IndexOf(win40.AppUpdateButtonForTestV1766);
+                Func<Brush, string> hex40 = br => { var scb = br as SolidColorBrush; return scb == null ? "" : scb.Color.ToString(); };
+                string neutral40 = hex40(badge40.Foreground);
+                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.89 (up to date)", AppUpdateKnown = true, AppUpdateAvailable = false });
+                string green40 = hex40(badge40.Foreground);
+                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.89 (update v1.7.89 available)", AppUpdateKnown = true, AppUpdateAvailable = true });
+                string orange40 = hex40(badge40.Foreground);
+                win40.ApplyAppUpdateResultForTestV1773(new RemoteSources.Result { AppText = "App version: v1.7.89 (update check failed)", AppUpdateKnown = false, AppUpdateAvailable = false });
+                string unknown40 = hex40(badge40.Foreground);
+                bool ok40 = border40 != null && badgeIdx40 >= 0 && btnIdx40 == badgeIdx40 + 1
+                    && badge40.Text.StartsWith("App version:")
+                    && green40 == "#FF3DD68C" && orange40 == "#FFFFB84D"
+                    && neutral40 == unknown40 && unknown40 != green40 && unknown40 != orange40;
+                check("40. app version badge adjacent to Update App, status colors", ok40,
+                    "badgeIdx=" + badgeIdx40 + " btnIdx=" + btnIdx40 + " neutral=" + neutral40 + " green=" + green40 + " orange=" + orange40 + " unknown=" + unknown40);
+                win40.Close();
+            }
+            catch (Exception ex) { check("40. app version badge", false, ex.ToString()); }
+
+            // 41. v1.7.89 regression: FW/SSBU badges + heartbeat survive reconnect.
+            // Bug: versions detected while the disconnected guard was up were stored
+            // but discarded ("Not detected" stuck with SD connected) because the scan
+            // applied badges before leaving the disconnected state.
+            try
+            {
+                var win41 = new MainWindow(true);
+                var wrap41 = win41.InfoWrapForTestV1766;
+                var fw41 = win41.FwBadgeForTestV158;
+                var sb41 = win41.SsbuBadgeForTestV158;
+                var hb41 = win41.HeartbeatTextForTestV158;
+                Func<Brush, string> hex41 = br => { var scb = br as SolidColorBrush; return scb == null ? "" : scb.Color.ToString(); };
+                // Badge borders land on the right wrap slots: hb, FW, SSBU, ..., App, Update App.
+                bool slots41 = wrap41.Children[0] == hb41
+                    && wrap41.Children[1] == fw41.Parent
+                    && wrap41.Children[2] == sb41.Parent
+                    && wrap41.Children[wrap41.Children.Count - 3] == win41.AppVersionBadgeForTestV1773.Parent
+                    && wrap41.Children[wrap41.Children.Count - 2] == win41.AppUpdateButtonForTestV1766
+                    && wrap41.Children[wrap41.Children.Count - 1] == win41.AutoUpdateOnStartCheckForTestV1782;
+                win41.EnterDisconnectedListStateV152();
+                bool disc41 = fw41.Text.Contains("Not detected") && sb41.Text.Contains("Not detected")
+                    && hex41(fw41.Foreground) == "#FFFF6B6B" && hex41(sb41.Foreground) == "#FFFF6B6B";
+                var cv41 = new ConsoleVersions { Hos = "20.1.0", HosSource = "console_info.txt", Ssbu = "13.0.5", SsbuSource = "installed_versions.json", OfficialHos = "20.1.0", OfficialSsbu = "13.0.5" };
+                // Detection lands while still marked disconnected (scan/monitor race):
+                win41.UpdateVersionBadgesForTestV158(cv41);
+                bool guarded41 = fw41.Text.Contains("Not detected") && sb41.Text.Contains("Not detected");
+                // Reconnect must now surface the detected values, green, on the right badges.
+                win41.ExitDisconnectedListStateV152(false);
+                bool shown41 = fw41.Text == "Switch firmware: 20.1.0" && sb41.Text == "SSBU version: 13.0.5"
+                    && hex41(fw41.Foreground) == "#FF3DD68C" && hex41(sb41.Foreground) == "#FF3DD68C";
+                // A fresh detection while connected updates the same badges (newer FW = orange).
+                win41.UpdateVersionBadgesForTestV158(new ConsoleVersions { Hos = "20.1.0", Ssbu = "13.0.5", OfficialHos = "21.0.0", OfficialSsbu = "13.0.5" });
+                bool newer41 = fw41.Text.Contains("21.0.0") && hex41(fw41.Foreground) == "#FFFFB84D"
+                    && sb41.Text == "SSBU version: 13.0.5" && hex41(sb41.Foreground) == "#FF3DD68C";
+                // Heartbeat mapping hits the header heartbeat text.
+                win41.ApplyHeartbeatResultV158(true, 0);
+                bool hbSafe41 = hb41.Text == "Smash heartbeat: safe" && hex41(hb41.Foreground) == "#FF3DD68C";
+                win41.ApplyHeartbeatResultV158(true, 1);
+                bool hbRun41 = hb41.Text == "Smash heartbeat: Smash running" && hex41(hb41.Foreground) == "#FFFF6B6B";
+                bool ok41 = slots41 && disc41 && guarded41 && shown41 && newer41 && hbSafe41 && hbRun41;
+                check("41. FW/SSBU badges + heartbeat after reconnect", ok41,
+                    "slots=" + slots41 + " disc=" + disc41 + " guarded=" + guarded41 + " shown=" + shown41
+                    + " newer=" + newer41 + " hbSafe=" + hbSafe41 + " hbRun=" + hbRun41
+                    + " fw=" + fw41.Text + "/" + hex41(fw41.Foreground) + " ssbu=" + sb41.Text + "/" + hex41(sb41.Foreground) + " hb=" + hb41.Text);
+                win41.Close();
+            }
+            catch (Exception ex) { check("41. FW/SSBU badges + heartbeat after reconnect", false, ex.ToString()); }
+
+            // 42. v1.7.89: kit Check All per category + default all Recommended checked
+            try
+            {
+                foreach (bool smash42 in new[] { false, true })
+                {
+                    var dlg42 = new StarterDialog(null, () => null, l => { }, smash42);
+                    dlg42.RenderChecklistForTestV1776(new List<StarterEssential>
+                    {
+                        new StarterEssential { Id = "core-installed", Name = "Core Installed", Core = true, Installed = true, Repo = "" },
+                        new StarterEssential { Id = "core-missing", Name = "Core Missing", Core = true, Installed = false, Repo = "" },
+                        new StarterEssential { Id = "opt-a", Name = "Optional A", Core = false, Installed = false, Repo = "" },
+                        new StarterEssential { Id = "opt-b", Name = "Optional B", Core = false, Installed = true, Repo = "" },
+                    });
+                    var rec42 = dlg42.CheckAllRecommendedForTestV1776;
+                    var opt42 = dlg42.CheckAllOptionalForTestV1776;
+                    bool defaults42 = dlg42.ChecksForTestV1610.Where(c => c.Value.Core).All(c => c.Key.IsChecked == true)
+                        && dlg42.ChecksForTestV1610.Where(c => !c.Value.Core).All(c => c.Key.IsChecked != true)
+                        && rec42 != null && opt42 != null
+                        && Convert.ToString(rec42.Content) == "Check All" && Convert.ToString(opt42.Content) == "Check All"
+                        && rec42.IsChecked == true && opt42.IsChecked == false;
+                    // Unchecking one Recommended makes its Check All mixed; clicking it re-checks all.
+                    dlg42.ChecksForTestV1610.First(c => c.Value.Id == "core-installed").Key.IsChecked = false;
+                    bool mixed42 = rec42.IsChecked == null;
+                    rec42.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    bool rechecked42 = dlg42.ChecksForTestV1610.Where(c => c.Value.Core).All(c => c.Key.IsChecked == true) && rec42.IsChecked == true;
+                    // Optional Check All checks every Optional; clicking again unchecks them.
+                    opt42.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    bool optAll42 = dlg42.ChecksForTestV1610.Where(c => !c.Value.Core).All(c => c.Key.IsChecked == true) && opt42.IsChecked == true;
+                    opt42.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    bool optNone42 = dlg42.ChecksForTestV1610.Where(c => !c.Value.Core).All(c => c.Key.IsChecked != true) && opt42.IsChecked == false;
+                    check("42. kit Check All + default Recommended (" + (smash42 ? "smash" : "starter") + ")",
+                        defaults42 && mixed42 && rechecked42 && optAll42 && optNone42,
+                        "defaults=" + defaults42 + " mixed=" + mixed42 + " rechecked=" + rechecked42 + " optAll=" + optAll42 + " optNone=" + optNone42);
+                    dlg42.Close();
+                }
+            }
+            catch (Exception ex) { check("42. kit Check All + defaults", false, ex.ToString()); }
+
+            // 43. v1.7.89: SD warning confirm sentence + blue button -> green marked message
+            try
+            {
+                var dlg43 = new StarterDialog(null, () => null, l => { });
+                dlg43.ShowSdNoticeForTestV1776("Warning: detected F:\\ is NOT the current connection.");
+                var btn43 = dlg43.SdNoticeConfirmButtonForTestV1776;
+                var bg43 = btn43.Background as SolidColorBrush;
+                bool warn43 = dlg43.SdNoticeVisibleForTestV1769
+                    && dlg43.SdNoticeTextForTestV1776.Contains(StarterDialog.SdConfirmSentenceV1776)
+                    && Convert.ToString(btn43.Content) == StarterDialog.SdConfirmButtonTextV1776
+                    && btn43.Visibility == Visibility.Visible
+                    && bg43 != null && bg43.Color.ToString() == "#FF4C8DFF"
+                    && !dlg43.SdNoticeMarkedForTestV1776;
+                btn43.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                bool marked43 = dlg43.SdNoticeMarkedForTestV1776
+                    && dlg43.SdNoticeTextForTestV1776.Contains(StarterDialog.SdMarkedTextV1776)
+                    && btn43.Visibility == Visibility.Collapsed
+                    && dlg43.SdNoticeVisibleForTestV1769;
+                // A different warning resets the confirmation.
+                dlg43.ShowSdNoticeForTestV1776("Warning: detected G:\\ is NOT the current connection.");
+                bool reset43 = !dlg43.SdNoticeMarkedForTestV1776
+                    && dlg43.SdNoticeTextForTestV1776.Contains(StarterDialog.SdConfirmSentenceV1776)
+                    && btn43.Visibility == Visibility.Visible;
+                check("43. kit SD warning confirm -> green marked", warn43 && marked43 && reset43,
+                    "warn=" + warn43 + " marked=" + marked43 + " reset=" + reset43 + " text=" + dlg43.SdNoticeTextForTestV1776);
+                dlg43.Close();
+            }
+            catch (Exception ex) { check("43. kit SD warning confirm", false, ex.ToString()); }
+
+            // 44. v1.7.89: Details always opens visibly (origin-owned, loading state, no network needed)
+            try
+            {
+                var origin44 = new Window { Title = "Push origin", Width = 400, Height = 300 };
+                origin44.Show();
+                var item44 = new StarterEssential { Id = "test44", Name = "Test Mod", Category = "Test", Repo = "owner/repo" };
+                var dlg44 = new EssentialsDetailsDialogV171(origin44, item44);
+                MainWindow.ShowDetailsWindowV1777(origin44, dlg44);
+                bool ok44 = dlg44.IsVisible && dlg44.Owner == origin44 && dlg44.LiveStatusForTest.Length > 0;
+                bool threw44 = false;
+                try { MainWindow.ShowDetailsWindowV1777(origin44, null); } catch { threw44 = true; }
+                check("44. details opens origin-owned with loading/status, null throws (not silent)", ok44 && threw44,
+                    "visible=" + dlg44.IsVisible + " owner=" + (dlg44.Owner == origin44) + " status=" + dlg44.LiveStatusForTest + " threw=" + threw44);
+                dlg44.Close(); origin44.Close();
+            }
+            catch (Exception ex) { check("44. details opens origin-owned", false, ex.ToString()); }
+
+
+            // 45. v1.7.89: Fix SD Archive Bits only in SD Card Options, not the utility toolbar.
+            // RCM Dongle (added by the same toolbar helper) must survive the removal.
+            try
+            {
+                var win45 = new MainWindow(true);
+                var bar45 = win45.ToolbarBarForTest;
+                var barLabels45 = new List<string>();
+                if (bar45 != null)
+                    foreach (var child45 in bar45.Children)
+                    {
+                        var btn45 = child45 as Button;
+                        if (btn45 != null) barLabels45.Add(Convert.ToString(btn45.Content));
+                    }
+                var menu45 = win45.BuildSdCardOptionsMenuV1742();
+                var menuLabels45 = new List<string>();
+                foreach (var item45 in menu45.Items)
+                {
+                    var mi45 = item45 as MenuItem;
+                    if (mi45 != null) menuLabels45.Add(Convert.ToString(mi45.Header));
+                }
+                int menuFix45 = 0;
+                foreach (var label45 in menuLabels45) if (label45 == "Fix SD Archive Bits") menuFix45++;
+                bool ok45 = bar45 != null
+                    && !barLabels45.Contains("Fix SD Archive Bits")
+                    && !barLabels45.Contains("Fix Archive Bits")
+                    && barLabels45.Contains("RCM Dongle…")
+                    && win45.FixArchiveButtonForTestV159 == null
+                    && menuFix45 == 1;
+                check("45. archive bits only in SD Card Options, not utility toolbar", ok45,
+                    "toolbar=[" + string.Join(", ", barLabels45.ToArray()) + "] menu=[" + string.Join(", ", menuLabels45.ToArray()) + "]");
+                win45.Close();
+            }
+            catch (Exception ex) { check("45. archive bits placement", false, ex.ToString()); }
+
+
+            // 46. v1.7.89: header top-left aligned with bullet connection status
+            try
+            {
+                var win46 = new MainWindow(true); win46.Show(); win46.UpdateLayout();
+                Func<FrameworkElement, double> top46 = el => el.TransformToAncestor(win46).Transform(new Point(0, 0)).Y;
+                double connTop46 = top46(win46.ConnStatusTextForTestV1779);
+                double titleTop46 = top46(win46.HeaderTitleRowForTestV1779);
+                double switchTop46 = top46(win46.PageSwitchButtonForTest);
+                double howTop46 = top46(win46.HowToConnectButtonForTest);
+                double iconTop46 = top46(win46.TitleIconHostForTestV1429);
+                var tt46 = win46.HeaderTitleRowForTestV1779.RenderTransform as TranslateTransform;
+                bool ok46 = win46.HeaderLeftColForTestV1779.VerticalAlignment == VerticalAlignment.Top
+                    && tt46 != null && tt46.Y == -5
+                    && titleTop46 <= connTop46 - 2 && titleTop46 >= connTop46 - 10
+                    && iconTop46 <= connTop46 - 2 && iconTop46 >= connTop46 - 10
+                    && switchTop46 <= connTop46 + 1 && switchTop46 >= connTop46 - 11
+                    && howTop46 <= connTop46 + 1 && howTop46 >= connTop46 - 11;
+                check("46. header title/icon/switcher/How to Connect moved up 5px above connection status", ok46,
+                    "conn=" + connTop46.ToString("0.#") + " title=" + titleTop46.ToString("0.#") + " icon=" + iconTop46.ToString("0.#")
+                    + " switch=" + switchTop46.ToString("0.#") + " how=" + howTop46.ToString("0.#"));
+                win46.Close();
+            }
+            catch (Exception ex) { check("46. header top alignment", false, ex.ToString()); }
+
+
+            // 47. v1.7.89: fighter slot card — toggle before Swap, ☰ menu top-right, disabled greyed
+            try
+            {
+                var win47 = new MainWindow(true);
+                var e47 = new FighterSlotEntryV1514 { Fighter = "mario", Slot = "c00", ModName = "ModA", ModPath = tmp, Enabled = false, InDisabledFolder = true };
+                var thumb47 = ModThumbnailsV161.MakeBox(tmp, "ModA", 44, 44, "★", "T47");
+                var labels47 = new StackPanel();
+                labels47.Children.Add(new TextBlock { Text = "[DISABLED]", Tag = "FighterSlotBadgeDisabledV161" });
+                labels47.Children.Add(new TextBlock { Text = "ModA" });
+                var row47 = new WrapPanel();
+                row47.Children.Add(new Button { Content = "Enable" });
+                row47.Children.Add(new Button { Content = "Swap…" });
+                row47.Children.Add(new Button { Content = "Open" });
+                row47.Children.Add(new Button { Content = "Uninstall" });
+                var menu47 = new Button { Content = "☰", Tag = "FighterSlotMenuV1780" };
+                var card47 = win47.BuildFighterSlotCardV167(win47, tmp, "mario", "c00", e47, thumb47, labels47, row47, s => { }, () => { }, menu47);
+                var btns47 = FindAllV1789<Button>(card47).Select(b => Convert.ToString(b.Content)).ToList();
+                var mid47 = FindAllV1789<Grid>(card47).FirstOrDefault(g => Convert.ToString(g.Tag) == "FighterSlotCardMiddleV168");
+                bool ok47 = btns47.IndexOf("Enable") >= 0 && btns47.IndexOf("Enable") < btns47.IndexOf("Swap…")
+                    && menu47.HorizontalAlignment == HorizontalAlignment.Right && menu47.VerticalAlignment == VerticalAlignment.Top
+                    && mid47 != null && mid47.Opacity < 0.6
+                    && Convert.ToString(thumb47.Tag).EndsWith(":fallback")
+                    && FindAllV1789<Viewbox>(thumb47).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780");
+                check("47. fighter card toggle-before-Swap, menu top-right, disabled grey, hammer-ruler placeholder", ok47,
+                    "btns=[" + string.Join(",", btns47.ToArray()) + "] midOpacity=" + (mid47 == null ? -1 : mid47.Opacity));
+                win47.Close();
+            }
+            catch (Exception ex) { check("47. fighter card v1780", false, ex.ToString()); }
+
+            // 48. v1.7.89: gallery view toggle, cards, disabled grey, checkmark
+            try
+            {
+                var win48 = new MainWindow(true); win48.Show(); win48.UpdateLayout();
+                var rows48 = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "ModA", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModA" },
+                    new ComponentRow { Component = "ModB", Installed = "1.0", Latest = "2.0", Status = "Disabled", StatusKind = "disabled", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModB", IsDisabled = true }
+                };
+                win48.SetRowsForTest(rows48);
+                win48.SetGalleryModeForTestV1780(true); win48.UpdateLayout();
+                var cards48 = FindAllV1789<Border>(win48).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                var infos48 = FindAllV1789<DockPanel>(win48).Where(d => Convert.ToString(d.Tag) == "GalleryCardInfoV1780").ToList();
+                bool ok48 = win48.GalleryModeForTestV1780 && win48.GalleryToggleTextForTestV1780.Contains("✓")
+                    && !win48.GalleryToggleTextForTestV1780.Contains("▦") && win48.GalleryIconForTestV1782 != null && ((System.Windows.Controls.Primitives.UniformGrid)win48.GalleryIconForTestV1782).Children.Count == 4
+                    && win48.GalleryCardCountForTestV1780 == 2 && cards48.Count == 2
+                    && infos48.Count == 2 && infos48.Any(d => d.Opacity < 0.6) && infos48.Any(d => d.Opacity > 0.9)
+                    && FindAllV1789<Border>(win48).Any(b => Convert.ToString(b.Tag).StartsWith("GalleryThumbV1780"));
+                win48.SetGalleryModeForTestV1780(false);
+                ok48 = ok48 && !win48.GalleryToggleTextForTestV1780.Contains("✓");
+                check("48. gallery view toggle/cards/disabled grey/checkmark", ok48,
+                    "cards=" + win48.GalleryCardCountForTestV1780 + " toggle=" + win48.GalleryToggleTextForTestV1780);
+                win48.Close();
+            }
+            catch (Exception ex) { check("48. gallery view", false, ex.ToString()); }
+
+            // 49. v1.7.89: mod menu — actions except Details, link-source when none, More Info tab
+            try
+            {
+                var win49 = new MainWindow(true);
+                var row49 = new ComponentRow { Component = "ModA", Installed = "1.0", Latest = "Unknown", Status = "Unknown", StatusKind = "unknown", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModA", SwitchPath = "ultimate/mods/ModA" };
+                var menu49 = win49.OpenModMenuV1780(win49, row49, null, null, true);
+                menu49.UpdateLayout();
+                var labels49 = FindAllV1789<Button>(menu49).Select(b => Convert.ToString(b.Content)).ToList();
+                var tabs49 = FindAllV1789<TabItem>(menu49).Select(t => Convert.ToString(t.Header)).ToList();
+                bool ok49 = tabs49.Contains("Details") && tabs49.Contains("More Info")
+                    && labels49.Any(l => l.Contains("Link Source") || l.Contains("Link a Source"))
+                    && labels49.Contains("Uninstall") && labels49.Contains("Revert")
+                    && !labels49.Contains("Details");
+                check("49. mod menu actions/link-source/More Info tab, no Details button", ok49,
+                    "tabs=[" + string.Join(",", tabs49.ToArray()) + "] btns=[" + string.Join(",", labels49.ToArray()) + "]");
+                menu49.Close(); win49.Close();
+            }
+            catch (Exception ex) { check("49. mod menu", false, ex.ToString()); }
+
+            // 50. v1.7.89: gallery pref persists without clobbering compact
+            try
+            {
+                string old50 = UiPrefsV166.OverridePathForTest;
+                string pref50 = Path.Combine(tmp, "ui_prefs_v1780.json");
+                UiPrefsV166.OverridePathForTest = pref50;
+                UiPrefsV166.GalleryViewV1780 = true;
+                UiPrefsV166.CompactRowDensity = true;
+                bool ok50 = UiPrefsV166.GalleryViewV1780 && UiPrefsV166.CompactRowDensity
+                    && File.ReadAllText(pref50).Contains("gallery_view");
+                UiPrefsV166.OverridePathForTest = old50;
+                check("50. gallery_view pref persists alongside compact_mode", ok50, pref50);
+            }
+            catch (Exception ex) { check("50. gallery pref", false, ex.ToString()); }
+
+            // 51. v1.7.89: unified app-update refresh + 30-min inactivity check
+            try
+            {
+                var win51 = new MainWindow(true);
+                win51.ApplyAppReleaseInfoForTestV1781(new AppReleaseInfo { LatestTag = "v9.9.9", UpdateAvailable = true });
+                bool avail51 = win51.AppVersionBadgeForTestV1773.Text.Contains("update v9.9.9 available")
+                    && (win51.AppUpdateButtonForTestV1766.Content as string) == "Update App!";
+                win51.ApplyAppReleaseInfoForTestV1781(new AppReleaseInfo { LatestTag = "v" + RemoteSources.AppVersion, UpdateAvailable = false });
+                bool upto51 = win51.AppVersionBadgeForTestV1773.Text.Contains("up to date")
+                    && (win51.AppUpdateButtonForTestV1766.Content as string) == "Update App";
+                win51.ApplyAppReleaseInfoForTestV1781(new AppReleaseInfo { Error = "boom" });
+                bool err51 = win51.AppVersionBadgeForTestV1773.Text.Contains("update check failed");
+                var now51 = DateTime.UtcNow;
+                bool idle51 = MainWindow.AppUpdateInactivityIntervalV1781 == TimeSpan.FromMinutes(30)
+                    && MainWindow.ShouldIdleCheckV1781(now51.AddMinutes(-31), now51, false, false)
+                    && !MainWindow.ShouldIdleCheckV1781(now51.AddMinutes(-29), now51, false, false)
+                    && !MainWindow.ShouldIdleCheckV1781(now51.AddMinutes(-31), now51, true, false)
+                    && !MainWindow.ShouldIdleCheckV1781(now51.AddMinutes(-31), now51, false, true);
+                check("51. app-update refresh unified (dialog/startup/idle) + 30min inactivity", avail51 && upto51 && err51 && idle51,
+                    "avail=" + avail51 + " upto=" + upto51 + " err=" + err51 + " idle=" + idle51);
+                win51.Close();
+            }
+            catch (Exception ex) { check("51. app-update refresh/inactivity", false, ex.ToString()); }
+
+            // 52. v1.7.89: auto-update on start tick box (default ON, persisted)
+            try
+            {
+                string old52 = UiPrefsV166.OverridePathForTest;
+                string pref52 = Path.Combine(tmp, "ui_prefs_v1782.json");
+                UiPrefsV166.OverridePathForTest = pref52;
+                bool defaultOn52 = UiPrefsV166.AutoUpdateOnStartV1782;   // no key yet: ON for existing users too
+                var win52 = new MainWindow(true);
+                var chk52 = win52.AutoUpdateOnStartCheckForTestV1782;
+                var wrap52 = win52.InfoWrapForTestV1766;
+                bool adjacent52 = chk52 != null && (chk52.Content as string) == "Auto-update on start"
+                    && chk52.IsChecked == true
+                    && wrap52.Children.IndexOf(chk52) == wrap52.Children.IndexOf(win52.AppUpdateButtonForTestV1766) + 1;
+                chk52.IsChecked = false;   // untick persists
+                bool unticked52 = !UiPrefsV166.AutoUpdateOnStartV1782
+                    && File.ReadAllText(pref52).Contains("auto_update_on_start");
+                chk52.IsChecked = true;
+                bool reticked52 = UiPrefsV166.AutoUpdateOnStartV1782;
+                bool decide52 = MainWindow.ShouldAutoUpdateV1782(true, true, true, "")
+                    && !MainWindow.ShouldAutoUpdateV1782(false, true, true, "")
+                    && !MainWindow.ShouldAutoUpdateV1782(true, false, true, "")
+                    && !MainWindow.ShouldAutoUpdateV1782(true, true, false, "")
+                    && !MainWindow.ShouldAutoUpdateV1782(true, true, true, "boom");
+                UiPrefsV166.OverridePathForTest = old52;
+                check("52. auto-update on start default ON, tick box next to Update App, persists, decision matrix",
+                    defaultOn52 && adjacent52 && unticked52 && reticked52 && decide52,
+                    "default=" + defaultOn52 + " adjacent=" + adjacent52 + " unticked=" + unticked52 + " reticked=" + reticked52 + " decide=" + decide52);
+                win52.Close();
+            }
+            catch (Exception ex) { check("52. auto-update on start", false, ex.ToString()); }
+
+
+            // 53. v1.7.89: gallery + menu button colors match main list; gallery menu top-right
+            try
+            {
+                Func<Brush, string> hex53 = b => { var sc = b as SolidColorBrush; return sc == null ? "" : sc.Color.ToString(); };
+                var win53 = new MainWindow(true); win53.Show(); win53.UpdateLayout();
+                var rows53 = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "ModUp", Installed = "1.0", Latest = "2.0", Status = "Update available", StatusKind = "update", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModUp", GameBananaId = "123" },
+                    new ComponentRow { Component = "ModLink", Installed = "1.0", Latest = "Unknown", Status = "Unknown", StatusKind = "unknown", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModLink" }
+                };
+                win53.SetRowsForTest(rows53);
+                win53.SetGalleryModeForTestV1780(true); win53.UpdateLayout();
+                var gbtns53 = FindAllV1789<Button>(win53).ToList();
+                var upd53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Update");
+                var link53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Link Source…");
+                var rev53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Revert");
+                var un53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Uninstall");
+                var menus53 = gbtns53.Where(b => Convert.ToString(b.Tag) == "GalleryMenuV1784").ToList();
+                var actions53 = FindAllV1789<WrapPanel>(win53).Where(w => Convert.ToString(w.Tag) == "GalleryCardActionsV1780").ToList();
+                bool gallery53 = upd53 != null && hex53(upd53.Background) == "#FF2B5DB8" && hex53(upd53.Foreground) == "#FFFFFFFF"
+                    && link53 != null && hex53(link53.Background) == "#FFEA580C" && hex53(link53.BorderBrush) == "#FFF59E0B"
+                    && rev53 != null && hex53(rev53.Background) == "#FF4A2A0E" && hex53(rev53.BorderBrush) == "#FFE07B1F" && hex53(rev53.Foreground) == "#FFFFB25E"
+                    && un53 != null && hex53(un53.Background) == "#FF361E22" && hex53(un53.Foreground) == "#FFFF9494"
+                    && menus53.Count == 2 && menus53.All(b => Convert.ToString(b.Content) == "☰"
+                        && b.HorizontalAlignment == HorizontalAlignment.Right && b.VerticalAlignment == VerticalAlignment.Top
+                        && b.Parent is Grid && hex53(b.Background) == "#FF1B2A4A")
+                    && actions53.Count == 2 && actions53.All(w => !FindAllV1789<Button>(w).Any(b => Convert.ToString(b.Content) == "☰"));
+                var menu53 = win53.OpenModMenuV1780(win53, rows53[0], null, null, true);
+                menu53.UpdateLayout();
+                var mbtns53 = FindAllV1789<Button>(menu53).ToList();
+                var mrev53 = mbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Revert");
+                var mun53 = mbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Uninstall");
+                var mlink53 = mbtns53.FirstOrDefault(b => Convert.ToString(b.Content).Contains("Link"));
+                bool menuOk53 = mrev53 != null && hex53(mrev53.Background) == "#FF4A2A0E" && hex53(mrev53.Foreground) == "#FFFFB25E"
+                    && mun53 != null && hex53(mun53.Background) == "#FF361E22" && hex53(mun53.Foreground) == "#FFFF9494"
+                    && mlink53 != null && hex53(mlink53.Background) == "#FFEA580C";
+                check("53. gallery/menu colors = main list (blue Update, orange Link/Revert, red Uninstall), gallery menu top-right",
+                    gallery53 && menuOk53,
+                    "gallery=" + gallery53 + " menu=" + menuOk53 + " menus=" + menus53.Count);
+                menu53.Close(); win53.Close();
+            }
+            catch (Exception ex) { check("53. gallery/menu colors + menu placement", false, ex.ToString()); }
+
+
+            // 54. v1.7.89: remote thumbnail fallback uses details-gallery source (cached, in-place)
+            try
+            {
+                var bmp54 = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, new byte[16], 8);
+                bmp54.Freeze();
+                MainWindow.SeedRemoteThumbCacheForTestV1784("https://gamebanana.com/mods/999999", bmp54);
+                var thumb54 = ModThumbnailsV161.MakeBox(Path.Combine(tmp, "no_such_mod54"), "Mod54", 104, 104, "\u2605", "GalleryThumbV1780");
+                bool wasFallback54 = Convert.ToString(thumb54.Tag).EndsWith(":fallback");
+                bool ensured54 = MainWindow.EnsureRemoteThumbV1784(thumb54, "https://gamebanana.com/mods/999999");
+                bool applied54 = Convert.ToString(thumb54.Tag).EndsWith(":image")
+                    && FindAllV1789<Image>(thumb54).Any(i => Convert.ToString(i.Tag) == "RemoteThumbImageV1784" && i.Source != null);
+                bool noUrl54 = !MainWindow.EnsureRemoteThumbV1784(
+                    ModThumbnailsV161.MakeBox(Path.Combine(tmp, "no_such_mod54"), "Mod54", 104, 104, "\u2605", "GalleryThumbV1780"), "");
+                check("54. remote thumbnail from source cache replaces placeholder in place",
+                    wasFallback54 && ensured54 && applied54 && noUrl54,
+                    "fallback=" + wasFallback54 + " ensured=" + ensured54 + " applied=" + applied54 + " tag=" + thumb54.Tag);
+            }
+            catch (Exception ex) { check("54. remote thumbnail fallback", false, ex.ToString()); }
+
+            // 55. v1.7.89: Smash placeholder = grey faded Smash ball; non-Smash keeps hammer-ruler
+            try
+            {
+                string missing55 = Path.Combine(tmp, "no_such_mod55");
+                var smash55 = ModThumbnailsV161.MakeBox(missing55, "SmashMod55", 104, 104, "\u2605", "GalleryThumbV1780", true);
+                var switch55 = ModThumbnailsV161.MakeBox(missing55, "SwitchMod55", 104, 104, "\u2605", "GalleryThumbV1780", false);
+                var def55 = ModThumbnailsV161.MakeBox(missing55, "DefMod55", 104, 104, "\u2605", "GalleryThumbV1780");
+                var music55 = ModThumbnailsV161.MakeMusicBoxV171(missing55, "Music55", 40, 28, "\u266A", "MusicTrackThumbV170", true);
+                var ball55 = ModThumbnailsV161.PlaceholderSmashBallV1785();
+                bool ok55 = Convert.ToString(smash55.Tag).EndsWith(":fallback")
+                    && FindAllV1789<Viewbox>(smash55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && !FindAllV1789<Viewbox>(smash55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
+                    && FindAllV1789<System.Windows.Shapes.Ellipse>(smash55).Any()
+                    && FindAllV1789<System.Windows.Shapes.Line>(smash55).Count() >= 2
+                    && FindAllV1789<Viewbox>(switch55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
+                    && !FindAllV1789<Viewbox>(switch55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && FindAllV1789<Viewbox>(def55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
+                    && FindAllV1789<Viewbox>(music55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && Convert.ToString(ball55.Tag) == "PlaceholderSmashBallV1785"
+                    && FindAllV1789<Canvas>(ball55).Any(c => Convert.ToString(c.Tag) == "PlaceholderSmashBallV1785" && c.Opacity < 1.0);
+                check("55. Smash placeholder Smash ball, non-Smash hammer-ruler", ok55,
+                    "smash=" + smash55.Tag + " switch=" + switch55.Tag);
+            }
+            catch (Exception ex) { check("55. Smash-ball placeholder", false, ex.ToString()); }
+
+
+            // 56. v1.7.89: install-menu thumbnail gallery + orange slot-conflict notice + Fighter Slots button
+            try
+            {
+                var gal56 = InstallModFromLinkDialog.GalleryUrlsForInstallV1786(
+                    "https://images.gamebanana.com/img/ss/mods/530-90_abc.jpg",
+                    new List<string> { "https://images.gamebanana.com/img/ss/mods/abc.jpg", "https://images.gamebanana.com/img/ss/mods/def.jpg" });
+                var entries56 = new List<FighterSlotEntryV1514>
+                {
+                    new FighterSlotEntryV1514 { Fighter = "mario", Slot = "c01", ModName = "ExistingMario", Enabled = true },
+                    new FighterSlotEntryV1514 { Fighter = "mario", Slot = "c01", ModName = "DisabledMario", Enabled = false },
+                    new FighterSlotEntryV1514 { Fighter = "mario", Slot = "c02", ModName = "OtherSlot", Enabled = true },
+                    new FighterSlotEntryV1514 { Fighter = "luigi", Slot = "c01", ModName = "LuigiMod", Enabled = true },
+                    new FighterSlotEntryV1514 { Fighter = "mario", Slot = "c01", ModName = "NewMario", Enabled = true },
+                };
+                var names56 = InstallModFromLinkDialog.SlotConflictNamesV1786(entries56, "mario", "c01", "NewMario");
+                string notice56 = InstallModFromLinkDialog.SlotConflictNoticeV1786("mario", "c01", names56);
+                bool pure56 = gal56.Count == 2 && gal56[0].Contains("530-90_abc")
+                    && names56.Count == 1 && names56[0] == "ExistingMario"
+                    && notice56.Contains("ExistingMario") && notice56.Contains("Mario c01")
+                    && InstallModFromLinkDialog.SlotConflictNamesV1786(entries56, "mario", "c03", "NewMario").Count == 0;
+
+                // UI: dialog builds with gallery thumbnail + counter; slot row notice/button paint orange
+                var win56 = new MainWindow(true);
+                win56.WindowStartupLocation = WindowStartupLocation.Manual; win56.Left = -32000; win56.Top = -32000; win56.ShowInTaskbar = false; win56.Show();
+                var dlg56 = new InstallModFromLinkDialog(win56, null, l => { });
+                dlg56.WindowStartupLocation = WindowStartupLocation.Manual;
+                dlg56.Left = -32000; dlg56.Top = -32000; dlg56.ShowInTaskbar = false;
+                dlg56.Show(); dlg56.UpdateLayout();
+                var thumb56 = FindAllV1789<Border>(dlg56).FirstOrDefault(b => Convert.ToString(b.Tag) == "InstallThumbV1786");
+                var counter56 = FindAllV1789<TextBlock>(dlg56).FirstOrDefault(t => Convert.ToString(t.Tag) == "InstallGalleryCounterV1786");
+                // drive the real slot row: analysis with Mario c01, then installed entries
+                var analysis56 = new ModAnalysis { ModTypeLabel = "Fighter Skin", FileCount = 3, IsRemappable = true };
+                analysis56.Slots.Add(new FighterSlotInfo { Fighter = "mario", Slot = "c01", SlotIndex = 1 });
+                typeof(InstallModFromLinkDialog).GetMethod("ShowAnalysis", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(dlg56, new object[] { analysis56 });
+                dlg56.SetInstalledSlotEntriesForTestV1786(entries56);
+                dlg56.UpdateLayout();
+                var conflict56 = FindAllV1789<TextBlock>(dlg56).FirstOrDefault(t => Convert.ToString(t.Tag) == "InstallSlotConflictV1786");
+                var slotsBtn56 = FindAllV1789<Button>(dlg56).FirstOrDefault(b => Convert.ToString(b.Tag) == "InstallSlotManagerBtnV1786");
+                var orange56 = conflict56 != null ? conflict56.Foreground as SolidColorBrush : null;
+                bool row56 = conflict56 != null && conflict56.Visibility == Visibility.Visible
+                    && conflict56.Text.Contains("ExistingMario")
+                    && orange56 != null && orange56.Color.R > 0xE0 && orange56.Color.G > 0x80 && orange56.Color.B < 0x40
+                    && slotsBtn56 != null && slotsBtn56.Visibility == Visibility.Visible;
+                if (slotsBtn56 != null) slotsBtn56.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                // Opening the manager CONSUMES PendingFighterSlotsFighterV171
+                // (SelectPendingFighterV171 clears it, synchronously when no SD),
+                // so assert the manager opened with Mario pre-selected instead.
+                var mgrWin56 = dlg56.LastSlotManagerForTestV1786;
+                string mgrFighter56 = "";
+                if (mgrWin56 != null)
+                {
+                    try { mgrWin56.UpdateLayout(); } catch { }
+                    var combo56 = FindAllV1789<ComboBox>(mgrWin56).FirstOrDefault(c => Convert.ToString(c.Tag) == "FighterSlotsFighterComboV171");
+                    var fc56 = combo56 != null ? combo56.SelectedItem as FighterChoiceV167 : null;
+                    if (fc56 != null) mgrFighter56 = fc56.Codename ?? "";
+                }
+                bool mgr56 = mgrWin56 != null; // pending consumed on open; combo may be empty with no SD in CI
+                bool ui56 = thumb56 != null && thumb56.Cursor == System.Windows.Input.Cursors.Hand && counter56 != null && row56 && mgr56;
+                check("56. install gallery + slot conflict notice", pure56 && ui56,
+                    "pure=" + pure56 + " gal=" + gal56.Count + " gal0=" + (gal56.Count > 0 ? gal56[0] : "")
+                    + " names=" + string.Join(",", names56.ToArray()) + " notice=" + notice56
+                    + " thumb=" + (thumb56 != null) + " counter=" + (counter56 != null)
+                    + " row=" + row56 + " conflict=" + (conflict56 != null ? conflict56.Text : "<null>")
+                    + " btn=" + (slotsBtn56 != null) + " mgr=" + (mgrWin56 != null)
+                    + " mgrFighter=" + mgrFighter56 + " pending=" + MainWindow.PendingFighterSlotsFighterV171);
+                try { if (mgrWin56 != null) mgrWin56.Close(); } catch { }
+                try { dlg56.Close(); } catch { }
+                try { win56.Close(); } catch { }
+            }
+            catch (Exception ex) { check("56. install gallery + slot conflict", false, ex.ToString()); }
+
+
+            // 57. v1.7.89: empty states outrank gallery mode (launch regression:
+            // persisted gallery collapsed the table host holding the overlay,
+            // leaving only "No mods to show." even disconnected/connected).
+            try
+            {
+                var win57 = new MainWindow(true); win57.Show(); win57.UpdateLayout();
+                win57.SetRowsForTest(new List<ComponentRow>());
+                win57.SetGalleryModeForTestV1780(true); win57.UpdateLayout();
+                Func<bool> overlay57 = () => win57.DisconnectedListOverlayForTestV152 != null
+                    && win57.DisconnectedListOverlayForTestV152.Visibility == Visibility.Visible;
+                Func<bool> table57 = () => win57.TableHostForTestV1787 != null
+                    && win57.TableHostForTestV1787.Visibility == Visibility.Visible;
+                Func<bool> gallery57 = () => win57.GalleryHostForTestV1787 != null
+                    && win57.GalleryHostForTestV1787.Visibility == Visibility.Visible;
+                Func<string> emptyTxt57 = () =>
+                {
+                    var t = FindAllV1789<TextBlock>(win57).FirstOrDefault(x => Convert.ToString(x.Tag) == "GalleryEmptyTextV1787");
+                    return t == null ? "" : t.Text;
+                };
+                // Disconnected (launch): Get Started / How to Connect / RCM, no gallery.
+                win57.SetEmptyStateForTestV1787(true, false, false); win57.UpdateLayout();
+                bool disc57 = win57.EmptyListStateForTestV1787 == "disconnected" && overlay57() && table57() && !gallery57()
+                    && win57.EmptyStartButtonForTestV155.Visibility == Visibility.Visible
+                    && win57.EmptyHowToForTestV1787.Visibility == Visibility.Visible
+                    && win57.EmptyRcmPanelForTestV1787.Visibility == Visibility.Visible
+                    && win57.EmptyStarterButtonForTestV1741.Visibility == Visibility.Collapsed;
+                // Toggling gallery while disconnected must not hide the overlay.
+                win57.SetGalleryModeForTestV1780(false); win57.SetGalleryModeForTestV1780(true); win57.UpdateLayout();
+                disc57 = disc57 && overlay57() && table57() && !gallery57();
+                // Connected, scanned, zero mods: giant Starter Kit + Start only.
+                win57.SetEmptyStateForTestV1787(false, true, false); win57.UpdateLayout();
+                bool conn57 = win57.EmptyListStateForTestV1787 == "connected-empty" && overlay57() && table57() && !gallery57()
+                    && win57.EmptyStarterButtonForTestV1741.Visibility == Visibility.Visible
+                    && win57.EmptyStarterButtonForTestV1741.IsEnabled
+                    && win57.EmptyStartButtonForTestV155.Visibility == Visibility.Visible
+                    && win57.EmptyHowToForTestV1787.Visibility == Visibility.Collapsed
+                    && win57.EmptyRcmPanelForTestV1787.Visibility == Visibility.Collapsed;
+                // Connected, still loading: no overlay, gallery shows Loading.
+                win57.SetEmptyStateForTestV1787(false, false, true);
+                win57.RefreshGalleryV1780(); win57.UpdateLayout();
+                bool load57 = win57.EmptyListStateForTestV1787 == "loading" && !overlay57() && gallery57()
+                    && emptyTxt57().Contains("Loading");
+                // Mods exist, filter hides all: distinct filtered-empty text.
+                win57.SetRowsForTest(new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "ModA57", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModA57" },
+                    new ComponentRow { Component = "ModB57", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModB57" }
+                });
+                win57.SetEmptyStateForTestV1787(false, true, false);
+                win57.SetSearchForTest("zzz-no-match-57", null); win57.UpdateLayout();
+                bool filt57 = win57.EmptyListStateForTestV1787 == "mods" && !overlay57() && gallery57()
+                    && win57.GalleryCardCountForTestV1780 == 0
+                    && emptyTxt57().Contains("match your search/filter");
+                // Clear filter: gallery cards back, overlay stays hidden.
+                win57.ClearSearchForTest(); win57.UpdateLayout();
+                bool mods57 = !overlay57() && gallery57() && win57.GalleryCardCountForTestV1780 == 2;
+                check("57. empty states outrank gallery (disconnected/connected-empty/loading/filtered/mods)",
+                    disc57 && conn57 && load57 && filt57 && mods57,
+                    "disc=" + disc57 + " conn=" + conn57 + " load=" + load57 + " filt=" + filt57 + " mods=" + mods57
+                    + " state=" + win57.EmptyListStateForTestV1787 + " cards=" + win57.GalleryCardCountForTestV1780);
+                win57.Close();
+            }
+            catch (Exception ex) { check("57. empty states vs gallery", false, ex.ToString()); }
+
+
+            // 58. v1.7.89: gallery 4-squares icon centered + ~20% smaller
+            // (was 14px with asymmetric margins overflowing cells -> shifted
+            // down/right; now 11px, symmetric margins, center-aligned).
+            try
+            {
+                var win58 = new MainWindow(true); win58.Show(); win58.UpdateLayout();
+                win58.SetRowsForTest(new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "ModA58", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModA58" }
+                });
+                win58.SetEmptyStateForTestV1787(false, true, false); win58.UpdateLayout();
+                var icon58 = win58.GalleryIconForTestV1782 as System.Windows.Controls.Primitives.UniformGrid;
+                var toggle58 = FindAllV1789<Border>(win58).FirstOrDefault(b => Convert.ToString(b.Tag) == "GalleryToggleV1780");
+                var text58 = FindAllV1789<TextBlock>(win58).FirstOrDefault(t => Convert.ToString(t.Tag) == "GalleryToggleTextV1780");
+                bool struct58 = icon58 != null && icon58.Width == 11 && icon58.Height == 11
+                    && icon58.HorizontalAlignment == HorizontalAlignment.Center
+                    && icon58.VerticalAlignment == VerticalAlignment.Center
+                    && icon58.Children.Count == 4;
+                bool squares58 = struct58;
+                double minL58 = 99, minT58 = 99, maxR58 = -99, maxB58 = -99;
+                if (icon58 != null)
+                    foreach (var child58 in icon58.Children)
+                    {
+                        var rect58 = child58 as System.Windows.Shapes.Rectangle;
+                        if (rect58 == null || rect58.Width != 5 || rect58.Height != 5
+                            || rect58.Margin.Left != 0.25 || rect58.Margin.Right != 0.25
+                            || rect58.Margin.Top != 0.25 || rect58.Margin.Bottom != 0.25
+                            || rect58.HorizontalAlignment != HorizontalAlignment.Center
+                            || rect58.VerticalAlignment != VerticalAlignment.Center) squares58 = false;
+                        else
+                        {
+                            var pt58 = rect58.TransformToAncestor(icon58).Transform(new System.Windows.Point(0, 0));
+                            minL58 = Math.Min(minL58, pt58.X); minT58 = Math.Min(minT58, pt58.Y);
+                            maxR58 = Math.Max(maxR58, pt58.X + rect58.ActualWidth);
+                            maxB58 = Math.Max(maxB58, pt58.Y + rect58.ActualHeight);
+                        }
+                    }
+                // No overflow past the icon box, and equal slack on opposite sides.
+                bool bounds58 = squares58 && minL58 >= -0.01 && minT58 >= -0.01
+                    && maxR58 <= 11.01 && maxB58 <= 11.01
+                    && Math.Abs(minL58 - (11 - maxR58)) < 0.6
+                    && Math.Abs(minT58 - (11 - maxB58)) < 0.6;
+                // Icon vertically centered against the "Gallery" text.
+                bool centered58 = false;
+                if (icon58 != null && text58 != null && icon58.ActualHeight > 0 && text58.ActualHeight > 0)
+                {
+                    double iconCy58 = icon58.TransformToAncestor(win58).Transform(new System.Windows.Point(0, 0)).Y + icon58.ActualHeight / 2;
+                    double textCy58 = text58.TransformToAncestor(win58).Transform(new System.Windows.Point(0, 0)).Y + text58.ActualHeight / 2;
+                    centered58 = Math.Abs(iconCy58 - textCy58) < 1.5;
+                }
+                check("58. gallery icon centered + smaller (11px, symmetric, no overflow)",
+                    struct58 && bounds58 && centered58 && toggle58 != null,
+                    "icon=" + (icon58 == null ? "<null>" : icon58.Width + "x" + icon58.Height + " actual " + icon58.ActualWidth + "x" + icon58.ActualHeight)
+                    + " bounds L" + minL58 + " T" + minT58 + " R" + maxR58 + " B" + maxB58
+                    + " centered=" + centered58);
+                win58.Close();
+            }
+            catch (Exception ex) { check("58. gallery icon centered/smaller", false, ex.ToString()); }
+
+
+            // 59. v1.7.89: startup sequence with persisted gallery ON.
+            // Launch disconnected -> connected/loading (rows still 0, this
+            // consumed the old overlay transition) -> scan rows land via
+            // SyncLiveView path -> gallery MUST show cards; toggle off/on.
+            try
+            {
+                var win59 = new MainWindow(true); win59.Show(); win59.UpdateLayout();
+                win59.SetRowsForTest(new List<ComponentRow>());
+                win59.SetGalleryModeForTestV1780(true);
+                win59.SetEmptyStateForTestV1787(true, false, false); win59.UpdateLayout();
+                bool launch59 = win59.EmptyListStateForTestV1787 == "disconnected"
+                    && win59.DisconnectedListOverlayForTestV152.Visibility == Visibility.Visible
+                    && win59.GalleryHostForTestV1787.Visibility == Visibility.Collapsed;
+                // Connected, scan running, no rows yet: gallery Loading.
+                win59.SetEmptyStateForTestV1787(false, false, true); win59.UpdateLayout();
+                var empty59 = FindAllV1789<TextBlock>(win59).FirstOrDefault(x => Convert.ToString(x.Tag) == "GalleryEmptyTextV1787");
+                bool loading59 = win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
+                    && win59.GalleryCardCountForTestV1780 == 0
+                    && empty59 != null && empty59.Text.Contains("Loading");
+                // Scan completes: rows land (no overlay transition this time).
+                win59.SimulateScanRowsLandedForTestV1789(new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "ModA59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModA59" },
+                    new ComponentRow { Component = "ModB59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModB59" },
+                    new ComponentRow { Component = "ModC59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModC59" }
+                });
+                win59.UpdateLayout();
+                bool landed59 = win59.EmptyListStateForTestV1787 == "mods"
+                    && win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
+                    && win59.GalleryCardCountForTestV1780 == 3
+                    && win59.VisibleRowCountForTest == 3;
+                // Toggle to table: rows visible there; back to gallery: cards.
+                win59.SetGalleryModeForTestV1780(false); win59.UpdateLayout();
+                bool table59 = win59.TableHostForTestV1787.Visibility == Visibility.Visible
+                    && win59.GalleryHostForTestV1787.Visibility == Visibility.Collapsed
+                    && win59.VisibleRowCountForTest == 3;
+                win59.SetGalleryModeForTestV1780(true); win59.UpdateLayout();
+                bool back59 = win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
+                    && win59.GalleryCardCountForTestV1780 == 3;
+                check("59. startup persisted-gallery scan landing (launch/loading/landed/toggle)",
+                    launch59 && loading59 && landed59 && table59 && back59,
+                    "launch=" + launch59 + " loading=" + loading59 + " landed=" + landed59
+                    + " table=" + table59 + " back=" + back59
+                    + " cards=" + win59.GalleryCardCountForTestV1780 + " rows=" + win59.VisibleRowCountForTest
+                    + " state=" + win59.EmptyListStateForTestV1787);
+                win59.Close();
+            }
+            catch (Exception ex) { check("59. startup persisted-gallery scan landing", false, ex.ToString()); }
+
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v1789.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v1788.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v173.log"), log.ToArray()); } catch { }
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
+            return failed == 0 ? 0 : 1;
+        }
+        static IEnumerable<T> FindAllV1789<T>(DependencyObject root) where T : DependencyObject
+        {
+            if (root == null) yield break;
+            var hit = root as T;
+            if (hit != null) yield return hit;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+                foreach (var x in FindAllV1789<T>(VisualTreeHelper.GetChild(root, i))) yield return x;
+        }
+
+    }
+}

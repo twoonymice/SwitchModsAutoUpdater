@@ -464,6 +464,19 @@ namespace SwitchAutoUpdater
         WrapPanel galleryPanelV1780;
         UIElement tableHostV1780;
         int galleryRefreshSeqV1780;
+        System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
+        // v1.7.89: rows stream in one by one during a scan; rebuild gallery
+        // panels at most ~3x/sec instead of per row (cards build thumbnails).
+        internal void ScheduleGalleryRefreshV1789()
+        {
+            if (!galleryModeV1780 || galleryPanelV1780 == null) return;
+            if (galleryRefreshTimerV1789 == null)
+            {
+                galleryRefreshTimerV1789 = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                galleryRefreshTimerV1789.Tick += (s, e) => { galleryRefreshTimerV1789.Stop(); if (!emptyOverlayShowV1787) RefreshGalleryV1780(); };
+            }
+            galleryRefreshTimerV1789.Stop(); galleryRefreshTimerV1789.Start();
+        }
 
         internal Border BuildGalleryToggleV1780()
         {
