@@ -362,7 +362,20 @@ namespace SwitchAutoUpdater
                 var pushRowP = sideCol != null ? sideCol.Parent as StackPanel : null;
                 if (pushRowP == null) return;
                 int si = pushRowP.Children.IndexOf(sideCol);
-                pushRowP.Children.Insert(si + 1, ejectSdBtnV154);
+                // v1.7.42: eject on top, SD Card Options directly under it.
+                sdOptionsBtnV1742 = new Button
+                {
+                    Content = "SD Card Options ▾", FontSize = 12, FontWeight = FontWeights.SemiBold,
+                    Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 4, 0, 0),
+                    Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(0x2F, 0x6F, 0xD6)),
+                    BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = "SD card tools: guided SD-to-SD migration, format details, open SD card, fix archive bits, health check, storage cleanup."
+                };
+                sdOptionsBtnV1742.Click += (s, e) => ShowSdCardOptionsMenuV1742();
+                var ejectStackV1742 = new StackPanel { Orientation = Orientation.Vertical, VerticalAlignment = VerticalAlignment.Stretch };
+                ejectStackV1742.Children.Add(ejectSdBtnV154);
+                ejectStackV1742.Children.Add(sdOptionsBtnV1742);
+                pushRowP.Children.Insert(si + 1, ejectStackV1742);
                 ejectPlacedV155 = true;
                 UpdateEjectSdButtonV154();
             }
@@ -377,6 +390,24 @@ namespace SwitchAutoUpdater
         }
 
         bool ejectPlacedV155;
+        Button sdOptionsBtnV1742;
+        public Button SdOptionsButtonForTestV1742 { get { return sdOptionsBtnV1742; } }
+
+        // v1.7.42: SD Card Options context menu (moved out of Tools).
+        internal void ShowSdCardOptionsMenuV1742()
+        {
+            bool hasSd = ToolSdRootV1514().Length > 0;
+            var cm = new ContextMenu();
+            Action<string, Action, bool> add = (label, act, enabled) => { var mi = new MenuItem { Header = label, IsEnabled = enabled }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
+            add("Guided SD-to-SD Migration Assistant…", () => ShowToolWindowV1514(BuildSdMigrationDialogV160()), true);
+            add("SD Format / Format Details…", () => OpenSdFormatV1742(), true);
+            add("Open SD Card", () => OpenSwitchSdCard(), true);
+            add("Fix SD Archive Bits", () => StartFixArchiveBitsV159(), hasSd);
+            add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()), hasSd);
+            add("SD Storage & Cleanup…", () => ShowToolWindowV1514(BuildStorageDialogV1514()), hasSd);
+            if (sdOptionsBtnV1742 != null) { cm.PlacementTarget = sdOptionsBtnV1742; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; }
+            cm.IsOpen = true;
+        }
         static readonly Brush EjectGreenV155 = new SolidColorBrush(Color.FromRgb(0x2E, 0xB8, 0x6B));
         static readonly Brush EjectGrayBgV155 = new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x38));
         static readonly Brush EjectGrayFgV155 = new SolidColorBrush(Color.FromRgb(0x7A, 0x80, 0x8C));

@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.42
+
+- SD options moved to a new SD Card Options button under Eject (guided SD-to-SD on top, SD Format/Format Details, Open SD Card, Fix Archive Bits, Health Check, Storage Cleanup); Tools submenu renamed Saves & Backup Tools. RCM Dongle is now a utility button, and Push Updates has an RCM Dongle section with payload update checkboxes (or 'RCM dongle is up to date').
+
 ## What's new in v1.7.41
 
 - Width nudge triggers when the first mod loads or the empty state appears (windowed only). Empty/no-mods state now shows a giant Install Starter Essentials Kit button next to Start from Unmodded, including when connected with no mods detected.

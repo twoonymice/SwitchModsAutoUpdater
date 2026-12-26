@@ -467,6 +467,10 @@ namespace SwitchAutoUpdater
         public bool PushedAnything { get; private set; }
         public PushResult LastResult { get; private set; }   // v1.4.7
         MainWindow ownerV162;   // v1.6.2: for the optional RCM dongle auto-sync
+        // v1.7.42: RCM dongle payload update section
+        class DonglePushRowV1742 { public string Root, Slot, Target, Label; public CheckBox Check; public TextBlock Status; }
+        readonly List<DonglePushRowV1742> dongleRowsV1742 = new List<DonglePushRowV1742>();
+        TextBlock dongleEmptyTextV1742;
         ScrollViewer listViewerV1717;
         public double ListMinHeightForTestV1717 { get { return listViewerV1717 == null ? 0 : listViewerV1717.MinHeight; } }
 
@@ -603,6 +607,7 @@ namespace SwitchAutoUpdater
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb); row.Children.Add(text);
                 listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
             }
+            BuildDongleSectionV1742();   // v1.7.42
             listViewerV1717 = new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Panel, Padding = new Thickness(6), MinHeight = 220 };
             body.Children.Add(listViewerV1717);
             root.Children.Add(body);
@@ -654,9 +659,10 @@ namespace SwitchAutoUpdater
         void UpdateCount()
         {
             int n = Selected().Count;
-            countText.Text = n + " of " + items.Count + " update(s) selected";
-            pushBtn.IsEnabled = n > 0 && !running && !finished && target != null;
-            pushBtn.Content = n > 0 ? "Push Selected Updates (" + n + ")" : "Push Selected Updates";
+            int dn = SelectedDongleRowsV1742().Count;   // v1.7.42 audit: dongle-only push must enable the button
+            countText.Text = n + " of " + items.Count + " update(s) selected" + (dn > 0 ? " + " + dn + " dongle payload(s)" : "");
+            pushBtn.IsEnabled = (n + dn) > 0 && !running && !finished && (target != null || n == 0);
+            pushBtn.Content = (n + dn) > 0 ? "Push Selected Updates (" + (n + dn) + ")" : "Push Selected Updates";
         }
 
         void Log(string s)
@@ -687,10 +693,69 @@ namespace SwitchAutoUpdater
             else MessageBox.Show(this, msg, "Manual step — " + it.Name, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
+        // v1.7.42: RCM Dongle section — available payload updates with checkboxes, or "up to date".
+        void BuildDongleSectionV1742()
+        {
+            var head = new TextBlock { Text = "RCM Dongle", FontWeight = FontWeights.Bold, FontSize = 14, Foreground = Fg, Margin = new Thickness(4, 12, 0, 4) };
+            listPanel.Children.Add(head);
+            dongleEmptyTextV1742 = new TextBlock { Text = "Checking RCM dongle…", Foreground = Muted, Margin = new Thickness(4, 2, 0, 6) };
+            listPanel.Children.Add(dongleEmptyTextV1742);
+            var t = new Thread(() =>
+            {
+                var rows = new List<DonglePushRowV1742>();
+                try
+                {
+                    foreach (var d in RcmDongleSyncV1514.Detect())
+                    {
+                        foreach (var slot in DongleSlotsV162.ListSlots(d.Root))
+                        {
+                            string payloadPath = System.IO.Path.Combine(slot.Path, "payload.bin");
+                            var detected = slot.HasPayload ? PayloadFingerprintV166.InspectFile(payloadPath) : new PayloadInfoV166();
+                            string eff = DongleSlotTargetsV166.ResolveEffectiveTarget(slot.Name, detected);
+                            if (!DongleSlotTargetsV166.IsUpdatableTarget(eff)) continue;
+                            if (DongleSlotStatusV167.Evaluate(eff, detected) != 2) continue;   // only available updates
+                            rows.Add(new DonglePushRowV1742 { Root = d.Root, Slot = slot.Name, Target = eff,
+                                Label = slot.Name + "  —  " + detected.ShortBadge() + "  →  " + DongleSlotTargetsV166.DescribeTarget(eff) + " (latest)" });
+                        }
+                    }
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (rows.Count == 0) { dongleEmptyTextV1742.Text = "RCM dongle is up to date"; return; }
+                    dongleEmptyTextV1742.Visibility = Visibility.Collapsed;
+                    foreach (var r in rows)
+                    {
+                        var cb = new CheckBox { IsChecked = true, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 6, 8, 6) };
+                        cb.Checked += (s3, e3) => UpdateCount(); cb.Unchecked += (s3, e3) => UpdateCount();
+                        r.Check = cb;
+                        var st = new TextBlock { Foreground = Amber, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Text = "Update available" };
+                        r.Status = st;
+                        var row = new DockPanel { LastChildFill = true };
+                        DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb);
+                        DockPanel.SetDock(st, Dock.Right); row.Children.Add(st);
+                        row.Children.Add(new TextBlock { Text = r.Label, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                        listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
+                        dongleRowsV1742.Add(r);
+                    }
+                    UpdateCount();
+                }));
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        List<DonglePushRowV1742> SelectedDongleRowsV1742()
+        {
+            var r = new List<DonglePushRowV1742>();
+            foreach (var d in dongleRowsV1742) if (d.Check != null && d.Check.IsChecked == true) r.Add(d);
+            return r;
+        }
+
         void ConfirmAndStart()
         {
             var sel = Selected();
-            if (sel.Count == 0 || target == null || running) return;
+            var dongleSel = SelectedDongleRowsV1742();   // v1.7.42
+            if ((sel.Count == 0 && dongleSel.Count == 0) || target == null || running) return;   // v1.7.42
             if (LastPreflight != null && LastPreflight.Blocked) { MessageBox.Show(this, "Pre-Flight Check blocked this push:\n\n" + LastPreflight.Text(), "Pre-Flight Check", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             int reboot = sel.Count(x => x.NeedsReboot), manual = sel.Count(x => x.Manual);
             string msg = "Push " + sel.Count + " update(s) to the Switch?\n\nTarget: " + target.Describe() + "\n\n"
@@ -705,10 +770,10 @@ namespace SwitchAutoUpdater
             var guardedV1511 = LiveFtpGuardV1511.FilterPushSelection(this, target, sel, m => Log(m));   // v1.5.11: Live-FTP core system push guard
             if (guardedV1511 == null) return;
             sel = guardedV1511;
-            Start(sel);
+            Start(sel, dongleSel);   // v1.7.42
         }
 
-        void Start(List<PushItem> sel)
+        void Start(List<PushItem> sel, List<DonglePushRowV1742> dongleSel = null)
         {
             running = true; cancel = false;
             if (!MainWriteNotifierV1435.TryBegin(Owner, "Pushing updates")) { running = false; pushBtn.IsEnabled = true; closeBtn.Content = "Close"; foreach (var c in checks) c.IsEnabled = true; allBtn.IsEnabled = true; noneBtn.IsEnabled = true; progress.IsIndeterminate = false; MessageBox.Show(this, "⚠ Another SD write is already running. Wait for it to finish, then push again.", "Push Updates", MessageBoxButton.OK, MessageBoxImage.Warning); return; }   // v1.7.37 gate
@@ -720,7 +785,24 @@ namespace SwitchAutoUpdater
             var t = new Thread(() =>
             {
                 PushResult res = null; string error = null;
-                try { res = PushEngine.Run(sel, target, stage, m => Dispatcher.BeginInvoke(new Action(() => Log(m))), () => cancel, false, ctx => SafetyWarningDialog.Prompt(this, ctx)); }
+                try
+                {
+                    if (sel.Count > 0) res = PushEngine.Run(sel, target, stage, m => Dispatcher.BeginInvoke(new Action(() => Log(m))), () => cancel, false, ctx => SafetyWarningDialog.Prompt(this, ctx));
+                    else res = new PushResult();
+                    // v1.7.42: checked RCM dongle payload updates, via the existing slot updater.
+                    if (dongleSel != null) foreach (var dr in dongleSel)
+                    {
+                        if (cancel) break;
+                        var drCap = dr;
+                        Dispatcher.BeginInvoke(new Action(() => { Log("Updating RCM dongle slot " + drCap.Slot + "…"); if (drCap.Status != null) drCap.Status.Text = "Updating…"; }));
+                        string msg2;
+                        try { msg2 = DongleSlotTargetsV166.UpdateSingleSlot(dr.Root, dr.Slot, dr.Target); }
+                        catch (Exception ex2) { msg2 = "Failed: " + ex2.Message; }
+                        bool ok2 = msg2 != null && msg2.IndexOf("fail", StringComparison.OrdinalIgnoreCase) < 0;
+                        Dispatcher.BeginInvoke(new Action(() => { Log("RCM dongle " + drCap.Slot + ": " + msg2); if (drCap.Status != null) { drCap.Status.Text = ok2 ? "✓ Updated" : "✗ Failed"; drCap.Status.Foreground = ok2 ? new SolidColorBrush(Color.FromRgb(0x4C, 0xE0, 0x7A)) : new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)); } }));
+                        res.Items.Add(new PushItemResult { Name = "RCM dongle " + dr.Slot, State = ok2 ? "ok" : "failed", Detail = msg2 });
+                    }
+                }
                 catch (Exception ex) { error = ex.Message; }
                 try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
                 Dispatcher.BeginInvoke(new Action(() =>

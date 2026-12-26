@@ -146,7 +146,7 @@ namespace SwitchAutoUpdater
 
                 bool noV160Tags = allOff.All(m => !(Convert.ToString(m.Header) ?? "").Contains("(v1.6.0)"));
                 var smashSub = topItemsOff.FirstOrDefault(m => Convert.ToString(m.Header) == "Smash & Mod Tools");
-                var sdSub = topItemsOff.FirstOrDefault(m => Convert.ToString(m.Header) == "SD, Saves & Backup Tools");
+                var sdSub = topItemsOff.FirstOrDefault(m => Convert.ToString(m.Header) == "Saves & Backup Tools");
                 var diagSub = topItemsOff.FirstOrDefault(m => Convert.ToString(m.Header) == "Power-User & Diagnostics");
                 bool subHeadersOk = smashSub != null && sdSub != null && diagSub != null;
 
@@ -1998,11 +1998,11 @@ namespace SwitchAutoUpdater
                     && diag.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("emuMMC exosphere.ini"));
                 var tm = hw59.BuildToolsOnlyContextMenuV171();
                 var toolsHeaders = tm.Items.OfType<MenuItem>().Select(m => Convert.ToString(m.Header)).ToList();
-                bool toolsOk = MenuContainsV167(tm.Items, "SD Storage") && MenuContainsV167(tm.Items, "SD Health Check") && MenuContainsV167(tm.Items, "RCM Dongle")
+                bool toolsOk = !MenuContainsV167(tm.Items, "SD Storage") && !MenuContainsV167(tm.Items, "SD Health Check") && !MenuContainsV167(tm.Items, "RCM Dongle")   // v1.7.42: moved out of Tools
                     && MenuContainsV167(tm.Items, "Sysmodule RAM Budget") && MenuContainsV167(tm.Items, "Hekate Boot Menu Editor") && MenuContainsV167(tm.Items, "Import Screenshots & Clips")
                     && MenuContainsV167(tm.Items, "Minimize to System Tray") && MenuContainsV167(tm.Items, "Fighter Slots (c00–c07+)") && MenuContainsV167(tm.Items, "Smash Music Tracks")
                     && MenuContainsV167(tm.Items, "Wi-Fi Safe Mode") && MenuContainsV167(tm.Items, "Export / Import Loadout")
-                    && toolsHeaders.Contains("Smash & Mod Tools") && toolsHeaders.Contains("SD, Saves & Backup Tools")
+                    && toolsHeaders.Contains("Smash & Mod Tools") && toolsHeaders.Contains("Saves & Backup Tools")
                     && !MenuContainsV167(tm.Items, "Crash Logs") && !MenuContainsV167(tm.Items, "Troubleshoot") && !toolsHeaders.Contains("Power-User & Diagnostics")
                     && !MenuContainsV167(tm.Items, "Feedback");
                 // v1.7.1: Fighter Slots -> Smash Stage Mod Manager -> Smash Music Tracks consecutive order.

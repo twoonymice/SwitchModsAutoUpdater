@@ -32,7 +32,7 @@ namespace SwitchAutoUpdater
                 // v1.7.1: separate "Tools ▾" and "Help ▾" toolbar buttons, side by side (Eric: keep them separate).
                 toolsBtnV1514 = MakeButton("Tools ▾", false, (s, e) => ShowToolsMenuV1514());
                 toolsBtnV1514.Tag = "ToolsMenuButtonV171";
-                toolsBtnV1514.ToolTip = "Tools: SD Health Check, SD Storage & Cleanup, RCM Dongle, Sysmodule RAM Budget, Hekate Boot Menu Editor, Album importer, Smash & Mod Tools, SD, Saves & Backup Tools.";
+                toolsBtnV1514.ToolTip = "Tools: Sysmodule RAM Budget, Hekate Boot Menu Editor, Album importer, Smash & Mod Tools, Saves & Backup Tools. SD options live under SD Card Options in the header; RCM Dongle is a utility button.";
                 helpBtnV171 = MakeButton("Help ▾", false, (s, e) => ShowHelpMenuV171());
                 helpBtnV171.Tag = "HelpMenuButtonV170";
                 helpBtnV171.ToolTip = "Help: Crash Logs, Power user diagnostics, Troubleshoot, Feedback.";
@@ -116,9 +116,6 @@ namespace SwitchAutoUpdater
             bool hasFtp = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Ftp;
             Action<string, Action, bool> add = (label, act, enabled) => { var mi = new MenuItem { Header = label, IsEnabled = enabled }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
             add("Crash Logs (Atmosphère crash decoder)…", () => ShowToolWindowV1514(BuildCrashLogsDialogV1514()), hasSd || hasFtp);
-            add("SD Storage & Cleanup…", () => ShowToolWindowV1514(BuildStorageDialogV1514()), hasSd);
-            add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()), hasSd);
-            add("RCM Dongle…", () => ShowToolWindowV1514(BuildDongleDialogV1514()), true);
             add("Troubleshoot…", () => ShowToolWindowV1514(BuildTroubleshootHubDialogV166()), true);
             AddRound2ToolsV1514(cm);   // v1.5.14 round two tools + tray toggle
             AddV160ToolsMenu(cm);      // v1.6.6 grouped submenus

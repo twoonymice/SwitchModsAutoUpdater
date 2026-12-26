@@ -35,8 +35,7 @@ namespace SwitchAutoUpdater
             addSub(smashSub, "ARCropolis & Plugin Config Editor…", () => ShowToolWindowV1514(BuildArcConfigDialogV160()), hasSd);
             cm.Items.Add(smashSub);
 
-            var sdSub = new MenuItem { Header = "SD, Saves & Backup Tools", Tag = "ToolsSubSdV166" };
-            addSub(sdSub, "Guided SD-to-SD Migration Assistant…", () => ShowToolWindowV1514(BuildSdMigrationDialogV160()), true);
+            var sdSub = new MenuItem { Header = "Saves & Backup Tools", Tag = "ToolsSubSdV166" };
             addSub(sdSub, "JKSV & Checkpoint Save-Backup Sync…", () => ShowToolWindowV1514(BuildSaveSyncDialogV160()), hasSd);
             addSub(sdSub, "Hekate NAND Backup Archiver…", () => ShowToolWindowV1514(BuildNandArchiverDialogV160()), hasSd);
             addSub(sdSub, "Boot Logo Converter & Home Menu Theme Guard…", () => ShowToolWindowV1514(BuildBootLogoThemeDialogV160()), true);
@@ -596,7 +595,7 @@ namespace SwitchAutoUpdater
             DockPanel body;
             var win = ToolShellV1514("Hekate NAND Backup Archiver", 800, 520, out body);
             var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var destBox = new TextBox { Text = Directory.Exists(@"C:\SwitchModding") ? @"C:\SwitchModding\NANDBackups" : Path.Combine(Program.BaseDir, "NANDBackups"), Width = 380, Margin = new Thickness(4, 0, 8, 0) };
+            var destBox = new TextBox { Text = @"C:\SwitchModding\NANDBackups", Width = 380, Margin = new Thickness(4, 0, 8, 0) };
             var removeAfter = new CheckBox { Content = "Delete from SD ONLY after SHA-256 verification passes", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 4, 0, 4) };
             top.Children.Add(ToolTextV1514("PC Archive Folder:")); top.Children.Add(destBox);
             top.Children.Add(ToolBtnV1514("Browse…", () =>
