@@ -471,6 +471,7 @@ namespace SwitchAutoUpdater
         class DonglePushRowV1742 { public string Root, Slot, Target, Label; public CheckBox Check; public TextBlock Status; }
         readonly List<DonglePushRowV1742> dongleRowsV1742 = new List<DonglePushRowV1742>();
         TextBlock dongleEmptyTextV1742;
+        ProgressBar dongleProgressV1743; bool dongleHookedV1743;
         ScrollViewer listViewerV1717;
         public double ListMinHeightForTestV1717 { get { return listViewerV1717 == null ? 0 : listViewerV1717.MinHeight; } }
 
@@ -698,8 +699,20 @@ namespace SwitchAutoUpdater
         {
             var head = new TextBlock { Text = "RCM Dongle", FontWeight = FontWeights.Bold, FontSize = 14, Foreground = Fg, Margin = new Thickness(4, 12, 0, 4) };
             listPanel.Children.Add(head);
-            dongleEmptyTextV1742 = new TextBlock { Text = "Checking RCM dongle…", Foreground = Muted, Margin = new Thickness(4, 2, 0, 6) };
+            dongleEmptyTextV1742 = new TextBlock { Text = "Checking RCM dongle payload versions…", Foreground = Muted, Margin = new Thickness(4, 2, 0, 6) };
             listPanel.Children.Add(dongleEmptyTextV1742);
+            dongleProgressV1743 = new ProgressBar { IsIndeterminate = true, Height = 6, Margin = new Thickness(4, 0, 4, 8) };   // v1.7.43
+            listPanel.Children.Add(dongleProgressV1743);
+            ScanDongleV1743();
+            if (!dongleHookedV1743)
+            {
+                dongleHookedV1743 = true;
+                DongleSlotStatusV167.LatestChanged += () => { try { Dispatcher.BeginInvoke(new Action(() => { if (!finished && !running) ScanDongleV1743(); })); } catch { } };
+            }
+        }
+
+        void ScanDongleV1743()
+        {
             var t = new Thread(() =>
             {
                 var rows = new List<DonglePushRowV1742>();
@@ -722,7 +735,10 @@ namespace SwitchAutoUpdater
                 catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    if (DongleSlotStatusV167.AnyPendingV1743) { dongleEmptyTextV1742.Text = "Checking RCM dongle payload versions…"; return; }   // v1.7.43: bar keeps spinning until fetch lands
+                    if (dongleProgressV1743 != null) dongleProgressV1743.Visibility = Visibility.Collapsed;
                     if (rows.Count == 0) { dongleEmptyTextV1742.Text = "RCM dongle is up to date"; return; }
+                    if (dongleRowsV1742.Count > 0) return;   // already rendered
                     dongleEmptyTextV1742.Visibility = Visibility.Collapsed;
                     foreach (var r in rows)
                     {

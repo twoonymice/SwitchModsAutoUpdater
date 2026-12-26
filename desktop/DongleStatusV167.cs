@@ -17,6 +17,7 @@ namespace SwitchAutoUpdater
         static readonly Dictionary<PayloadKindV166, string> latest = new Dictionary<PayloadKindV166, string>();
         static readonly HashSet<PayloadKindV166> pending = new HashSet<PayloadKindV166>();
         public static event Action LatestChanged;
+        public static bool AnyPendingV1743 { get { lock (latest) { return pending.Count > 0; } } }   // v1.7.43
 
         public static string LatestFor(PayloadKindV166 kind, Action refresh)
         {

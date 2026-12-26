@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.43
+
+- RCM Dongle section in Push Updates shows a progress bar while payload versions are checked and only says "up to date" once the check actually finishes.
+
 ## What's new in v1.7.42
 
 - SD options moved to a new SD Card Options button under Eject (guided SD-to-SD on top, SD Format/Format Details, Open SD Card, Fix Archive Bits, Health Check, Storage Cleanup); Tools submenu renamed Saves & Backup Tools. RCM Dongle is now a utility button, and Push Updates has an RCM Dongle section with payload update checkboxes (or 'RCM dongle is up to date').
