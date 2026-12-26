@@ -166,11 +166,63 @@ namespace SwitchAutoUpdater
 
         // Downloads share zip to tempDir and extracts SwitchModsAutoUpdater.exe and sources_catalog.json (never touches user configs).
         // v1.6.1: if the release has no zip asset, downloads the standalone SwitchModsAutoUpdater.exe instead (catalog left unchanged).
+        // v1.7.95: cache-bust an asset download URL (stale CDN/asset list
+        // served the previous version's zip under the new tag).
+        public static string CacheBustAssetUrlV1795(string url, long ticks)
+        {
+            string u = url ?? "";
+            if (u.Length == 0) return u;
+            return u + (u.Contains("?") ? "&" : "?") + "nocache=" + ticks;
+        }
+        // v1.7.95: retry once when the staged exe version mismatches the
+        // release tag (stale asset list); never loop.
+        public static bool ShouldRetryStagedMismatchV1795(string error, bool alreadyRetried)
+        {
+            return !alreadyRetried && !string.IsNullOrEmpty(error)
+                && error.IndexOf("does not match release", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Downloads + verifies; on a staged-version mismatch (stale asset
+        // list/CDN), re-fetches the fresh latest tag + assets no-cache and
+        // retries staging ONCE with those URLs. info is updated in place to
+        // the fresh release so callers log/record the tag actually staged.
         public static bool StageRelease(AppReleaseInfo info, string tempDir, out string stagedExe, out string stagedCatalog, out string error)
         {
-            stagedExe = ""; stagedCatalog = ""; error = "";
+            bool mismatch;
+            if (StageReleaseOnceV1795(info, tempDir, out stagedExe, out stagedCatalog, out error, out mismatch)) return true;
+            if (!mismatch || !ShouldRetryStagedMismatchV1795(error, false)) return false;
+            string firstError = error;
+            AppReleaseInfo fresh = null;
+            try { fresh = CheckLatest(info != null ? info.Repo : null); } catch { }
+            if (fresh == null || !string.IsNullOrEmpty(fresh.Error) || !fresh.HasInstallPackage)
+            {
+                error = firstError + " Re-fetching the latest release assets also failed"
+                    + (fresh != null && !string.IsNullOrEmpty(fresh.Error) ? " (" + fresh.Error + ")" : "")
+                    + "; try again in a few minutes.";
+                stagedExe = ""; stagedCatalog = "";
+                return false;
+            }
+            if (info != null)
+            {
+                info.Repo = fresh.Repo; info.LatestTag = fresh.LatestTag; info.ReleaseUrl = fresh.ReleaseUrl;
+                info.ShareZipUrl = fresh.ShareZipUrl; info.ExeUrl = fresh.ExeUrl;
+                info.UpdateAvailable = fresh.UpdateAvailable; info.Error = "";
+            }
+            string retryDir = Path.Combine(tempDir, "retry-v1795");
+            bool mismatch2;
+            if (StageReleaseOnceV1795(info, retryDir, out stagedExe, out stagedCatalog, out error, out mismatch2)) return true;
+            error = "Update failed after re-fetching the latest release assets: " + error
+                + " (first attempt: " + firstError + ") The release assets may still be propagating; try again in a few minutes or download manually from "
+                + (info != null && !string.IsNullOrEmpty(info.ReleaseUrl) ? info.ReleaseUrl : "the GitHub releases page") + ".";
+            stagedExe = ""; stagedCatalog = "";
+            return false;
+        }
+
+        static bool StageReleaseOnceV1795(AppReleaseInfo info, string tempDir, out string stagedExe, out string stagedCatalog, out string error, out bool versionMismatch)
+        {
+            stagedExe = ""; stagedCatalog = ""; error = ""; versionMismatch = false;
             if (info != null && string.IsNullOrEmpty(info.ShareZipUrl) && !string.IsNullOrEmpty(info.ExeUrl))
-                return StageStandaloneExe(info, tempDir, out stagedExe, out error);
+                return StageStandaloneExe(info, tempDir, out stagedExe, out error, out versionMismatch);
             if (info == null || string.IsNullOrEmpty(info.ShareZipUrl))
             {
                 error = "No SwitchModsAutoUpdater-share.zip or SwitchModsAutoUpdater.exe download found on release " + (info != null ? info.LatestTag : "") + ".";
@@ -182,7 +234,9 @@ namespace SwitchAutoUpdater
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(info.ShareZipUrl);
+                var req = (HttpWebRequest)WebRequest.Create(CacheBustAssetUrlV1795(info.ShareZipUrl, DateTime.UtcNow.Ticks));
+                req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
+                req.Headers[HttpRequestHeader.Pragma] = "no-cache";
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 req.AllowAutoRedirect = true;
                 req.Timeout = 30000;
@@ -202,7 +256,8 @@ namespace SwitchAutoUpdater
                     error = "SwitchModsAutoUpdater.exe was not found inside the downloaded release zip.";
                     return false;
                 }
-                if (!VerifyStagedExeV1792(stagedExe, info.LatestTag, out error)) return false;   // v1.7.92
+                if (!VerifyStagedExeV1792(stagedExe, info.LatestTag, out error))
+                { versionMismatch = ShouldRetryStagedMismatchV1795(error, false); return false; }   // v1.7.92/v1.7.95
                 return true;
             }
             catch (Exception ex)
@@ -213,15 +268,17 @@ namespace SwitchAutoUpdater
         }
 
         // v1.6.1: downloads the standalone exe asset directly; stagedCatalog stays "" so the swap script leaves sources_catalog.json alone.
-        static bool StageStandaloneExe(AppReleaseInfo info, string tempDir, out string stagedExe, out string error)
+        static bool StageStandaloneExe(AppReleaseInfo info, string tempDir, out string stagedExe, out string error, out bool versionMismatch)
         {
-            stagedExe = ""; error = "";
+            stagedExe = ""; error = ""; versionMismatch = false;
             Directory.CreateDirectory(tempDir);
             string exePath = Path.Combine(tempDir, "SwitchModsAutoUpdater.exe");
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(info.ExeUrl);
+                var req = (HttpWebRequest)WebRequest.Create(CacheBustAssetUrlV1795(info.ExeUrl, DateTime.UtcNow.Ticks));
+                req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
+                req.Headers[HttpRequestHeader.Pragma] = "no-cache";
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 req.AllowAutoRedirect = true;
                 req.Timeout = 30000;
@@ -230,7 +287,8 @@ namespace SwitchAutoUpdater
                 using (var s = resp.GetResponseStream())
                 using (var f = File.Create(exePath))
                     s.CopyTo(f);
-                if (!VerifyStagedExeV1792(exePath, info.LatestTag, out error)) return false;   // v1.7.92
+                if (!VerifyStagedExeV1792(exePath, info.LatestTag, out error))
+                { versionMismatch = ShouldRetryStagedMismatchV1795(error, false); return false; }   // v1.7.92/v1.7.95
                 stagedExe = exePath;
                 return true;
             }
