@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.88
+
+- Gallery view toggle: the **4-squares icon is now centered** (it was shifted down and to the right) and about **20% smaller**.
+
 ## What's new in v1.7.87
 
 - **Empty states fixed in gallery view**: if gallery view was on, launching showed only "No mods to show." — the disconnected screen (Get Started / How to Connect / RCM injector) and the connected-but-no-mods screen (giant Install Starter Essentials Kit + Start from Unmodded) were hidden behind the gallery. Those empty states now always show regardless of gallery view; gallery view returns automatically once mods are present. Loading and filtered-out lists also get their own distinct messages ("Loading mods…" / "No mods match your search/filter.").

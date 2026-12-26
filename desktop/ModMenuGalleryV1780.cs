@@ -475,16 +475,24 @@ namespace SwitchAutoUpdater
             };
             // v1.7.82: true 4-squares icon — 2x2 grid of drawn squares
             // (the old ▦ glyph was not four squares).
+            // v1.7.88: ~20% smaller (14->11) and centered. The old 6px
+            // squares with 2px left/top margins overflowed their 7px
+            // UniformGrid cells, shifting the icon down and right; now
+            // each 5px square has symmetric 0.25 margins inside its
+            // 5.5px cell and is center-aligned, so nothing overflows.
             galleryIconV1782 = new System.Windows.Controls.Primitives.UniformGrid
             {
-                Rows = 2, Columns = 2, Width = 14, Height = 14,
+                Rows = 2, Columns = 2, Width = 11, Height = 11,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center, Tag = "GalleryIconV1782"
             };
             for (int i = 0; i < 4; i++)
                 galleryIconV1782.Children.Add(new System.Windows.Shapes.Rectangle
                 {
-                    Width = 6, Height = 6, RadiusX = 1, RadiusY = 1, Fill = Fg,
-                    Margin = new Thickness(i % 2 == 0 ? 0 : 2, i < 2 ? 0 : 2, 0, 0)
+                    Width = 5, Height = 5, RadiusX = 1, RadiusY = 1, Fill = Fg,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0.25)
                 });
             var toggleRowV1782 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             toggleRowV1782.Children.Add(galleryIconV1782);
