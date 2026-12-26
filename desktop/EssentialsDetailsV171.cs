@@ -51,7 +51,7 @@ namespace SwitchAutoUpdater
             { "nro-hook", "NRO Hook is a shared Skyline library plugin used by other Smash plugins." },
             { "param-hook", "Param Hook is a shared Skyline library plugin that lets plugins read and modify game parameters." },
             { "smashline", "Smashline is a Skyline plugin framework used by moveset and gameplay plugins." },
-            { "online-deluxe", "SSBU Online Deluxe is a Skyline plugin that adds online-focused options for Smash Ultimate (official saad-script release)." },
+            { "online-deluxe", "SSBU Online Deluxe (Delay Mod bundle) is a Skyline plugin that adds online-focused options for Smash Ultimate, including the latency/delay controls (official saad-script release). It replaces the old Ultimate Latency / latency slider mod — remove that plugin if it is still installed." },
             { "pia-manager", "SSBU PIA Manager (libssbu_pia_manager.nro) is a shared network library plugin used by online Smash plugins." },
             { "imgui-smash", "imgui-smash (libimgui_smash.nro) is a shared UI library plugin used by Smash plugins that draw in-game menus." },
             { "training-modpack", "Training Modpack adds training-mode tools and practice features to Smash Ultimate." },
@@ -311,7 +311,8 @@ namespace SwitchAutoUpdater
             if (owner != null && owner.IsVisible) Owner = owner;
             try { UiThemeV1423.ApplyToWindow(this); } catch { }
             var wa = SystemParameters.WorkArea; if (Height > wa.Height) Height = wa.Height;
-            Closed += (s, e) => closed = true;
+            ShowInTaskbar = false;   // v1.7.69: owned dialog must not own the taskbar slot (closing it minimized the app)
+            Closed += (s, e) => { closed = true; try { if (Owner != null && Owner.IsVisible) { if (Owner.WindowState == WindowState.Minimized) Owner.WindowState = WindowState.Normal; Owner.Activate(); } } catch { } };
 
             var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };
 

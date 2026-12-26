@@ -37,6 +37,8 @@ namespace SwitchAutoUpdater
         StackPanel listPanel, preflightPanel, drivePickPanel;
         ComboBox driveBox;
         TextBlock status, targetInfo, scanIndicator, driveHint;
+        Border sdNoticeBanner; TextBlock sdNoticeText; string sdNotice = "";   // v1.7.69
+        readonly List<string> rowActions = new List<string>();   // v1.7.69 test record
         ProgressBar scanSpinner;
         CheckBox hekateIniBox;
         Hyperlink rescanLink;
@@ -100,6 +102,10 @@ namespace SwitchAutoUpdater
             driveBox = new ComboBox { Width = 520, Background = Panel2, HorizontalAlignment = HorizontalAlignment.Left, Tag = "StarterDrivePickV1610" };
             drivePickPanel.Children.Add(driveHint); drivePickPanel.Children.Add(driveBox);
             tp.Children.Add(drivePickPanel);
+            // v1.7.69: warn when a detected SD card is not the app's current connection SD.
+            sdNoticeText = new TextBlock { Foreground = Amber, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            sdNoticeBanner = new Border { Background = new SolidColorBrush(Color.FromRgb(0x33, 0x2A, 0x14)), BorderBrush = Amber, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, Child = sdNoticeText, Tag = "KitSdNoticeV1769" };
+            tp.Children.Add(sdNoticeBanner);
 
             rbFolder = new RadioButton { Content = LocalFolderLabel, Foreground = Fg, GroupName = "startertarget", IsChecked = true, Margin = new Thickness(0, 4, 0, 2), Tag = "StarterTargetFolderV1610" };
             var fRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 0, 4) };
@@ -214,11 +220,9 @@ namespace SwitchAutoUpdater
                     var sd = fs as LocalSdFs;
                     if (ftp != null) conn = new StarterTarget { Kind = "ftp", Target = PushEngine.Wrap(ftp, null), Describe = "Wi-Fi FTP — " + ftp.Ip, Root = "" };
                     else if (sd != null) conn = new StarterTarget { Kind = "sd", Root = sd.RootPath, Target = new SdPushTarget(sd.RootPath), Describe = "USB / SD — " + TrimRoot(sd.RootPath) };
-                    if (conn == null)
-                    {
-                        // No active app connection: a Switch SD card mounted over USB / in a reader (incl. blank or stock cards) still counts.
-                        try { mounted = CandidateDrives().Where(d => !IsSystemDrive(d)).ToList(); } catch { mounted = new List<string>(); }
-                    }
+                    // v1.7.69: always look for mounted SD cards so the dialog can warn when a
+                    // detected card is not the app's current connection SD card.
+                    try { mounted = CandidateDrives().Where(d => !IsSystemDrive(d)).ToList(); } catch { mounted = new List<string>(); }
                 }
                 catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -226,7 +230,14 @@ namespace SwitchAutoUpdater
                     if (closed || seq != scanSeq) return;
                     currentConn = conn;
                     mountedConn = null;
-                    mountedCandidates = mounted;
+                    mountedCandidates = conn == null ? mounted : new List<string>();
+                    sdNotice = KitSdNoticeV1769.Evaluate(conn == null ? "" : conn.Kind, conn == null ? "" : conn.Root, conn == null ? "" : conn.Describe, mounted);
+                    if (sdNoticeBanner != null)
+                    {
+                        sdNoticeText.Text = sdNotice;
+                        sdNoticeBanner.Visibility = sdNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                    if (sdNotice.Length > 0 && log != null) log((smash ? "Smasher" : "Starter") + " Essentials Kit: " + sdNotice);
                     connectionResolved = true;
                     if (conn == null && mounted.Count > 0)
                     {
@@ -403,7 +414,7 @@ namespace SwitchAutoUpdater
 
         void RenderChecklist(List<StarterEssential> items)
         {
-            listPanel.Children.Clear(); checks.Clear(); sectionHeaders.Clear(); rowBadges.Clear();
+            listPanel.Children.Clear(); checks.Clear(); sectionHeaders.Clear(); rowBadges.Clear(); rowActions.Clear();
             string prefix = smash ? "Smash " : "";
             bool coreHeader = false, optHeader = false;
             foreach (var e in items.OrderByDescending(x => x.Core))
@@ -428,9 +439,25 @@ namespace SwitchAutoUpdater
                 var badge = Badge(e.Core);
                 DockPanel.SetDock(badge, Dock.Right); row.Children.Add(badge);
                 rowBadges.Add(e.Id + "=" + (e.Core ? "Recommended" : "Optional"));
-                var st = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
-                st.Inlines.Add(new Run(e.Name + "   ") { Foreground = Fg, FontWeight = FontWeights.SemiBold });
-                st.Inlines.Add(new Run(e.Installed ? "Already installed" + (e.Version.Length > 0 ? " (" + e.Version + ")" : "") + "  — /" + e.DetectedAt : (e.Core ? "Missing — will install" : "Not installed")) { Foreground = e.Installed ? Green : (e.Core ? Amber : Muted) });
+                // v1.7.69: name + open-in-browser icon + Details button, like Push Updates / main list.
+                var st = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                var nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+                nameRow.Children.Add(new TextBlock { Text = e.Name, Foreground = Fg, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                string srcUrl = EssentialsSourceV171.UrlFor(e);
+                var acts = new List<string>();
+                if (srcUrl.Length > 0) { nameRow.Children.Add(EssentialsSourceV171.MakeBrowserIcon(srcUrl, e.Id)); acts.Add("browser"); }
+                var detailsBtn = EssentialsSourceV171.MakeDetailsButton(e.Id);
+                var eCap = e;
+                detailsBtn.Click += (s2, e2) =>
+                {
+                    var dlg = new EssentialsDetailsDialogV171(this, eCap);
+                    dlg.ShowInTaskbar = false;   // v1.7.69: owned dialog must not own taskbar slot
+                    dlg.Show();
+                };
+                nameRow.Children.Add(detailsBtn); acts.Add("details");
+                rowActions.Add(e.Id + "=" + string.Join("+", acts.ToArray()));
+                st.Children.Add(nameRow);
+                st.Children.Add(new TextBlock { Text = e.Installed ? "Already installed" + (e.Version.Length > 0 ? " (" + e.Version + ")" : "") + "  — /" + e.DetectedAt : (e.Core ? "Missing — will install" : "Not installed"), Foreground = e.Installed ? Green : (e.Core ? Amber : Muted), TextWrapping = TextWrapping.Wrap });
                 row.Children.Add(st);
                 listPanel.Children.Add(row);
                 if (!e.Core && !string.IsNullOrEmpty(e.ManualNote) && string.IsNullOrEmpty(e.Repo))
@@ -465,6 +492,9 @@ namespace SwitchAutoUpdater
         public string StatusForTestV1610 { get { return status.Text; } }
         public string StepTwoTitleForTestV1610 { get { return "2. Essentials on this target"; } }
         public bool IsSmashForTestV1610 { get { return smash; } }
+        public string SdNoticeForTestV1769 { get { return sdNotice; } }
+        public bool SdNoticeVisibleForTestV1769 { get { return sdNoticeBanner != null && sdNoticeBanner.Visibility == Visibility.Visible; } }
+        public List<string> RowActionsForTestV1769 { get { return new List<string>(rowActions); } }
         public void RescanForTestV1610() { DetectConnectionAsync(true); }
         static Button FindButton(DependencyObject d, string text)
         {

@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.69
+
+- Starter Essentials and Smasher Essentials Kit menus warn when a detected SD card is not the app's current connection SD card (including the Wi-Fi FTP case).
+- Kit menu rows have the open-in-browser icon and Details button, like Push Updates.
+- Removed the separate Ultimate Latency entry: SSBU Online Deluxe is now "SSBU Online Deluxe (Delay Mod bundle)" in Optional add-ons, since it includes the latency/delay controls (remove the old latency slider plugin).
+
 ## What's new in v1.7.68
 
 - Closing Popular Mods details no longer minimizes the app.

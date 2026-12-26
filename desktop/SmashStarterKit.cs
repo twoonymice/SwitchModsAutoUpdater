@@ -29,10 +29,10 @@ namespace SwitchAutoUpdater
                     DetectPaths = new[] { pd + "/libsmashline_plugin.nro" } },
 
                 // Optional Smash Add-ons
-                new StarterEssential { Id = "ultimate-latency", Name = "Ultimate Latency (delay mod)", CatalogId = "ultimate-latency", Category = "Smash Plugin", Repo = "", Smash = true, Core = false,
-                    DetectPaths = new[] { pd + "/libultimate_latency.nro" }, ManualNote = "Ultimate Latency has no public release source — install it manually, or link a source with Link Source… in the Smash Mods table." },
-                new StarterEssential { Id = "online-deluxe", Name = "SSBU Online Deluxe", CatalogId = "online-deluxe", Category = "Smash Plugin", Repo = "saad-script/ssbu-online-deluxe", Smash = true, Core = false,
-                    DetectPaths = new string[0], DetectPatterns = new[] { "*online_deluxe*", "*onlinedeluxe*" }, ManualNote = "SSBU Online Deluxe is installed from the official saad-script/ssbu-online-deluxe release." },
+                // v1.7.69: no separate Ultimate Latency entry — SSBU Online Deluxe includes the
+                // latency/delay controls and its README says to remove the old latency slider mod.
+                new StarterEssential { Id = "online-deluxe", Name = "SSBU Online Deluxe (Delay Mod bundle)", CatalogId = "online-deluxe", Category = "Smash Plugin", Repo = "saad-script/ssbu-online-deluxe", Smash = true, Core = false,
+                    DetectPaths = new string[0], DetectPatterns = new[] { "*online_deluxe*", "*onlinedeluxe*" }, ManualNote = "SSBU Online Deluxe (Delay Mod bundle) includes the latency/delay controls — remove the old Ultimate Latency / latency slider plugin if it is still installed. Installed from the official saad-script/ssbu-online-deluxe release." },
                 new StarterEssential { Id = "pia-manager", Name = "SSBU PIA Manager", CatalogId = "pia-manager", Category = "Smash Plugin", Repo = "project-ultelier/ssbu-pia-interface", Smash = true, Core = false,
                     DetectPaths = new[] { pd + "/libssbu_pia_manager.nro" } },
                 new StarterEssential { Id = "imgui-smash", Name = "imgui-smash (UI library for Smash plugins)", CatalogId = "imgui-smash", Category = "Smash Plugin", Repo = "Coolsonickirby/imgui-smash", Smash = true, Core = false,
