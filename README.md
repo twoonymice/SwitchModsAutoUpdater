@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.44
+
+- SD format now chains Windows format → PowerShell Format-Volume → Ridgecrop fat32format (downloaded on demand), so FAT32 works on cards over 32 GB.
+
 ## What's new in v1.7.43
 
 - RCM Dongle section in Push Updates shows a progress bar while payload versions are checked and only says "up to date" once the check actually finishes.

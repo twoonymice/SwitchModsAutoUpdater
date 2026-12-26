@@ -95,6 +95,67 @@ namespace SwitchAutoUpdater
             Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
+
+        // v1.7.44: format chain — Windows format (Win11 updated allows FAT32 to 2TB),
+        // PowerShell Format-Volume, then Ridgecrop fat32format.exe downloaded on demand.
+        static string RunProcV1744(string exe, string args, string stdinText, out int exit)
+        {
+            exit = -1;
+            var psi = new ProcessStartInfo(exe, args)
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = stdinText != null
+            };
+            using (var p = Process.Start(psi))
+            {
+                if (stdinText != null) { try { p.StandardInput.WriteLine(stdinText); p.StandardInput.Close(); } catch { } }
+                string outp = p.StandardOutput.ReadToEnd();
+                string err = p.StandardError.ReadToEnd();
+                p.WaitForExit(); exit = p.ExitCode;
+                return (err + " " + outp).Trim();
+            }
+        }
+
+        static bool IsFat32V1744(string letter)
+        {
+            try { return string.Equals(new DriveInfo(letter + "\\").DriveFormat, "FAT32", StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+
+        static string FormatChainV1744(string letter)
+        {
+            int exit; string detail;
+            try
+            {
+                detail = RunProcV1744("format.com", letter + " /FS:FAT32 /Q /V:SWITCHSD /Y", null, out exit);
+                if (exit == 0 && IsFat32V1744(letter)) return "✓ Formatted " + letter + " as FAT32 (label SWITCHSD). Reinstall Starter Essentials to set the card up again.";
+            }
+            catch (Exception ex) { detail = ex.Message; }
+            try
+            {
+                string ps = "Format-Volume -DriveLetter " + letter[0] + " -FileSystem FAT32 -AllocationUnitSize 32768 -NewFileSystemLabel SWITCHSD -Force -Confirm:$false";
+                detail = RunProcV1744("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps + "\"", null, out exit);
+                if (exit == 0 && IsFat32V1744(letter)) return "✓ Formatted " + letter + " as FAT32 via Format-Volume. Reinstall Starter Essentials to set the card up again.";
+            }
+            catch (Exception ex) { detail = ex.Message; }
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SwitchModsAutoUpdater", "tools");
+                Directory.CreateDirectory(dir);
+                string exe = Path.Combine(dir, "fat32format.exe");
+                if (!File.Exists(exe) || new FileInfo(exe).Length < 10000)
+                {
+                    using (var wc = new System.Net.WebClient())
+                        wc.DownloadFile("https://ridgecrop.co.uk/fat32format.exe", exe);
+                }
+                if (new FileInfo(exe).Length < 10000) throw new Exception("fat32format download looks invalid");
+                detail = RunProcV1744(exe, "-c64 " + letter, "y", out exit);
+                if (IsFat32V1744(letter)) return "✓ Formatted " + letter + " as FAT32 via Ridgecrop fat32format. Reinstall Starter Essentials to set the card up again.";
+            }
+            catch (Exception ex) { detail = ex.Message; }
+            return "Format failed. " + detail + "\nIf Windows refused FAT32 over 32 GB and the fat32format download was blocked, run guiformat/Rufus manually (FAT32, 32 KB cluster), then come back here.";
+        }
+
         void RunFormat()
         {
             string driveRoot = Path.GetPathRoot(root) ?? "";
@@ -136,25 +197,7 @@ namespace SwitchAutoUpdater
             status.Text = "Formatting " + letter + " as FAT32… do not unplug the card.";
             var t = new Thread(() =>
             {
-                string msg;
-                try
-                {
-                    var psi = new ProcessStartInfo("format.com", letter + " /FS:FAT32 /Q /V:SWITCHSD /Y")
-                    {
-                        UseShellExecute = false, CreateNoWindow = true,
-                        RedirectStandardOutput = true, RedirectStandardError = true
-                    };
-                    using (var p = Process.Start(psi))
-                    {
-                        string outp = p.StandardOutput.ReadToEnd();
-                        string err = p.StandardError.ReadToEnd();
-                        p.WaitForExit();
-                        if (p.ExitCode == 0) msg = "✓ Formatted " + letter + " as FAT32 (label SWITCHSD). Reinstall Starter Essentials to set the card up again.";
-                        else msg = "Format failed (exit " + p.ExitCode + "). " + (err + " " + outp).Trim() +
-                            "\nNote: Windows format.com refuses FAT32 on cards larger than 32 GB. For big cards use guiformat or Rufus (FAT32, 32 KB cluster), then come back here.";
-                    }
-                }
-                catch (Exception ex) { msg = "Format failed: " + ex.Message; }
+                string msg = FormatChainV1744(letter);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     MainWriteNotifierV1435.End(owner);
