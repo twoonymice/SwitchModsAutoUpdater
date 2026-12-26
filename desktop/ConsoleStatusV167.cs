@@ -19,8 +19,10 @@ namespace SwitchAutoUpdater
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
         public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
-        // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
-        public const double SmashBallLV168 = 521, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
+        // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 519.5..757, y 83..306 (slightly wider than tall).
+        // v1.7.67: left edge nudged 521 -> 519.5 (bright ball pixels start at x520 mid-height); the glow ring's
+        // inner edge + clip ellipse widen leftward only, closing the tiny left gap without covering the ball elsewhere.
+        public const double SmashBallLV168 = 519.5, SmashBallTV168 = 83, SmashBallRV168 = 757, SmashBallBV168 = 306;
         // v1.7.65: the red/green glow ring sits OUTSIDE the Smash Ball: its inner edge traces the ball's
         // outer edge and neither the stroke nor the blurred glow may cover the ball edge. Same colours,
         // pulse, opacity and blur as before; only the geometry moved outward.

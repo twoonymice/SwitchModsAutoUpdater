@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.67
+
+- Smash Ball background glow: closed the tiny gap on the left of the ball.
+
 ## What's new in v1.7.66
 
 - Popular Mods details main image loads full resolution by default (gallery switches too); thumbnail shows first while it loads.
