@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.133
+
+- Thumbnail cache stores are now synchronous (cache-miss
+  only, picture capped at 512px) and verified readable
+  immediately after storing, with any failure recorded
+  instead of swallowed -- the async store could silently
+  never land, leaving unsourced thumbnails uncached.
+
 ## What's new in v1.7.132
 
 - Thumbnail cache store now writes both the normalized and

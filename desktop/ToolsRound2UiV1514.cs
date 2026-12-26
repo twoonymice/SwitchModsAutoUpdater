@@ -781,6 +781,7 @@ namespace SwitchAutoUpdater
         static readonly object thumbCacheGateV17129 = new object();
         public static int ThumbCacheHitsForTestV17129;
         public static int ThumbCacheStoresForTestV17129;
+        public static string LastThumbCacheErrorV17133 = "";
 
         public static string ThumbCacheDirV17129()
         {
@@ -1097,10 +1098,12 @@ namespace SwitchAutoUpdater
                     File.WriteAllText(png + ".json", json, new System.Text.UTF8Encoding(false));
                     if (File.Exists(png)) File.Delete(png);
                     File.Move(tmp, png);
+                    if (!File.Exists(png) || !File.Exists(png + ".json"))
+                        throw new IOException("thumb cache store did not land: " + png);
                     System.Threading.Interlocked.Increment(ref ThumbCacheStoresForTestV17129);
                 }
             }
-            catch { }
+            catch (Exception ex) { LastThumbCacheErrorV17133 = ex.ToString(); }
         }
 
         // Store off the UI thread so panel building never waits on PNG
@@ -1110,27 +1113,32 @@ namespace SwitchAutoUpdater
             if (bmp == null) return;
             RememberThumbV17130(modDir, modName, kind, bmp);   // v1.7.130: in memory now, disk async
             if (!string.IsNullOrEmpty(sourceUrl)) RememberOnlineThumbV17130(sourceUrl, bmp);
-            // v1.7.132: dedicated thread, not Task.Run -- the
-            // thread pool can be saturated by background preload
-            // work, starving the store so the entry never lands
-            // (check 91 poll timed out, kind empty). Cache dir
-            // captured now, matching where readers look.
+            // v1.7.133: store SYNCHRONOUSLY. The dedicated-thread
+            // store still never landed in check 91 (stores=1 was
+            // the later online store; path/kind empty after a 10s
+            // poll) -- encoding a frozen bitmap on a bare thread
+            // is the suspect, and its exception was swallowed.
+            // Callers are panel builds (background preload or
+            // one-by-one gallery chunk) on a cache miss only, and
+            // the picture is capped at 512px, so the encode is a
+            // few ms; a landed cache is worth more. Errors are
+            // recorded in LastThumbCacheErrorV17133, not swallowed.
             string dir32 = ThumbCacheDirV17129();
-            var t32 = new System.Threading.Thread(() =>
-                StoreCachedThumbV17132(modDir, modName, kind, sourcePath, bmp, sourceUrl, dir32));
-            t32.IsBackground = true;
-            t32.Start();
+            StoreCachedThumbV17132(modDir, modName, kind, sourcePath, bmp, sourceUrl, dir32);
+            string landedPath33, landedKind33;
+            if (!TryGetCachedThumbV17129(modDir, modName, kind, out landedPath33, out landedKind33)
+                && string.IsNullOrEmpty(LastThumbCacheErrorV17133))
+                LastThumbCacheErrorV17133 = "store returned but unreadable: dir=" + dir32
+                    + " key=" + ModThumbKeyV17129(modDir, modName) + " kind=" + kind;
         }
 
         public static void QueueStoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
         {
             if (bmp == null || string.IsNullOrEmpty(url)) return;
             RememberOnlineThumbV17130(url, bmp);   // v1.7.130
+            // v1.7.133: synchronous, same reason as above.
             string dir32 = ThumbCacheDirV17129();
-            var t32 = new System.Threading.Thread(() =>
-                StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url, dir32));
-            t32.IsBackground = true;
-            t32.Start();
+            StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url, dir32);
         }
 
         static bool IsImageExt(string p)
