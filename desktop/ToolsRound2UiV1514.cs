@@ -1123,7 +1123,7 @@ namespace SwitchAutoUpdater
                     File.Move(tmp, png);
                     if (!File.Exists(png) || !File.Exists(png + ".json"))
                         throw new IOException("thumb cache store did not land: " + png);
-                    persistedThumbKeysV17136.Add(dir + "|" + key);
+                    persistedThumbKeysV17136.Add(cacheDir + "|" + key);
                     System.Threading.Interlocked.Increment(ref ThumbCacheStoresForTestV17129);
                 }
             }
