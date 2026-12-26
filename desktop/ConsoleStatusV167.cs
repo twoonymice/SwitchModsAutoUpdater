@@ -16,7 +16,9 @@ namespace SwitchAutoUpdater
         Grid consoleStatusOverlayV167;
         Border consoleScreenBorderV168;
         Border consoleSmashBallBorderV168;   // v1.6.8: same glow tracing the Smash Ball on the Smash Mods page
+        Border consoleSmashBallInnerBorderV1783;   // v1.7.83: brighter inner accent ring (inner side 15% thicker)
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
+        public Border ConsoleSmashBallInnerBorderForTestV1783 { get { return consoleSmashBallInnerBorderV1783; } }
         public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
         // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
@@ -32,6 +34,12 @@ namespace SwitchAutoUpdater
         // for both colours (brush/glow colour swapped in UpdateConsoleStatusV167), so red
         // and green thicken together.
         public static double SmashBallGlowThicknessV1765(double scale) { return Math.Max(3.1625, 6.325 * scale); }
+        // v1.7.83: Eric: make the glow's inner side 15% thicker. The inner edge must still trace
+        // the ball (never cover it), so instead of growing inward, a brighter accent ring now
+        // occupies the inner 57.5% of the ring (15% thicker than the inner half) with its own
+        // inner edge on the ball; total thickness and the fuzzy outer edge are unchanged.
+        public const double SmashBallGlowInnerWeightV1783 = 1.15;
+        public static double SmashBallGlowInnerThicknessV1783(double scale) { return SmashBallGlowThicknessV1765(scale) * 0.5 * SmashBallGlowInnerWeightV1783; }
         // Inner size = the ball itself; outer size = inner + one stroke thickness on every side, so the
         // stroke's inner edge lands exactly on the ball's outer edge.
         public static void SmashBallGlowGeometryV1765(double scale, out double thickness, out double innerWidth, out double innerHeight, out double outerWidth, out double outerHeight)
@@ -70,6 +78,9 @@ namespace SwitchAutoUpdater
         static readonly Color ConsoleRedV168 = Color.FromRgb(0xEF, 0x44, 0x44);
         static readonly Color ConsoleGreenBrightV168 = Color.FromRgb(0x4A, 0xDE, 0x80);
         static readonly Color ConsoleRedBrightV168 = Color.FromRgb(0xF8, 0x71, 0x71);
+        // v1.7.83: whiter tints for the inner accent ring, both colours.
+        static readonly Color ConsoleGreenInnerV1783 = Color.FromRgb(0x86, 0xEF, 0xAC);
+        static readonly Color ConsoleRedInnerV1783 = Color.FromRgb(0xFC, 0xA5, 0xA5);
 
         internal void InitConsoleStatusV167(Grid bgRoot)
         {
@@ -109,8 +120,21 @@ namespace SwitchAutoUpdater
                     Visibility = Visibility.Collapsed,
                     Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = SmashBallGlowBlurV1765, ShadowDepth = 0, Opacity = 0.85 }
                 };
+                consoleSmashBallInnerBorderV1783 = new Border
+                {
+                    Tag = "ConsoleSmashBallGlowInnerBorderV1783",
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(2),
+                    BorderBrush = new SolidColorBrush(ConsoleRedInnerV1783),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed,
+                    Effect = new DropShadowEffect { Color = ConsoleRedV168, BlurRadius = 18, ShadowDepth = 0, Opacity = 0.9 }
+                };
                 consoleStatusOverlayV167.Children.Add(consoleScreenBorderV168);
                 consoleStatusOverlayV167.Children.Add(consoleSmashBallBorderV168);
+                consoleStatusOverlayV167.Children.Add(consoleSmashBallInnerBorderV1783);
                 int idx = bgRoot.Children.IndexOf(pageBgImage);
                 if (idx >= 0) bgRoot.Children.Insert(idx + 1, consoleStatusOverlayV167); else bgRoot.Children.Insert(0, consoleStatusOverlayV167);
 
@@ -126,6 +150,7 @@ namespace SwitchAutoUpdater
                 };
                 consoleScreenBorderV168.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
                 if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
+                if (consoleSmashBallInnerBorderV1783 != null) consoleSmashBallInnerBorderV1783.BeginAnimation(UIElement.OpacityProperty, consolePulseAnimV168);
                 consolePulseRunningV168 = true;
                 Closed += (cs, ce) =>
                 {
@@ -133,6 +158,7 @@ namespace SwitchAutoUpdater
                     {
                         if (consoleScreenBorderV168 != null) consoleScreenBorderV168.BeginAnimation(UIElement.OpacityProperty, null);
                         if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.BeginAnimation(UIElement.OpacityProperty, null);
+                        if (consoleSmashBallInnerBorderV1783 != null) consoleSmashBallInnerBorderV1783.BeginAnimation(UIElement.OpacityProperty, null);
                     }
                     catch { }
                 };
@@ -216,6 +242,23 @@ namespace SwitchAutoUpdater
                         ow + 2 * SmashBallGlowBlurV1765, oh + 2 * SmashBallGlowBlurV1765)));
                     clip.Children.Add(new EllipseGeometry(new Point(gt + bw / 2, gt + bh / 2), bw / 2, bh / 2));
                     consoleSmashBallBorderV168.Clip = clip;
+                    // v1.7.83: inner accent ring — inner edge on the ball, stroke = inner 57.5%
+                    // of the main ring, same EvenOdd ball clip so it never covers the ball.
+                    if (consoleSmashBallInnerBorderV1783 != null)
+                    {
+                        double it = SmashBallGlowInnerThicknessV1783(scale);
+                        double iow = bw + 2 * it, ioh = bh + 2 * it;
+                        consoleSmashBallInnerBorderV1783.Margin = new Thickness(ox + SmashBallLV168 * scale - it, oy + SmashBallTV168 * scale - it, 0, 0);
+                        consoleSmashBallInnerBorderV1783.Width = iow;
+                        consoleSmashBallInnerBorderV1783.Height = ioh;
+                        consoleSmashBallInnerBorderV1783.CornerRadius = new CornerRadius(Math.Max(bw, bh) / 2 + it);
+                        consoleSmashBallInnerBorderV1783.BorderThickness = new Thickness(it);
+                        var iclip = new GeometryGroup { FillRule = FillRule.EvenOdd };
+                        iclip.Children.Add(new RectangleGeometry(new Rect(-SmashBallGlowBlurV1765, -SmashBallGlowBlurV1765,
+                            iow + 2 * SmashBallGlowBlurV1765, ioh + 2 * SmashBallGlowBlurV1765)));
+                        iclip.Children.Add(new EllipseGeometry(new Point(it + bw / 2, it + bh / 2), bw / 2, bh / 2));
+                        consoleSmashBallInnerBorderV1783.Clip = iclip;
+                    }
                 }
             }
             catch { }
@@ -242,11 +285,18 @@ namespace SwitchAutoUpdater
                     var ds = b.Effect as DropShadowEffect;
                     if (ds != null) ds.Color = glow;
                 }
+                if (consoleSmashBallInnerBorderV1783 != null)
+                {
+                    consoleSmashBallInnerBorderV1783.BorderBrush = new SolidColorBrush(connected ? ConsoleGreenInnerV1783 : ConsoleRedInnerV1783);
+                    var ids = consoleSmashBallInnerBorderV1783.Effect as DropShadowEffect;
+                    if (ids != null) ids.Color = glow;
+                }
                 consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;   // v1.6.9
                 // Switch Mods page: Switch screen border. Smash Mods page: Smash Ball perimeter.
                 consoleStatusOverlayV167.Visibility = Visibility.Visible;
                 consoleScreenBorderV168.Visibility = smash ? Visibility.Collapsed : Visibility.Visible;
                 if (consoleSmashBallBorderV168 != null) consoleSmashBallBorderV168.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
+                if (consoleSmashBallInnerBorderV1783 != null) consoleSmashBallInnerBorderV1783.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
                 LayoutConsoleScreenBorderV168();
             }
             catch { }

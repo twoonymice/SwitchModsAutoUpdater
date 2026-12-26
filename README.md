@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.83
+
+- Smash Ball glow: the **inner side is 15% thicker/brighter** (a brighter inner accent ring occupying the inner 57.5% of the ring, both red and green); its inner edge still traces the ball and never covers it, and the fuzzy outer edge is unchanged.
+- Header top-left (title, page icon, page switcher, How to Connect) moved up another 5px.
+
 ## What's new in v1.7.82
 
 - **Auto-update on start** tick box next to **Update App**, **on by default** (including existing installs, until unticked; remembered in `ui_prefs.json`). When ticked, a newer app version found at startup downloads and installs automatically — waiting for any scan/write to finish first — then swaps the exe and relaunches, with no popup. If it can't install, it falls back to the update popup and logs why, never silently. Untick it to get the popup instead.
