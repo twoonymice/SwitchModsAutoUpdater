@@ -1998,7 +1998,7 @@ namespace SwitchAutoUpdater
                     && diag.Items.OfType<MenuItem>().Any(m => Convert.ToString(m.Header).StartsWith("emuMMC exosphere.ini"));
                 var tm = hw59.BuildToolsOnlyContextMenuV171();
                 var toolsHeaders = tm.Items.OfType<MenuItem>().Select(m => Convert.ToString(m.Header)).ToList();
-                bool toolsOk = !MenuContainsV167(tm.Items, "SD Storage") && !MenuContainsV167(tm.Items, "SD Health Check") && !MenuContainsV167(tm.Items, "RCM Dongle")   // v1.7.91: moved out of Tools
+                bool toolsOk = !MenuContainsV167(tm.Items, "SD Storage") && !MenuContainsV167(tm.Items, "SD Health Check") && !MenuContainsV167(tm.Items, "RCM Dongle")   // v1.7.92: moved out of Tools
                     && MenuContainsV167(tm.Items, "Sysmodule RAM Budget") && MenuContainsV167(tm.Items, "Hekate Boot Menu Editor") && MenuContainsV167(tm.Items, "Import Screenshots & Clips")
                     && MenuContainsV167(tm.Items, "Minimize to System Tray") && MenuContainsV167(tm.Items, "Fighter Slots (c00–c07+)") && MenuContainsV167(tm.Items, "Smash Music Tracks")
                     && MenuContainsV167(tm.Items, "Wi-Fi Safe Mode") && MenuContainsV167(tm.Items, "Export / Import Loadout")

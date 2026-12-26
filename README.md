@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.92
+
+- **Auto-update restart-loop fixed**: if the exe swap was blocked (locked or not writable), the old version silently relaunched and auto-update retried on every launch. Now the downloaded exe's version is verified against the release before swapping, the swap retries longer and falls back to renaming the old exe out of the way (with an error log in %TEMP% if it still fails), and auto-update will not retry the same version more than once in 24 hours — it shows the update popup for a manual install instead.
+
 ## What's new in v1.7.91
 
 - **Auto-update now goes straight to the latest in one restart**: it re-checks for the newest release right before downloading (and again after), so if a newer version was published while the app was starting or busy, it installs that one directly instead of restarting into an intermediate version and then updating again.
