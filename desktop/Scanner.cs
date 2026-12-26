@@ -426,6 +426,7 @@ namespace SwitchAutoUpdater
         public string SdDrive = "";
         public string ManifestUrl = "";
         public string SelfUpdateRepo = "";
+        public string DismissedAppUpdateTag = "";   // v1.7.57: "Don't show for this version" on the startup update popup
         public string SwitchFwOverride = "";   // v1.2.0: manual Switch firmware (blank = auto-detect)
         public string SsbuOverride = "";       // v1.2.0: manual SSBU version (blank = auto)
         public bool BackupsEnabled = true;
@@ -454,6 +455,7 @@ namespace SwitchAutoUpdater
                 if (Regex.IsMatch(j, "\"backups_enabled\"\\s*:\\s*false")) s.BackupsEnabled = false;
                 s.ManifestUrl = JsonLite.Str(j, "manifest_url");
                 s.SelfUpdateRepo = JsonLite.Str(j, "self_update_repo");
+                s.DismissedAppUpdateTag = JsonLite.Str(j, "dismissed_app_update_tag");   // v1.7.57
                 s.SwitchFwOverride = JsonLite.Str(j, "switch_fw_override");
                 s.SsbuOverride = JsonLite.Str(j, "ssbu_override");
                 var mbc = Regex.Match(j, "\"max_backup_count\"\\s*:\\s*(\\d+)"); if (mbc.Success) s.MaxBackupCount = int.Parse(mbc.Groups[1].Value);
@@ -476,6 +478,7 @@ namespace SwitchAutoUpdater
             sb.Append("  \"sd_drive\": \"" + JsonLite.Esc(SdDrive) + "\",\r\n");
             sb.Append("  \"manifest_url\": \"" + JsonLite.Esc(ManifestUrl) + "\",\r\n");
             sb.Append("  \"self_update_repo\": \"" + JsonLite.Esc(SelfUpdateRepo) + "\",\r\n");
+            if (DismissedAppUpdateTag.Length > 0) sb.Append("  \"dismissed_app_update_tag\": \"" + JsonLite.Esc(DismissedAppUpdateTag) + "\",\r\n");   // v1.7.57
             sb.Append("  \"switch_fw_override\": \"" + JsonLite.Esc(SwitchFwOverride) + "\",\r\n");
             sb.Append("  \"ssbu_override\": \"" + JsonLite.Esc(SsbuOverride) + "\",\r\n");
             sb.Append("  \"backup_dir\": \"" + JsonLite.Esc(BackupDir) + "\",\r\n");

@@ -55,11 +55,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.56" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.56.0";
-                    check("1. App version is 1.7.56 (1.7.56.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.57" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.57.0";
+                    check("1. App version is 1.7.57 (1.7.57.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.56 (1.7.56.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.57 (1.7.57.0)", false, ex.ToString()); }
 
                 // 2. Effect dir + ef_ file rename on a single remap; unrelated fighter untouched
                 try

@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.57
+
+- Startup popup when a newer app version is available (Update Now / Later / Don't show for this version), so you don't have to remember the Update App button.
+
 ## What's new in v1.7.56
 
 - Top-right header details shortened (Heartbeat/FW/Checked/Sources), tighter gap under top line, wider caps so labels don't ellipsize.
