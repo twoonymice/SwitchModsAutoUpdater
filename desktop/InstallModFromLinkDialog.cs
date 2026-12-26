@@ -53,6 +53,15 @@ namespace SwitchAutoUpdater
         Border profileCard, analysisCard, guardrailBanner;
         Image thumbImg;
         string currentThumbUrl = "";   // v1.4.10
+        // v1.7.86: install-menu thumbnail gallery (GameBanana preview media / GitHub README images)
+        readonly List<string> currentGalleryUrls = new List<string>();
+        string currentSourceUrl = "";
+        TextBlock galleryCounterText;
+        // v1.7.86: installed-slot scan cache for per-slot conflict notices
+        List<FighterSlotEntryV1514> installedSlotEntriesV1786;
+        bool slotScanRunningV1786 = false;
+        public Window LastSlotManagerForTestV1786;
+        public List<string> GalleryUrlsForTestV1786 { get { return new List<string>(currentGalleryUrls); } }
         TextBlock modNameText, modMetaText, modUrlText, fileCountText, modTypeBadge, guardrailText, validationText, destPreviewText, statusText;
         ComboBox filePicker, targetModeBox, sdDriveBox;
         // v1.4.6
@@ -72,6 +81,8 @@ namespace SwitchAutoUpdater
         {
             public FighterSlotInfo Info;
             public ComboBox TargetBox;
+            public TextBlock ConflictText;   // v1.7.86 orange conflict notice next to the slot
+            public Button SlotsBtn;          // v1.7.86 Fighter Slots manager button
         }
         readonly List<SlotRowControl> slotControls = new List<SlotRowControl>();
 
@@ -187,9 +198,33 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 0, 12, 0), ClipToBounds = true
             };
             thumbImg = new Image { Stretch = Stretch.UniformToFill };
-            thumbWrap.Child = thumbImg;
-            // v1.4.10: click-to-expand full-image lightbox for the GameBanana preview thumbnail.
-            ImageLightbox.AttachExpand(thumbWrap, () => modNameText != null ? modNameText.Text : "", () => currentThumbUrl, () => thumbImg.Source);
+            var thumbGrid = new Grid();
+            thumbGrid.Children.Add(thumbImg);
+            galleryCounterText = new TextBlock
+            {
+                Tag = "InstallGalleryCounterV1786", Foreground = Fg, FontSize = 11, FontWeight = FontWeights.SemiBold,
+                Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x10, 0x12, 0x18)),
+                Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 4, 4),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Visibility = Visibility.Collapsed
+            };
+            thumbGrid.Children.Add(galleryCounterText);
+            thumbWrap.Child = thumbGrid;
+            thumbWrap.Tag = "InstallThumbV1786";
+            // v1.7.86: click the thumbnail to open the image gallery (like Details /
+            // Popular Mods), lazily fetching the full image list from the source page.
+            ImageLightbox.AttachExpandGallery(thumbWrap, () => modNameText != null ? modNameText.Text : "", () => currentThumbUrl, () => thumbImg.Source,
+                () =>
+                {
+                    var known = new List<string>(currentGalleryUrls);
+                    if (known.Count > 1) return known;
+                    string src = currentSourceUrl;
+                    if (string.IsNullOrEmpty(src)) return known;
+                    var d = EssentialsDetailsFetcherV171.Fetch(src);
+                    var merged = PopularGalleryV1763.Merge(currentThumbUrl, d != null ? d.ImageUrls : null);
+                    foreach (var u in known) if (!merged.Contains(u)) merged.Add(u);
+                    return merged;
+                });
             DockPanel.SetDock(thumbWrap, Dock.Left);
             profTop.Children.Add(thumbWrap);
 
@@ -280,7 +315,7 @@ namespace SwitchAutoUpdater
 
             anStack.Children.Add(new TextBlock { Text = "Mod folder name (FAT32-safe):", Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 0, 0, 3) });
             folderBox = new TextBox { Background = Panel2, Foreground = Fg, BorderBrush = BorderCol, Padding = new Thickness(8, 5, 8, 5) };
-            folderBox.TextChanged += (s, e) => { if (folderBox.IsFocused) folderManuallyEdited = true; UpdateDestPreview(); };
+            folderBox.TextChanged += (s, e) => { if (folderBox.IsFocused) folderManuallyEdited = true; UpdateDestPreview(); PaintSlotConflictsV1786(); };   // v1.7.86
             anStack.Children.Add(folderBox);
 
             destPreviewText = new TextBlock { Foreground = Green, FontSize = 12, Margin = new Thickness(0, 4, 0, 8), TextWrapping = TextWrapping.Wrap };
@@ -448,6 +483,8 @@ namespace SwitchAutoUpdater
                 return;
             }
             parsedLink = parsed;
+            SetGalleryUrlsV1786(null, "");
+            installedSlotEntriesV1786 = null;
             currentProfile = null;
             selectedFile = null;
             currentAnalysis = null;
@@ -468,7 +505,7 @@ namespace SwitchAutoUpdater
             if (parsed.Kind == ModLinkKind.DirectArchive || parsed.Kind == ModLinkKind.DirectFile)
             {
                 profileCard.Visibility = Visibility.Visible;
-                thumbImg.Source = null; currentThumbUrl = "";
+                thumbImg.Source = null; currentThumbUrl = ""; SetGalleryUrlsV1786(null, "");
                 modNameText.Text = Path.GetFileNameWithoutExtension(parsed.SuggestedFileName);
                 modMetaText.Text = (parsed.Kind == ModLinkKind.DirectFile ? "Direct file link (" : "Direct archive link (") + Path.GetExtension(parsed.SuggestedFileName) + ")";
                 modUrlText.Text = parsed.NormalizedUrl;
@@ -537,6 +574,8 @@ namespace SwitchAutoUpdater
             currentRelease = rel;
             profileCard.Visibility = Visibility.Visible;
             thumbImg.Source = null; currentThumbUrl = "";
+            SetGalleryUrlsV1786(null, rel.HtmlUrl ?? "");
+            FetchInstallGalleryAsyncV1786(rel.HtmlUrl ?? "");   // v1.7.86 README images + thumbnail
             modNameText.Text = !string.IsNullOrEmpty(rel.Name) ? rel.Name : (rel.Repo + " " + rel.Tag);
             var meta = new List<string>();
             meta.Add("GitHub: " + rel.Repo);
@@ -583,6 +622,8 @@ namespace SwitchAutoUpdater
 
             thumbImg.Source = null;
             currentThumbUrl = prof.ThumbnailUrl ?? "";   // v1.4.10
+            // v1.7.86: full preview-media gallery on the thumbnail
+            SetGalleryUrlsV1786(GalleryUrlsForInstallV1786(prof.ThumbnailUrl, prof.PreviewImageUrls), prof.ProfileUrl ?? "");
             if (!string.IsNullOrEmpty(prof.ThumbnailUrl))
                 LoadThumbnailAsync(prof.ThumbnailUrl);
 
@@ -644,6 +685,154 @@ namespace SwitchAutoUpdater
             });
             t.IsBackground = true;
             t.Start();
+        }
+
+
+        // ---- v1.7.86: install thumbnail gallery + slot conflict notices ----
+        public static List<string> GalleryUrlsForInstallV1786(string thumbnailUrl, List<string> previewUrls)
+        {
+            return PopularGalleryV1763.Merge(thumbnailUrl ?? "", previewUrls);
+        }
+
+        // Enabled installed mods already occupying fighter+target slot (the mod being
+        // installed, matched by folder name, never conflicts with itself).
+        public static List<string> SlotConflictNamesV1786(List<FighterSlotEntryV1514> entries, string fighter, string targetSlot, string installingFolder)
+        {
+            var names = new List<string>();
+            if (entries == null) return names;
+            foreach (var e in entries)
+            {
+                if (e == null || !e.Enabled) continue;
+                if (!string.Equals(e.Fighter, fighter, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(e.Slot, targetSlot, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.IsNullOrEmpty(installingFolder) && string.Equals(e.ModName, installingFolder, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!names.Contains(e.ModName)) names.Add(e.ModName);
+            }
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            return names;
+        }
+
+        public static string SlotConflictNoticeV1786(string fighter, string targetSlot, List<string> names)
+        {
+            if (names == null || names.Count == 0) return "";
+            return "\u26A0 Conflict: " + string.Join(", ", names.ToArray()) + " already enabled in "
+                + FighterSlotsV1514.DisplayName(fighter) + " " + targetSlot;
+        }
+
+        void SetGalleryUrlsV1786(List<string> urls, string sourceUrl)
+        {
+            currentGalleryUrls.Clear();
+            if (urls != null) currentGalleryUrls.AddRange(urls);
+            currentSourceUrl = sourceUrl ?? "";
+            if (galleryCounterText != null)
+            {
+                galleryCounterText.Text = "\U0001F5BC " + currentGalleryUrls.Count;
+                galleryCounterText.Visibility = currentGalleryUrls.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        // GitHub installs have no profile thumbnail: fetch README images for the gallery.
+        void FetchInstallGalleryAsyncV1786(string sourceUrl)
+        {
+            if (string.IsNullOrEmpty(sourceUrl)) return;
+            var t = new Thread(() =>
+            {
+                EssentialsLiveDetailsV171 d = null;
+                try { d = EssentialsDetailsFetcherV171.Fetch(sourceUrl); } catch { }
+                if (d == null) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!string.Equals(currentSourceUrl, sourceUrl, StringComparison.OrdinalIgnoreCase)) return;   // stale
+                    var urls = GalleryUrlsForInstallV1786(d.PreviewUrl, d.ImageUrls);
+                    if (urls.Count == 0) return;
+                    if (string.IsNullOrEmpty(currentThumbUrl) && !string.IsNullOrEmpty(d.PreviewUrl))
+                    {
+                        currentThumbUrl = d.PreviewUrl;
+                        LoadThumbnailAsync(d.PreviewUrl);
+                    }
+                    SetGalleryUrlsV1786(urls, sourceUrl);
+                }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        string InstallSdRootV1786()
+        {
+            try
+            {
+                if (targetModeBox != null && targetModeBox.SelectedIndex == 1 && sdDriveBox != null)
+                {
+                    var sel = sdDriveBox.SelectedItem as ComboBoxItem;
+                    string drv = sel != null ? (sel.Tag as string ?? "") : "";
+                    if (!string.IsNullOrEmpty(drv) && Directory.Exists(drv)) return drv;
+                }
+                var mw = Owner as MainWindow;
+                if (mw != null) return mw.ToolSdRootV1514() ?? "";
+            }
+            catch { }
+            return "";
+        }
+
+        // Scan installed slots once (background), then paint orange conflict notices.
+        public void RefreshSlotConflictsV1786()
+        {
+            if (slotControls.Count == 0) return;
+            if (installedSlotEntriesV1786 != null) { PaintSlotConflictsV1786(); return; }
+            if (slotScanRunningV1786) return;
+            string root = InstallSdRootV1786();
+            if (string.IsNullOrEmpty(root)) return;   // FTP / no local SD: cannot scan installed slots
+            slotScanRunningV1786 = true;
+            var t = new Thread(() =>
+            {
+                List<FighterSlotEntryV1514> entries = null;
+                try { entries = FighterSlotsV1514.ScanAll(root); } catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    slotScanRunningV1786 = false;
+                    installedSlotEntriesV1786 = entries ?? new List<FighterSlotEntryV1514>();
+                    PaintSlotConflictsV1786();
+                }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        // Test seam: inject installed entries and repaint notices synchronously.
+        public void SetInstalledSlotEntriesForTestV1786(List<FighterSlotEntryV1514> entries)
+        {
+            installedSlotEntriesV1786 = entries;
+            PaintSlotConflictsV1786();
+        }
+
+        void PaintSlotConflictsV1786()
+        {
+            string installing = folderBox != null ? ModLinkEngine.SanitizeFat32FolderName(folderBox.Text, null) : "";
+            foreach (var sc in slotControls)
+            {
+                if (sc.ConflictText == null) continue;
+                var item = sc.TargetBox.SelectedItem as ComboBoxItem;
+                string target = item != null ? (item.Tag as string ?? sc.Info.Slot) : sc.Info.Slot;
+                var names = SlotConflictNamesV1786(installedSlotEntriesV1786, sc.Info.Fighter, target, installing);
+                string notice = SlotConflictNoticeV1786(sc.Info.Fighter, target, names);
+                sc.ConflictText.Text = notice;
+                sc.ConflictText.Visibility = notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (sc.SlotsBtn != null) sc.SlotsBtn.Visibility = notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        void OpenFighterSlotsManagerV1786(string fighter)
+        {
+            try
+            {
+                var mw = Owner as MainWindow;
+                if (mw == null) return;
+                if (!string.IsNullOrEmpty(fighter)) MainWindow.PendingFighterSlotsFighterV171 = fighter;
+                var w = mw.BuildFighterSlotsDialogV1514();
+                LastSlotManagerForTestV1786 = w;
+                mw.ShowToolFromSettingsV166(w);
+            }
+            catch { }
         }
 
         void StartDownloadAndAnalyze()
@@ -777,10 +966,10 @@ namespace SwitchAutoUpdater
                     var lbl = new TextBlock
                     {
                         Text = sl.Fighter + " — " + sl.Slot + srcHint,
-                        Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Width = 300
+                        Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Width = 230, TextWrapping = TextWrapping.Wrap
                     };
                     var arrow = new TextBlock { Text = "→", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
-                    var box = new ComboBox { Width = 170, Padding = new Thickness(6, 3, 6, 3) };
+                    var box = new ComboBox { Width = 150, Padding = new Thickness(6, 3, 6, 3) };
                     box.Items.Add(new ComboBoxItem { Content = "Keep " + sl.Slot, Tag = sl.Slot });
                     for (int i = 0; i <= 7; i++)
                     {
@@ -792,15 +981,37 @@ namespace SwitchAutoUpdater
                     box.SelectedIndex = 0;
                     box.SelectionChanged += (s, e) => OnSlotSelectionChanged();
 
+                    // v1.7.86: orange conflict notice + Fighter Slots manager button next to the slot
+                    var conflictText = new TextBlock
+                    {
+                        Tag = "InstallSlotConflictV1786",
+                        Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)),
+                        FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+                        VerticalAlignment = VerticalAlignment.Center, Width = 190,
+                        Margin = new Thickness(10, 0, 0, 0), Visibility = Visibility.Collapsed
+                    };
+                    var slotsBtn = MakeBtn("Fighter Slots\u2026", false, null);
+                    slotsBtn.Tag = "InstallSlotManagerBtnV1786";
+                    slotsBtn.Padding = new Thickness(10, 4, 10, 4);
+                    slotsBtn.Margin = new Thickness(8, 0, 0, 0);
+                    slotsBtn.VerticalAlignment = VerticalAlignment.Center;
+                    slotsBtn.Visibility = Visibility.Collapsed;
+                    slotsBtn.ToolTip = "Open the Fighter Slots manager for " + FighterSlotsV1514.DisplayName(sl.Fighter) + " to move or disable the conflicting mod.";
+                    string conflictFighter = sl.Fighter;
+                    slotsBtn.Click += (s2, e2) => OpenFighterSlotsManagerV1786(conflictFighter);
+
                     row.Children.Add(lbl);
                     row.Children.Add(arrow);
                     row.Children.Add(box);
+                    row.Children.Add(conflictText);
+                    row.Children.Add(slotsBtn);
                     slotRowsPanel.Children.Add(row);
-                    slotControls.Add(new SlotRowControl { Info = sl, TargetBox = box });
+                    slotControls.Add(new SlotRowControl { Info = sl, TargetBox = box, ConflictText = conflictText, SlotsBtn = slotsBtn });
                 }
             }
 
             RefreshSlotDropdownEnabled();
+            RefreshSlotConflictsV1786();   // v1.7.86
             folderBox.IsEnabled = !analysis.IsPureSkylinePlugin;
             UpdateSuggestedFolderName();
             UpdateDestPreview();
@@ -843,6 +1054,7 @@ namespace SwitchAutoUpdater
             bool valid = ModLinkEngine.ValidateRemaps(currentAnalysis.Slots, reqs, out err);
             validationText.Text = valid ? "" : err;
             validationText.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+            PaintSlotConflictsV1786();   // v1.7.86: target slot changed -> repaint notices
             if (!folderManuallyEdited) UpdateSuggestedFolderName();
             UpdateInstallButtonState();
         }

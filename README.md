@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.86
+
+- **Install menu thumbnail gallery**: in the install dialog (from a link or Popular Mods), clicking the thumbnail now opens the full **image gallery** like Details — GameBanana preview images, or GitHub README images for GitHub installs — with a picture-count badge on the thumbnail when there is more than one image.
+- **Slot conflict notice while installing**: if an enabled installed mod already uses the fighter slot you are installing into, an **orange warning naming the conflicting mod** appears next to that slot, with a **Fighter Slots…** button that opens the Fighter Slots manager pre-selected to that fighter. Changing the target slot re-checks instantly. (Needs the SD card connected locally so installed slots can be scanned.)
+
 ## What's new in v1.7.85
 
 - Smash mods without a thumbnail now show a **grey faded Smash ball** placeholder (circle + cross) instead of the hammer-and-ruler; Switch / non-Smash mods keep the hammer-and-ruler. Applies in gallery view, the ☰ mod menu, Fighter Slots, Stage Mods and Smash music rows.
