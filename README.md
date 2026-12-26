@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.31
+
+- App opens smaller — about 86% of the screen work area — so the bottom isn't cut off by the taskbar.
+
 ## What's new in v1.7.30
 
 - Mod list no longer opens cut off on the right: column fit reserves the vertical scrollbar width and refits after rows load.

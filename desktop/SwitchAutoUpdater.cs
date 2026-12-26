@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.30.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.30.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.31.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.31.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1730" || args[0] == "--selftest-v1730"
+            if (args.Length >= 2 && (args[0] == "--test-v1731" || args[0] == "--selftest-v1731"
+                || args[0] == "--test-v1730" || args[0] == "--selftest-v1730"
                 || args[0] == "--test-v1729" || args[0] == "--selftest-v1729"
                 || args[0] == "--test-v1728" || args[0] == "--selftest-v1728"
                 || args[0] == "--test-v1727" || args[0] == "--selftest-v1727"
@@ -259,9 +260,9 @@ namespace SwitchAutoUpdater
                 || args[0] == "--test-v173" || args[0] == "--selftest-v173"
                 || args[0] == "--test-v172" || args[0] == "--selftest-v172"))
             {
-                // v1.7.30: the latest suite supersedes v172-v174; all flags run it
+                // v1.7.31: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1730.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1731.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -870,7 +871,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.30";
+        public const string AppVersion = "1.7.31";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1330,8 +1331,8 @@ namespace SwitchAutoUpdater
             Title = "Switch Mods Auto-Updater";
             MinWidth = 900; MinHeight = 600;
             var wa0 = System.Windows.SystemParameters.WorkArea;
-            Width = Math.Min(1500, Math.Max(1040, wa0.Width * 0.97));   // v1.7.30: open fitting the screen (scaling-aware)
-            Height = Math.Min(900, Math.Max(640, wa0.Height * 0.95));
+            Width = Math.Min(1500, Math.Max(1040, wa0.Width * 0.97));   // v1.7.31: open fitting the screen (scaling-aware)
+            Height = Math.Min(860, Math.Max(600, wa0.Height * 0.86));
             Background = Bg; Foreground = Fg;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI");
@@ -2017,7 +2018,7 @@ namespace SwitchAutoUpdater
                 e2.Handled = true;
                 OnRowDisableToggleClick(b.DataContext as ComponentRow);
             }));
-            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.30: per-row Revert
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.31: per-row Revert
             {
                 var b = e2.OriginalSource as Button;
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "RevertMod") return;
@@ -2090,8 +2091,8 @@ namespace SwitchAutoUpdater
             latestCol.MinWidth = 80;
             grid.Columns.Add(latestCol);   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
             var statusCol = StatusCol();
-            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.30: narrower by default
-            statusCol.MinWidth = 170;   // v1.7.30: readable minimum (status text + Revert button), then h-scrollbar
+            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.31: narrower by default
+            statusCol.MinWidth = 170;   // v1.7.31: readable minimum (status text + Revert button), then h-scrollbar
             grid.Columns.Add(statusCol);
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
             var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; grid.Columns.Add(utCol);
@@ -2168,7 +2169,7 @@ namespace SwitchAutoUpdater
             double avail = grid.ActualWidth - 4;
             var sv = FindScrollViewer(grid);
             if (sv != null && sv.ViewportWidth > 0 && sv.ViewportWidth <= grid.ActualWidth) avail = sv.ViewportWidth;
-            // v1.7.30: always reserve the vertical scrollbar width. Rows load after the first fit,
+            // v1.7.31: always reserve the vertical scrollbar width. Rows load after the first fit,
             // the scrollbar then appears and shrinks the viewport without resizing the grid, which
             // left the right edge cut off on open.
             avail -= System.Windows.SystemParameters.VerticalScrollBarWidth;
@@ -2176,7 +2177,7 @@ namespace SwitchAutoUpdater
             double fixedW = 0;
             foreach (var c in grid.Columns)
                 if (c.Visibility == Visibility.Visible && !starWeights.ContainsKey(c)) fixedW += c.ActualWidth > 0 ? c.ActualWidth : c.Width.DisplayValue;
-            // v1.7.30: if even readable minimums overflow, shrink fixed columns toward their
+            // v1.7.31: if even readable minimums overflow, shrink fixed columns toward their
             // MinWidth first; only past that does the horizontal scrollbar take over.
             double starMin = stars.Sum(c => c.MinWidth);
             if (avail - fixedW < starMin)
@@ -4110,7 +4111,7 @@ namespace SwitchAutoUpdater
             foreach (var r in rows) { if (r.StatusKind == "update") upd++; if (r.StatusKind == "error") err++; }
             summaryText.Text = rows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "");
             summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
-            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.30: refit once rows (and scrollbar) exist
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.31: refit once rows (and scrollbar) exist
         }
 
         void OpenSettings()
