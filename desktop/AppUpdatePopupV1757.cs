@@ -1,6 +1,7 @@
 // v1.7.57: Startup popup when a newer app version is available, so users who
 // forget the Update App button still find out. Background check only (reuses
-// SelfUpdater.CheckLatest, already cache-busted); never blocks startup/scan;
+// SelfUpdater.CheckLatest, already cache-busted); v1.7.98 runs immediately
+// and gates mod loading for up to 5s (see MainWindow startup gate);
 // failures are silent. "Don't show for this version" persists the dismissed
 // tag in updater_config.json (dismissed_app_update_tag) via AppSettings.
 using System;
@@ -32,18 +33,30 @@ namespace SwitchAutoUpdater
             return !string.Equals(latest, NormalizeTag(dismissedTag), StringComparison.OrdinalIgnoreCase);
         }
 
-        public static void StartStartupCheck(Window owner, Action openSelfUpdate, Action<string> log, Action<AppReleaseInfo> onChecked = null, Func<AppReleaseInfo, bool> tryAutoUpdate = null)
+        // v1.7.98: onGateResolved(autoHandled) fires exactly once when the
+        // startup gate may decide: autoHandled=true keeps mods gated while
+        // auto-update installs/restarts; false releases startup at once.
+        public static void StartStartupCheck(Window owner, Action openSelfUpdate, Action<string> log, Action<AppReleaseInfo> onChecked = null, Func<AppReleaseInfo, bool> tryAutoUpdate = null, Action<bool> onGateResolved = null)
         {
-            if (started || owner == null) return;
+            if (started || owner == null) { if (onGateResolved != null) { try { onGateResolved(false); } catch { } } return; }
             started = true;
+            bool gateResolved = false;
+            Action<bool> resolveGate = delegate(bool autoHandled)
+            {
+                if (gateResolved) return;
+                gateResolved = true;
+                if (onGateResolved == null) return;
+                try { owner.Dispatcher.BeginInvoke(new Action(() => { try { onGateResolved(autoHandled); } catch { } })); } catch { }
+            };
             var t = new Thread(() =>
             {
                 try
                 {
-                    Thread.Sleep(3000);   // let startup/scan get going first; still off the UI thread
+                    // v1.7.98: NO startup delay - check immediately, before
+                    // mods load (gate in MainWindow, 5s max wait).
                     var info = SelfUpdater.CheckLatest();
                     if (onChecked != null && info != null) { try { owner.Dispatcher.BeginInvoke(new Action(() => { try { onChecked(info); } catch { } })); } catch { } }   // v1.7.81: refresh badge/button
-                    if (info == null || !string.IsNullOrEmpty(info.Error)) return;
+                    if (info == null || !string.IsNullOrEmpty(info.Error)) { resolveGate(false); return; }
                     // v1.7.82: auto-update on start (default on). If the handler
                     // takes it (installing, or waiting out a busy state), no popup;
                     // its failure path notifies itself, never silent.
@@ -51,12 +64,13 @@ namespace SwitchAutoUpdater
                     {
                         bool handled = false;
                         try { owner.Dispatcher.Invoke(new Action(() => { try { handled = tryAutoUpdate(info); } catch { } })); } catch { }
-                        if (handled) return;
+                        if (handled) { resolveGate(true); return; }   // v1.7.98: keep gate closed until swap/failure
                     }
                     string dismissed = "";
                     try { dismissed = AppSettings.Load().DismissedAppUpdateTag ?? ""; } catch { }
-                    if (!ShouldShow(info.LatestTag, dismissed, info.UpdateAvailable)) return;
+                    if (!ShouldShow(info.LatestTag, dismissed, info.UpdateAvailable)) { resolveGate(false); return; }
                     string tag = info.LatestTag;
+                    resolveGate(false);   // v1.7.98: popup path resumes startup immediately
                     owner.Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
@@ -68,7 +82,7 @@ namespace SwitchAutoUpdater
                         catch { }
                     }));
                 }
-                catch { }   // silent: a failed check must never bother the user
+                catch { resolveGate(false); }   // silent failure; never leave startup gated
             });
             t.IsBackground = true;
             t.Start();

@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.98
+
+- **Update check before loading mods**: at startup the app now checks for an app update immediately and holds mod loading/scan for up to 5 seconds. If an update is found and **Auto-update on start** is on, it downloads, installs and restarts before any mods load. If nothing is found within 5 seconds (or the check fails, or you use the update popup instead), startup resumes and mods load as usual.
+
 ## What's new in v1.7.97
 
 - **Compact now shrinks gallery panels too**: with **Compact** on, gallery panels are smaller (thumbnail, text and buttons included) so more fit on screen. Compact's regular-list tightening (tighter rows, smaller text) is unchanged, and toggling it applies immediately in either view.
