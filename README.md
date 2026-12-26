@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.29
+
+- App opens sized to your screen work area (scaling-aware) so the mod list isn't cut off on smaller/scaled displays; fixed columns also shrink to readable minimums before the horizontal scrollbar appears.
+
 ## What's new in v1.7.28
 
 - Revert button moved inside the Status column (right of the status message, like Details in Installed) — no separate column. Status column is narrower by default; columns shrink with the window to readable minimums, then the horizontal scrollbar takes over.

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.28.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.28.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.29.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.29.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1728" || args[0] == "--selftest-v1728"
+            if (args.Length >= 2 && (args[0] == "--test-v1729" || args[0] == "--selftest-v1729"
+                || args[0] == "--test-v1728" || args[0] == "--selftest-v1728"
                 || args[0] == "--test-v1727" || args[0] == "--selftest-v1727"
                 || args[0] == "--test-v1726" || args[0] == "--selftest-v1726"
                 || args[0] == "--test-v1725" || args[0] == "--selftest-v1725"
@@ -257,9 +258,9 @@ namespace SwitchAutoUpdater
                 || args[0] == "--test-v173" || args[0] == "--selftest-v173"
                 || args[0] == "--test-v172" || args[0] == "--selftest-v172"))
             {
-                // v1.7.28: the latest suite supersedes v172-v174; all flags run it
+                // v1.7.29: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1728.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1729.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -868,7 +869,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.28";
+        public const string AppVersion = "1.7.29";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1326,7 +1327,10 @@ namespace SwitchAutoUpdater
         {
             isTestMode = testMode;
             Title = "Switch Mods Auto-Updater";
-            Width = 1340; Height = 780; MinWidth = 1040; MinHeight = 600;
+            MinWidth = 900; MinHeight = 600;
+            var wa0 = System.Windows.SystemParameters.WorkArea;
+            Width = Math.Min(1500, Math.Max(1040, wa0.Width * 0.97));   // v1.7.29: open fitting the screen (scaling-aware)
+            Height = Math.Min(900, Math.Max(640, wa0.Height * 0.95));
             Background = Bg; Foreground = Fg;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI");
@@ -2012,7 +2016,7 @@ namespace SwitchAutoUpdater
                 e2.Handled = true;
                 OnRowDisableToggleClick(b.DataContext as ComponentRow);
             }));
-            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.28: per-row Revert
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.29: per-row Revert
             {
                 var b = e2.OriginalSource as Button;
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "RevertMod") return;
@@ -2079,17 +2083,17 @@ namespace SwitchAutoUpdater
             compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
             compCol.MinWidth = 140;
             grid.Columns.Add(compCol);
-            var instCol = InstalledColV170(); instCol.MinWidth = 55; grid.Columns.Add(instCol);   // v1.7.0: Installed status + Details button on the right (Smash Mods)
+            var instCol = InstalledColV170(); instCol.MinWidth = 120; grid.Columns.Add(instCol);   // v1.7.0: Installed status + Details button on the right (Smash Mods)
             var latestCol = LatestCol();
             latestCol.Width = new DataGridLength(0.8, DataGridLengthUnitType.Star);
             latestCol.MinWidth = 80;
             grid.Columns.Add(latestCol);   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
             var statusCol = StatusCol();
-            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.28: narrower by default
-            statusCol.MinWidth = 170;   // v1.7.28: readable minimum (status text + Revert button), then h-scrollbar
+            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.29: narrower by default
+            statusCol.MinWidth = 170;   // v1.7.29: readable minimum (status text + Revert button), then h-scrollbar
             grid.Columns.Add(statusCol);
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
-            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
+            var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 78; grid.Columns.Add(utCol);
             safetyCol = SafetyCol(); grid.Columns.Add(safetyCol);   // v1.4.15: Wi-Fi Safe (Smash) / Online Risk (Switch)
             conflictsCol = ConflictsCol(); conflictsCol.Visibility = Visibility.Collapsed; grid.Columns.Add(conflictsCol);   // v1.4.16: Conflicts (Smash Mods only)
             var compat = TextCol("Compatibility", "Compat", 1, false);
@@ -2114,7 +2118,7 @@ namespace SwitchAutoUpdater
             gs.ContainerStyle = giStyle;
             grid.GroupStyle.Add(gs);
             // v1.3.7: keep the columns filling the whole table width at every window size.
-            grid.Loaded += (s2, e2) => FitColumnsToWidth();
+            grid.Loaded += (s2, e2) => { FitColumnsToWidth(); Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(FitColumnsToWidth)); };
             grid.SizeChanged += (s2, e2) => { if (e2.WidthChanged) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth)); };
             // v1.3.11: no LayoutUpdated hook — it ran on every layout pass. SizeChanged + Loaded are enough.
             VirtualizingPanel.SetIsVirtualizing(grid, true);
@@ -2167,6 +2171,26 @@ namespace SwitchAutoUpdater
             double fixedW = 0;
             foreach (var c in grid.Columns)
                 if (c.Visibility == Visibility.Visible && !starWeights.ContainsKey(c)) fixedW += c.ActualWidth > 0 ? c.ActualWidth : c.Width.DisplayValue;
+            // v1.7.29: if even readable minimums overflow, shrink fixed columns toward their
+            // MinWidth first; only past that does the horizontal scrollbar take over.
+            double starMin = stars.Sum(c => c.MinWidth);
+            if (avail - fixedW < starMin)
+            {
+                fittingColumns = true;
+                try
+                {
+                    foreach (var c in grid.Columns)
+                    {
+                        if (c.Visibility != Visibility.Visible || starWeights.ContainsKey(c) || c.MinWidth <= 0) continue;
+                        double cur = c.ActualWidth > 0 ? c.ActualWidth : c.Width.DisplayValue;
+                        double need = (fixedW + starMin) - avail;
+                        if (need <= 0) break;
+                        double target = Math.Max(c.MinWidth, cur - need);
+                        if (target < cur) { c.Width = new DataGridLength(Math.Floor(target)); fixedW -= (cur - target); }
+                    }
+                }
+                finally { fittingColumns = false; }
+            }
             double weightSum = stars.Sum(c => starWeights[c]);
             double spare = avail - fixedW;
             // Honor minimums: pin any star column that would fall below its MinWidth, then share the rest.
@@ -2431,7 +2455,7 @@ namespace SwitchAutoUpdater
         // v1.3.0: Styled dark-mode per-row Update and Uninstall button columns (zero bright white default buttons).
         DataGridTemplateColumn ActionButtonCol(string label, bool isDanger)
         {
-            var col = new DataGridTemplateColumn { Header = label, Width = isDanger ? 88 : 104, CanUserResize = false };   // v1.4.8: fits "Link Source…"
+            var col = new DataGridTemplateColumn { Header = label, Width = isDanger ? 88 : 104, MinWidth = isDanger ? 84 : 96, CanUserResize = false };   // v1.4.8: fits "Link Source…"
             var tpl = new DataTemplate();
             var fef = new FrameworkElementFactory(typeof(Button));
             if (isDanger) fef.SetValue(Button.ContentProperty, label);
