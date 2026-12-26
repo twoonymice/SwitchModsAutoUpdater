@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.76.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.76.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.77.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.77.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
+            if (args.Length >= 2 && (args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
+                || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
                 || args[0] == "--test-v1775" || args[0] == "--selftest-v1775"
                 || args[0] == "--test-v1774" || args[0] == "--selftest-v1774"
                 || args[0] == "--test-v1773" || args[0] == "--selftest-v1773"
@@ -307,7 +308,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1776.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1777.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -916,7 +917,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.76";
+        public const string AppVersion = "1.7.77";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1498,13 +1499,38 @@ namespace SwitchAutoUpdater
             foreach (var r in smashRows) if (r.Component == name) return r;
             return null;
         }
-        internal void OpenDetailsForRowV1735(ComponentRow rr, bool needsReboot = false)
+        // v1.7.77: every Details button must visibly do something. Details windows are
+        // owned by the window the button lives in (Push/kit/Popular dialog), shown
+        // modeless and activated — previously they were owned by the main window and
+        // could open BEHIND the Push dialog, looking like nothing happened.
+        internal static void ShowDetailsWindowV1777(Window origin, Window dlg)
         {
-            if (rr == null) return;
-            string banner = needsReboot ? "⚠ Needs a Switch reboot afterwards to take effect." : null;   // v1.7.52
-            if (SwitchModDetailsV171.ShowDetails(rr)) OpenSwitchModDetailsV171(rr, banner);
-            else if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr, banner);
-            else OpenSmashModDetailsV170(rr, null, banner);
+            if (dlg == null) throw new InvalidOperationException("Details window was not created.");
+            try { if (origin != null && origin.IsVisible && dlg.Owner != origin) dlg.Owner = origin; } catch { }
+            dlg.ShowInTaskbar = false;
+            if (!dlg.IsVisible) dlg.Show();
+            if (dlg.WindowState == WindowState.Minimized) dlg.WindowState = WindowState.Normal;
+            dlg.Activate();
+            try { dlg.Topmost = true; dlg.Topmost = false; } catch { }   // bring to front of owner
+        }
+        internal static void NotifyDetailsErrorV1777(Window origin, string name, Exception ex)
+        {
+            string msg = "Could not open Details" + (string.IsNullOrEmpty(name) ? "" : " for " + name) + ".\n\n" + (ex == null ? "Unknown error." : ex.Message)
+                + "\n\nIf this keeps happening, use the browser icon next to the name to open its source page instead.";
+            try { MessageBox.Show(origin, msg, "Details", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch { try { MessageBox.Show(msg, "Details", MessageBoxButton.OK, MessageBoxImage.Warning); } catch { } }
+        }
+        internal void OpenDetailsForRowV1735(ComponentRow rr, bool needsReboot = false, Window origin = null)
+        {
+            if (rr == null) { NotifyDetailsErrorV1777(origin ?? this, "", new InvalidOperationException("No mod row is attached to this Details button.")); return; }
+            try
+            {
+                string banner = needsReboot ? "⚠ Needs a Switch reboot afterwards to take effect." : null;   // v1.7.52
+                if (SwitchModDetailsV171.ShowDetails(rr)) OpenSwitchModDetailsV171(rr, banner, origin);
+                else if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr, banner, origin);
+                else OpenSmashModDetailsV170(rr, null, banner, origin);
+            }
+            catch (Exception ex) { AppendLog("Could not open Details for " + rr.Component + ": " + ex.Message); NotifyDetailsErrorV1777(origin ?? this, rr.Component, ex); }
         }
 
         // v1.7.52: orange banner across the top of a details window.
@@ -2206,12 +2232,7 @@ namespace SwitchAutoUpdater
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "ModDetails") return;
                 e2.Handled = true;
                 var rr = b.DataContext as ComponentRow;
-                if (rr != null)
-                {
-                    if (SwitchModDetailsV171.ShowDetails(rr)) OpenSwitchModDetailsV171(rr);   // v1.7.1: Switch Mods page rows
-                    else if (!rr.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(rr)) OpenPluginDetailsV171(rr);   // v1.7.1
-                    else OpenSmashModDetailsV170(rr);
-                }
+                OpenDetailsForRowV1735(rr, false, this);   // v1.7.77: never silent, even if row is null
             }));
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
@@ -2957,7 +2978,7 @@ namespace SwitchAutoUpdater
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ReconcileConnectedUiAfterScanV167(kindRef);   // v1.6.7: SD/FTP found by the scan => leave the disconnected state even if the monitor had marked Offline
-                    // v1.7.76: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
+                    // v1.7.77: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
                     // "Not detected" while disconnected, so applying cv before leaving that
                     // state (the old order) left FW/SSBU stuck on Not detected with SD connected.
                     if (cvRef != null) UpdateVersionBadges(cvRef);
@@ -4550,7 +4571,7 @@ namespace SwitchAutoUpdater
                 catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    // v1.7.76: opening the SD/FTP source proves a connection; leave the
+                    // v1.7.77: opening the SD/FTP source proves a connection; leave the
                     // disconnected state before applying badges or they stay "Not detected".
                     if (sourceOpened) ReconcileConnectedUiAfterScanV167(kind);
                     if (cv != null) UpdateVersionBadges(cv);

@@ -170,17 +170,16 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow
     {
-        public PluginDetailsDialogV171 OpenPluginDetailsV171(ComponentRow row, string banner = null)
+        public PluginDetailsDialogV171 OpenPluginDetailsV171(ComponentRow row, string banner = null, Window origin = null)
         {
-            if (row == null) return null;
+            if (row == null) { NotifyDetailsErrorV1777(origin ?? this, "", new InvalidOperationException("No mod row is attached to this Details button.")); return null; }
             string root = "";
             try { root = ToolSdRootV1514(); } catch { }
             var data = PluginDetailsLoaderV171.Load(row, root);
-            var dlg = new PluginDetailsDialogV171(this, data);
+            var dlg = new PluginDetailsDialogV171(origin ?? this, data);
             PluginDetailsDialogV171.LastOpenedForTest = dlg;
             PrependBannerV1739(dlg, banner);
-            if (IsVisible && !PluginDetailsDialogV171.NonModalForTest && !Program.SelfTestRunV1422) dlg.ShowDialog();
-            else dlg.Show();
+            ShowDetailsWindowV1777(origin ?? this, dlg);   // v1.7.77: modeless + front, never behind Push
             return dlg;
         }
     }

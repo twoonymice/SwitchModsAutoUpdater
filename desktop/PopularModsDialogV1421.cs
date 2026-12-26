@@ -494,7 +494,11 @@ namespace SwitchAutoUpdater
             details.ToolTip = "Thumbnail, stats and full description from " + (Smash ? "GameBanana" : "GitHub") + ".";
             details.Padding = new Thickness(10, 4, 10, 4);
             var detailsEntry = e;
-            details.Click += (s, ev) => new PopularDetailsDialogV1762(this, detailsEntry, Smash, installAction).Show();
+            details.Click += (s, ev) =>
+            {
+                try { MainWindow.ShowDetailsWindowV1777(this, new PopularDetailsDialogV1762(this, detailsEntry, Smash, installAction)); }
+                catch (Exception ex) { MainWindow.NotifyDetailsErrorV1777(this, detailsEntry.Name, ex); }
+            };
             actions.Children.Add(details);
             DetailsButtonsForTestV1762.Add(details);
             var open = MakeBtn("🌐", false);

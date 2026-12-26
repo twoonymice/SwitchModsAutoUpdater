@@ -1203,15 +1203,14 @@ namespace SwitchAutoUpdater
             return "";
         }
 
-        public SmashModDetailsDialogV170 OpenSmashModDetailsV170(ComponentRow row, string modDirOverride = null, string banner = null)
+        public SmashModDetailsDialogV170 OpenSmashModDetailsV170(ComponentRow row, string modDirOverride = null, string banner = null, Window origin = null)
         {
-            if (row == null && string.IsNullOrEmpty(modDirOverride)) return null;
+            if (row == null && string.IsNullOrEmpty(modDirOverride)) { NotifyDetailsErrorV1777(origin ?? this, "", new InvalidOperationException("No mod row is attached to this Details button.")); return null; }
             string modDir = !string.IsNullOrEmpty(modDirOverride) ? modDirOverride : ResolveLocalModDirForDetailsV170(row);
-            var dlg = new SmashModDetailsDialogV170(this, modDir, row, DownloadVgmstreamV1514);
+            var dlg = new SmashModDetailsDialogV170(origin ?? this, modDir, row, DownloadVgmstreamV1514);
             SmashModDetailsDialogV170.LastOpenedForTest = dlg;
             PrependBannerV1739(dlg, banner);
-            if (IsVisible && !SmashModDetailsDialogV170.NonModalForTest && !Program.SelfTestRunV1422) dlg.ShowDialog();
-            else dlg.Show();
+            ShowDetailsWindowV1777(origin ?? this, dlg);   // v1.7.77: modeless + front, never behind Push
             return dlg;
         }
     }

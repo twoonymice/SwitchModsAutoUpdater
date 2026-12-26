@@ -185,16 +185,16 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
-        internal void OpenSwitchModDetailsV171(ComponentRow row, string banner = null)
+        internal void OpenSwitchModDetailsV171(ComponentRow row, string banner = null, Window origin = null)
         {
-            if (row == null) return;
+            if (row == null) { NotifyDetailsErrorV1777(origin ?? this, "", new InvalidOperationException("No mod row is attached to this Details button.")); return; }
             try
             {
-                var dlg = new SwitchModDetailsDialogV171(this, row, s => AppendLog(s));
+                var dlg = new SwitchModDetailsDialogV171(origin ?? this, row, s => AppendLog(s));
                 PrependBannerV1739(dlg, banner);
-                dlg.Show();
+                ShowDetailsWindowV1777(origin ?? this, dlg);
             }
-            catch (Exception ex) { AppendLog("Could not open Details: " + ex.Message); }
+            catch (Exception ex) { AppendLog("Could not open Details: " + ex.Message); NotifyDetailsErrorV1777(origin ?? this, row.Component, ex); }
         }
     }
 

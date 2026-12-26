@@ -498,9 +498,8 @@ namespace SwitchAutoUpdater
                 var eCap = e;
                 detailsBtn.Click += (s2, e2) =>
                 {
-                    var dlg = new EssentialsDetailsDialogV171(this, eCap);
-                    dlg.ShowInTaskbar = false;   // v1.7.69: owned dialog must not own taskbar slot
-                    dlg.Show();
+                    try { MainWindow.ShowDetailsWindowV1777(this, new EssentialsDetailsDialogV171(this, eCap)); }
+                    catch (Exception ex) { MainWindow.NotifyDetailsErrorV1777(this, eCap.Name, ex); }
                 };
                 nameRow.Children.Add(detailsBtn); acts.Add("details");
                 rowActions.Add(e.Id + "=" + string.Join("+", acts.ToArray()));

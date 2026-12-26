@@ -560,7 +560,11 @@ namespace SwitchAutoUpdater
                 {
                     var detailsBtn = new Button { Content = "Details", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(7, 0, 7, 0), Height = 20, MinWidth = 48, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand, Background = Panel2, BorderThickness = new Thickness(0), Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, ToolTip = "View details, same as the Details button in the mod list" };
                     var rrCap = rowForItem; var itCap = it;
-                    detailsBtn.Click += (s2, e2) => { if (ownerV162 != null) ownerV162.OpenDetailsForRowV1735(rrCap, itCap.NeedsReboot); };   // v1.7.39
+                    detailsBtn.Click += (s2, e2) =>
+                    {
+                        if (ownerV162 != null) ownerV162.OpenDetailsForRowV1735(rrCap, itCap.NeedsReboot, this);   // v1.7.77: origin-owned, never silent
+                        else MainWindow.NotifyDetailsErrorV1777(this, rrCap.Component, new InvalidOperationException("The main window is not available."));
+                    };
                     nameRow.Children.Add(detailsBtn);
                 }
                 text.Children.Add(nameRow);
