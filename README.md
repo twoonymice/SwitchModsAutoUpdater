@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.50
+
+- Header more compact; Offline Push / Start from Unmodded stack top-aligned with the eject button.
+
 ## What's new in v1.7.49
 
 - Format dialog has a removable-drive picker: manage/format other SD cards the app doesn't detect as a modded Switch, with stronger non-Switch warnings. Wi-Fi shows a banner instead of blocking when a local drive exists.
