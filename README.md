@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.30
+
+- Mod list no longer opens cut off on the right: column fit reserves the vertical scrollbar width and refits after rows load.
+
 ## What's new in v1.7.29
 
 - App opens sized to your screen work area (scaling-aware) so the mod list isn't cut off on smaller/scaled displays; fixed columns also shrink to readable minimums before the horizontal scrollbar appears.
