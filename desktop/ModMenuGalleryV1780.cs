@@ -1039,7 +1039,7 @@ namespace SwitchAutoUpdater
                             int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
                             string key = (pg.Key ? "smash\u001f" : "switch\u001f")
                                 + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
-                            if (galleryEntriesV17100.Any(e => e.Key == key)) continue;   // shown variant builds via gallery chunk
+                            if (galleryEntriesV17100.Any(en => en.Key == key)) continue;   // v1.7.122: CS0136 lambda vs local e   // shown variant builds via gallery chunk
                             GalleryEntryV17100 e;
                             string sig = GalleryCardSigV17119(r, compact, pg.Key);
                             if (galleryEntryCacheV17100.TryGetValue(key, out e)

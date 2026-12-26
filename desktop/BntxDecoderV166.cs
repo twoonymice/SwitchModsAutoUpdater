@@ -35,6 +35,31 @@ namespace SwitchAutoUpdater
             public int ImageSize;
         }
 
+        // v1.7.122: header-only dimensions (no full decode) so callers can
+        // pick the highest-resolution UI texture in a mod before decoding.
+        public static bool TryGetDimensionsV17122(string path, out int width, out int height)
+        {
+            width = 0; height = 0;
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+                byte[] head;
+                using (var fs = File.OpenRead(path))
+                {
+                    int n = (int)Math.Min(fs.Length, 262144);
+                    head = new byte[n];
+                    int read = 0;
+                    while (read < n) { int r = fs.Read(head, read, n - read); if (r <= 0) break; read += r; }
+                    if (read < n) Array.Resize(ref head, read);
+                }
+                var hdr = ParseHeader(head);
+                if (hdr == null || hdr.Width <= 0 || hdr.Height <= 0) return false;
+                width = hdr.Width; height = hdr.Height;
+                return true;
+            }
+            catch { return false; }
+        }
+
         public static Bitmap DecodeFile(string path)
         {
             try
@@ -601,10 +626,12 @@ namespace SwitchAutoUpdater
             return dir;
         }
 
-        static string CacheKeyPath(string sourcePath)
+        static string CacheKeyPath(string sourcePath, int maxDim = 256)
         {
             var fi = new FileInfo(sourcePath);
-            string raw = sourcePath.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks;
+            // v1.7.122: maxDim in key so a 512px UI decode is not served
+            // the older 256px cached PNG (and vice versa).
+            string raw = sourcePath.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|" + maxDim;
             using (var sha = SHA256.Create())
             {
                 byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
@@ -620,7 +647,7 @@ namespace SwitchAutoUpdater
             try
             {
                 if (string.IsNullOrEmpty(bntxPath) || !File.Exists(bntxPath)) return "";
-                string cached = CacheKeyPath(bntxPath);
+                string cached = CacheKeyPath(bntxPath, maxDim);
                 if (File.Exists(cached) && new FileInfo(cached).Length > 0) return cached;
                 using (var bmp = DecodeFile(bntxPath))
                 {

@@ -793,6 +793,15 @@ namespace SwitchAutoUpdater
                     // Local Smash Ultimate .bntx render extraction (cached as PNG in %LOCALAPPDATA%\SwitchModsAutoUpdater\thumb_cache)
                     string bntxPng = BntxDecoderV166.ResolveLocalBntxAsPng(modDir, preferStage, hintName, hintSlot);
                     if (bntxPng.Length > 0) return bntxPng;
+                    // v1.7.122: non-fighter/non-stage artwork under ui/
+                    // (arena background, title wallpaper, menu...) -- the
+                    // chara/stage-only search above never found it.
+                    if (string.IsNullOrEmpty(hintName))
+                    {
+                        string uiPng = ResolveUiImageV17122(modDir, modName,
+                            ReplacementCategoryCachedV17122(modDir, modName));
+                        if (uiPng.Length > 0) return uiPng;
+                    }
                 }
                 string name = !string.IsNullOrEmpty(modName) ? modName : (!string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "");
                 if (name.Length > 0 && !string.IsNullOrEmpty(Program.BaseDir))
@@ -1023,11 +1032,174 @@ namespace SwitchAutoUpdater
         }
 
 
+        // v1.7.122 (Eric): unlinked non-fighter / non-stage mods (arena
+        // backgrounds, title wallpapers, menu/UI, spirits, items...) were
+        // left on the labeled placeholder even though the mod itself ships
+        // the real artwork -- usually the highest-resolution image in the
+        // mod, under ui/ (ui/replace/..., ui/replace_patch/..., also under
+        // packaging roots prebuilt;/, stream;/, ultimate/mods/<mod>/).
+        // Walk the whole mod for images under any ui/ segment (.bntx
+        // decoded via BntxDecoderV166, png/jpg/... used directly), score
+        // by replacement-category keywords + real pixel dimensions, and
+        // return the best. Tiny fighter/stage icons are penalized so an
+        // incidental chara_2/stage_2 file never beats the arena art.
+        // .nutexb is not decodable by the built-in decoder, so it is
+        // skipped (placeholder remains for nutexb-only mods).
+        static readonly Dictionary<string, KeyValuePair<DateTime, string>> uiImageCacheV17122 =
+            new Dictionary<string, KeyValuePair<DateTime, string>>(StringComparer.OrdinalIgnoreCase);
+        static readonly object uiImageCacheLockV17122 = new object();
+
+        static string[] UiKeywordsV17122(string category)
+        {
+            switch (category ?? "")
+            {
+                case "Arena Background": return new[] { "arena", "bg", "background" };
+                case "Title Wallpaper": return new[] { "title", "wallpaper", "bg", "background" };
+                case "Roster Icons": return new[] { "chara_2", "chara_1", "stock", "roster" };
+                case "Character Select": return new[] { "chara_3", "chara_4", "select", "css", "bg", "background" };
+                case "Stage Select": return new[] { "stage", "select", "sss", "bg", "background" };
+                case "UI / Menu": return new[] { "menu", "title", "bg", "background", "ui" };
+                case "Spirits": return new[] { "spirit" };
+                case "Items": return new[] { "item", "assist" };
+                case "Mii": return new[] { "mii" };
+                case "Movies": return new[] { "movie", "title", "bg" };
+                case "Effects": return new[] { "effect", "bg" };
+                case "Music": return new[] { "bgm", "music", "jacket", "cover" };
+                default: return new[] { "bg", "background", "wallpaper", "title", "arena", "menu" };
+            }
+        }
+
+        static bool TryRasterDimensionsV17122(string path, out int width, out int height)
+        {
+            width = 0; height = 0;
+            try
+            {
+                using (var fs = File.OpenRead(path))
+                {
+                    var dec = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnDemand);
+                    if (dec.Frames.Count == 0) return false;
+                    width = dec.Frames[0].PixelWidth;
+                    height = dec.Frames[0].PixelHeight;
+                    return width > 0 && height > 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static string ResolveUiImageV17122(string modDir, string modName, string category)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return "";
+                string cacheKey = modDir + "\u001f" + (category ?? "");
+                lock (uiImageCacheLockV17122)
+                {
+                    KeyValuePair<DateTime, string> hit;
+                    if (uiImageCacheV17122.TryGetValue(cacheKey, out hit)
+                        && (DateTime.UtcNow - hit.Key).TotalMinutes < 5)
+                        return hit.Value;
+                }
+                string result = ResolveUiImageUncachedV17122(modDir, category);
+                lock (uiImageCacheLockV17122)
+                    uiImageCacheV17122[cacheKey] = new KeyValuePair<DateTime, string>(DateTime.UtcNow, result);
+                return result;
+            }
+            catch { return ""; }
+        }
+
+        static string ResolveUiImageUncachedV17122(string modDir, string category)
+        {
+            string full = Path.GetFullPath(modDir).TrimEnd('\\', '/');
+            var keywords = UiKeywordsV17122(category);
+            bool iconCategory = category == "Roster Icons" || category == "Spirits"
+                || category == "Items" || category == "Mii";
+            var scored = new List<KeyValuePair<double, string>>();
+            var stack = new Stack<string>(); stack.Push(full);
+            int scanned = 0;
+            while (stack.Count > 0 && scanned < 8000)
+            {
+                string dir = stack.Pop();
+                string[] files; string[] dirs;
+                try { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); }
+                catch { continue; }
+                foreach (string d in dirs) stack.Push(d);
+                foreach (string f in files)
+                {
+                    if (++scanned > 8000) break;
+                    string ext = (Path.GetExtension(f) ?? "").ToLowerInvariant();
+                    bool isBntx = ext == ".bntx";
+                    if (!isBntx && !IsImageExt(f)) continue;
+                    string rel = f.Substring(full.Length).TrimStart('\\', '/')
+                        .Replace('\\', '/').ToLowerInvariant();
+                    var seg = rel.Split('/');
+                    if (Array.IndexOf(seg, "ui") < 0) continue;   // artwork lives under ui/
+                    if (rel.Contains("/ui/message/") || rel.Contains("/font/")) continue;
+                    int w, h;
+                    bool dims = isBntx
+                        ? BntxDecoderV166.TryGetDimensionsV17122(f, out w, out h)
+                        : TryRasterDimensionsV17122(f, out w, out h);
+                    if (!dims) continue;
+                    int maxDim = Math.Max(w, h);
+                    // Backgrounds/wallpapers are big; require real artwork
+                    // size so tiny UI glyphs never become the thumbnail.
+                    if (maxDim < (iconCategory ? 64 : 128)) continue;
+                    double score = Math.Log10((double)w * h) * 12.0;
+                    string file = Path.GetFileName(rel);
+                    foreach (string kw in keywords)
+                    {
+                        if (file.Contains(kw)) score += 45;
+                        else if (rel.Contains("/" + kw + "/") || rel.Contains(kw + "_")) score += 25;
+                    }
+                    if (file.Contains("bg") || file.Contains("background") || file.Contains("wallpaper")) score += 30;
+                    // Incidental fighter/stage icons lose to the real art,
+                    // unless that is exactly the category being shown.
+                    if (Regex.IsMatch(rel, @"chara_\d+_") && category != "Roster Icons"
+                        && category != "Character Select") score -= 70;
+                    if (Regex.IsMatch(file, @"^stage_\d+_") && category != "Stage Select") score -= 70;
+                    if (file.Contains("icon") && !iconCategory) score -= 25;
+                    scored.Add(new KeyValuePair<double, string>(score, f));
+                }
+            }
+            foreach (var cand in scored.OrderByDescending(c => c.Key).Take(8))
+            {
+                string f = cand.Value;
+                if ((Path.GetExtension(f) ?? "").Equals(".bntx", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 512px decode: gallery thumb is small, but the picture
+                    // viewer shows this same image -- keep it higher-res.
+                    string png = BntxDecoderV166.DecodeBntxToCachedPng(f, 512);
+                    if (png.Length > 0 && LoadNoLock(png) != null) return png;
+                }
+                else if (CanDecodeImage(f) && LoadNoLock(f) != null) return f;
+            }
+            return "";
+        }
+
         // v1.7.109 (Eric): no-source, non-fighter Smash mods show the main
         // thing they replace (like stage thumbnails already show the stage),
         // instead of the generic Smash ball. Detection is from the mod's own
         // file paths first (what it actually replaces), then its name.
         // Returns "" for fighter mods / unknown, keeping the old placeholder.
+        // v1.7.122: category detection walks the mod folder; gallery
+        // builds full+compact variants, so cache it briefly per mod.
+        static readonly Dictionary<string, KeyValuePair<DateTime, string>> categoryCacheV17122 =
+            new Dictionary<string, KeyValuePair<DateTime, string>>(StringComparer.OrdinalIgnoreCase);
+        static string ReplacementCategoryCachedV17122(string modDir, string modName)
+        {
+            if (string.IsNullOrEmpty(modDir)) return ReplacementCategoryV17109(modDir, modName);
+            string key = modDir + "\u001f" + (modName ?? "");
+            lock (uiImageCacheLockV17122)
+            {
+                KeyValuePair<DateTime, string> hit;
+                if (categoryCacheV17122.TryGetValue(key, out hit)
+                    && (DateTime.UtcNow - hit.Key).TotalMinutes < 5) return hit.Value;
+            }
+            string cat = ReplacementCategoryV17109(modDir, modName);
+            lock (uiImageCacheLockV17122)
+                categoryCacheV17122[key] = new KeyValuePair<DateTime, string>(DateTime.UtcNow, cat);
+            return cat;
+        }
+
         public static string ReplacementCategoryV17109(string modDir, string modName)
         {
             try
@@ -1234,14 +1406,23 @@ namespace SwitchAutoUpdater
 
         static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder)
         {
-            string path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
-            BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
-            // v1.7.109: no picture + no source + Smash + non-fighter ->
-            // labeled icon of the main thing replaced. A fighter hint
-            // (Fighter Slots) never gets one.
-            string replaces = bmp == null && replacementPlaceholder && smashPlaceholder
+            // v1.7.122 (Eric): for no-source non-fighter/non-stage mods,
+            // the mod's own ui/ artwork (arena bg etc.) is the thumbnail,
+            // ahead of any incidental chara/stage file Resolve() finds and
+            // ahead of the labeled placeholder, which now only shows when
+            // the mod ships no decodable ui/ image at all.
+            string replaces = replacementPlaceholder && smashPlaceholder
                 && string.IsNullOrEmpty(hintName)
-                ? ReplacementCategoryV17109(modDir, modName) : "";
+                ? ReplacementCategoryCachedV17122(modDir, modName) : "";
+            string path = "";
+            if (replaces.Length > 0 && replaces != "Stage")
+                path = ResolveUiImageV17122(modDir, modName, replaces);
+            if (path.Length == 0)
+                path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
+            BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
+            // v1.7.109: labeled icon only when still no picture. A fighter
+            // hint (Fighter Slots) never gets one (replaces stays "").
+            if (bmp != null) replaces = "";
             var g = new Grid();
             if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             else if (replaces.Length > 0) g.Children.Add(PlaceholderReplacementV17109(replaces));

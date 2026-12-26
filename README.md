@@ -9,6 +9,17 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.122
+
+- Unlinked non-fighter / non-stage mods (arena backgrounds, title
+  wallpapers, menu/UI, spirits, items...) now use the real artwork from
+  inside the mod -- the highest-resolution image under its `ui/` folder
+  (.bntx decoded, png/jpg used directly, packaging roots included) --
+  as the gallery/menu thumbnail instead of the labeled placeholder.
+  The placeholder only remains when the mod ships no decodable `ui/`
+  image (.nutexb-only mods included).
+- Build fix (CS0136 in the gallery preload).
+
 ## What's new in v1.7.121
 
 - Clicking a placeholder thumbnail now shows the placeholder image in
