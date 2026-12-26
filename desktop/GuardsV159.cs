@@ -453,11 +453,18 @@ namespace SwitchAutoUpdater
             {
                 bool online = SwitchConnectedV1510 && !isSwitchDisconnectedV152;
                 bool freeV1510 = !busy && !scanLoading && !externalWriteV1435;
-                foreach (var b in new[] { scanBtn, newWorkspaceBtnV1429, pushLocalPluginBtn, openSdCardBtn, installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428, installModFromLinkBtn, installFromLinkSwitchBtn, checkConflictsBtn })   // Open SD Card works over SD or Wi-Fi FTP
+                foreach (var b in new[] { scanBtn, newWorkspaceBtnV1429, pushLocalPluginBtn, installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428, installModFromLinkBtn, installFromLinkSwitchBtn, checkConflictsBtn })
                 {
                     if (b == null) continue;
-                    if (!online) { b.IsEnabled = false; if (b == openSdCardBtn) b.Opacity = 0.45; }
-                    else if (offlineDisabledV1510 && freeV1510) { b.IsEnabled = true; if (b == openSdCardBtn) b.Opacity = 1.0; }
+                    if (!online) b.IsEnabled = false;
+                    else if (offlineDisabledV1510 && freeV1510) b.IsEnabled = true;
+                }
+                // v1.7.49: Open SD Card enabled when Switch detected OR any removable drive present (picker); gray only when neither.
+                if (openSdCardBtn != null && freeV1510)
+                {
+                    bool canOpen = online || SdFormatDialogV1742.RemovableDrivesV1749().Count > 0;
+                    openSdCardBtn.IsEnabled = canOpen;
+                    openSdCardBtn.Opacity = canOpen ? 1.0 : 0.45;
                 }
                 offlineDisabledV1510 = !online;
                 if (arcProfileBoxV1420 != null)

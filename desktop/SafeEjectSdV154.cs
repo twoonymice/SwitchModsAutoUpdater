@@ -413,8 +413,8 @@ namespace SwitchAutoUpdater
             var cm = new ContextMenu();
             Action<string, Action, bool> add = (label, act, enabled) => { var mi = new MenuItem { Header = label, IsEnabled = enabled }; mi.Click += (s, e) => act(); cm.Items.Add(mi); };
             add("Guided SD-to-SD Migration Assistant…", () => ShowToolWindowV1514(BuildSdMigrationDialogV160()), true);
-            add("SD Format / Format Details…", () => OpenSdFormatV1742(), SwitchConnectedV1510 && !isSwitchDisconnectedV152);   // v1.7.48: grayed when none detected (WiFi still shows popup)
-            add("Open SD Card", () => OpenSwitchSdCard(), SwitchConnectedV1510 && !isSwitchDisconnectedV152);   // v1.7.48: grayed when none detected
+            add("SD Format / Format Details…", () => OpenSdFormatV1742(), true);   // v1.7.49: dialog handles WiFi/other drives
+            add("Open SD Card", () => OpenSwitchSdCard(), (SwitchConnectedV1510 && !isSwitchDisconnectedV152) || SdFormatDialogV1742.RemovableDrivesV1749().Count > 0);   // v1.7.49
             add("Fix SD Archive Bits", () => StartFixArchiveBitsV159(), hasSd);
             add("SD Health Check…", () => ShowToolWindowV1514(BuildHealthDialogV1514()), hasSd);
             add("SD Storage & Cleanup…", () => ShowToolWindowV1514(BuildStorageDialogV1514()), hasSd);

@@ -1,6 +1,7 @@
 // v1.7.42: SD Format / Format Details. Destructive format is gated behind typed confirmation,
 // the central write gate, and drive-letter sanity checks (never C:, must be the detected SD root).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -16,27 +17,89 @@ namespace SwitchAutoUpdater
         {
             string root = ToolSdRootV1514();
             bool ftp = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Ftp;
-            if (ftp || string.IsNullOrEmpty(root) || !Directory.Exists(root))
+            bool hasSwitchSd = !ftp && !string.IsNullOrEmpty(root) && Directory.Exists(root);
+            var drives = SdFormatDialogV1742.RemovableDrivesV1749();
+            if (!hasSwitchSd && drives.Count == 0)
             {
-                MessageBox.Show(this, "Not available on WiFi connection", "SD Format / Format Details", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, ftp ? "Not available on WiFi connection" : "No removable SD card detected. Plug a card into this PC (card reader or Hekate USB Tools) and try again.", "SD Format / Format Details", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var dlg = new SdFormatDialogV1742(this, root);
+            string banner = hasSwitchSd ? "" : (ftp ? "Not available on WiFi connection for the Switch's card — plug a card into this PC, or pick another removable drive below." : "No Switch SD card detected — pick a removable drive below to manage it.");
+            var dlg = new SdFormatDialogV1742(this, hasSwitchSd ? root : drives[0].RootDirectory.FullName, banner);
             ShowModelessV1736(dlg);
+        }
+
+        // v1.7.49: picker for opening a non-Switch removable drive in Explorer.
+        internal void ShowOpenDrivePickerV1749()
+        {
+            var drives = SdFormatDialogV1742.RemovableDrivesV1749();
+            if (drives.Count == 0)
+            {
+                MessageBox.Show(this, OpenSdCard.NotConnectedMessage, OpenSdCard.NotConnectedTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var win = new Window
+            {
+                Title = "Open SD Card", Width = 520, Height = 300, Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = new SolidColorBrush(Color.FromRgb(0x11, 0x16, 0x22)), Foreground = Brushes.White,
+                FontFamily = new FontFamily("Segoe UI"), FontSize = 13
+            };
+            UiThemeV1423.ApplyToWindow(win);
+            var stack = new StackPanel { Margin = new Thickness(18) };
+            stack.Children.Add(new TextBlock { Text = "No Switch SD card detected. Open another removable drive?", FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
+            var list = new ListBox { Margin = new Thickness(0, 12, 0, 12), Height = 130 };
+            foreach (var d in drives) list.Items.Add(SdFormatDialogV1742.DescribeDriveV1749(d));
+            list.SelectedIndex = 0;
+            stack.Children.Add(list);
+            var openBtn = new Button { Content = "Open in Explorer", Padding = new Thickness(14, 8, 14, 8), FontWeight = FontWeights.Bold };
+            openBtn.Click += (s, e) =>
+            {
+                int i = list.SelectedIndex; if (i < 0) return;
+                try { Process.Start("explorer.exe", "\"" + drives[i].RootDirectory.FullName + "\""); } catch { }
+                win.Close();
+            };
+            stack.Children.Add(openBtn);
+            win.Content = stack;
+            ShowModelessV1736(win);
         }
     }
 
     public class SdFormatDialogV1742 : Window
     {
         readonly MainWindow owner;
-        readonly string root;
+        string root;
+        readonly string detectedSwitchRoot;
+        readonly ComboBox drivePicker;
+        readonly TextBlock detailsText;
+        readonly TextBlock nonSwitchWarning;
         readonly TextBlock status;
         readonly TextBox confirmBox;
         readonly Button formatBtn;
 
-        public SdFormatDialogV1742(MainWindow owner, string root)
+        public static List<DriveInfo> RemovableDrivesV1749()
+        {
+            var list = new List<DriveInfo>();
+            try { foreach (var d in DriveInfo.GetDrives()) { try { if (d.DriveType == DriveType.Removable && d.IsReady) list.Add(d); } catch { } } } catch { }
+            return list;
+        }
+
+        public static string DescribeDriveV1749(DriveInfo d)
+        {
+            string label = "", fmt = "", size = "";
+            try { label = d.VolumeLabel; } catch { }
+            try { fmt = d.DriveFormat; } catch { }
+            try { size = (d.TotalSize / (1024.0 * 1024 * 1024)).ToString("0.0") + " GB"; } catch { }
+            bool sw = false; try { sw = LocalSdFs.LooksLikeSwitchSd(d.RootDirectory.FullName); } catch { }
+            return d.Name.TrimEnd('\\') + (label.Length > 0 ? " " + label : "") + " — " + size + " " + fmt + (sw ? "  [Switch SD]" : "");
+        }
+
+        public SdFormatDialogV1742(MainWindow owner, string root) : this(owner, root, "") { }
+
+        public SdFormatDialogV1742(MainWindow owner, string root, string banner)
         {
             this.owner = owner; this.root = root; Owner = owner;
+            detectedSwitchRoot = owner != null ? owner.ToolSdRootV1514() : "";
             Title = "SD Format / Format Details";
             Width = 640; Height = 560; MinWidth = 520; MinHeight = 440;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -44,24 +107,42 @@ namespace SwitchAutoUpdater
             Background = new SolidColorBrush(Color.FromRgb(0x11, 0x16, 0x22));
             Foreground = Brushes.White; FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
 
-            string fmt = "unknown", size = "", free = "";
-            try
-            {
-                var di = new DriveInfo(Path.GetPathRoot(root));
-                fmt = di.DriveFormat;
-                size = (di.TotalSize / (1024.0 * 1024 * 1024)).ToString("0.0") + " GB";
-                free = (di.AvailableFreeSpace / (1024.0 * 1024 * 1024)).ToString("0.0") + " GB free";
-            }
-            catch { }
-
             var stack = new StackPanel { Margin = new Thickness(18) };
             stack.Children.Add(new TextBlock { Text = "SD Format / Format Details", FontSize = 19, FontWeight = FontWeights.Bold });
-            stack.Children.Add(new TextBlock
+            if (!string.IsNullOrEmpty(banner))
+                stack.Children.Add(new TextBlock { Text = banner, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xA5, 0x3D)), FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(new TextBlock { Text = "Drive:", Margin = new Thickness(0, 12, 0, 4), Foreground = Brushes.LightGray });
+            drivePicker = new ComboBox { FontSize = 13, Padding = new Thickness(6) };
+            var drives = RemovableDrivesV1749();
+            int sel = 0;
+            for (int i = 0; i < drives.Count; i++)
             {
-                Text = "Card: " + root + "\nCurrent format: " + fmt + (size.Length > 0 ? "   ·   " + size + "   ·   " + free : ""),
+                drivePicker.Items.Add(DescribeDriveV1749(drives[i]));
+                if (string.Equals(drives[i].RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase)) sel = i;
+            }
+            if (drives.Count > 0) { drivePicker.SelectedIndex = sel; root = drives[sel].RootDirectory.FullName; }
+            stack.Children.Add(drivePicker);
+            detailsText = new TextBlock
+            {
                 Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8)), FontWeight = FontWeights.SemiBold
-            });
+            };
+            stack.Children.Add(detailsText);
+            nonSwitchWarning = new TextBlock
+            {
+                Text = "⚠ This drive does NOT look like a Switch SD card. Formatting it will erase whatever is on it — double-check the drive letter, label and size above.",
+                Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xA5, 0x3D)), FontWeight = FontWeights.Bold
+            };
+            stack.Children.Add(nonSwitchWarning);
+            drivePicker.SelectionChanged += (s, e) =>
+            {
+                var ds = RemovableDrivesV1749();
+                int i = drivePicker.SelectedIndex;
+                if (i >= 0 && i < ds.Count) root = ds[i].RootDirectory.FullName;
+                RefreshDetailsV1749();
+            };
+            RefreshDetailsV1749();
             stack.Children.Add(new TextBlock
             {
                 Text = "Recommended formats:\n" +
@@ -95,6 +176,22 @@ namespace SwitchAutoUpdater
             Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
+
+        void RefreshDetailsV1749()
+        {
+            string fmt = "unknown", size = "", free = "";
+            try
+            {
+                var di = new DriveInfo(Path.GetPathRoot(root));
+                fmt = di.DriveFormat;
+                size = (di.TotalSize / (1024.0 * 1024 * 1024)).ToString("0.0") + " GB";
+                free = (di.AvailableFreeSpace / (1024.0 * 1024 * 1024)).ToString("0.0") + " GB free";
+            }
+            catch { }
+            detailsText.Text = "Card: " + root + "\nCurrent format: " + fmt + (size.Length > 0 ? "   ·   " + size + "   ·   " + free : "");
+            bool sw = false; try { sw = LocalSdFs.LooksLikeSwitchSd(root); } catch { }
+            nonSwitchWarning.Visibility = sw ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         // v1.7.44: format chain — Windows format (Win11 updated allows FAT32 to 2TB),
         // PowerShell Format-Volume, then Ridgecrop fat32format.exe downloaded on demand.
@@ -167,16 +264,21 @@ namespace SwitchAutoUpdater
                 {
                     var di = new DriveInfo(letter + "\\");
                     string sys = Path.GetPathRoot(Environment.SystemDirectory) ?? "";
+                    // v1.7.49: picker selection must still match; Switch-SD check only for the detected Switch card.
+                    var ds = RemovableDrivesV1749();
+                    int i = drivePicker.SelectedIndex;
+                    bool pickerMatch = i >= 0 && i < ds.Count && string.Equals(ds[i].RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase);
+                    bool isDetectedSwitch = !string.IsNullOrEmpty(detectedSwitchRoot) && string.Equals(detectedSwitchRoot, root, StringComparison.OrdinalIgnoreCase);
                     valid = di.DriveType == DriveType.Removable
                         && !string.Equals(driveRoot, sys, StringComparison.OrdinalIgnoreCase)
-                        && owner != null && string.Equals(owner.ToolSdRootV1514(), root, StringComparison.OrdinalIgnoreCase)
-                        && LocalSdFs.LooksLikeSwitchSd(root);
+                        && pickerMatch
+                        && (!isDetectedSwitch || LocalSdFs.LooksLikeSwitchSd(root));
                 }
                 catch { valid = false; }
             }
             if (!valid)
             {
-                status.Text = "Refusing to format: " + root + " is not the currently detected removable Switch SD card.";
+                status.Text = "Refusing to format: " + root + " is not a currently detected removable drive (it may have been unplugged or swapped).";
                 return;
             }
             if (owner != null && owner.MutatingBusyV1435)
@@ -184,8 +286,9 @@ namespace SwitchAutoUpdater
                 status.Text = "⚠ Another SD write is already running. Wait for it to finish before formatting.";
                 return;
             }
+            bool looksSwitch = false; try { looksSwitch = LocalSdFs.LooksLikeSwitchSd(root); } catch { }
             var r = MessageBox.Show(this,
-                "LAST WARNING: format " + letter + " as FAT32?\n\nEVERYTHING on the card will be erased permanently.",
+                "LAST WARNING: format " + letter + " as FAT32?\n\nEVERYTHING on the card will be erased permanently." + (looksSwitch ? "" : "\n\nThis drive does NOT look like a Switch SD card."),
                 "Format SD Card", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (r != MessageBoxResult.Yes) return;
             if (!MainWriteNotifierV1435.TryBegin(owner, "Formatting SD card"))

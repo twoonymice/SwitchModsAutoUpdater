@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.49
+
+- Format dialog has a removable-drive picker: manage/format other SD cards the app doesn't detect as a modded Switch, with stronger non-Switch warnings. Wi-Fi shows a banner instead of blocking when a local drive exists.
+- Open SD Card offers a removable-drive picker when no Switch is detected; button grays only when neither Switch nor removable drive is present.
+
 ## What's new in v1.7.48
 
 - Open SD Card button (and SD Card Options menu item) grayed out when no Switch/SD card is detected.
