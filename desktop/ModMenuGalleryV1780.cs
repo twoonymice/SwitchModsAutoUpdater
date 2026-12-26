@@ -393,7 +393,7 @@ namespace SwitchAutoUpdater
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
             string url = SourceUrlV1780(row);
             // v1.7.109: no-source non-fighter header shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, url.Length == 0 && slot == null);
+            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, slot == null);
             thumb.MinHeight = 96;
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
@@ -627,6 +627,24 @@ namespace SwitchAutoUpdater
         static string GalleryRowKeyV17100(ComponentRow r)
         {
             return ((r.ModFolder ?? "") + "|" + (r.Component ?? "") + "|" + (r.SwitchPath ?? "") + "|" + (r.CatalogId ?? "")).ToLowerInvariant();
+        }
+        // v1.7.110 (Eric): gallery stays loaded across page switches like
+        // the details list. Card cache keys are per-page, so switching to
+        // the other page parks this page's built cards (thumbnails and
+        // descriptions intact) instead of evicting/rebuilding them, and
+        // returning reuses every built card immediately -- no one-by-one
+        // reload. Only genuinely new/changed rows build.
+        string GalleryPagePrefixV17110()
+        {
+            return activePage == AppPage.Smash ? "smash\u001f" : "switch\u001f";
+        }
+        public int GalleryCachedCardsForTestV17110
+        {
+            get { return galleryEntryCacheV17100.Values.Count(e => e.Built && !e.IsHeader); }
+        }
+        public Border[] GalleryCardsForTestV17110
+        {
+            get { return galleryEntriesV17100.Where(e => e.Built && !e.IsHeader).Select(e => e.Element).ToArray(); }
         }
         string GalleryCardSigV17100(ComponentRow r)
         {
@@ -871,11 +889,11 @@ namespace SwitchAutoUpdater
                     lastSection = r.Section;
                     string hk = "\u00a7" + (lastSection ?? "");
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
-                    desired.Add(new GalleryEntryV17100 { Key = hk + "#" + hc, Section = lastSection, IsHeader = true });
+                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true });
                 }
                 string rk = GalleryRowKeyV17100(r);
                 int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
-                desired.Add(new GalleryEntryV17100 { Key = rk + "#" + rc, Row = r, Section = r.Section });
+                desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + rk + "#" + rc, Row = r, Section = r.Section });
             }
             // Reconcile: reuse unchanged entries, rebuild only changed,
             // append only new. Nothing already built is thrown away.
@@ -1047,7 +1065,7 @@ namespace SwitchAutoUpdater
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
             // v1.7.109: no-source non-fighter card shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash, url.Length == 0);
+            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", activePage == AppPage.Smash, true);   // v1.7.110: offline/replacement thumb until online source lands
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
@@ -1120,6 +1138,15 @@ namespace SwitchAutoUpdater
             return card;
         }
 
+        internal static string OfflineDescriptionV17110(ComponentRow r)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrEmpty(r.Section)) parts.Add(r.Section);
+            if (!string.IsNullOrEmpty(r.Installed)) parts.Add("Installed " + r.Installed);
+            if (!string.IsNullOrEmpty(r.Status)) parts.Add(r.Status);
+            if (parts.Count == 0) parts.Add(r.Component ?? "");
+            return string.Join(" \u00b7 ", parts.ToArray());
+        }
         static string TrimDescV1780(string s)
         {
             s = (s ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
@@ -1135,7 +1162,9 @@ namespace SwitchAutoUpdater
             var cached = url.Length > 0 ? EssentialsDetailsFetcherV171.Cached(url) : null;
             if (cached != null && !string.IsNullOrEmpty(cached.Description)) return TrimDescV1780(cached.Description);
             if (url.Length == 0) return "No source linked — use ☰ to link one and see details.";
-            return "Loading description…";
+            // v1.7.110 (Eric): offline version until the online source
+            // is fetched -- show local facts, never a loading placeholder.
+            return OfflineDescriptionV17110(r);
         }
 
         // ---------- test hooks ----------

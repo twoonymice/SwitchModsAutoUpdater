@@ -1244,8 +1244,8 @@ namespace SwitchAutoUpdater
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
                 Background = bmp != null ? (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0) : new SolidColorBrush(Color.FromRgb(0x2A, 0x2E, 0x36)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
-                Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
-                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
+                Child = g, Tag = tag + (bmp != null ? ":image" : replaces.Length > 0 ? ":replacement:" + replaces : ":fallback"),
+                ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : replaces.Length > 0 ? "Replaces: " + replaces + " (offline thumbnail)" : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
             };
             box.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);

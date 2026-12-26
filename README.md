@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.110
+
+- **Gallery stays loaded across page switches**: gallery cards are cached per page like the details list, so switching to the other page and back reuses the already-built panels (thumbnails and descriptions intact) instead of reloading them one by one. Panels also default to their offline/local version — local thumbnail or replacement icon and local install/status text — until the online source picture/description is fetched, instead of showing a loading placeholder.
+
 ## What's new in v1.7.109
 
 - **No-source mods show what they replace**: gallery and mod-menu thumbnails for Smash mods without a linked source (and without a local preview) now show a labeled icon of the main thing the mod replaces — Arena Background, Roster Icons (full-roster stock-icon sets), Title Wallpaper, Character/Stage Select, Stage, Music, Sound Effects, Voice, Effects, Items, Spirits, Mii, Movies, Camera, Plugin/Code, Fonts/Text, UI/Menu, or Gameplay Params — detected from the mod's own files first, then its name, expanding the way stage thumbnails already showed the stage. Fighter mods and mods with a source are unchanged.
