@@ -456,8 +456,8 @@ namespace SwitchAutoUpdater
                 foreach (var b in new[] { scanBtn, newWorkspaceBtnV1429, pushLocalPluginBtn, openSdCardBtn, installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428, installModFromLinkBtn, installFromLinkSwitchBtn, checkConflictsBtn })   // Open SD Card works over SD or Wi-Fi FTP
                 {
                     if (b == null) continue;
-                    if (!online) b.IsEnabled = false;
-                    else if (offlineDisabledV1510 && freeV1510) b.IsEnabled = true;
+                    if (!online) { b.IsEnabled = false; if (b == openSdCardBtn) b.Opacity = 0.45; }
+                    else if (offlineDisabledV1510 && freeV1510) { b.IsEnabled = true; if (b == openSdCardBtn) b.Opacity = 1.0; }
                 }
                 offlineDisabledV1510 = !online;
                 if (arcProfileBoxV1420 != null)

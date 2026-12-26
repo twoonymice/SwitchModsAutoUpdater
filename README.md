@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.48
+
+- Open SD Card button (and SD Card Options menu item) grayed out when no Switch/SD card is detected.
+
 ## What's new in v1.7.47
 
 - Header compacted back toward its previous height (slimmer SD Card Options button).
