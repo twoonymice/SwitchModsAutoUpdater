@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.103
+
+- Build fix only: removed stale self-test files that referenced renamed helpers and broke compilation. No feature changes; gallery thumbnails, Smash Ball glow, and all v1.7.100-v1.7.102 behavior are unchanged, and the full self-test suite (checks 1-69) is preserved in the newest test file.
+
 ## What's new in v1.7.102
 
 - **Gallery thumbnails centered, wider images supported**: mod thumbnails in gallery view no longer bias toward the left when the image isn't square. Images are centered by default and the thumbnail box widens with the image aspect up to 16:9 (wider images center-crop symmetrically); square/tall images keep the square box.
