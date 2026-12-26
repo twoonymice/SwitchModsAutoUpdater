@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.120
+
+- Double-clicking a gallery panel opens its details mod menu.
+- Gallery bottom button group now includes an open-file-location
+  icon, with the browser icon as the rightmost option.
+
 ## What's new in v1.7.119
 
 - All currently cached listed mods now background-load every list-view

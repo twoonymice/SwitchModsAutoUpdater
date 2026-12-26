@@ -1173,6 +1173,15 @@ namespace SwitchAutoUpdater
         internal static readonly Brush GalleryCardBgV17119 = FrozenBrush2(0xB0, 0x1C, 0x22, 0x30);
         internal static readonly Brush GalleryCardBorderV17119 = FrozenBrush2(0xFF, 0x3A, 0x41, 0x55);
         internal static readonly Brush GalleryCardHoverBgV17119 = FrozenBrush2(0xCD, 0x39, 0x70, 0x68);
+        internal string LastGalleryFolderV17120 = "";
+        void OpenGalleryModFolderV17120(ComponentRow rr)
+        {
+            string dir = ResolveLocalModDirForDetailsV170(rr);
+            LastGalleryFolderV17120 = dir ?? "";
+            if (string.IsNullOrEmpty(dir)) { AppendLog("Open file location: no local folder found for " + rr.Component); return; }
+            if (Program.SelfTestRunV1422) return;
+            try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); } catch { }
+        }
         Border BuildGalleryCardV1780(ComponentRow r, int seq, GalleryEntryV17100 entry)
         {
             bool disabled = r.IsDisabledState;
@@ -1210,8 +1219,19 @@ namespace SwitchAutoUpdater
             }, "revert"));
             btns.Children.Add(MenuBtnV1784("Uninstall", () => { OnRowUninstallClick(rr); RefreshGalleryV1780(); }, "uninstall"));
             string url = SourceUrlV1780(rr);
+            // v1.7.120 (Eric): open-file-location icon in the bottom
+            // button group, browser icon rightmost.
+            var folderBtn = MenuBtnV1784("\U0001F4C1", () => OpenGalleryModFolderV17120(rr), "details");
+            folderBtn.Tag = "GalleryOpenFolderV17120";
+            folderBtn.ToolTip = "Open file location";
+            folderBtn.Padding = new Thickness(5, 2, 5, 2);
+            btns.Children.Add(folderBtn);
             if (url.Length > 0)
-                btns.Children.Add(EssentialsSourceV171.MakeBrowserIcon(url, rr.Component));
+            {
+                var browserBtn = EssentialsSourceV171.MakeBrowserIcon(url, rr.Component);
+                browserBtn.Tag = "GalleryBrowserV17120";
+                btns.Children.Add(browserBtn);
+            }
             if (compact)
                 foreach (UIElement el in btns.Children)
                 {
@@ -1280,6 +1300,20 @@ namespace SwitchAutoUpdater
             // wash (RowHoverBgV1431 alpha 95, rgb 110/185/255) over the
             // card base and same accent border (RowHoverBorderV1431).
             // Wash pre-blended over card base #B01C2230 = #CD397068.
+            // v1.7.120 (Eric): double-click panel = details mod menu
+            // (buttons/thumbnail keep their own actions).
+            card.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ClickCount != 2) return;
+                var src = e.OriginalSource as DependencyObject;
+                while (src != null && src != card)
+                {
+                    if (src is Button || src == thumb) return;
+                    src = System.Windows.Media.VisualTreeHelper.GetParent(src);
+                }
+                e.Handled = true;
+                OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true);
+            };
             card.MouseEnter += (s, e) => { card.Background = GalleryCardHoverBgV17119; card.BorderBrush = RowHoverBorderV1431; };
             card.MouseLeave += (s, e) => { card.Background = GalleryCardBgV17119; card.BorderBrush = GalleryCardBorderV17119; };
 
