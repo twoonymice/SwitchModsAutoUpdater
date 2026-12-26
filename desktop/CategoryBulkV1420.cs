@@ -556,6 +556,7 @@ namespace SwitchAutoUpdater
             string k = CategoryKeyV1420(section);
             if (!collapsedCategoriesV1420.Remove(k)) collapsedCategoriesV1420.Add(k);
             RefreshCategoryHeadersV1420();
+            if (galleryModeV1780) RefreshGalleryV1780();   // v1.7.118: gallery collapses with details
         }
 
         public bool IsCategoryCollapsedV1420(string section) { return collapsedCategoriesV1420.Contains(CategoryKeyV1420(section)); }

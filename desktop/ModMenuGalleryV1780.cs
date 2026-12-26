@@ -606,6 +606,7 @@ namespace SwitchAutoUpdater
             public string Section;
             public bool IsHeader;
             public int Count;                 // header: rows in section
+            public bool Collapsed;            // header: category collapsed (shared with details list)
             public Border Element;            // card / header host, null while pending
             public Border Thumb;
             public string Url = "";
@@ -862,6 +863,20 @@ namespace SwitchAutoUpdater
             catch { }
             if (rows.Count == 0)
             {
+                // v1.7.118 (Eric): mods disappeared at random. Root cause:
+                // ResetLiveView clears viewRows then ApplyRowFilter refreshes
+                // the gallery against the momentarily-empty view, wiping every
+                // panel; SyncLiveView then repopulates rows with no gallery
+                // refresh, so panels stayed gone. If rows are expected
+                // (allRows pass section+filter) but the bound view is
+                // transiently empty, keep existing panels and retry shortly.
+                int expectedV17118 = 0;
+                try { expectedV17118 = allRows.Count(r => (sectionFilter == "All" || r.Section == sectionFilter) && RowPassesFilter(r)); } catch { }
+                if (expectedV17118 > 0 && galleryEntriesV17100.Any(e => e.Built && !e.IsHeader))
+                {
+                    ScheduleGalleryRefreshV1789();
+                    return;
+                }
                 // v1.7.87: distinct empty texts. Disconnected / connected-empty
                 // never reach here (overlay outranks gallery); this is either
                 // still loading, or mods exist but the filter hides them all.
@@ -893,8 +908,13 @@ namespace SwitchAutoUpdater
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
                     int sectionCount = 0;
                     for (int rj = ri; rj < rows.Count && rows[rj].Section == lastSection; rj++) sectionCount++;
-                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount });
+                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount, Collapsed = IsCategoryCollapsedV1420(lastSection) });
                 }
+                // v1.7.118 (Eric): gallery categories collapse like details
+                // (same collapsedCategoriesV1420 set, so both views agree).
+                // Collapsed rows are omitted from desired; their built cards
+                // park in the cache and return instantly on expand.
+                if (IsCategoryCollapsedV1420(r.Section)) continue;
                 string rk = GalleryRowKeyV17100(r);
                 int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
                 desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + rk + "#" + rc, Row = r, Section = r.Section });
@@ -915,12 +935,12 @@ namespace SwitchAutoUpdater
                     galleryEntryCacheV17100.Remove(d.Key);
                     if (e.IsHeader)
                     {
-                        if (e.Built && e.Count != d.Count)
+                        if (e.Built && (e.Count != d.Count || e.Collapsed != d.Collapsed))
                         {
                             galleryPanelV1780.Children.Remove(e.Element);
                             e.Element = null;
                         }
-                        e.Count = d.Count;
+                        e.Count = d.Count; e.Collapsed = d.Collapsed;
                     }
                     else
                     {
@@ -1007,14 +1027,14 @@ namespace SwitchAutoUpdater
                     bool hasCardAfter = false;
                     for (int j = i + 1; j < galleryEntriesV17100.Count; j++)
                         if (!galleryEntriesV17100[j].IsHeader) { hasCardAfter = true; break; }
-                    if (!hasCardAfter) continue;
+                    if (!hasCardAfter && !e.Collapsed) continue;   // collapsed header always shows
                     // v1.7.111 (Eric): gallery category headers blue
                     // tinted exactly like the details list headers
                     // (CategoryBulkV1420): same translucent light-blue
                     // glass background/border, chevron, ice-white
                     // title and pale-blue count.
                     var hdrRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-                    var chev = TxtV1780("\u25be", 13, FrozenBrush2(0xFF, 0x4C, 0x8D, 0xFF), true);
+                    var chev = TxtV1780(e.Collapsed ? "\u25b8" : "\u25be", 13, FrozenBrush2(0xFF, 0x4C, 0x8D, 0xFF), true);
                     chev.Width = 16; chev.FontWeight = FontWeights.Bold; chev.Tag = "GallerySectionChevronV17111";
                     hdrRow.Children.Add(chev);
                     var hdrTitle = TxtV1780(e.Section ?? "", 13, GalleryDefaultCategoryForegroundBrush, true);
@@ -1029,8 +1049,11 @@ namespace SwitchAutoUpdater
                         Background = GalleryDefaultCategoryBrush,
                         BorderBrush = GalleryDefaultCategoryBorderBrush,
                         BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-                        Padding = new Thickness(8, 4, 6, 4), Margin = new Thickness(0, 2, 0, 4)
+                        Padding = new Thickness(8, 4, 6, 4), Margin = new Thickness(0, 2, 0, 4),
+                        Cursor = Cursors.Hand, ToolTip = "Click to collapse / expand this category"
                     };
+                    string sectionV17118 = e.Section;
+                    e.Element.MouseLeftButtonUp += (s, ev) => { ev.Handled = true; ToggleCategoryV1420(sectionV17118); };
                     InsertGalleryElementV17100(i, e.Element);
                     continue;
                 }
@@ -1220,5 +1243,18 @@ namespace SwitchAutoUpdater
         }
         public void SetGalleryModeForTestV1780(bool on) { SetGalleryModeV1780(on, false); }
         public void SetGalleryModeForTestV17111(bool on, bool save) { SetGalleryModeV1780(on, save); }
+        public void RefreshGalleryForTestV17118() { RefreshGalleryV1780(); }
+        // Simulates ResetLiveView's momentarily-empty bound view.
+        public void SimulateTransientEmptyViewForTestV17118()
+        {
+            var keep = grid.ItemsSource;
+            grid.ItemsSource = new System.Windows.Data.ListCollectionView(new List<ComponentRow>());
+            RefreshGalleryV1780();
+            grid.ItemsSource = keep;
+        }
+        public Border[] GalleryHeadersForTestV17118
+        {
+            get { return galleryEntriesV17100.Where(e => e.Built && e.IsHeader).Select(e => e.Element).ToArray(); }
+        }
     }
 }

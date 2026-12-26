@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.118
+
+- **Gallery categories collapsible**: clicking a gallery category header collapses/expands it exactly like the details list (shared state, chevron flips); collapsed panels return instantly on expand.
+- **Mods stay put**: fixed gallery panels disappearing at random — a momentarily empty list view during refresh no longer wipes the gallery, and repopulated rows refresh the gallery again.
+
 ## What's new in v1.7.117
 
 - A small hidden surprise, easier to trigger.
