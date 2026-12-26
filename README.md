@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.52
+
+- Green status line moved up into the SD Card Options row; Last Checked / Sources / Scanned restored top-right in compact form; header shorter.
+
 ## What's new in v1.7.51
 
 - Header no longer grows seconds after launch: redundant top-right statuses (Last Checked/Pinged, Sources, App version, Scanned) removed, info panel height capped, progress/log line aligned with SD Card Options button.
