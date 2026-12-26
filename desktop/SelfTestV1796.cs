@@ -1109,7 +1109,8 @@ namespace SwitchAutoUpdater
                     new ComponentRow { Component = "ModB", Installed = "1.0", Latest = "2.0", Status = "Disabled", StatusKind = "disabled", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModB", IsDisabled = true }
                 };
                 win48.SetRowsForTest(rows48);
-                win48.SetGalleryModeForTestV1780(true); win48.UpdateLayout();
+                win48.SetGalleryModeForTestV1780(true);
+                win48.PumpGalleryForTestV1793(); win48.UpdateLayout();   // v1.7.96 chunk=1: pump dispatcher chunks
                 var cards48 = FindAllV1796<Border>(win48).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 var infos48 = FindAllV1796<DockPanel>(win48).Where(d => Convert.ToString(d.Tag) == "GalleryCardInfoV1780").ToList();
                 bool ok48 = win48.GalleryModeForTestV1780 && win48.GalleryToggleTextForTestV1780.Contains("✓")
@@ -1226,7 +1227,8 @@ namespace SwitchAutoUpdater
                     new ComponentRow { Component = "ModLink", Installed = "1.0", Latest = "Unknown", Status = "Unknown", StatusKind = "unknown", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModLink" }
                 };
                 win53.SetRowsForTest(rows53);
-                win53.SetGalleryModeForTestV1780(true); win53.UpdateLayout();
+                win53.SetGalleryModeForTestV1780(true);
+                win53.PumpGalleryForTestV1793(); win53.UpdateLayout();   // v1.7.96 chunk=1
                 var gbtns53 = FindAllV1796<Button>(win53).ToList();
                 var upd53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Update");
                 var link53 = gbtns53.FirstOrDefault(b => Convert.ToString(b.Content) == "Link Source…");
@@ -1437,7 +1439,8 @@ namespace SwitchAutoUpdater
                     && win57.GalleryCardCountForTestV1780 == 0
                     && emptyTxt57().Contains("match your search/filter");
                 // Clear filter: gallery cards back, overlay stays hidden.
-                win57.ClearSearchForTest(); win57.UpdateLayout();
+                win57.ClearSearchForTest();
+                win57.PumpGalleryForTestV1793(); win57.UpdateLayout();   // v1.7.96 chunk=1
                 bool mods57 = !overlay57() && gallery57() && win57.GalleryCardCountForTestV1780 == 2;
                 check("57. empty states outrank gallery (disconnected/connected-empty/loading/filtered/mods)",
                     disc57 && conn57 && load57 && filt57 && mods57,
@@ -1534,7 +1537,7 @@ namespace SwitchAutoUpdater
                     new ComponentRow { Component = "ModB59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModB59" },
                     new ComponentRow { Component = "ModC59", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "ModC59" }
                 });
-                win59.UpdateLayout();
+                win59.PumpGalleryForTestV1793(); win59.UpdateLayout();   // v1.7.96 chunk=1
                 bool landed59 = win59.EmptyListStateForTestV1787 == "mods"
                     && win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
                     && win59.GalleryCardCountForTestV1780 == 3
@@ -1544,7 +1547,8 @@ namespace SwitchAutoUpdater
                 bool table59 = win59.TableHostForTestV1787.Visibility == Visibility.Visible
                     && win59.GalleryHostForTestV1787.Visibility == Visibility.Collapsed
                     && win59.VisibleRowCountForTest == 3;
-                win59.SetGalleryModeForTestV1780(true); win59.UpdateLayout();
+                win59.SetGalleryModeForTestV1780(true);
+                win59.PumpGalleryForTestV1793(); win59.UpdateLayout();   // v1.7.96 chunk=1
                 bool back59 = win59.GalleryHostForTestV1787.Visibility == Visibility.Visible
                     && win59.GalleryCardCountForTestV1780 == 3;
                 check("59. startup persisted-gallery scan landing (launch/loading/landed/toggle)",
