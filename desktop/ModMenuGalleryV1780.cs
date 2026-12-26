@@ -1056,9 +1056,14 @@ namespace SwitchAutoUpdater
             // v1.7.97 (Eric): Compact shrinks gallery panels too, so more
             // fit on screen; regular-list compact tightening is unchanged.
             bool compact = compactMode;
+            // v1.7.116 (Eric): compact panel narrowed 18px from the right
+            // (272 -> 254) so the top-right menu button's right edge aligns
+            // with the bottom-right browser icon when the full button set
+            // (Update/Disable/Revert/Uninstall + browser) is present;
+            // applied to every compact panel regardless of its buttons.
             var card = new Border
             {
-                Width = compact ? 272 : 356, Height = compact ? 132 : 178,
+                Width = compact ? 254 : 356, Height = compact ? 132 : 178,
                 Margin = new Thickness(compact ? 3 : 4), Padding = new Thickness(compact ? 7 : 10),
                 CornerRadius = new CornerRadius(compact ? 8 : 10), Tag = "GalleryCardV1780",
                 Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x1C, 0x22, 0x30)),
