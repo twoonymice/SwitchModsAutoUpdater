@@ -644,9 +644,9 @@ namespace SwitchAutoUpdater
                 MainWindow.SmashBallGlowGeometryV1765(0.5, out gt30b, out iw30b, out ih30b, out ow30b, out oh30b);
                 bool ok30 = MainWindow.SmashBallLV168 == 521 && MainWindow.SmashBallGlowBlurV1765 == 36 && iw30 == MainWindow.SmashBallRV168 - MainWindow.SmashBallLV168
                     && ih30 == MainWindow.SmashBallBV168 - MainWindow.SmashBallTV168
-                    && ow30 - iw30 == 2 * gt30 && oh30 - ih30 == 2 * gt30 && gt30 == 6.325
+                    && Math.Abs(ow30 - iw30 - 2 * gt30) < 0.001 && Math.Abs(oh30 - ih30 - 2 * gt30) < 0.001 && gt30 == 6.325
                     && MainWindow.SmashBallGlowThicknessV1765(1.0) == 6.325 && MainWindow.SmashBallGlowThicknessV1765(0.1) == 3.1625
-                    && ow30b - iw30b == 2 * gt30b && oh30b - ih30b == 2 * gt30b && gt30b == 3.1625;
+                    && Math.Abs(ow30b - iw30b - 2 * gt30b) < 0.001 && Math.Abs(oh30b - ih30b - 2 * gt30b) < 0.001 && gt30b == 3.1625;
                 check("30. smash ball glow outside ball edge", ok30,
                     "inner=" + iw30 + "x" + ih30 + " outer=" + ow30 + "x" + oh30 + " t=" + gt30);
             }
