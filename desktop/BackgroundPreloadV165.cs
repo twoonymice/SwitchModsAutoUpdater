@@ -298,3 +298,237 @@ namespace SwitchAutoUpdater
             if (ok && finalRows != null)
             {
                 var pageRows = PageRowsV165(page);
+                var reconciled = ModListCacheV1423.ReconcileInPlace(pageRows, finalRows,
+                    added => { if (page == activePage) { allRows.Add(added); AddToLiveView(added); } },
+                    removed => { if (page == activePage) { allRows.Remove(removed); viewRows.Remove(removed); } });
+                if (page == AppPage.Smash) smashScanned = true; else switchScanned = true;
+                ModListCacheV1423.Save(page == AppPage.Smash, reconciled);
+                if (page == activePage)
+                {
+                    allRows.Clear(); allRows.AddRange(reconciled);
+                    if (!liveViewInit || liveViewPage != activePage) SyncLiveView(); else RefreshRowFilterIfActive();
+                    BuildFilterPills(); UpdateSummary(); UpdatePushButton();
+                }
+                bgCompletionsV165++;
+                AppendLog("Background preload: " + PageNameV165(page) + " list ready (" + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + "); loading gallery panels.");
+            }
+            foreach (var l in log) AppendLog("[background " + PageNameV165(page) + "] " + l);
+            TraceV165("background preload end " + PageNameV165(page) + " ok=" + ok + " promoted=" + promoted);
+            if (ok && finalRows != null)
+            {
+                // v1.7.126: not 100% yet -- compact panels, regular
+                // panels, then details (see StartBgPanelPhaseV17126).
+                bgFinishCountV17126 = finalRows.Count;
+                StartBgPanelPhaseV17126(page);
+                return;
+            }
+            CompleteBgPreloadV17126(ok, finalRows != null ? finalRows.Count : 0);
+        }
+
+        // v1.7.126: panel/details phases of the background loading %.
+        void StartBgPanelPhaseV17126(AppPage page) { StartBgPanelPhaseV17126(page, -1); }
+        public void StartBgPanelPhaseForTestV17126(bool smash, int total)
+        {
+            bgGenV165++;
+            bgRunningV165 = true;
+            bgPageV165 = smash ? AppPage.Smash : AppPage.Switch;
+            bgPromotedV165 = false;
+            bgPctV165 = 0;
+            bgFinishCountV17126 = total;
+            StartBgPanelPhaseV17126(bgPageV165, total);
+        }
+        void StartBgPanelPhaseV17126(AppPage page, int totalOverride)
+        {
+            // v1.7.128: steps in priority order (current view,
+            // compact, regular, details). The details step is only
+            // skipped when this page IS the current page and the
+            // user is already on the list view (it is already
+            // loaded); for the other page it runs in its place in
+            // the order, like every other view.
+            int curKind = CurrentViewKindV17128();
+            bgPanelStepsV17128 = BackgroundViewOrderV17128(curKind).ToList();
+            if (page == activePage && curKind == 2) bgPanelStepsV17128.Remove(2);
+            bgPanelStepIdxV17128 = 0;
+            bgPanelPhaseV17126 = bgPanelStepsV17128.Count > 0 ? bgPanelStepsV17128[0] + 2 : 0;
+            bgPanelGenV17126 = bgGenV165;
+            bgPanelTotalV17126 = totalOverride >= 0 ? totalOverride : PageRowsV165(page).Count;
+            bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
+            ScheduleViewPreloadV17119();
+            PrioritizeViewPreloadV17126(page == AppPage.Smash);
+            if (bgPanelStepsV17128.Count > 0 && bgPanelStepsV17128[0] != 2)
+                SetBgPercentV165(BgStepPercentV17128(0, bgPanelStepsV17128.Count,
+                    GalleryBuiltCountV17126(page == AppPage.Smash, bgPanelStepsV17128[0] == 0),
+                    bgPanelTotalV17126));
+            if (bgPanelTimerV17126 == null)
+            {
+                bgPanelTimerV17126 = new System.Windows.Threading.DispatcherTimer
+                    { Interval = TimeSpan.FromMilliseconds(100) };
+                bgPanelTimerV17126.Tick += (s, e) => BgPanelTickV17126();
+            }
+            bgPanelTimerV17126.Start();
+            BgPanelTickV17126();
+        }
+        public void BgPanelTickForTestV17126() { BgPanelTickV17126(); }
+        void BgPanelTickV17126()
+        {
+            if (!bgRunningV165 || bgPanelPhaseV17126 == 0 || bgPanelGenV17126 != bgGenV165)
+            {
+                if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
+                return;
+            }
+            AppPage page = bgPageV165;
+            bool smash = page == AppPage.Smash;
+            if (DateTime.UtcNow > bgPanelDeadlineV17126)
+            {
+                TraceV165("background panel phase stalled; finishing anyway");
+                bgPanelStalledPageV17126 = page;
+                FinishBgPanelPhaseV17126();
+                return;
+            }
+            if (bgPanelStepIdxV17128 >= bgPanelStepsV17128.Count)
+            {
+                FinishBgPanelPhaseV17126();
+                return;
+            }
+            int kind = bgPanelStepsV17128[bgPanelStepIdxV17128];
+            bgPanelPhaseV17126 = kind + 2;
+            if (kind == 2)
+            {
+                // Details list step, in its place in the order:
+                // prepare what it binds/groups (rows are virtualized,
+                // so this data prep is its load step), then move on.
+                var ordered = PageRowsV165(page).Where(r => r != null)
+                    .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+                TraceV165("background details prep " + PageNameV165(page) + " rows=" + ordered.Count);
+                SetBgPercentV165(BgStepPercentV17128(bgPanelStepIdxV17128,
+                    bgPanelStepsV17128.Count, 1, 1));
+                bgPanelStepIdxV17128++;
+                bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
+                ScheduleViewPreloadV17119();
+                PrioritizeViewPreloadV17126(smash);
+                BgPanelTickV17126();
+                return;
+            }
+            bool compact = kind == 0;
+            int built = GalleryBuiltCountV17126(smash, compact);
+            SetBgPercentV165(BgStepPercentV17128(bgPanelStepIdxV17128,
+                bgPanelStepsV17128.Count, built, bgPanelTotalV17126));
+            if (built < bgPanelTotalV17126) return;
+            bgPanelStepIdxV17128++;
+            bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
+            ScheduleViewPreloadV17119();
+            PrioritizeViewPreloadV17126(smash);
+            BgPanelTickV17126();
+        }
+        void FinishBgPanelPhaseV17126()
+        {
+            bgPanelPhaseV17126 = 0;
+            if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
+            SetBgPercentV165(100);
+            CompleteBgPreloadV17126(true, bgFinishCountV17126);
+        }
+        void CompleteBgPreloadV17126(bool ok, int count)
+        {
+            AppPage page = bgPageV165;
+            bool promoted = bgPromotedV165 && page == activePage;
+            bgRunningV165 = false;
+            bgPromotedV165 = false;
+            UpdateBgIndicatorV165();
+            if (promoted)
+            {
+                scanLoading = false;
+                SetBusy(false, null);
+                StopProgress(ok ? "Loaded " + count + " item" + (count == 1 ? "" : "s") + " (preloaded in background)" : null);
+                if (ok && page == AppPage.Smash) StartBackgroundConflictScan();
+            }
+            // If the user switched pages meanwhile, the (new) other page may still need preloading.
+            if (ok) { bgPendingV165 = true; ScheduleBgPreloadV165(); }
+        }
+
+        // v1.6.9: stop the background preload when the main window closes so no worker keeps scanning or posting to a closed dispatcher.
+        internal void StopBgPreloadOnCloseV169()
+        {
+            bgClosedV169 = true;
+            bgPanelPhaseV17126 = 0;
+            if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
+            bgPendingV165 = false;
+            if (bgCtsV165 != null) { try { bgCtsV165.Cancel(); } catch { } }
+            bgGenV165++;
+            bgRunningV165 = false;
+            bgPromotedV165 = false;
+        }
+
+        internal void CancelBgPreloadV165(string why, bool clearRows)
+        {
+            bgPanelPhaseV17126 = 0;
+            if (bgPanelTimerV17126 != null) bgPanelTimerV17126.Stop();
+            bgPendingV165 = false;
+            if (bgCtsV165 != null) { try { bgCtsV165.Cancel(); } catch { } }
+            bgGenV165++;
+            if (bgRunningV165) { TraceV165("background preload cancelled: " + why); AppendLog("Background preload of " + PageNameV165(bgPageV165) + " cancelled (" + why + ")."); }
+            bool wasPromoted = bgPromotedV165;
+            bgRunningV165 = false;
+            bgPromotedV165 = false;
+            bgPctV165 = 0;
+            if (clearRows) { smashRows.Clear(); switchRows.Clear(); }
+            UpdateBgIndicatorV165();
+            if (wasPromoted && scanLoading) { scanLoading = false; SetBusy(false, null); StopProgress(null); }
+        }
+
+        // Manual Refresh (Check for Updates / Scan …) on the active page: reset the other page too so it is preloaded again afterwards.
+        internal void OnManualRefreshV165()
+        {
+            if (!BgAllowedV165) return;
+            CancelBgPreloadV165("manual refresh", false);
+            bgPanelStalledPageV17126 = null;
+            AppPage other = OtherPageV165(activePage);
+            if (other == AppPage.Smash) smashScanned = false; else switchScanned = false;
+            TraceV165("manual refresh on " + PageNameV165(activePage) + "; reset " + PageNameV165(other));
+        }
+
+        // Page switch hook (runs before rows are shown). Returns true when the target page must NOT start a new foreground scan.
+        internal bool HandlePageSwitchV165(AppPage target)
+        {
+            if (!BgAllowedV165) return false;
+            if (bgRunningV165 && bgPageV165 == target)
+            {
+                // Seamless handoff: reuse the running preload, never restart from 0%.
+                bgPromotedV165 = true;
+                bgPromotionsV165++;
+                TraceV165("handoff: switched to " + PageNameV165(target) + " at " + bgPctV165 + "% (no restart)");
+                return true;
+            }
+            if (scanLoading && scanPage != target)
+            {
+                // Switched away before the active page scan finished: the new page gets priority now; the old page is preloaded afterwards.
+                TraceV165("early switch to " + PageNameV165(target) + " while " + PageNameV165(scanPage) + " scan running -> promote " + PageNameV165(target));
+                bgPromotionsV165++;
+                if (scanPage == AppPage.Smash) smashScanned = false; else switchScanned = false;
+                return false;
+            }
+            return PageScannedV165(target);
+        }
+
+        // After SwitchPage showed the rows.
+        internal void AfterPageSwitchV165(AppPage target, bool skipScan)
+        {
+            if (!BgAllowedV165) return;
+            if (bgRunningV165 && bgPromotedV165 && bgPageV165 == target)
+            {
+                scanPage = target;
+                scanLoading = true;           // read-only: eject button stays green (busy && !scanLoading == false)
+                SetBusy(true, "Loading " + PageNameV165(target));
+                StartProgress(target);
+                SetBgPercentV165(bgPctV165);
+                UpdateBgIndicatorV165();
+                return;
+            }
+            UpdateBgIndicatorV165();
+            if (!bgRunningV165 && !scanLoading)
+            {
+                AppPage other = OtherPageV165(target);
+                if (!PageScannedV165(other) && PageScannedV165(target)) { bgPendingV165 = true; ScheduleBgPreloadV165(); }
+            }
+        }
+    }
+}
