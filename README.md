@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.40
+
+- The startup width nudge now only triggers when the list loads (e.g. Switch connected / scan rows land) and only in windowed mode — not at bare startup or maximized.
+
 ## What's new in v1.7.39
 
 - Details opened from Push Updates now carries the orange "needs a Switch reboot afterwards" banner at the top.
