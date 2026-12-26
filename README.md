@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.105
+
+- A small hidden surprise.
+
 ## What's new in v1.7.104
 
 - Version bump only; no feature changes from v1.7.103.

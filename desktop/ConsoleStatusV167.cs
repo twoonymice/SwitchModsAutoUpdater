@@ -3,6 +3,9 @@
 // Green while connected (Wi-Fi or SD card), red while not connected. Lives between the background artwork and the UI,
 // IsHitTestVisible = false, so it never blocks foreground controls. Hidden on the Smash Mods page (different artwork).
 using System;
+using System.Collections.Generic;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,6 +24,9 @@ namespace SwitchAutoUpdater
         public Border ConsoleSmashBallBorderForTestV168 { get { return consoleSmashBallBorderV168; } }
         public Border ConsoleSmashBallInnerBorderForTestV1783 { get { return consoleSmashBallInnerBorderV1783; } }
         public System.Windows.Shapes.Ellipse ConsoleSmashBallWhiteGlowForTestV17101 { get { return consoleSmashBallWhiteGlowV17101; } }
+        bool ballGlowLatchV17105;
+        readonly List<long> ballTapTimesV17105 = new List<long>();
+        public bool BallGlowLatchForTestV17105 { get { return ballGlowLatchV17105; } }
         public Border ConsoleActiveBorderForTestV168 { get { return activePage == AppPage.Smash ? consoleSmashBallBorderV168 : consoleScreenBorderV168; } }
         public double ConsoleBgOpacityForTestV168 { get { return pageBgImage != null ? pageBgImage.Opacity : 1.0; } }
         // Smash Ball outer edge measured on bg_smash_mods.jpg (1280x720): x 521..757, y 83..306 (slightly wider than tall).
@@ -97,6 +103,68 @@ namespace SwitchAutoUpdater
         public static bool SmashBallWhiteGlowVisibleV17101(bool active, bool smashPage)
         {
             return active && smashPage;
+        }
+        public static bool SmashBallWhiteGlowVisibleV17105(bool active, bool smashPage, bool latch)
+        {
+            return smashPage && (active || latch);
+        }
+        // Ten taps inside a short window flip the latch; slower taps expire.
+        public const int BallTapCountV17105 = 10;
+        public const long BallTapWindowMsV17105 = 3000;
+        public static bool BallTapSequenceV17105(List<long> times, long nowMs)
+        {
+            if (times == null) return false;
+            times.RemoveAll(t => nowMs - t > BallTapWindowMsV17105 || t > nowMs);
+            times.Add(nowMs);
+            if (times.Count < BallTapCountV17105) return false;
+            times.Clear();
+            return true;
+        }
+        public static bool PointInSmashBallV17105(double x, double y, double scale, double ox, double oy)
+        {
+            if (scale <= 0) return false;
+            double cx = ox + (SmashBallLV168 + SmashBallRV168) / 2 * scale;
+            double cy = oy + (SmashBallTV168 + SmashBallBV168) / 2 * scale;
+            double rx = (SmashBallRV168 - SmashBallLV168) / 2 * scale;
+            double ry = (SmashBallBV168 - SmashBallTV168) / 2 * scale;
+            double dx = (x - cx) / rx, dy = (y - cy) / ry;
+            return dx * dx + dy * dy <= 1.0;
+        }
+        static bool IsBlankTapSourceV17105(object source)
+        {
+            var d = source as DependencyObject;
+            while (d != null)
+            {
+                if (d is ButtonBase || d is TextBoxBase || d is PasswordBox || d is ComboBox
+                    || d is Slider || d is ScrollBar || d is MenuItem || d is ListBoxItem
+                    || d is DataGridCell || d is DataGridRow || d is DataGridColumnHeader)
+                    return false;
+                if (!(d is Visual)) return true;
+                d = VisualTreeHelper.GetParent(d);
+            }
+            return true;
+        }
+        public bool RegisterBallTapForTestV17105(long nowMs)
+        {
+            if (activePage != AppPage.Smash) return false;
+            if (!BallTapSequenceV17105(ballTapTimesV17105, nowMs)) return false;
+            ballGlowLatchV17105 = !ballGlowLatchV17105;
+            UpdateConsoleStatusV167();
+            return true;
+        }
+        void OnBallTapV17105(object sender, MouseButtonEventArgs e)
+        {
+            try
+            {
+                if (activePage != AppPage.Smash || consoleStatusOverlayV167 == null) return;
+                if (!IsBlankTapSourceV17105(e.OriginalSource)) return;
+                Point p = e.GetPosition(consoleStatusOverlayV167);
+                double scale, ox, oy;
+                GetConsoleBgMappingV169(out scale, out ox, out oy);
+                if (!PointInSmashBallV17105(p.X, p.Y, scale, ox, oy)) return;
+                RegisterBallTapForTestV17105(Environment.TickCount);
+            }
+            catch { }
         }
         public static Color SmashBallGlowRingColorV17101(bool active)
         {
@@ -221,6 +289,7 @@ namespace SwitchAutoUpdater
                     dpd.AddValueChanged(linkTextV169, onLinkTextV169);
                     Closed += (cs169, ce169) => { try { dpd.RemoveValueChanged(linkTextV169, onLinkTextV169); } catch { } };
                 }
+                PreviewMouseLeftButtonDown += OnBallTapV17105;
                 UpdateConsoleStatusV167();
                 LayoutConsoleScreenBorderV168();
             }
@@ -348,7 +417,7 @@ namespace SwitchAutoUpdater
                 }
                 // v1.7.101: the whole ball glows white only while active (Smash page).
                 if (consoleSmashBallWhiteGlowV17101 != null)
-                    consoleSmashBallWhiteGlowV17101.Visibility = SmashBallWhiteGlowVisibleV17101(connected, smash) ? Visibility.Visible : Visibility.Collapsed;
+                    consoleSmashBallWhiteGlowV17101.Visibility = SmashBallWhiteGlowVisibleV17105(connected, smash, ballGlowLatchV17105) ? Visibility.Visible : Visibility.Collapsed;
                 consoleStatusOverlayV167.Opacity = ConsoleGlowLayerOpacityV169;   // v1.6.9
                 // Switch Mods page: Switch screen border. Smash Mods page: Smash Ball perimeter.
                 consoleStatusOverlayV167.Visibility = Visibility.Visible;
