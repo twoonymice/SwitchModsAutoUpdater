@@ -894,8 +894,57 @@ namespace SwitchAutoUpdater
             return smashPlaceholder ? PlaceholderSmashBallV1785() : PlaceholderHammerRulerV1780();
         }
 
-        // v1.7.85: drawn grey faded Smash ball (circle + cross lines, vector in code).
+        // v1.7.94: REAL Smash ball image, grey faded. Cropped at runtime from the
+        // embedded Smash-page background art (bg_smash_mods.jpg, ball measured at
+        // x 521..757, y 83..306 on the 1280x720 art — same bounds the header glow
+        // traces), converted to grayscale and faded. No new asset/workflow entry
+        // needed; falls back to the drawn vector ball if the art cannot load.
+        static BitmapSource smashBallGreyV1794;
+        static bool smashBallGreyTriedV1794;
+        public static BitmapSource SmashBallGreyImageV1794()
+        {
+            if (smashBallGreyTriedV1794) return smashBallGreyV1794;
+            smashBallGreyTriedV1794 = true;
+            try
+            {
+                var bg = MainWindow.LoadEmbeddedImage("bg_smash_mods.jpg");
+                if (bg == null || bg.PixelWidth < 757 || bg.PixelHeight < 306) return null;
+                var crop = new CroppedBitmap(bg, new Int32Rect(521, 83, 236, 223));
+                var grey = new FormatConvertedBitmap(crop, PixelFormats.Gray8, null, 0);
+                grey.Freeze();
+                smashBallGreyV1794 = grey;
+            }
+            catch { smashBallGreyV1794 = null; }
+            return smashBallGreyV1794;
+        }
+
         public static FrameworkElement PlaceholderSmashBallV1785()
+        {
+            var img = SmashBallGreyImageV1794();
+            if (img != null)
+            {
+                var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderSmashBallV1785", Opacity = 0.6 };
+                var pic = new Image
+                {
+                    Source = img, Stretch = Stretch.Fill, Width = 88, Height = 83,
+                    Tag = "PlaceholderSmashBallImageV1794",
+                    Clip = new EllipseGeometry(new Point(44, 41.5), 44, 41.5)
+                };
+                Canvas.SetLeft(pic, 6); Canvas.SetTop(pic, 8.5);
+                canvas.Children.Add(pic);
+                return new Viewbox
+                {
+                    Child = canvas, Stretch = Stretch.Uniform,
+                    Margin = new Thickness(6), Tag = "PlaceholderSmashBallV1785",
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+            return PlaceholderSmashBallVectorV1785();
+        }
+
+        // v1.7.85: drawn grey faded Smash ball (circle + cross lines, vector in code).
+        // Fallback only, when the real art cannot load.
+        static FrameworkElement PlaceholderSmashBallVectorV1785()
         {
             var grey = new SolidColorBrush(Color.FromArgb(0x8C, 0x9A, 0xA1, 0xB2));
             var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderSmashBallV1785", Opacity = 0.75 };
