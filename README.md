@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.32
+
+- Window remembers its last size and position (Settings → Remember window bounds, on by default) and reopens there. Opening width now also 86% of work area.
+
 ## What's new in v1.7.31
 
 - App opens smaller — about 86% of the screen work area — so the bottom isn't cut off by the taskbar.
