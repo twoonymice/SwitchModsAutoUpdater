@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.99
+
+- **List View buttons are exclusive**: a **List View:** label now sits before **Gallery**, and only one of **Gallery** / **Details** can be toggled on at a time — turning one on turns the other off (turning the active one off gives the plain list). Previously both could show as enabled and Details appeared to do nothing while gallery panels were showing.
+- **Bigger page-switcher arrow**: the arrow on the Switch/Smash page switcher button is now a large, thick drawn arrow that fits the button (same height as before, no other size changes).
+- **Search bar / filter dropdown opacity halved**: their backgrounds are 50% more transparent so the page art shows through; text stays full strength.
+
 ## What's new in v1.7.98
 
 - **Update check before loading mods**: at startup the app now checks for an app update immediately and holds mod loading/scan for up to 5 seconds. If an update is found and **Auto-update on start** is on, it downloads, installs and restarts before any mods load. If nothing is found within 5 seconds (or the check fails, or you use the update popup instead), startup resumes and mods load as usual.

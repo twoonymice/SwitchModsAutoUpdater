@@ -650,7 +650,7 @@ namespace SwitchAutoUpdater
                 Child = toggleRowV1782, CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(11, 3, 11, 3), Margin = new Thickness(8, 0, 0, 0),
                 Background = Panel2, Cursor = Cursors.Hand, Tag = "GalleryToggleV1780",
-                ToolTip = "Gallery view: medium panels with thumbnails and short descriptions instead of the table."
+                ToolTip = "Gallery view: medium panels with thumbnails and short descriptions instead of the table. Only one List View (Gallery or Details) can be on at a time."
             };
             galleryToggleV1780.MouseLeftButtonUp += (s, e) => SetGalleryModeV1780(!galleryModeV1780, true);
             return galleryToggleV1780;
@@ -672,6 +672,17 @@ namespace SwitchAutoUpdater
 
         internal void SetGalleryModeV1780(bool on, bool save)
         {
+            // v1.7.99 (Eric): exclusive List Views - turning Gallery on
+            // turns Details off, so both never show as enabled (Details
+            // did nothing while gallery panels were showing). Startup
+            // restores Details first, then Gallery, so a persisted
+            // gallery view wins over the Details default/pref.
+            if (on && listDetailsModeV1797 && !viewModeSwitchingV1799)
+            {
+                viewModeSwitchingV1799 = true;
+                try { SetListDetailsModeV1797(false, save); }
+                finally { viewModeSwitchingV1799 = false; }
+            }
             galleryModeV1780 = on;
             if (galleryToggleV1780 != null)
             {

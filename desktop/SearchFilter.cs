@@ -91,7 +91,9 @@ namespace SwitchAutoUpdater
         TextBlock compactToggleText;
         Border detailsToggleV1797;
         TextBlock detailsToggleTextV1797;
+        TextBlock listViewLabelV1799;   // v1.7.99: "List View:" before Gallery
         bool listDetailsModeV1797 = true;   // v1.7.97
+        bool viewModeSwitchingV1799;   // v1.7.99: Gallery/Details exclusivity guard
         DataGridColumn updateTypeColV1797;
         DataGridColumn compatColV1797;
         string searchQuery = "";
@@ -119,6 +121,13 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
+        // v1.7.99 (Eric): search bar + filter dropdown opacity reduced
+        // by 50% - background alpha halved (GlassPanel 145->72, Panel2 /
+        // combo 255->128) so the page art shows through; text stays full
+        // strength for readability.
+        static readonly Brush SearchBarBgV1799 = FrozenBrush2(72, 13, 18, 28);
+        static readonly Brush SearchBoxBgV1799 = FrozenBrush2(128, 0x25, 0x29, 0x33);
+
         Border BuildSearchBar()
         {
             var dp = new DockPanel { LastChildFill = true };
@@ -135,6 +144,10 @@ namespace SwitchAutoUpdater
             };
             compactToggle.MouseLeftButtonUp += (s, e) => SetCompactMode(!compactMode, true);
             right.Children.Add(compactToggle);
+            // v1.7.99 (Eric): label before the view buttons; only one of
+            // Gallery / Details can be toggled on at a time.
+            listViewLabelV1799 = new TextBlock { Text = "List View:", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Tag = "ListViewLabelV1799" };
+            right.Children.Add(listViewLabelV1799);
             right.Children.Add(BuildGalleryToggleV1780());   // v1.7.80: gallery view next to Compact
             right.Children.Add(BuildDetailsToggleV1797());   // v1.7.97: Details next to Gallery (regular list view)
             DockPanel.SetDock(right, Dock.Right);
@@ -159,7 +172,7 @@ namespace SwitchAutoUpdater
             var g = new Grid();
             searchBox = new TextBox
             {
-                Height = 26, Background = Panel2, Foreground = Fg, CaretBrush = Fg, BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x40, 0x50)),
+                Height = 26, Background = SearchBoxBgV1799, Foreground = Fg, CaretBrush = Fg, BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x40, 0x50)),
                 BorderThickness = new Thickness(1), Padding = new Thickness(8, 2, 24, 2), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 12.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -180,16 +193,16 @@ namespace SwitchAutoUpdater
             g.Children.Add(searchClear);
             dp.Children.Add(g);
 
-            searchBar = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 6), Child = dp };
+            searchBar = new Border { Background = SearchBarBgV1799, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 6), Child = dp };
             return searchBar;
         }
 
         // v1.4.7: fully dark ComboBox template (closed box + dropdown popup) and dark ComboBoxItem containers,
         // so the dropdown never shows light text on the default white popup background.
-        static readonly Brush ComboBg = FrozenBrush2(0xFF, 0x1C, 0x22, 0x30);
+        static readonly Brush ComboBg = FrozenBrush2(0x80, 0x1C, 0x22, 0x30);   // v1.7.99: filter dropdown opacity -50%
         static readonly Brush ComboFg = FrozenBrush2(0xFF, 0xE8, 0xEE, 0xF8);
-        static readonly Brush ComboHover = FrozenBrush2(0xFF, 0x2B, 0x3A, 0x55);
-        static readonly Brush ComboBorder = FrozenBrush2(0xFF, 0x3A, 0x45, 0x5C);
+        static readonly Brush ComboHover = FrozenBrush2(0x80, 0x2B, 0x3A, 0x55);   // v1.7.99
+        static readonly Brush ComboBorder = FrozenBrush2(0x80, 0x3A, 0x45, 0x5C);   // v1.7.99
         static Brush FrozenBrush2(byte a, byte r, byte g, byte b) { var br = new SolidColorBrush(Color.FromArgb(a, r, g, b)); br.Freeze(); return br; }
 
         internal static void StyleComboDark(ComboBox cb)
@@ -357,7 +370,7 @@ namespace SwitchAutoUpdater
             {
                 Child = detailsToggleTextV1797, CornerRadius = new CornerRadius(12), Padding = new Thickness(11, 3, 11, 3),
                 Margin = new Thickness(8, 0, 0, 0), Background = Panel2, Cursor = Cursors.Hand, Tag = "DetailsToggleV1797",
-                ToolTip = "Details: show or hide the extra detail columns in regular list view (Update Type, Online Risk / Wi-Fi Safe, Conflicts, Compatibility)."
+                ToolTip = "Details view: regular list with the extra detail columns (Update Type, Online Risk / Wi-Fi Safe, Conflicts, Compatibility). Only one List View (Gallery or Details) can be on at a time."
             };
             detailsToggleV1797.MouseLeftButtonUp += (s, e) => SetListDetailsModeV1797(!listDetailsModeV1797, true);
             return detailsToggleV1797;
@@ -365,6 +378,16 @@ namespace SwitchAutoUpdater
 
         void SetListDetailsModeV1797(bool on, bool save)
         {
+            // v1.7.99 (Eric): Gallery and Details are exclusive List
+            // Views - turning Details on turns Gallery off (and vice
+            // versa in SetGalleryModeV1780). Turning the active one off
+            // leaves neither on: plain list without detail columns.
+            if (on && galleryModeV1780 && !viewModeSwitchingV1799)
+            {
+                viewModeSwitchingV1799 = true;
+                try { SetGalleryModeV1780(false, save); }
+                finally { viewModeSwitchingV1799 = false; }
+            }
             listDetailsModeV1797 = on;
             if (detailsToggleV1797 != null)
             {
@@ -465,6 +488,10 @@ namespace SwitchAutoUpdater
             }
         }
         public bool CompactModeForTest { get { return compactMode; } }
+        public string ListViewLabelTextForTestV1799 { get { return listViewLabelV1799 != null ? listViewLabelV1799.Text : ""; } }
+        public int SearchBarBgAlphaForTestV1799 { get { var b = searchBar != null ? searchBar.Background as SolidColorBrush : null; return b == null ? -1 : b.Color.A; } }
+        public int SearchBoxBgAlphaForTestV1799 { get { var b = searchBox != null ? searchBox.Background as SolidColorBrush : null; return b == null ? -1 : b.Color.A; } }
+        public int FilterBgAlphaForTestV1799 { get { var b = statusFilterBox != null ? statusFilterBox.Background as SolidColorBrush : null; return b == null ? -1 : b.Color.A; } }
         public double RowHeightForTest { get { return grid.RowHeight; } }
         public int AllRowCountForTest { get { return allRows.Count; } }
         public void SetRowsForTest(List<ComponentRow> rows) { SetRows(rows); }
