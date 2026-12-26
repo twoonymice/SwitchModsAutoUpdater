@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.124
+
+- Self-test fix: gallery menu check no longer assumes the menu window
+  is discoverable through the application window list.
+
 ## What's new in v1.7.123
 
 - Compact gallery panels stay 254px wide (so a 5th panel fits).
