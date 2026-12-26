@@ -472,6 +472,27 @@ namespace SwitchAutoUpdater
                 sp.Children.Add(new TextBlock { Text = "Currently detected: Switch FW " + (det.Hos.Length > 0 ? det.Hos + " (" + det.HosSource + ")" : "unknown") + " · SSBU " + (det.Ssbu.Length > 0 ? det.Ssbu + " (" + det.SsbuSource + ")" : "unknown"), Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
 
             sp.Children.Add(H("Automatic backups", 14));
+            var bkEnabled = new CheckBox { Content = "Automatic backups enabled (kept for the last 3 batch pushes or 50 updated mods, whichever reaches further)", IsChecked = settings.BackupsEnabled, Foreground = Fg, Margin = new Thickness(0, 2, 0, 4) };
+            bkEnabled.Checked += (s2, e2) => { settings.BackupsEnabled = true; settings.Save(); };
+            bkEnabled.Unchecked += (s2, e2) => { settings.BackupsEnabled = false; settings.Save(); };
+            sp.Children.Add(bkEnabled);
+            var bkDirRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            var bkDirBox = T(settings.BackupDir); bkDirBox.Width = 420;
+            bkDirBox.LostFocus += (s2, e2) => { settings.BackupDir = bkDirBox.Text.Trim(); settings.Save(); };
+            bkDirRow.Children.Add(new TextBlock { Text = "Backup folder (blank = next to the app)", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            bkDirRow.Children.Add(bkDirBox);
+            var bkBrowse = new Button { Content = "Browse…", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(6, 0, 0, 0), Foreground = Fg, Background = Panel, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand };
+            bkBrowse.Click += (s2, e2) =>
+            {
+                using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Select where automatic backups are saved", ShowNewFolderButton = true })
+                {
+                    if (bkDirBox.Text.Trim().Length > 0) fb.SelectedPath = bkDirBox.Text.Trim();
+                    if (fb.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                    { bkDirBox.Text = fb.SelectedPath; settings.BackupDir = fb.SelectedPath; settings.Save(); }
+                }
+            };
+            bkDirRow.Children.Add(bkBrowse);
+            sp.Children.Add(bkDirRow);
             sp.Children.Add(L("Oldest backup snapshots are automatically pruned after each new backup when either limit is exceeded (0 = unlimited)."));
             var bkRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
             maxBackupCountBox = T(settings.MaxBackupCount.ToString()); maxBackupCountBox.Width = 90; maxBackupCountBox.Margin = new Thickness(0, 0, 16, 0);

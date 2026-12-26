@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.27
+
+- Automatic backups are on by default (Settings toggle) and kept for the last 3 batch pushes or 50 updated mods, whichever reaches further back — whole batches, never split.
+- Revert button next to Status on both pages: revert a mod to a locally backed-up iteration (offline) or a previous public release (online; versions already backed up locally are shown offline only), or revert a whole batch at once, grouped by batch date/time.
+
 ## What's new in v1.7.26
 
 - Future-proof staging: if the best release file stages nothing (new packaging layout), the app deep-searches the archive for the component's own binaries at any nesting depth, then tries the other plausible release files before calling it a manual step.

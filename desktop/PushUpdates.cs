@@ -16,6 +16,7 @@ namespace SwitchAutoUpdater
     public class PushItem
     {
         public string Name = "", Category = "", Installed = "", Latest = "", Repo = "", UpdateType = "", Asset = "", TargetPath = "";
+        public string TagOverride = "";   // v1.7.27: revert to a pinned previous release
         public bool NeedsReboot { get { return PushEngine.NeedsReboot(Category, UpdateType, Name); } }
         public bool Manual { get { return Repo.Length == 0; } }
         // v1.4.8: bundled / linked source — stage only this member file from the release.
@@ -282,7 +283,7 @@ namespace SwitchAutoUpdater
                     string itemDir = Path.Combine(stageRoot, "item" + i);
                     Directory.CreateDirectory(itemDir);
                     log("(" + i + "/" + items.Count + ") Staging " + it.Name + "…");
-                    var bi = new BundleItem { Name = it.Name, Category = it.Category ?? "", Repo = it.Repo, Asset = it.Asset ?? "", TargetPath = it.TargetPath ?? "", Latest = it.Latest ?? "" };
+                    var bi = new BundleItem { Name = it.Name, Category = it.Category ?? "", Repo = it.Repo, Asset = it.Asset ?? "", TargetPath = it.TargetPath ?? "", Latest = it.Latest ?? "", TagOverride = it.TagOverride ?? "" };
                     BundleOutcome o;
                     try
                     {
@@ -369,13 +370,18 @@ namespace SwitchAutoUpdater
 
                 // v1.3.1: automatic backup session for every existing file that will be overwritten.
                 var bk = BackupManager.Begin(items.Count == 1 ? "update_" + items[0].Name : "push_updates");
-                if (bk != null) { bk.Target = res.Target; log("Automatic backup: existing files that get overwritten will be saved to " + bk.Dir); }
+                if (bk != null)
+                {
+                    bk.Target = res.Target; log("Automatic backup: existing files that get overwritten will be saved to " + bk.Dir);
+                    foreach (var kv0 in staged) { var it0 = items.FirstOrDefault(x => x.Name == kv0.Key.Name); bk.Items.Add(kv0.Key.Name + "\t" + (it0 != null ? it0.Installed : "") + "\t" + kv0.Key.Version); }
+                }
 
                 // 3) Push staged files, creating remote folders and verifying sizes.
                 log("Pushing to " + res.Target + "…");
                 foreach (var kv in staged)
                 {
                     var ir = kv.Key;
+                    if (bk != null) bk.CurrentItem = ir.Name;   // v1.7.27
                     if (cancelled != null && cancelled()) { res.Cancelled = true; ir.State = "skipped"; ir.Detail = "Cancelled before this component was written."; continue; }
                     int ok = 0; string err = "";
                     int fileNo = 0;

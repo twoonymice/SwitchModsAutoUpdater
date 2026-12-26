@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
     {
         public string Name = "", Category = "", Repo = "", Status = "", Latest = "";
         public string Asset = "", TargetPath = "";   // v1.2.3: catalog "asset" / "target_path" (single release file placed at a fixed SD path)
+        public string TagOverride = "";   // v1.7.27: pinned previous release tag (revert)
         public string DownloadUrl = "";   // v1.7.20: direct (non-GitHub) download URL template
         public string Label { get { return Name + (Latest.Length > 0 && Latest != "n/a" ? "  (latest " + Latest + ")" : ""); } }
     }
@@ -394,7 +395,7 @@ namespace SwitchAutoUpdater
             }
             if (it.Repo.Length == 0 && (it.DownloadUrl ?? "").Length == 0) { o.Detail = "No public release source — copy it manually if you need it."; return o; }
             if (it.Asset.Length > 0 && it.TargetPath.Length > 0) return BuildAsset(it, bundle, work, skipped, progress, o);
-            string tag = it.Repo.Length > 0 ? LatestTag(it.Repo) : "";
+            string tag = (it.TagOverride ?? "").Length > 0 ? it.TagOverride : it.Repo.Length > 0 ? LatestTag(it.Repo) : "";
             if (tag.Length == 0 && it.Repo.Length > 0)
             {
                 var l = ReleaseChecker.Latest(it.Repo);
@@ -459,7 +460,7 @@ namespace SwitchAutoUpdater
                 }
                 catch { }
             }
-            if (dlTemplate.Length > 0)
+            if (dlTemplate.Length > 0 && (it.TagOverride ?? "").Length == 0)
                 chosen = dlTemplate.Replace("{version}", tag.TrimStart('v', 'V')).Replace("{tag}", tag);
             // v1.7.26 future-proofing: if the best candidate stages nothing (new packaging
             // layout), try the other plausible release files before giving up as manual.
@@ -502,7 +503,7 @@ namespace SwitchAutoUpdater
         // v1.2.3: catalog components with "asset" + "target_path" — download exactly that release asset and place it at target_path.
         static BundleOutcome BuildAsset(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress, BundleOutcome o)
         {
-            string tag = LatestTag(it.Repo);
+            string tag = (it.TagOverride ?? "").Length > 0 ? it.TagOverride : LatestTag(it.Repo);
             if (tag.Length == 0) tag = ReleaseChecker.Latest(it.Repo)[0];
             string page = "https://github.com/" + it.Repo + "/releases";
             if (tag.Length == 0) { o.Detail = "Could not find the latest release of " + it.Repo + ". Download it from " + page; return o; }

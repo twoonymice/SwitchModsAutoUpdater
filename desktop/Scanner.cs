@@ -423,6 +423,8 @@ namespace SwitchAutoUpdater
         public string SelfUpdateRepo = "";
         public string SwitchFwOverride = "";   // v1.2.0: manual Switch firmware (blank = auto-detect)
         public string SsbuOverride = "";       // v1.2.0: manual SSBU version (blank = auto)
+        public bool BackupsEnabled = true;
+        public string BackupDir = "";   // v1.7.27: blank = backups folder next to the app   // v1.7.27: automatic backups on by default
         public int MaxBackupCount = 10;        // v1.4.16: auto-backup retention cap (0 = unlimited)
         public int MaxBackupSizeMb = 2048;     // v1.4.16: auto-backup total size cap in MB (0 = unlimited)
 
@@ -443,6 +445,8 @@ namespace SwitchAutoUpdater
                 s.FtpUser = JsonLite.Str(j, "ftp_user");
                 if (JsonLite.Has(j, "ftp_pass")) s.FtpPass = JsonLite.Str(j, "ftp_pass");
                 s.SdDrive = JsonLite.Str(j, "sd_drive");
+                s.BackupDir = JsonLite.Str(j, "backup_dir");
+                if (Regex.IsMatch(j, "\"backups_enabled\"\\s*:\\s*false")) s.BackupsEnabled = false;
                 s.ManifestUrl = JsonLite.Str(j, "manifest_url");
                 s.SelfUpdateRepo = JsonLite.Str(j, "self_update_repo");
                 s.SwitchFwOverride = JsonLite.Str(j, "switch_fw_override");
@@ -469,6 +473,8 @@ namespace SwitchAutoUpdater
             sb.Append("  \"self_update_repo\": \"" + JsonLite.Esc(SelfUpdateRepo) + "\",\r\n");
             sb.Append("  \"switch_fw_override\": \"" + JsonLite.Esc(SwitchFwOverride) + "\",\r\n");
             sb.Append("  \"ssbu_override\": \"" + JsonLite.Esc(SsbuOverride) + "\",\r\n");
+            sb.Append("  \"backup_dir\": \"" + JsonLite.Esc(BackupDir) + "\",\r\n");
+            sb.Append("  \"backups_enabled\": " + (BackupsEnabled ? "true" : "false") + ",\r\n");
             sb.Append("  \"max_backup_count\": " + Math.Max(0, MaxBackupCount) + ",\r\n");
             sb.Append("  \"max_backup_size_mb\": " + Math.Max(0, MaxBackupSizeMb) + "\r\n");
             sb.Append("}\r\n");

@@ -19,12 +19,18 @@ namespace SwitchAutoUpdater
         public List<string> BackedUp = new List<string>();   // files that existed and were copied
         public List<string> Created = new List<string>();    // files that did not exist before (new files)
         public List<string> Failed = new List<string>();
+        // v1.7.27: per-item batch metadata for Revert + retention.
+        public List<string> Items = new List<string>();       // "name\tfromVersion\ttoVersion"
+        public List<string> ItemFiles = new List<string>();   // "name\trel\tbackup|new"
+        public string CurrentItem = "";
     }
 
     public class BackupInfo
     {
         public string Dir = "", Name = "", Action = "", Target = "", CreatedAt = "";
         public int BackedUp, NewFiles;
+        public List<string> Items = new List<string>();       // v1.7.27 manifest item lines
+        public List<string> ItemFiles = new List<string>();
         public string Label { get { return CreatedAt + "   " + Action + "   (" + BackedUp + " backed up, " + NewFiles + " new)"; } }
     }
 
@@ -35,7 +41,11 @@ namespace SwitchAutoUpdater
         public static bool Disabled = false;        // tests only
         public static BackupSession Current { get { return current; } }
 
-        public static string Root { get { return RootOverride ?? Path.Combine(Program.BaseDir, "backups"); } }
+        public static string Root { get {
+            if (RootOverride != null) return RootOverride;
+            try { string d = AppSettings.Load().BackupDir; if ((d ?? "").Trim().Length > 0) return d.Trim(); } catch { }
+            return Path.Combine(Program.BaseDir, "backups");   // v1.7.27: follows app install location unless overridden
+        } }
 
         static string SafeName(string s)
         {
@@ -46,6 +56,7 @@ namespace SwitchAutoUpdater
         public static BackupSession Begin(string action)
         {
             if (Disabled) { current = null; return null; }
+            try { if (!AppSettings.Load().BackupsEnabled) { current = null; return null; } } catch { }   // v1.7.27
             if (current != null) return current;   // nested call joins the outer session
             string stamp = DateTime.Now.ToString("yyyy-MM-dd_HHmmss");
             string dir = Path.Combine(Root, stamp + "_" + SafeName(action));
@@ -66,9 +77,9 @@ namespace SwitchAutoUpdater
             try
             {
                 bool exists = target.Exists(rel) && !target.IsDir(rel);
-                if (!exists) { s.Created.Add(rel); return; }
+                if (!exists) { s.Created.Add(rel); if (s.CurrentItem.Length > 0) s.ItemFiles.Add(s.CurrentItem + "\t" + rel + "\tnew"); return; }
                 string dest = Path.Combine(s.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
-                if (target.Get(rel, dest)) s.BackedUp.Add(rel);
+                if (target.Get(rel, dest)) { s.BackedUp.Add(rel); if (s.CurrentItem.Length > 0) s.ItemFiles.Add(s.CurrentItem + "\t" + rel + "\tbackup"); }
                 else s.Failed.Add(rel);
             }
             catch { s.Failed.Add(rel); }
@@ -90,6 +101,8 @@ namespace SwitchAutoUpdater
                 foreach (var f in s.BackedUp) sb.AppendLine("backup " + f);
                 foreach (var f in s.Created) sb.AppendLine("new " + f);
                 foreach (var f in s.Failed) sb.AppendLine("failed " + f);
+                foreach (var it in s.Items) sb.AppendLine("item " + it);
+                foreach (var f in s.ItemFiles) sb.AppendLine("itemfile " + f);
                 File.WriteAllText(Path.Combine(s.Dir, "manifest.txt"), sb.ToString(), new UTF8Encoding(false));
                 if (s.BackedUp.Count == 0 && s.Created.Count == 0 && s.Failed.Count == 0) { try { Directory.Delete(s.Dir, true); } catch { } return ""; }
             }
@@ -100,7 +113,8 @@ namespace SwitchAutoUpdater
             {
                 var st = AppSettings.Load();
                 long freedBytes;
-                int pruned = PruneOldBackups(st.MaxBackupCount, st.MaxBackupSizeMb, s.Dir, out freedBytes);
+                int pruned = PruneByBatchRule(s.Dir, out freedBytes);   // v1.7.27: keep last 3 batches or 50 mods, whichever is longer
+                long freed2; pruned += PruneOldBackups(0, st.MaxBackupSizeMb, s.Dir, out freed2); freedBytes += freed2;
                 if (pruned > 0)
                     pruneNote = " Pruned " + pruned + " old backup(s) (" + FormatBytes(freedBytes) + " freed).";
             }
@@ -213,6 +227,8 @@ namespace SwitchAutoUpdater
                         else if (line.StartsWith("target=")) bi.Target = line.Substring(7);
                         else if (line.StartsWith("backup ")) bi.BackedUp++;
                         else if (line.StartsWith("new ")) bi.NewFiles++;
+                        else if (line.StartsWith("item ")) bi.Items.Add(line.Substring(5));
+                        else if (line.StartsWith("itemfile ")) bi.ItemFiles.Add(line.Substring(9));
                     }
                 }
                 if (bi.CreatedAt.Length == 0) bi.CreatedAt = bi.Name;
@@ -227,6 +243,78 @@ namespace SwitchAutoUpdater
             public string Message = "";
             public int Restored, RemovedNew, Failed;
             public List<string> Log = new List<string>();
+        }
+
+        // v1.7.27 retention: keep batch backups covering at least the last 3 batch pushes
+        // AND at least 50 updated mods, whichever reaches further back; stop at the end of
+        // the batch that crosses 50 (never split a batch). Older batch backups are pruned.
+        // Non-batch backups (uninstalls, toggles…) are left to the size cap.
+        public static int PruneByBatchRule(string keepDir, out long freedBytes)
+        {
+            freedBytes = 0;
+            var batches = List().Where(b => b.Items.Count > 0).ToList();   // newest first
+            int keep = 0, mods = 0;
+            while (keep < batches.Count && (keep < 3 || mods < 50)) { mods += batches[keep].Items.Count; keep++; }
+            int pruned = 0;
+            for (int i = keep; i < batches.Count; i++)
+            {
+                if (keepDir != null && string.Equals(Path.GetFullPath(batches[i].Dir).TrimEnd('\\','/'), Path.GetFullPath(keepDir).TrimEnd('\\','/'), StringComparison.OrdinalIgnoreCase)) continue;
+                long sz = GetDirectorySizeBytes(batches[i].Dir);
+                try { Directory.Delete(batches[i].Dir, true); freedBytes += sz; pruned++; } catch { }
+            }
+            return pruned;
+        }
+
+        // Pure retention math for tests: given batch sizes newest-first, how many batches to keep.
+        public static int BatchesToKeep(List<int> sizesNewestFirst)
+        {
+            int keep = 0, mods = 0;
+            while (keep < sizesNewestFirst.Count && (keep < 3 || mods < 50)) { mods += sizesNewestFirst[keep]; keep++; }
+            return keep;
+        }
+
+        // v1.7.27: restore only one item's files from a batch backup.
+        public static RestoreResult RestoreItem(string backupDir, string itemName, IPushTarget target, Action<string> progress)
+        {
+            var res = new RestoreResult();
+            Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
+            if (target == null) { res.Message = "Could not connect to the Switch."; return res; }
+            string mf = Path.Combine(backupDir, "manifest.txt");
+            if (!File.Exists(mf)) { res.Message = "manifest.txt is missing."; return res; }
+            if (PushEngine.HeartbeatState(target) == 1)
+            { res.Refused = true; res.Message = "Revert refused: Smash is running. Close Smash and try again."; log(res.Message); return res; }
+            var lines = File.ReadAllLines(mf).ToList();
+            var mine = lines.Where(l => l.StartsWith("itemfile ")).Select(l => l.Substring(9).Split('\t'))
+                .Where(p => p.Length == 3 && p[0].Equals(itemName, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (mine.Count == 0) { res.Message = "No backed-up files for " + itemName + " in this backup."; return res; }
+            var pre = Begin("revert_before_" + itemName);
+            if (pre != null) { pre.Target = target.Describe(); pre.CurrentItem = itemName; }
+            foreach (var p in mine)
+            {
+                string rel = p[1]; bool isNew = p[2] == "new";
+                if (rel.Contains("..") || OfflineBundle.IsProtected(rel)) continue;
+                try
+                {
+                    BeforeChange(target, rel);
+                    if (!isNew)
+                    {
+                        string src = Path.Combine(backupDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                        if (!File.Exists(src)) { res.Failed++; log("Missing in backup: " + rel); continue; }
+                        int slash = rel.LastIndexOf('/');
+                        if (slash > 0) target.MakeDir(rel.Substring(0, slash));
+                        target.Put(rel, src);
+                        if (target.Size(rel) == new FileInfo(src).Length) { res.Restored++; log("Restored " + rel); }
+                        else { res.Failed++; log("Size mismatch: " + rel); }
+                    }
+                    else if (target.Exists(rel) && !target.IsDir(rel)) { target.DeleteFile(rel); res.RemovedNew++; log("Removed " + rel); }
+                }
+                catch (Exception ex) { res.Failed++; log("Failed " + rel + ": " + ex.Message); }
+            }
+            string bm = End(); if (bm.Length > 0) log(bm);
+            res.Ok = res.Failed == 0;
+            res.Message = "Reverted " + itemName + ": " + res.Restored + " file(s) restored, " + res.RemovedNew + " removed" + (res.Failed > 0 ? ", " + res.Failed + " failed" : "") + ".";
+            log(res.Message);
+            return res;
         }
 
         // Restores every backed-up file and removes files that the action had newly created.
