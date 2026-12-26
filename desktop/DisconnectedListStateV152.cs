@@ -19,6 +19,7 @@ namespace SwitchAutoUpdater
         TextBlock disconnectedListTitleV152;
         TextBlock disconnectedListSubV152;
         bool isSwitchDisconnectedV152;
+        bool emptyShownV1741;
 
         public bool ModGridVisibleForTestV1510 { get { return grid != null && grid.Visibility == Visibility.Visible; } }
         public bool IsSwitchDisconnectedForTestV1510 { get { return isSwitchDisconnectedV152; } }
@@ -26,7 +27,8 @@ namespace SwitchAutoUpdater
         public Border CompactToggleForTestV1510 { get { return compactToggle; } }
         public Border DisconnectedListOverlayForTestV152 { get { return disconnectedListOverlayV152; } }
         public TextBlock DisconnectedListTextForTestV152 { get { return disconnectedListTitleV152; } }
-        Button emptyStartBtnV155, emptyHowToBtnV155;
+        Button emptyStartBtnV155, emptyHowToBtnV155, emptyStarterBtnV1741;
+        public Button EmptyStarterButtonForTestV1741 { get { return emptyStarterBtnV1741; } }
         public const string EmptyStartButtonTextV155 = "Get Started / Start from Unmodded Switch";
         public Button EmptyStartButtonForTestV155 { get { return emptyStartBtnV155; } }
         public Button EmptyHowToButtonForTestV155 { get { return emptyHowToBtnV155; } }
@@ -130,6 +132,13 @@ namespace SwitchAutoUpdater
             emptyBtnsV155.Children.Add(emptyStartBtnV155);
             emptyBtnsV155.Children.Add(emptyHowToBtnV155);
             stack.Children.Add(emptyBtnsV155);
+            // v1.7.41: giant Install Starter Essentials button (same action as Starter Essentials button).
+            emptyStarterBtnV1741 = MakeEmptyStateButtonV155("Install Starter Essentials Kit", true);
+            emptyStarterBtnV1741.FontSize = 20; emptyStarterBtnV1741.MinHeight = 64; emptyStarterBtnV1741.MinWidth = 460;
+            emptyStarterBtnV1741.Margin = new Thickness(0, 12, 0, 0);
+            emptyStarterBtnV1741.ToolTip = "Install the Starter Essentials kit (Atmosphère, Hekate, homebrew and Smash essentials) to your Switch SD card.";
+            emptyStarterBtnV1741.Click += (s, e) => { try { OpenStarter(); } catch { } };
+            stack.Children.Add(emptyStarterBtnV1741);
             stack.Children.Add(BuildEmptyRcmPanelV157());   // v1.5.7: live RCM detector + giant Inject Payload button
 
             disconnectedListOverlayV152 = new Border
@@ -229,11 +238,16 @@ namespace SwitchAutoUpdater
             if (disconnectedListOverlayV152 == null || grid == null) return;
             // v1.5.10: while the connection monitor reports Offline, background refreshes / cache loads can never bring the list back.
             if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline && !isSwitchDisconnectedV152) isSwitchDisconnectedV152 = true;
-            bool show = isSwitchDisconnectedV152;   // v1.5.10: keep the offline panel visible even while a read-only refresh runs or cached rows exist
+            bool noMods = !isSwitchDisconnectedV152 && (activePage == AppPage.Smash ? smashScanned : switchScanned) && allRows.Count == 0 && !scanLoading;   // v1.7.41
+            bool show = isSwitchDisconnectedV152 || noMods;
+            if (disconnectedListTitleV152 != null)
+                disconnectedListTitleV152.Text = noMods ? "No mods detected on this SD card yet." : DisconnectedListMsgV152;
+            if (show && !emptyShownV1741) { emptyShownV1741 = true; NudgeWindowForListV1740(); }   // v1.7.41: nudge when empty state appears
+            if (!show) emptyShownV1741 = false;
             if (disconnectedListSubV152 != null)
             {
                 string pageName = activePage == AppPage.Smash ? "Smash Mods" : "Switch Mods";
-                disconnectedListSubV152.Text = pageName + " — once connected, your installed mods will appear here automatically.";
+                disconnectedListSubV152.Text = noMods ? pageName + " — install the Starter Essentials kit, or start from an unmodded Switch." : pageName + " — once connected, your installed mods will appear here automatically.";
             }
             disconnectedListOverlayV152.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             grid.Visibility = show ? Visibility.Collapsed : Visibility.Visible;

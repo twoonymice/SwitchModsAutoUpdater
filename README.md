@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.41
+
+- Width nudge triggers when the first mod loads or the empty state appears (windowed only). Empty/no-mods state now shows a giant Install Starter Essentials Kit button next to Start from Unmodded, including when connected with no mods detected.
+
 ## What's new in v1.7.40
 
 - The startup width nudge now only triggers when the list loads (e.g. Switch connected / scan rows land) and only in windowed mode — not at bare startup or maximized.
