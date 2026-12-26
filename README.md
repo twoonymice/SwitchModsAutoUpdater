@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.28
+
+- Revert button moved inside the Status column (right of the status message, like Details in Installed) — no separate column. Status column is narrower by default; columns shrink with the window to readable minimums, then the horizontal scrollbar takes over.
+
 ## What's new in v1.7.27
 
 - Automatic backups are on by default (Settings toggle) and kept for the last 3 batch pushes or 50 updated mods, whichever reaches further back — whole batches, never split.

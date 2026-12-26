@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.27.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.27.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.28.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.28.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,8 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1727" || args[0] == "--selftest-v1727"
+            if (args.Length >= 2 && (args[0] == "--test-v1728" || args[0] == "--selftest-v1728"
+                || args[0] == "--test-v1727" || args[0] == "--selftest-v1727"
                 || args[0] == "--test-v1726" || args[0] == "--selftest-v1726"
                 || args[0] == "--test-v1725" || args[0] == "--selftest-v1725"
                 || args[0] == "--test-v1724" || args[0] == "--selftest-v1724"
@@ -256,9 +257,9 @@ namespace SwitchAutoUpdater
                 || args[0] == "--test-v173" || args[0] == "--selftest-v173"
                 || args[0] == "--test-v172" || args[0] == "--selftest-v172"))
             {
-                // v1.7.27: the latest suite supersedes v172-v174; all flags run it
+                // v1.7.28: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1727.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1728.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -867,7 +868,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.27";
+        public const string AppVersion = "1.7.28";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2011,7 +2012,7 @@ namespace SwitchAutoUpdater
                 e2.Handled = true;
                 OnRowDisableToggleClick(b.DataContext as ComponentRow);
             }));
-            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.27: per-row Revert
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.7.28: per-row Revert
             {
                 var b = e2.OriginalSource as Button;
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "RevertMod") return;
@@ -2076,25 +2077,24 @@ namespace SwitchAutoUpdater
 
             var compCol = ComponentCol();   // v1.4.14: name + open-in-browser icon
             compCol.Width = new DataGridLength(1.4, DataGridLengthUnitType.Star);   // v1.3.7: share extra width
-            compCol.MinWidth = 60;
+            compCol.MinWidth = 140;
             grid.Columns.Add(compCol);
             var instCol = InstalledColV170(); instCol.MinWidth = 55; grid.Columns.Add(instCol);   // v1.7.0: Installed status + Details button on the right (Smash Mods)
             var latestCol = LatestCol();
             latestCol.Width = new DataGridLength(0.8, DataGridLengthUnitType.Star);
-            latestCol.MinWidth = 60;
+            latestCol.MinWidth = 80;
             grid.Columns.Add(latestCol);   // v1.3.5: "Latest" (was "Latest (GitHub)") + compact Match button for unlinked cosmetic mods
             var statusCol = StatusCol();
-            statusCol.Width = new DataGridLength(1.3, DataGridLengthUnitType.Star);
-            statusCol.MinWidth = 60;
+            statusCol.Width = new DataGridLength(1.0, DataGridLengthUnitType.Star);   // v1.7.28: narrower by default
+            statusCol.MinWidth = 170;   // v1.7.28: readable minimum (status text + Revert button), then h-scrollbar
             grid.Columns.Add(statusCol);
-            grid.Columns.Add(RevertColV1727());   // v1.7.27: Revert next to Status (both pages share this grid)
             grid.Columns.Add(ToggleCol());   // v1.4.14: dedicated Toggle column immediately right of Status
             var utCol = TextCol("Update Type", "UpdateType", 105, false); utCol.MinWidth = 55; grid.Columns.Add(utCol);
             safetyCol = SafetyCol(); grid.Columns.Add(safetyCol);   // v1.4.15: Wi-Fi Safe (Smash) / Online Risk (Switch)
             conflictsCol = ConflictsCol(); conflictsCol.Visibility = Visibility.Collapsed; grid.Columns.Add(conflictsCol);   // v1.4.16: Conflicts (Smash Mods only)
             var compat = TextCol("Compatibility", "Compat", 1, false);
             compat.Width = new DataGridLength(1.1, DataGridLengthUnitType.Star);
-            compat.MinWidth = 60;
+            compat.MinWidth = 110;
             grid.Columns.Add(compat);
             grid.Columns.Add(ActionButtonCol("Update", false));
             grid.Columns.Add(ActionButtonCol("Uninstall", true));
@@ -2299,6 +2299,8 @@ namespace SwitchAutoUpdater
             // v1.4.14: status text only. The Disable/Enable toggle moved to its own dedicated "Toggle" column right of Status.
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<DockPanel LastChildFill='True'>" +
+                "<Button DockPanel.Dock='Right' Tag='RevertMod' Content='Revert' ToolTip='Revert to a previous version (local backup or online release)' VerticalAlignment='Center' Margin='6,0,0,0' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False' Background='#2A2230' BorderBrush='#5A3A44' Foreground='#E3A3AE'/>" +
                 "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
                 "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
                 "<Style.Triggers>" +
@@ -2307,7 +2309,7 @@ namespace SwitchAutoUpdater
                 "<DataTrigger Binding='{Binding StatusKind}' Value='error'><Setter Property='Foreground' Value='#FF6B6B'/></DataTrigger>" +
                 "<DataTrigger Binding='{Binding StatusKind}' Value='bundled'><Setter Property='Foreground' Value='#7EB6FF'/></DataTrigger>" +
                 "<DataTrigger Binding='{Binding StatusKind}' Value='disabled'><Setter Property='Foreground' Value='#8C93A6'/></DataTrigger>" +
-                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DataTemplate>";
+                "</Style.Triggers></Style></TextBlock.Style></TextBlock></DockPanel></DataTemplate>";
             var col = new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 230 };
             return col;
         }
@@ -2402,16 +2404,6 @@ namespace SwitchAutoUpdater
                 "</DataTemplate>";
             var col = new DataGridTemplateColumn { Header = "Online Risk", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 94, MinWidth = 65 };
             return col;
-        }
-
-        // v1.7.27: Revert button column next to Status.
-        DataGridTemplateColumn RevertColV1727()
-        {
-            string xaml =
-                "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
-                "<Button Tag='RevertMod' Content='Revert' ToolTip='Revert to a previous version (local backup or online release)' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='1' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False' Background='#2A2230' BorderBrush='#5A3A44' Foreground='#E3A3AE'/>" +
-                "</DataTemplate>";
-            return new DataGridTemplateColumn { Header = "Revert", CellTemplate = (DataTemplate)XamlReader.Parse(xaml), Width = 68, MinWidth = 60 };
         }
 
         // v1.4.14: dedicated Toggle column holding the ONE Disable/Enable button, so every toggle lines up vertically.
