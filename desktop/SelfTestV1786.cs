@@ -1327,6 +1327,7 @@ namespace SwitchAutoUpdater
 
                 // UI: dialog builds with gallery thumbnail + counter; slot row notice/button paint orange
                 var win56 = new MainWindow(true);
+                win56.WindowStartupLocation = WindowStartupLocation.Manual; win56.Left = -32000; win56.Top = -32000; win56.ShowInTaskbar = false; win56.Show();
                 var dlg56 = new InstallModFromLinkDialog(win56, null, l => { });
                 dlg56.WindowStartupLocation = WindowStartupLocation.Manual;
                 dlg56.Left = -32000; dlg56.Top = -32000; dlg56.ShowInTaskbar = false;
