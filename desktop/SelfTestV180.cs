@@ -910,17 +910,17 @@ namespace SwitchAutoUpdater
                 win65.SetCompactModeForTest(false);
                 win65.SetGalleryModeForTestV1780(true);
                 win65.PumpGalleryForTestV1793(); win65.UpdateLayout();
-                var cards65 = FindAllV180<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                var cards65 = FindAllV180<Border>(win65.GetGallerySlotPanelForTestV180(win65.ActiveGallerySlotForTestV180)).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool normal65 = cards65.Count == 2 && cards65.All(c => c.Width == 356 && c.Height == 178)
                     && win65.RowHeightForTest == 30;
                 win65.SetCompactModeForTest(true);
                 win65.PumpGalleryForTestV1793(); win65.UpdateLayout();
-                cards65 = FindAllV180<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                cards65 = FindAllV180<Border>(win65.GetGallerySlotPanelForTestV180(win65.ActiveGallerySlotForTestV180)).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool compact65 = win65.CompactModeForTest && win65.RowHeightForTest == 25
                     && cards65.Count == 2 && cards65.All(c => c.Width == 254 && c.Height == 132);
                 win65.SetCompactModeForTest(false);
                 win65.PumpGalleryForTestV1793(); win65.UpdateLayout();
-                cards65 = FindAllV180<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                cards65 = FindAllV180<Border>(win65.GetGallerySlotPanelForTestV180(win65.ActiveGallerySlotForTestV180)).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool restored65 = cards65.Count == 2 && cards65.All(c => c.Width == 356 && c.Height == 178)
                     && win65.RowHeightForTest == 30;
                 win65.SetGalleryModeForTestV1780(false); win65.UpdateLayout();

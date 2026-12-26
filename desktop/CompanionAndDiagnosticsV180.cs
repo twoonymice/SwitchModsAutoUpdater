@@ -56,7 +56,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrWhiteSpace(raw)) return "";
             string s = raw.Trim();
             if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s.Substring(1);
-            var m = Regex.Match(s, @"(d+.d+.d+)");
+            var m = Regex.Match(s, @"(\d+\.\d+\.\d+)");
             return m.Success ? m.Groups[1].Value : s;
         }
 
@@ -112,27 +112,25 @@ namespace SwitchAutoUpdater
     public static class DiagnosticsExporterV180
     {
         static readonly Regex RxKeyValueSecret = new Regex(
-            @"(?i)((?:password|passwd|pass|pwd|token|secret|api[_-]?key|github[_-]?token|auth(?:orization)?)s*[:=]s*)([^
-,;""'}]+)",
+            @"(?i)(\b(?:password|passwd|pass|pwd|token|secret|api[_-]?key|github[_-]?token|auth(?:orization)?)\s*[:=]\s*)([^\r\n,;""'}]+)",
             RegexOptions.Compiled);
         static readonly Regex RxJsonSecret = new Regex(
-            @"(?i)(""(?:password|passwd|pass|pwd|token|secret|api[_-]?key|github[_-]?token|ftpPassword|ftpPass)""s*:s*"")([^""]*)("")",
+            @"(?i)(""(?:password|passwd|pass|pwd|token|secret|api[_-]?key|github[_-]?token|ftpPassword|ftpPass)""\s*:\s*"")([^""]*)("")",
             RegexOptions.Compiled);
         static readonly Regex RxGhToken = new Regex(
-            @"(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{12,}",
+            @"\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{12,}\b",
             RegexOptions.Compiled);
         static readonly Regex RxBearer = new Regex(
-            @"(?i)(Bearer|Basic)s+[A-Za-z0-9-._~+/]+=*",
+            @"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*",
             RegexOptions.Compiled);
         static readonly Regex RxPrivateIp = new Regex(
-            @"(?:192.168.d{1,3}.d{1,3}|10.d{1,3}.d{1,3}.d{1,3}|172.(?:1[6-9]|2d|3[01]).d{1,3}.d{1,3})",
+            @"\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
             RegexOptions.Compiled);
         static readonly Regex RxUserPath = new Regex(
-            @"(?i)([A-Z]:\Users\)([^\/
-""']+)",
+            @"(?i)([A-Z]:\\Users\\)([^\\/\r\n""']+)",
             RegexOptions.Compiled);
         static readonly Regex RxFtpUser = new Regex(
-            @"(?im)^(s*users*=s*)(.+)$",
+            @"(?im)^(\s*user\s*=\s*)(.+)$",
             RegexOptions.Compiled);
 
         // Strictly scrubs passwords, tokens, FTP credentials, private LAN IPs, and Windows usernames.
