@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.84
+
+- **Button colors carry over**: gallery panels and the **☰** mod menu now use the same colored buttons as the main list — blue Update (when an update is available), orange Link Source and Revert, red Uninstall, green Enable / pink Disable, amber Inspect Conflicts, blue Details-style actions.
+- The **☰** button moved to the **top-right of each gallery panel** (same as Fighter Slots cards).
+- **Thumbnails fixed for non-fighter mods**: when a mod has no local preview image, the gallery/menu thumbnail now lazy-loads the first picture from its linked source — the same images the details gallery shows when clicked — caches it, and swaps it into the panel when it arrives.
+
 ## What's new in v1.7.83
 
 - Smash Ball glow: the **inner side is 15% thicker/brighter** (a brighter inner accent ring occupying the inner 57.5% of the ring, both red and green); its inner edge still traces the ball and never covers it, and the fuzzy outer edge is unchanged.

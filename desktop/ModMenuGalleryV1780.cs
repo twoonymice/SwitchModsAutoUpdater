@@ -61,13 +61,54 @@ namespace SwitchAutoUpdater
 
         Button MenuBtnV1780(string label, Action act, bool primary)
         {
-            var b = MakeButton(label, primary, (s, e) =>
+            return MenuBtnV1784(label, act, primary ? "update" : "default");
+        }
+
+        // v1.7.84: gallery + menu buttons carry the exact main-list row colors
+        // (ActionButtonCol / ToggleCol / StatusCol Revert / ConflictsCol / Details).
+        internal static void ApplyRowButtonColorsV1784(Button b, string kind)
+        {
+            string bg, border, fg;
+            switch (kind)
+            {
+                case "update": bg = "#2B5DB8"; border = "#4C8DFF"; fg = "#FFFFFF"; break;          // update available (blue)
+                case "link": bg = "#EA580C"; border = "#F59E0B"; fg = "#FFFFFF"; break;            // Link Source (orange)
+                case "toggle-disable": bg = "#2A2230"; border = "#5A3A44"; fg = "#E3A3AE"; break;  // Disable (pink)
+                case "toggle-enable": bg = "#17332B"; border = "#2F6B57"; fg = "#7FE0B8"; break;   // Enable (green)
+                case "revert": bg = "#4A2A0E"; border = "#E07B1F"; fg = "#FFB25E"; break;          // Revert (orange)
+                case "uninstall": bg = "#361E22"; border = "#6E333B"; fg = "#FF9494"; break;       // Uninstall (red)
+                case "details": bg = "#1B2A4A"; border = "#3B5BDB"; fg = "#CFE0FF"; break;         // Details (blue)
+                case "conflict": bg = "#3A2A14"; border = "#92400E"; fg = "#FBBF24"; break;        // Inspect Conflicts (amber)
+                default: bg = "#272D3A"; border = "#3D475C"; fg = "#E6E8EE"; break;                // plain Update / other row actions
+            }
+            var conv = new BrushConverter();
+            b.Background = (Brush)conv.ConvertFromString(bg);
+            b.BorderBrush = (Brush)conv.ConvertFromString(border);
+            b.Foreground = (Brush)conv.ConvertFromString(fg);
+            b.BorderThickness = new Thickness(1);
+        }
+
+        static string ToggleKindV1784(ComponentRow r)
+        {
+            return r != null && r.IsDisabledState ? "toggle-enable" : "toggle-disable";
+        }
+
+        static string UpdateKindV1784(ComponentRow r)
+        {
+            if (r != null && r.ShowLinkSource) return "link";
+            return r != null && r.StatusKind == "update" ? "update" : "default";
+        }
+
+        Button MenuBtnV1784(string label, Action act, string kind)
+        {
+            var b = MakeButton(label, false, (s, e) =>
             {
                 try { act(); }
                 catch (Exception ex) { NotifyDetailsErrorV1777(this, label, ex); }
             });
             b.Margin = new Thickness(0, 0, 6, 6); b.Padding = new Thickness(9, 3, 9, 3); b.FontSize = 11.5;
             b.Tag = "ModMenuActionV1780:" + label;
+            ApplyRowButtonColorsV1784(b, kind);
             return b;
         }
 
@@ -81,41 +122,144 @@ namespace SwitchAutoUpdater
             {
                 panel.Children.Add(TxtV1780("This mod isn't in the main list yet (scan the Smash page first). You can still link a source:", 11.5, Muted, false));
                 string folder = slot != null ? slot.ModName : "";
-                panel.Children.Add(MenuBtnV1780("Link Source…", () => OpenLinkSourceFor(SyntheticRowV1780(folder)), true));
+                panel.Children.Add(MenuBtnV1784("Link Source…", () => OpenLinkSourceFor(SyntheticRowV1780(folder)), "link"));
                 return panel;
             }
             var rr = r;
             if (rr.ShowLinkSource)
-                panel.Children.Add(MenuBtnV1780("Link Source…", () => OpenLinkSourceFor(rr), true));
+                panel.Children.Add(MenuBtnV1784("Link Source…", () => OpenLinkSourceFor(rr), "link"));
             else
-                panel.Children.Add(MenuBtnV1780("Update", () => { OnRowUpdateClick(rr); done(); }, rr.StatusKind == "update"));
+                panel.Children.Add(MenuBtnV1784("Update", () => { OnRowUpdateClick(rr); done(); }, UpdateKindV1784(rr)));
             if (rr.ShowDisableToggle)
-                panel.Children.Add(MenuBtnV1780(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); done(); }, false));
-            panel.Children.Add(MenuBtnV1780("Revert", () =>
+                panel.Children.Add(MenuBtnV1784(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); done(); }, ToggleKindV1784(rr)));
+            panel.Children.Add(MenuBtnV1784("Revert", () =>
             {
                 var dlg = new RevertDialogV1727(ownerWin ?? this, rr, OpenSwitchFunc(), l => AppendLog(l), () => done());
                 ShowDetailsWindowV1777(ownerWin ?? this, dlg);
-            }, false));
-            panel.Children.Add(MenuBtnV1780("Uninstall", () => { OnRowUninstallClick(rr); done(); }, false));
+            }, "revert"));
+            panel.Children.Add(MenuBtnV1784("Uninstall", () => { OnRowUninstallClick(rr); done(); }, "uninstall"));
             string url = SourceUrlV1780(rr);
             if (url.Length > 0)
-                panel.Children.Add(MenuBtnV1780("Open Source Page", () => BrowserLinks.Open(url), false));
-            panel.Children.Add(MenuBtnV1780(rr.SourceLinked && rr.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…",
-                () => OpenLinkSourceFor(rr), false));
+                panel.Children.Add(MenuBtnV1784("Open Source Page", () => BrowserLinks.Open(url), "details"));
+            panel.Children.Add(MenuBtnV1784(rr.SourceLinked && rr.ActionLabel != "Link Source…" ? "Link / Change Source…" : "Link Source…",
+                () => OpenLinkSourceFor(rr), "link"));
             if (SourceLinks.HasCustom(SourceLinks.RowKey(rr)))
-                panel.Children.Add(MenuBtnV1780("Reset Source to Default", () =>
+                panel.Children.Add(MenuBtnV1784("Reset Source to Default", () =>
                 {
                     SourceLinks.ResetCustom(SourceLinks.RowKey(rr));
                     AppendLog("Reset source of " + rr.Component + " to the catalog default.");
                     RefreshRowSourceInPlace(rr); done();
-                }, false));
+                }, "default"));
             if (ArcMetadataV1430.IsLinkedArcMod(rr))
-                panel.Children.Add(MenuBtnV1780("Sync ARCropolis Metadata…", () => OpenPerModMetadataDialogV1430(rr), false));
+                panel.Children.Add(MenuBtnV1784("Sync ARCropolis Metadata…", () => OpenPerModMetadataDialogV1430(rr), "details"));
             if (rr.IsConflictClickable)
-                panel.Children.Add(MenuBtnV1780("Inspect Conflicts", () => OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)), false));
+                panel.Children.Add(MenuBtnV1784("Inspect Conflicts", () => OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)), "conflict"));
             if (PostPushState.IsPendingReboot(rr.Component))
-                panel.Children.Add(MenuBtnV1780("I've Rebooted — Clear Reboot Reminder", () => { DismissRebootReminder(rr.Component); done(); }, false));
+                panel.Children.Add(MenuBtnV1784("I've Rebooted — Clear Reboot Reminder", () => { DismissRebootReminder(rr.Component); done(); }, "toggle-enable"));
             return panel;
+        }
+
+
+        // v1.7.84: non-fighter mods often have no local preview/.bntx, so MakeBox
+        // showed the placeholder even though clicking fetched source pictures.
+        // Fall back to the SAME source/images as the details gallery: lazy
+        // EssentialsDetailsFetcherV171.Fetch (cached), first gallery image
+        // (GameBanana PreviewBytes when already downloaded), bitmap cached by
+        // source URL, panel thumbnail swapped in place when it arrives.
+        static readonly Dictionary<string, BitmapSource> RemoteThumbCacheV1784 =
+            new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, List<Border>> RemoteThumbWaitersV1784 =
+            new Dictionary<string, List<Border>>(StringComparer.OrdinalIgnoreCase);
+        static readonly object RemoteThumbGateV1784 = new object();
+
+        internal static bool SetThumbImageV1784(Border thumb, BitmapSource bmp)
+        {
+            if (thumb == null || bmp == null) return false;
+            var g = thumb.Child as Grid;
+            if (g == null) { g = new Grid(); thumb.Child = g; }
+            g.Children.Clear();
+            g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, Tag = "RemoteThumbImageV1784" });
+            string tag = Convert.ToString(thumb.Tag);
+            thumb.Tag = tag.EndsWith(":fallback", StringComparison.Ordinal)
+                ? tag.Substring(0, tag.Length - ":fallback".Length) + ":image" : tag + ":image";
+            thumb.ToolTip = "Click for gallery";
+            return true;
+        }
+
+        internal static void SeedRemoteThumbCacheForTestV1784(string url, BitmapSource bmp)
+        {
+            lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url ?? ""] = bmp;
+        }
+
+        internal static bool EnsureRemoteThumbV1784(Border thumb, string url)
+        {
+            if (thumb == null || string.IsNullOrEmpty(url)) return false;
+            if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return false;   // local thumb already
+            BitmapSource cached;
+            lock (RemoteThumbGateV1784)
+            {
+                if (RemoteThumbCacheV1784.TryGetValue(url, out cached) && cached != null)
+                {
+                    // apply below, outside the lock
+                }
+                else
+                {
+                    List<Border> waiters;
+                    if (RemoteThumbWaitersV1784.TryGetValue(url, out waiters))
+                    {
+                        if (!waiters.Contains(thumb)) waiters.Add(thumb);
+                        return true;   // fetch already in flight for this source
+                    }
+                    RemoteThumbWaitersV1784[url] = new List<Border> { thumb };
+                    cached = null;
+                }
+            }
+            if (cached != null) { SetThumbImageV1784(thumb, cached); return true; }
+            string srcUrl = url;
+            Task.Run(() =>
+            {
+                BitmapSource bmp = null;
+                try
+                {
+                    var d = EssentialsDetailsFetcherV171.Fetch(srcUrl);   // same fetch/cache as details gallery
+                    if (d != null && d.PreviewBytes != null && d.PreviewBytes.Length > 0)
+                        bmp = GbThumbnails.Decode(d.PreviewBytes);
+                    if (bmp == null && d != null && d.ImageUrls != null)
+                    {
+                        foreach (var imgUrl in d.ImageUrls)
+                        {
+                            if (string.IsNullOrEmpty(imgUrl)) continue;
+                            try
+                            {
+                                byte[] bytes;
+                                using (var wc = new System.Net.WebClient())
+                                {
+                                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "SwitchAutoUpdater/" + RemoteSources.AppVersion;
+                                    bytes = wc.DownloadData(imgUrl);
+                                }
+                                bmp = GbThumbnails.Decode(bytes);
+                            }
+                            catch { bmp = null; }
+                            if (bmp != null) break;
+                        }
+                    }
+                }
+                catch { bmp = null; }
+                List<Border> targets;
+                lock (RemoteThumbGateV1784)
+                {
+                    if (bmp != null) RemoteThumbCacheV1784[srcUrl] = bmp;
+                    RemoteThumbWaitersV1784.TryGetValue(srcUrl, out targets);
+                    RemoteThumbWaitersV1784.Remove(srcUrl);
+                }
+                if (bmp == null || targets == null) return;
+                foreach (var t in targets)
+                {
+                    var target = t; var image = bmp;
+                    try { target.Dispatcher.BeginInvoke(new Action(() => SetThumbImageV1784(target, image))); } catch { }
+                }
+            });
+            return true;
         }
 
         // ---------- ☰ details-style mod menu ----------
@@ -176,6 +320,7 @@ namespace SwitchAutoUpdater
             win.Content = dock;
 
             string url = SourceUrlV1780(row);
+            EnsureRemoteThumbV1784(thumb, url);   // v1.7.84: same source images as the gallery below
             var desc = TxtV1780(url.Length > 0 ? "Loading details from source…" : "No source linked for this mod yet.", 12.5, Fg, false);
             desc.Tag = "ModMenuDescriptionV1780";
             details.Children.Add(desc);
@@ -186,11 +331,11 @@ namespace SwitchAutoUpdater
 
             if (url.Length == 0)
             {
-                var linkBtn = MenuBtnV1780("Link a Source…", () =>
+                var linkBtn = MenuBtnV1784("Link a Source…", () =>
                 {
                     var target = row ?? SyntheticRowV1780(slot != null ? slot.ModName : title);
                     OpenLinkSourceFor(target);
-                }, true);
+                }, "link");
                 details.Children.Add(linkBtn);
                 thumb.MouseLeftButtonUp += (s, e) => { };
             }
@@ -438,18 +583,17 @@ namespace SwitchAutoUpdater
             var btns = new WrapPanel { Tag = "GalleryCardActionsV1780", Margin = new Thickness(0, 6, 0, 0) };
             var rr = r;
             if (rr.ShowLinkSource)
-                btns.Children.Add(MenuBtnV1780("Link Source…", () => OpenLinkSourceFor(rr), true));
+                btns.Children.Add(MenuBtnV1784("Link Source…", () => OpenLinkSourceFor(rr), "link"));
             else
-                btns.Children.Add(MenuBtnV1780("Update", () => { OnRowUpdateClick(rr); RefreshGalleryV1780(); }, rr.StatusKind == "update"));
+                btns.Children.Add(MenuBtnV1784("Update", () => { OnRowUpdateClick(rr); RefreshGalleryV1780(); }, UpdateKindV1784(rr)));
             if (rr.ShowDisableToggle)
-                btns.Children.Add(MenuBtnV1780(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); RefreshGalleryV1780(); }, false));
-            btns.Children.Add(MenuBtnV1780("☰", () => OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true), false));
-            btns.Children.Add(MenuBtnV1780("Revert", () =>
+                btns.Children.Add(MenuBtnV1784(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); RefreshGalleryV1780(); }, ToggleKindV1784(rr)));
+            btns.Children.Add(MenuBtnV1784("Revert", () =>
             {
                 var dlg = new RevertDialogV1727(this, rr, OpenSwitchFunc(), l => AppendLog(l), () => RefreshGalleryV1780());
                 ShowDetailsWindowV1777(this, dlg);
-            }, false));
-            btns.Children.Add(MenuBtnV1780("Uninstall", () => { OnRowUninstallClick(rr); RefreshGalleryV1780(); }, false));
+            }, "revert"));
+            btns.Children.Add(MenuBtnV1784("Uninstall", () => { OnRowUninstallClick(rr); RefreshGalleryV1780(); }, "uninstall"));
             string url = SourceUrlV1780(rr);
             if (url.Length > 0)
                 btns.Children.Add(EssentialsSourceV171.MakeBrowserIcon(url, rr.Component));
@@ -465,8 +609,9 @@ namespace SwitchAutoUpdater
             thumb.VerticalAlignment = VerticalAlignment.Top;
             DockPanel.SetDock(thumb, Dock.Left);
             info.Children.Add(thumb);
+            EnsureRemoteThumbV1784(thumb, url);   // v1.7.84: lazy source thumbnail when no local preview
 
-            var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+            var text = new StackPanel { Margin = new Thickness(8, 0, 30, 0) };   // v1.7.84: room for top-right menu button
             var name = TxtV1780(rr.Component + (disabled ? "  (disabled)" : ""), 13.5, Brushes.White, true);
             name.TextTrimming = TextTrimming.CharacterEllipsis; name.MaxHeight = 36;
             text.Children.Add(name);
@@ -480,7 +625,22 @@ namespace SwitchAutoUpdater
             text.Children.Add(desc);
             info.Children.Add(text);
             dock.Children.Add(info);
-            card.Child = dock;
+            // v1.7.84: menu button pinned to the top-right of the gallery panel
+            // (same placement as Fighter Slots cards), Details-blue like the
+            // main-list Details button; stays opaque/clickable when disabled.
+            var menuBtn = MenuBtnV1784("☰", () => OpenModMenuV1780(this, rr, null, () => RefreshGalleryV1780(), true), "details");
+            menuBtn.Tag = "GalleryMenuV1784";
+            menuBtn.ToolTip = "More options: details, gallery and all mod actions";
+            menuBtn.HorizontalAlignment = HorizontalAlignment.Right;
+            menuBtn.VerticalAlignment = VerticalAlignment.Top;
+            menuBtn.Margin = new Thickness(0);
+            menuBtn.Padding = new Thickness(7, 1, 7, 1);
+            menuBtn.FontSize = 12;
+            menuBtn.MinWidth = 0;
+            var cardOverlay = new Grid();
+            cardOverlay.Children.Add(dock);
+            cardOverlay.Children.Add(menuBtn);
+            card.Child = cardOverlay;
 
             // Thumbnail click = gallery (fetched images when a source is linked).
             thumb.MouseLeftButtonUp += (s, e) =>
