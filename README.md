@@ -9,6 +9,22 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.128
+
+- Background list-view processing now follows a strict priority:
+  the current page first -- its current view, then compact
+  gallery, then regular gallery, then the details list -- and
+  only then the same order on the other page. Switching page or
+  view re-prioritizes work already queued, and the background
+  loading % steps follow the same order.
+- Fixed other-page views not actually being prepared: panels
+  built from still-loading rows went stale when source
+  resolution landed, but still counted toward the background
+  %, so it reached 100 and every panel rebuilt one by one
+  after switching pages. Only fresh panels count now, panel
+  preparation starts as background rows stream in, and stale
+  panels are rebuilt in the background before the % completes.
+
 ## What's new in v1.7.127
 
 - Unsourced stage / result-screen / arena-background (and other)

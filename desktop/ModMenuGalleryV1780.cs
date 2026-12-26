@@ -858,6 +858,7 @@ namespace SwitchAutoUpdater
             // refresh here if that call did not (early return in ctor).
             if (on && !emptyOverlayShowV1787 && galleryRefreshSeqV1780 == refreshSeqBeforeV17100)
                 RefreshGalleryV1780();
+            ScheduleViewPreloadV17119();   // v1.7.128: current view changed -> re-prioritize background queue
         }
 
         internal void RefreshGalleryV1780()
@@ -1032,13 +1033,19 @@ namespace SwitchAutoUpdater
                     switchRows.Count > 0 ? switchRows : (activePage == AppPage.Switch ? allRows : switchRows)));
                 pages.Add(new KeyValuePair<bool, List<ComponentRow>>(true,
                     smashRows.Count > 0 ? smashRows : (activePage == AppPage.Smash ? allRows : smashRows)));
-                // v1.7.126 (Eric): compact gallery panels load first,
-                // then regular gallery panels -- compact is the outer
-                // loop so every compact panel (both pages) queues
-                // ahead of every regular panel.
-                foreach (bool compact in new[] { true, false })
+                // v1.7.128 (Eric): background processing priority is
+                // the current page first -- its current view, then
+                // compact gallery, then regular gallery, then the
+                // details list -- and only then the same order on
+                // the other page. Enqueue in that rank order (the
+                // queue is also re-sorted below, since entries may
+                // already be queued from before a view/page change).
+                bool curSmash128 = activePage == AppPage.Smash;
+                int curKind128 = CurrentViewKindV17128();
+                foreach (var pg in pages.OrderBy(p => p.Key == curSmash128 ? 0 : 1))
                 {
-                    foreach (var pg in pages)
+                    foreach (bool compact in new[] { true, false }
+                        .OrderBy(c => BackgroundViewRankV17128(true, c ? 0 : 1, curKind128)))
                     {
                     var ordered = pg.Value.Where(r => r != null)
                         .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
@@ -1055,7 +1062,8 @@ namespace SwitchAutoUpdater
                             string sig = GalleryCardSigV17119(r, compact, pg.Key);
                             if (galleryEntryCacheV17100.TryGetValue(key, out e)
                                 && e.Built && ReferenceEquals(e.Row, r) && e.Sig == sig) continue;
-                            if (viewPreloadQueueV17119.Any(q => q.Key == key)) continue;
+                            var queued128 = viewPreloadQueueV17119.FirstOrDefault(q => q.Key == key);
+                            if (queued128 != null) { queued128.Row = r; queued128.Sig = sig; continue; }
                             viewPreloadQueueV17119.Enqueue(new GalleryEntryV17100
                             {
                                 Key = key, Row = r, Section = r.Section, Compact = compact,
@@ -1067,38 +1075,108 @@ namespace SwitchAutoUpdater
                 }
             }
             catch { }
+            SortViewPreloadQueueV17128();
             PumpViewPreloadV17119();
+        }
+        // v1.7.128 (Eric): view kinds for background priority:
+        // 0 compact gallery, 1 regular gallery, 2 details list
+        // (plain list counts as the list view). The order within a
+        // page is: current view first, then compact, regular,
+        // details (duplicates dropped) -- and the same order then
+        // applies to the other page.
+        internal int CurrentViewKindV17128()
+        {
+            return galleryModeV1780 ? (compactMode ? 0 : 1) : 2;
+        }
+        public static int[] BackgroundViewOrderV17128(int currentKind)
+        {
+            var order = new List<int>();
+            foreach (int k in new[] { currentKind, 0, 1, 2 })
+                if (!order.Contains(k)) order.Add(k);
+            return order.ToArray();
+        }
+        public static int BackgroundViewRankV17128(bool currentPage, int kind, int currentKind)
+        {
+            int idx = Array.IndexOf(BackgroundViewOrderV17128(currentKind), kind);
+            if (idx < 0) idx = 9;
+            return (currentPage ? 0 : 10) + idx;
+        }
+        // Re-sort the pending queue to the v1.7.128 priority (stable
+        // within a group, so section/row order is preserved). Called
+        // whenever panels are scheduled, so a view or page change
+        // immediately re-prioritizes work already queued.
+        internal void SortViewPreloadQueueV17128()
+        {
+            if (viewPreloadQueueV17119.Count > 1)
+            {
+                bool curSmash = activePage == AppPage.Smash;
+                int curKind = CurrentViewKindV17128();
+                var items = viewPreloadQueueV17119.ToList();
+                viewPreloadQueueV17119.Clear();
+                foreach (var e in items.OrderBy(x => BackgroundViewRankV17128(
+                    x.Smash == curSmash, x.Compact ? 0 : 1, curKind)))
+                    viewPreloadQueueV17119.Enqueue(e);
+            }
         }
         // v1.7.126 (Eric): built-panel count for one page+variant
         // (shown entries + parked cache, by key), for the background
         // loading % phases.
         internal int GalleryBuiltCountV17126(bool smash, bool compact)
         {
+            // v1.7.128 (Eric: switching Switch->Smash, no views
+            // prepared): count only FRESH panels -- same row object
+            // and same signature the gallery would reuse on switch.
+            // Panels built early from disk-cached / still-loading
+            // rows go stale when source resolution updates
+            // Latest/Status; counting them let the background %
+            // reach 100 with a queue full of rebuilds, and every
+            // stale panel then rebuilt one by one after the switch.
+            var rows = smash ? smashRows : switchRows;
+            if (rows.Count == 0 && (activePage == AppPage.Smash) == smash) rows = allRows;
+            var desired = new Dictionary<string, ComponentRow>(StringComparer.OrdinalIgnoreCase);
+            var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in rows.Where(x => x != null)
+                .OrderBy(x => SectionMap.OrderOf(x.Section)))
+            {
+                string rk = GalleryRowKeyV17100(r);
+                int rc; keyCounts.TryGetValue(rk, out rc); keyCounts[rk] = rc + 1;
+                string key = (smash ? "smash\u001f" : "switch\u001f")
+                    + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
+                desired[key] = r;
+            }
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var e in galleryEntriesV17100)
-                if (e.Built && !e.IsHeader && e.Smash == smash && e.Compact == compact) keys.Add(e.Key);
-            foreach (var e in galleryEntryCacheV17100.Values)
-                if (e.Built && !e.IsHeader && e.Smash == smash && e.Compact == compact) keys.Add(e.Key);
+            foreach (var e in galleryEntriesV17100.Concat(galleryEntryCacheV17100.Values))
+            {
+                ComponentRow want;
+                if (e.Built && !e.IsHeader && e.Smash == smash && e.Compact == compact
+                    && desired.TryGetValue(e.Key, out want)
+                    && ReferenceEquals(e.Row, want)
+                    && e.Sig == GalleryCardSigV17119(want, compact, smash))
+                    keys.Add(e.Key);
+            }
             return keys.Count;
         }
-        // v1.7.126: background page first, compact before regular,
-        // stable within each group -- the queue may already hold
-        // panels queued before the background phase started.
+        // v1.7.128: re-prioritize to current page (current view,
+        // compact, regular, details), then the same order on the
+        // other page -- the queue may already hold panels queued
+        // before the background phase started. (The smash argument
+        // is kept for call-site compatibility; priority is now
+        // anchored on the page/view the user is actually on.)
         internal void PrioritizeViewPreloadV17126(bool smash)
         {
-            if (viewPreloadQueueV17119.Count > 1)
-            {
-                var items = viewPreloadQueueV17119.ToList();
-                viewPreloadQueueV17119.Clear();
-                foreach (var e in items.OrderBy(x => (x.Smash == smash ? 0 : 2) + (x.Compact ? 0 : 1)))
-                    viewPreloadQueueV17119.Enqueue(e);
-            }
+            SortViewPreloadQueueV17128();
             PumpViewPreloadV17119();
         }
         public string[] ViewPreloadQueueKeysForTestV17126
         {
             get { return viewPreloadQueueV17119.Select(e => e.Key).ToArray(); }
         }
+        public void SetPageRowsForTestV17128(bool smash, List<ComponentRow> rows)
+        {
+            var list = smash ? smashRows : switchRows;
+            list.Clear(); if (rows != null) list.AddRange(rows);
+        }
+        public int CurrentViewKindForTestV17128 { get { return CurrentViewKindV17128(); } }
         void PumpViewPreloadV17119()
         {
             if (viewPreloadScheduledV17119 || viewPreloadQueueV17119.Count == 0) return;
@@ -1126,12 +1204,32 @@ namespace SwitchAutoUpdater
                     BuildOneViewPreloadV17119();
                     if (viewPreloadQueueV17119.Count == 0) return;
                     var gap = new System.Windows.Threading.DispatcherTimer
-                        { Interval = TimeSpan.FromMilliseconds(12) };
+                        { Interval = TimeSpan.FromMilliseconds(bgPhase ? 2 : 12) };
                     gap.Tick += (s2, e2) => { gap.Stop(); PumpViewPreloadV17119(); };
                     gap.Start();
                 }));
             }
             catch { viewPreloadScheduledV17119 = false; }
+        }
+        System.Windows.Threading.DispatcherTimer viewPreloadThrottleV17128;
+        // v1.7.128: background rows stream in / resolve over time;
+        // schedule panel preparation as they land (coalesced), not
+        // only after the whole background scan finishes -- otherwise
+        // switching pages mid-load finds no views prepared.
+        internal void ScheduleViewPreloadThrottledV17128()
+        {
+            try
+            {
+                if (viewPreloadThrottleV17128 == null)
+                {
+                    viewPreloadThrottleV17128 = new System.Windows.Threading.DispatcherTimer
+                        { Interval = TimeSpan.FromMilliseconds(400) };
+                    viewPreloadThrottleV17128.Tick += (s, e) =>
+                    { viewPreloadThrottleV17128.Stop(); ScheduleViewPreloadV17119(); };
+                }
+                if (!viewPreloadThrottleV17128.IsEnabled) viewPreloadThrottleV17128.Start();
+            }
+            catch { }
         }
         public void ScheduleViewPreloadForTestV17119() { ScheduleViewPreloadV17119(); }
         public void PumpViewPreloadForTestV17119()
@@ -1145,6 +1243,10 @@ namespace SwitchAutoUpdater
             var e = viewPreloadQueueV17119.Dequeue();
             // Stale by the time we get here (row replaced / already shown)?
             if (galleryEntriesV17100.Any(x => x.Key == e.Key)) return;
+            // Paint/signature from the row as it is NOW (it may have
+            // resolved since queueing), so the built panel is fresh
+            // and reused on page switch instead of rebuilt.
+            e.Sig = GalleryCardSigV17119(e.Row, e.Compact, e.Smash);
             GalleryEntryV17100 old;
             if (galleryEntryCacheV17100.TryGetValue(e.Key, out old)
                 && old.Built && ReferenceEquals(old.Row, e.Row) && old.Sig == e.Sig) return;

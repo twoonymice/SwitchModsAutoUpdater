@@ -40,6 +40,24 @@ namespace SwitchAutoUpdater
         // on the details view).
         internal int bgPanelPhaseV17126;   // 0 none, 2 compact, 3 regular, 4 details
         int bgPanelTotalV17126, bgPanelGenV17126, bgFinishCountV17126;
+        // v1.7.128 (Eric): the panel/details steps run in the same
+        // priority order as the preload queue -- current view, then
+        // compact gallery, regular gallery, details list -- for the
+        // background page too (it is the "other page" in that order).
+        List<int> bgPanelStepsV17128 = new List<int>();   // view kinds 0/1/2, in run order
+        int bgPanelStepIdxV17128;
+        public int[] BgPanelStepsForTestV17128 { get { return bgPanelStepsV17128.ToArray(); } }
+        // % for step idx of count steps, within the 65-100 panel
+        // range, split evenly by step position (not by view kind,
+        // so the % follows whichever order the steps run in).
+        public static int BgStepPercentV17128(int idx, int count, int done, int total)
+        {
+            if (count <= 0) return 100;
+            double lo = 65.0 + 35.0 * idx / count;
+            double hi = 65.0 + 35.0 * (idx + 1) / count;
+            double fr = total <= 0 ? 1.0 : Math.Max(0.0, Math.Min(1.0, (double)done / total));
+            return (int)Math.Round(lo + (hi - lo) * fr);
+        }
         DateTime bgPanelDeadlineV17126;
         System.Windows.Threading.DispatcherTimer bgPanelTimerV17126;
         AppPage? bgPanelStalledPageV17126;
@@ -244,6 +262,7 @@ namespace SwitchAutoUpdater
                     else { pageRows.Add(row); rowMap[row] = row; if (page == activePage) { allRows.Add(row); AddToLiveView(row); } }
                     int t = Math.Max(1, Math.Max(total, localTotal));
                     SetBgPercentV165(BgPhasePercentV17126(0, idx, t));
+                    ScheduleViewPreloadThrottledV17128();   // v1.7.128: prepare views as rows land
                     if (page == activePage) { BuildFilterPills(); UpdateSummary(); }
                 }));
                 opt.OnResolvedRow = (row, done, total) => Dispatcher.BeginInvoke(new Action(() =>
@@ -253,6 +272,7 @@ namespace SwitchAutoUpdater
                     if (rowMap.TryGetValue(row, out bound) && !ReferenceEquals(bound, row)) bound.CopyFrom(row);
                     int t = Math.Max(1, Math.Max(total, localTotal));
                     SetBgPercentV165(BgPhasePercentV17126(1, done, t));
+                    ScheduleViewPreloadThrottledV17128();   // v1.7.128: re-prepare panels whose rows just resolved
                     if (page == activePage) { UpdateSummary(); UpdatePushButton(); }
                 }));
                 ProgressiveBuildResult pr;
@@ -319,14 +339,26 @@ namespace SwitchAutoUpdater
         }
         void StartBgPanelPhaseV17126(AppPage page, int totalOverride)
         {
-            bgPanelPhaseV17126 = 2;
+            // v1.7.128: steps in priority order (current view,
+            // compact, regular, details). The details step is only
+            // skipped when this page IS the current page and the
+            // user is already on the list view (it is already
+            // loaded); for the other page it runs in its place in
+            // the order, like every other view.
+            int curKind = CurrentViewKindV17128();
+            bgPanelStepsV17128 = BackgroundViewOrderV17128(curKind).ToList();
+            if (page == activePage && curKind == 2) bgPanelStepsV17128.Remove(2);
+            bgPanelStepIdxV17128 = 0;
+            bgPanelPhaseV17126 = bgPanelStepsV17128.Count > 0 ? bgPanelStepsV17128[0] + 2 : 0;
             bgPanelGenV17126 = bgGenV165;
             bgPanelTotalV17126 = totalOverride >= 0 ? totalOverride : PageRowsV165(page).Count;
             bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
             ScheduleViewPreloadV17119();
             PrioritizeViewPreloadV17126(page == AppPage.Smash);
-            SetBgPercentV165(BgPhasePercentV17126(2,
-                GalleryBuiltCountV17126(page == AppPage.Smash, true), bgPanelTotalV17126));
+            if (bgPanelStepsV17128.Count > 0 && bgPanelStepsV17128[0] != 2)
+                SetBgPercentV165(BgStepPercentV17128(0, bgPanelStepsV17128.Count,
+                    GalleryBuiltCountV17126(page == AppPage.Smash, bgPanelStepsV17128[0] == 0),
+                    bgPanelTotalV17126));
             if (bgPanelTimerV17126 == null)
             {
                 bgPanelTimerV17126 = new System.Windows.Threading.DispatcherTimer
@@ -353,39 +385,40 @@ namespace SwitchAutoUpdater
                 FinishBgPanelPhaseV17126();
                 return;
             }
-            if (bgPanelPhaseV17126 == 4)
+            if (bgPanelStepIdxV17128 >= bgPanelStepsV17128.Count)
             {
                 FinishBgPanelPhaseV17126();
                 return;
             }
-            bool compact = bgPanelPhaseV17126 == 2;
-            int built = GalleryBuiltCountV17126(smash, compact);
-            SetBgPercentV165(BgPhasePercentV17126(bgPanelPhaseV17126, built, bgPanelTotalV17126));
-            if (built < bgPanelTotalV17126) return;
-            if (bgPanelPhaseV17126 == 2)
+            int kind = bgPanelStepsV17128[bgPanelStepIdxV17128];
+            bgPanelPhaseV17126 = kind + 2;
+            if (kind == 2)
             {
-                bgPanelPhaseV17126 = 3;   // regular gallery next
+                // Details list step, in its place in the order:
+                // prepare what it binds/groups (rows are virtualized,
+                // so this data prep is its load step), then move on.
+                var ordered = PageRowsV165(page).Where(r => r != null)
+                    .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
+                TraceV165("background details prep " + PageNameV165(page) + " rows=" + ordered.Count);
+                SetBgPercentV165(BgStepPercentV17128(bgPanelStepIdxV17128,
+                    bgPanelStepsV17128.Count, 1, 1));
+                bgPanelStepIdxV17128++;
                 bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
                 ScheduleViewPreloadV17119();
                 PrioritizeViewPreloadV17126(smash);
                 BgPanelTickV17126();
                 return;
             }
-            // Regular panels done. Details list last -- unless the
-            // user is already on the details view, where it is the
-            // current list and needs no deferred phase.
-            if (galleryModeV1780)
-            {
-                bgPanelPhaseV17126 = 4;
-                // Prepare what the details list binds/groups (rows are
-                // virtualized, so this data prep is its load step).
-                var ordered = PageRowsV165(page).Where(r => r != null)
-                    .OrderBy(r => SectionMap.OrderOf(r.Section)).ToList();
-                TraceV165("background details prep " + PageNameV165(page) + " rows=" + ordered.Count);
-                SetBgPercentV165(98);
-                return;   // next tick finishes at 100
-            }
-            FinishBgPanelPhaseV17126();
+            bool compact = kind == 0;
+            int built = GalleryBuiltCountV17126(smash, compact);
+            SetBgPercentV165(BgStepPercentV17128(bgPanelStepIdxV17128,
+                bgPanelStepsV17128.Count, built, bgPanelTotalV17126));
+            if (built < bgPanelTotalV17126) return;
+            bgPanelStepIdxV17128++;
+            bgPanelDeadlineV17126 = DateTime.UtcNow.AddSeconds(180);
+            ScheduleViewPreloadV17119();
+            PrioritizeViewPreloadV17126(smash);
+            BgPanelTickV17126();
         }
         void FinishBgPanelPhaseV17126()
         {
