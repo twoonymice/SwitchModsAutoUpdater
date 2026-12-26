@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.90
+
+- Header tweak: the **title, page icon, page switcher and How to Connect** buttons at the top left were moved up slightly too far — eased back down a touch so they sit level with the connection status.
+
 ## What's new in v1.7.89
 
 - **Lists loading fixed in gallery view**: with gallery view left on, launching and connecting left the list stuck on "Loading mods…" / "No mods to show." even though the scan found everything — the gallery panels were never rebuilt when scan results landed. They now populate as mods stream in and when the scan finishes; toggling between gallery and table keeps both in sync.
