@@ -9,6 +9,23 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.129
+
+- Popular Mods and Popular Homebrew are now a same-window toggle:
+  the Homebrew button swaps the window to Homebrew (no window
+  closes), and inside Homebrew there is no Homebrew button -- a
+  Popular Mods button in the same utilities-section design swaps
+  back to the Popular Mods page you came from.
+- Gallery thumbnails are cached persistently, marked by where
+  they came from (offline / unsourced / online). Future sessions
+  load the marked cache first -- choosing offline vs unsourced
+  vs online by the mod's current source state -- instead of
+  walking mod folders or fetching from the internet again.
+  Local entries invalidate when their source file changes;
+  online entries expire after 30 days. Decoded thumbnails are
+  also shared in memory across full/compact/menu, so panels
+  and viewable mods load faster overall.
+
 ## What's new in v1.7.128
 
 - Background list-view processing now follows a strict priority:

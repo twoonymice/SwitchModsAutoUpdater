@@ -22,13 +22,16 @@ namespace SwitchAutoUpdater
         static readonly Brush CardBorder = new SolidColorBrush(Color.FromRgb(0x35, 0x3B, 0x4B));
         static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x38, 0xC1, 0x72));
 
-        public readonly bool Smash;
-        public readonly bool HomebrewModeV17113;   // v1.7.113
+        public bool Smash;
+        public bool HomebrewModeV17113;   // v1.7.113; v1.7.129 toggles in same window
         readonly Action<PopularModEntry> homebrewInstallActionV17113;
         readonly Func<List<ComponentRow>> homebrewRowsV17113;
         public Button HomebrewButtonForTestV17113;
-        readonly Func<List<ComponentRow>> installedRows;
-        readonly Action<PopularModEntry> installAction;
+        public Button PopularButtonForTestV17129;   // v1.7.129: in Homebrew menu instead of Homebrew button
+        bool returnSmashV17129; Func<List<ComponentRow>> returnRowsV17129; Action<PopularModEntry> returnInstallV17129;
+        Func<List<ComponentRow>> installedRows;
+        Action<PopularModEntry> installAction;
+        Func<List<ComponentRow>> popularRowsV17129; Action<PopularModEntry> popularInstallV17129; bool closedHookedV17129;
         readonly Action<string> log;
 
         WrapPanel modeBar;
@@ -86,9 +89,12 @@ namespace SwitchAutoUpdater
             HomebrewModeV17113 = homebrew;
             homebrewInstallActionV17113 = homebrewInstallAction;
             homebrewRowsV17113 = homebrewRows;
+            returnSmashV17129 = smash;
             Smash = homebrew ? false : smash;
-            this.installedRows = installedRows;
-            this.installAction = installAction;
+            popularRowsV17129 = installedRows;
+            popularInstallV17129 = installAction;
+            this.installedRows = homebrew ? (homebrewRows ?? installedRows) : installedRows;
+            this.installAction = homebrew ? (homebrewInstallAction ?? installAction) : installAction;
             this.log = log ?? (s => { });
             Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : smash ? "Popular Smash Mods — live from GameBanana" : "Popular Switch Mods — live from GitHub";
             Width = 1040; Height = 720; MinWidth = 820; MinHeight = 480;
@@ -111,6 +117,8 @@ namespace SwitchAutoUpdater
 
         void BuildUi()
         {
+            modeButtons.Clear(); listItemsV1433.Clear();
+            InstallButtonsForTest.Clear(); DetailsButtonsForTestV1762.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
             var root = new DockPanel { Margin = new Thickness(14) };
 
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
@@ -132,15 +140,29 @@ namespace SwitchAutoUpdater
             refreshBtn.Click += (s, e) => { if (SearchActiveV1427) RunGlobalSearchV1427(ActiveSearchQueryV1427); else Load(CurrentMode, true); };
             var close = MakeBtn("Close", false);
             close.Click += (s, e) => Close();
-            // v1.7.113: standalone royal-blue Homebrew button along the top.
-            HomebrewButtonForTestV17113 = MakeBtn("🏠 Homebrew", false);
-            HomebrewButtonForTestV17113.Tag = "PopularHomebrewBtnV17113";
-            HomebrewButtonForTestV17113.Background = new SolidColorBrush(Color.FromRgb(0x41, 0x69, 0xE1));   // royal blue
-            HomebrewButtonForTestV17113.Foreground = Brushes.White;
-            HomebrewButtonForTestV17113.FontWeight = FontWeights.Bold;
-            HomebrewButtonForTestV17113.ToolTip = "Popular Homebrew: curated homebrew apps from GitHub / hb-appstore, installed to switch/ on the SD card.";
-            HomebrewButtonForTestV17113.Click += (s, e) => OpenHomebrewV17113();
-            right.Children.Add(HomebrewButtonForTestV17113);
+            if (HomebrewModeV17113)
+            {
+                // v1.7.129 (Eric): no Homebrew button inside the Homebrew
+                // menu -- a Popular Mods button instead, same design as
+                // the utilities section, which swaps back (closing this).
+                PopularButtonForTestV17129 = MakeBtn(PopularModsV1421.ButtonLabel, false);
+                PopularButtonStyleV17129.Apply(PopularButtonForTestV17129);
+                PopularButtonForTestV17129.ToolTip = Smash ? PopularModsV1421.SmashButtonTip : PopularModsV1421.SwitchButtonTip;
+                PopularButtonForTestV17129.Click += (s, e) => OpenPopularV17129();
+                right.Children.Add(PopularButtonForTestV17129);
+            }
+            else
+            {
+                // v1.7.113: standalone royal-blue Homebrew button along the top.
+                HomebrewButtonForTestV17113 = MakeBtn("🏠 Homebrew", false);
+                HomebrewButtonForTestV17113.Tag = "PopularHomebrewBtnV17113";
+                HomebrewButtonForTestV17113.Background = new SolidColorBrush(Color.FromRgb(0x41, 0x69, 0xE1));   // royal blue
+                HomebrewButtonForTestV17113.Foreground = Brushes.White;
+                HomebrewButtonForTestV17113.FontWeight = FontWeights.Bold;
+                HomebrewButtonForTestV17113.ToolTip = "Popular Homebrew: curated homebrew apps from GitHub / hb-appstore, installed to switch/ on the SD card.";
+                HomebrewButtonForTestV17113.Click += (s, e) => OpenHomebrewV17113();
+                right.Children.Add(HomebrewButtonForTestV17113);
+            }
             right.Children.Add(refreshBtn); right.Children.Add(close);
             DockPanel.SetDock(right, Dock.Right);
             bar.Children.Add(right);
@@ -175,7 +197,8 @@ namespace SwitchAutoUpdater
 
             listBoxV1433 = BuildVirtualListV1433(listItemsV1433);   // v1.4.33
             listBoxV1433.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => { if (e.VerticalChange != 0) lastScrollV1431 = DateTime.UtcNow; }));
-            Closed += (s, e) => { PopularDetailsDialogV1762.RestoreOwnerChainV1768(Owner); closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); };   // v1.4.31: stop background enrichment & thumbnail fetches
+            if (!closedHookedV17129) { closedHookedV17129 = true;
+            Closed += (s, e) => { PopularDetailsDialogV1762.RestoreOwnerChainV1768(Owner); closedV1431 = true; loadSeq++; searchSeqV1427++; thumbCancelV1431.Cancel(); }; }   // v1.4.31
             root.Children.Add(listBoxV1433);
             Content = root;
         }
@@ -337,14 +360,25 @@ namespace SwitchAutoUpdater
 
         // v1.7.113
         public PopularModsDialog LastHomebrewDialogForTestV17113;
-        public void OpenHomebrewV17113()
+        public PopularModsDialog LastPopularDialogForTestV17129;
+        // v1.7.129 (Eric, corrected): Popular Mods <-> Homebrew is a
+        // same-window toggle -- no window closes or opens.
+        public void OpenHomebrewV17113() { if (!HomebrewModeV17113) TogglePopularHomebrewV17129(true); else Load(HomebrewPopularV17113.Modes[0], false); }
+        public void OpenPopularV17129() { if (HomebrewModeV17113) TogglePopularHomebrewV17129(false); }
+        void TogglePopularHomebrewV17129(bool toHomebrew)
         {
-            if (HomebrewModeV17113) { Load(HomebrewPopularV17113.Modes[0], false); return; }
-            var dlg = new PopularModsDialog(Owner, false,
-                homebrewRowsV17113 ?? installedRows,
-                homebrewInstallActionV17113 ?? installAction, log, true, homebrewInstallActionV17113, homebrewRowsV17113);
-            LastHomebrewDialogForTestV17113 = dlg;
-            dlg.Show();
+            if (toHomebrew) returnSmashV17129 = Smash;
+            HomebrewModeV17113 = toHomebrew;
+            Smash = toHomebrew ? false : returnSmashV17129;
+            installedRows = toHomebrew ? (homebrewRowsV17113 ?? popularRowsV17129) : popularRowsV17129;
+            installAction = toHomebrew ? (homebrewInstallActionV17113 ?? popularInstallV17129) : popularInstallV17129;
+            Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : Smash ? "Popular Smash Mods — live from GameBanana" : "Popular Switch Mods — live from GitHub";
+            SearchActiveV1427 = false; SearchResultV1427 = null; searchSeqV1427++; loadSeq++;
+            CurrentResult = null; RenderedCount = 0;
+            BuildUi();
+            CurrentMode = Modes.First();
+            if (toHomebrew) LastHomebrewDialogForTestV17113 = this; else LastPopularDialogForTestV17129 = this;
+            Load(CurrentMode, false);
         }
 
         void LoadHomebrewV17113(string mode, string query)

@@ -314,6 +314,18 @@ namespace SwitchAutoUpdater
         {
             if (thumb == null || string.IsNullOrEmpty(url)) return false;
             if (Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return false;   // local thumb already
+            // v1.7.129: persistent online cache before any internet fetch.
+            string onlinePath29;
+            if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
+            {
+                var onlineBmp29 = ModThumbnailsV161.LoadNoLock(onlinePath29);
+                if (onlineBmp29 != null)
+                {
+                    lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url] = onlineBmp29;
+                    SetThumbImageV1784(thumb, onlineBmp29);
+                    return true;
+                }
+            }
             BitmapSource cached;
             lock (RemoteThumbGateV1784)
             {
@@ -365,6 +377,7 @@ namespace SwitchAutoUpdater
                 }
                 catch { bmp = null; }
                 List<Border> targets;
+                if (bmp != null) ModThumbnailsV161.QueueStoreCachedOnlineThumbV17129(srcUrl, bmp);   // v1.7.129 marked online cache
                 lock (RemoteThumbGateV1784)
                 {
                     if (bmp != null) RemoteThumbCacheV1784[srcUrl] = bmp;
@@ -399,7 +412,7 @@ namespace SwitchAutoUpdater
             string modDir = slot != null ? slot.ModPath : ResolveLocalModDirForDetailsV170(row);
             string url = SourceUrlV1780(row);
             // v1.7.109: no-source non-fighter header shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, slot == null);
+            var thumb = ModThumbnailsV161.MakeBoxV17129(modDir ?? "", title, 96, 96, "★", "ModMenuThumbV1780", slot != null || activePage == AppPage.Smash, slot == null, url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129);
             thumb.MinHeight = 96;
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
@@ -1448,7 +1461,19 @@ namespace SwitchAutoUpdater
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
             string modDir = ResolveLocalModDirForDetailsV170(rr);
             // v1.7.109: no-source non-fighter card shows what it replaces.
-            var thumb = ModThumbnailsV161.MakeBoxV17109(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", entry != null ? entry.Smash : activePage == AppPage.Smash, true);   // v1.7.110: offline/replacement thumb until online source lands
+            var thumb = ModThumbnailsV161.MakeBoxV17129(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", entry != null ? entry.Smash : activePage == AppPage.Smash, true,
+                url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129);   // v1.7.129 marked cache first
+            // v1.7.129: a previously fetched online thumbnail applies
+            // instantly from disk -- no viewport wait, no internet.
+            if (url.Length > 0 && !Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal))
+            {
+                string onlinePath29;
+                if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
+                {
+                    var onlineBmp29 = ModThumbnailsV161.LoadNoLock(onlinePath29);
+                    if (onlineBmp29 != null) SetThumbImageV1784(thumb, onlineBmp29);
+                }
+            }
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary

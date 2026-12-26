@@ -723,10 +723,27 @@ namespace SwitchAutoUpdater
     // Loads images fully into memory (BitmapCacheOption.OnLoad) so files on the SD card are never locked.
     public static class ModThumbnailsV161
     {
+        static readonly Dictionary<string, BitmapSource> decodedCacheV17129 =
+            new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
         public static BitmapSource LoadNoLock(string path)
         {
             try
             {
+                // v1.7.129: decoded-bitmap memory cache -- full/compact
+                // gallery + menu share one decode per file version.
+                string memKey = null;
+                try
+                {
+                    var fi29 = new FileInfo(path);
+                    if (fi29.Exists) memKey = path.ToLowerInvariant() + "|" + fi29.Length + "|" + fi29.LastWriteTimeUtc.Ticks;
+                }
+                catch { }
+                if (memKey != null)
+                    lock (decodedCacheV17129)
+                    {
+                        BitmapSource hit29;
+                        if (decodedCacheV17129.TryGetValue(memKey, out hit29)) return hit29;
+                    }
                 byte[] bytes = File.ReadAllBytes(path);
                 using (var ms = new MemoryStream(bytes))
                 {
@@ -734,10 +751,231 @@ namespace SwitchAutoUpdater
                     if (dec.Frames.Count == 0) return null;
                     var f = dec.Frames[0];
                     f.Freeze();
+                    if (memKey != null)
+                        lock (decodedCacheV17129)
+                        {
+                            if (decodedCacheV17129.Count > 400) decodedCacheV17129.Clear();
+                            decodedCacheV17129[memKey] = f;
+                        }
                     return f;
                 }
             }
             catch { return null; }
+        }
+
+
+        // ---------- v1.7.129 (Eric): persistent marked thumbnail cache ----------
+        // Every finished gallery thumbnail is stored on disk marked by
+        // where it came from -- offline (mod folder preview/.bntx/ui art
+        // of a sourced mod), unsourced (same, but no source linked), or
+        // online (fetched from the source page). Future sessions check
+        // this cache FIRST, in the order that fits the mod's current
+        // state, instead of walking the mod folder / hitting the
+        // internet all over again. Local entries carry the source
+        // file's length+mtime fingerprint and are dropped when it
+        // changes; online entries expire after 30 days. When the SD
+        // card is away the cached picture still shows.
+        public const string ThumbKindOfflineV17129 = "offline";
+        public const string ThumbKindUnsourcedV17129 = "unsourced";
+        public const string ThumbKindOnlineV17129 = "online";
+        static readonly object thumbCacheGateV17129 = new object();
+        public static int ThumbCacheHitsForTestV17129;
+        public static int ThumbCacheStoresForTestV17129;
+
+        public static string ThumbCacheDirV17129()
+        {
+            string dir = Path.Combine(BntxDecoderV166.GetThumbCacheDir(), "gallery_v17129");
+            try { Directory.CreateDirectory(dir); } catch { }
+            return dir;
+        }
+
+        static string HashV17129(string raw)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw ?? ""));
+                var sb = new System.Text.StringBuilder(32);
+                for (int i = 0; i < 16; i++) sb.Append(h[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        public static string ModThumbKeyV17129(string modDir, string modName)
+        {
+            string dir = (modDir ?? "").Trim().TrimEnd('\\', '/').ToLowerInvariant();
+            string name = (modName ?? "").Trim().ToLowerInvariant();
+            return HashV17129("mod|" + dir + "|" + name);
+        }
+
+        public static string OnlineThumbKeyV17129(string url)
+        {
+            return HashV17129("url|" + (url ?? "").Trim().ToLowerInvariant());
+        }
+
+        public static string ThumbCachePathV17129(string kind, string key)
+        {
+            return Path.Combine(ThumbCacheDirV17129(), kind + "_" + key + ".png");
+        }
+
+        static string JsonEscV17129(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        static string SidecarFieldV17129(string json, string field)
+        {
+            var m = Regex.Match(json ?? "", "\"" + field + "\"\\s*:\\s*\"([^\"]*)\"");
+            return m.Success ? m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"") : "";
+        }
+
+        static bool CachedThumbValidV17129(string png, string kind, string modDir)
+        {
+            try
+            {
+                if (!File.Exists(png) || new FileInfo(png).Length == 0) return false;
+                string side = png + ".json";
+                string json = File.Exists(side) ? File.ReadAllText(side) : "";
+                if (kind == ThumbKindOnlineV17129)
+                {
+                    long ticks;
+                    if (long.TryParse(SidecarFieldV17129(json, "storedUtcTicks"), out ticks)
+                        && (DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalDays > 30)
+                        return false;
+                    return true;
+                }
+                string src = SidecarFieldV17129(json, "sourcePath");
+                if (src.Length == 0) return true;
+                if (File.Exists(src))
+                {
+                    var fi = new FileInfo(src);
+                    long len, mt;
+                    bool lenOk = !long.TryParse(SidecarFieldV17129(json, "sourceLength"), out len) || len == fi.Length;
+                    bool mtOk = !long.TryParse(SidecarFieldV17129(json, "sourceMtimeUtcTicks"), out mt) || mt == fi.LastWriteTimeUtc.Ticks;
+                    return lenOk && mtOk;
+                }
+                // Source file gone: if the mod folder itself is present
+                // the mod changed -- refind. If the whole folder is away
+                // (SD disconnected) keep serving the cached picture.
+                return string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir);
+            }
+            catch { return false; }
+        }
+
+        static void DropCachedThumbV17129(string png)
+        {
+            try { if (File.Exists(png)) File.Delete(png); } catch { }
+            try { if (File.Exists(png + ".json")) File.Delete(png + ".json"); } catch { }
+        }
+
+        // preferKind: unsourced -> unsourced,offline; online/offline
+        // (sourced) -> offline,online; "" -> offline,unsourced,online.
+        public static bool TryGetCachedThumbV17129(string modDir, string modName, string preferKind, out string path, out string kind)
+        {
+            path = ""; kind = "";
+            try
+            {
+                string key = ModThumbKeyV17129(modDir, modName);
+                string[] order = preferKind == ThumbKindUnsourcedV17129
+                    ? new[] { ThumbKindUnsourcedV17129, ThumbKindOfflineV17129 }
+                    : preferKind == ThumbKindOnlineV17129 || preferKind == ThumbKindOfflineV17129
+                    ? new[] { ThumbKindOfflineV17129, ThumbKindOnlineV17129 }
+                    : new[] { ThumbKindOfflineV17129, ThumbKindUnsourcedV17129, ThumbKindOnlineV17129 };
+                foreach (string k in order)
+                {
+                    string png = ThumbCachePathV17129(k, key);
+                    if (!File.Exists(png)) continue;
+                    if (!CachedThumbValidV17129(png, k, modDir)) { DropCachedThumbV17129(png); continue; }
+                    path = png; kind = k;
+                    System.Threading.Interlocked.Increment(ref ThumbCacheHitsForTestV17129);
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static bool TryGetCachedOnlineThumbV17129(string url, out string path)
+        {
+            path = "";
+            try
+            {
+                if (string.IsNullOrEmpty(url)) return false;
+                string png = ThumbCachePathV17129(ThumbKindOnlineV17129, OnlineThumbKeyV17129(url));
+                if (!File.Exists(png)) return false;
+                if (!CachedThumbValidV17129(png, ThumbKindOnlineV17129, "")) { DropCachedThumbV17129(png); return false; }
+                path = png;
+                System.Threading.Interlocked.Increment(ref ThumbCacheHitsForTestV17129);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static void StoreCachedThumbV17129(string modDir, string modName, string kind, string sourcePath, BitmapSource bmp, string sourceUrl)
+        {
+            StoreCachedThumbByKeyV17129(ModThumbKeyV17129(modDir, modName), kind, modDir, modName, sourcePath, bmp, sourceUrl);
+        }
+
+        public static void StoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
+        {
+            if (string.IsNullOrEmpty(url) || bmp == null) return;
+            StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url);
+        }
+
+        static void StoreCachedThumbByKeyV17129(string key, string kind, string modDir, string modName, string sourcePath, BitmapSource bmp, string sourceUrl)
+        {
+            try
+            {
+                if (bmp == null || string.IsNullOrEmpty(kind)) return;
+                string png = ThumbCachePathV17129(kind, key);
+                lock (thumbCacheGateV17129)
+                {
+                    if (File.Exists(png) && CachedThumbValidV17129(png, kind, modDir)) return;
+                    BitmapSource img = bmp;
+                    int maxDim = Math.Max(bmp.PixelWidth, bmp.PixelHeight);
+                    if (maxDim > 512)
+                    {
+                        double scale = 512.0 / maxDim;
+                        img = new TransformedBitmap(bmp, new ScaleTransform(scale, scale));
+                    }
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(img));
+                    string tmp = png + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    using (var fs = File.Create(tmp)) enc.Save(fs);
+                    if (File.Exists(png)) File.Delete(png);
+                    File.Move(tmp, png);
+                    long len = 0, mt = 0;
+                    if (!string.IsNullOrEmpty(sourcePath) && File.Exists(sourcePath))
+                    {
+                        var fi = new FileInfo(sourcePath);
+                        len = fi.Length; mt = fi.LastWriteTimeUtc.Ticks;
+                    }
+                    string json = "{\"kind\":\"" + JsonEscV17129(kind)
+                        + "\",\"modName\":\"" + JsonEscV17129(modName)
+                        + "\",\"modDir\":\"" + JsonEscV17129(modDir)
+                        + "\",\"sourcePath\":\"" + JsonEscV17129(sourcePath)
+                        + "\",\"sourceLength\":\"" + len
+                        + "\",\"sourceMtimeUtcTicks\":\"" + mt
+                        + "\",\"sourceUrl\":\"" + JsonEscV17129(sourceUrl)
+                        + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\"}";
+                    File.WriteAllText(png + ".json", json, new System.Text.UTF8Encoding(false));
+                    System.Threading.Interlocked.Increment(ref ThumbCacheStoresForTestV17129);
+                }
+            }
+            catch { }
+        }
+
+        // Store off the UI thread so panel building never waits on PNG
+        // encoding; bitmaps handed here are frozen.
+        public static void QueueStoreCachedThumbV17129(string modDir, string modName, string kind, string sourcePath, BitmapSource bmp, string sourceUrl)
+        {
+            if (bmp == null) return;
+            Task.Run(() => StoreCachedThumbV17129(modDir, modName, kind, sourcePath, bmp, sourceUrl));
+        }
+
+        public static void QueueStoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
+        {
+            if (bmp == null || string.IsNullOrEmpty(url)) return;
+            Task.Run(() => StoreCachedOnlineThumbV17129(url, bmp));
         }
 
         static bool IsImageExt(string p)
@@ -1408,7 +1646,15 @@ namespace SwitchAutoUpdater
         // source picture over the generic placeholder as before.
         public static Border MakeBoxV17109(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder);
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, "");
+        }
+
+        // v1.7.129: sourceKind = unsourced / offline(sourced) / "" unknown,
+        // so the persistent cache is checked in the right order and new
+        // thumbnails are stored marked with where they came from.
+        public static Border MakeBoxV17129(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind)
+        {
+            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, sourceKind ?? "");
         }
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder)
@@ -1418,15 +1664,45 @@ namespace SwitchAutoUpdater
 
         static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder)
         {
+            return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, smashPlaceholder, replacementPlaceholder, "");
+        }
+
+        static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind)
+        {
             // v1.7.122 (Eric): for no-source non-fighter/non-stage mods,
             // the mod's own ui/ artwork (arena bg etc.) is the thumbnail,
             // ahead of any incidental chara/stage file Resolve() finds and
             // ahead of the labeled placeholder, which now only shows when
             // the mod ships no decodable ui/ image at all.
+            string path = "";
+            string cachedKind29 = "";
+            // v1.7.129: persistent marked cache first -- no mod-folder
+            // walk, no category detection, no internet when it hits.
+            if (string.IsNullOrEmpty(hintName)
+                && TryGetCachedThumbV17129(modDir, modName, sourceKind, out path, out cachedKind29))
+            {
+                BitmapSource cachedBmp29 = LoadNoLock(path);
+                if (cachedBmp29 != null)
+                {
+                    var cg29 = new Grid();
+                    cg29.Children.Add(new Image { Source = cachedBmp29, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    var cbox29 = new Border
+                    {
+                        Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
+                        Background = (Brush)new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0),
+                        BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x55)), BorderThickness = new Thickness(1),
+                        Child = cg29, Tag = tag + ":image", DataContext = cachedKind29,
+                        ToolTip = "Mod thumbnail (" + cachedKind29 + " cache)",
+                        Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+                    };
+                    cbox29.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+                    return cbox29;
+                }
+                path = "";
+            }
             string replaces = replacementPlaceholder && smashPlaceholder
                 && string.IsNullOrEmpty(hintName)
                 ? ReplacementCategoryCachedV17122(modDir, modName) : "";
-            string path = "";
             // v1.7.127 (Eric): stage/result/arena etc. too -- their main
             // subject is the high-res ui/ picture (stage_2 etc.). Even
             // unknown unsourced mods try ui/ before placeholder.
@@ -1435,6 +1711,12 @@ namespace SwitchAutoUpdater
             if (path.Length == 0)
                 path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
+            // v1.7.129: finished thumbnail -> persistent cache, marked
+            // offline (sourced) or unsourced, for future sessions.
+            if (bmp != null && string.IsNullOrEmpty(hintName))
+                QueueStoreCachedThumbV17129(modDir, modName,
+                    sourceKind == ThumbKindUnsourcedV17129 ? ThumbKindUnsourcedV17129 : ThumbKindOfflineV17129,
+                    path, bmp, "");
             // v1.7.109: labeled icon only when still no picture. A fighter
             // hint (Fighter Slots) never gets one (replaces stays "").
             if (bmp != null) replaces = "";
