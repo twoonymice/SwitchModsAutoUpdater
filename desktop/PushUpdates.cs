@@ -534,14 +534,59 @@ namespace SwitchAutoUpdater
                 cb.Checked += (s, e) => UpdateCount(); cb.Unchecked += (s, e) => UpdateCount();
                 checks.Add(cb);
                 var text = new StackPanel { Margin = new Thickness(0, 3, 0, 3) };
-                text.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold, Foreground = Fg });
+                // v1.7.35: name + open-in-browser icon + Details button, same as the main list.
+                var nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+                nameRow.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center });
+                var rowForItem = ownerV162 != null ? ownerV162.RowForPushItemV1735(it.Name) : null;
+                string browserUrl = rowForItem != null ? BrowserLinks.UrlFor(rowForItem) : (it.Repo.Length > 0 ? "https://github.com/" + it.Repo : "");
+                if (browserUrl.Length > 0)
+                {
+                    var linkBtn = new Button { Content = "↗", Width = 22, Height = 20, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(0), FontSize = 12, ToolTip = "Open in browser: " + browserUrl, Cursor = System.Windows.Input.Cursors.Hand, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)), VerticalAlignment = VerticalAlignment.Center };
+                    string urlCap = browserUrl;
+                    linkBtn.Click += (s2, e2) => BrowserLinks.Open(urlCap);
+                    nameRow.Children.Add(linkBtn);
+                }
+                if (rowForItem != null)
+                {
+                    var detailsBtn = new Button { Content = "Details", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(7, 0, 7, 0), Height = 20, MinWidth = 48, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand, Background = Panel2, BorderThickness = new Thickness(0), Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, ToolTip = "View details, same as the Details button in the mod list" };
+                    var rrCap = rowForItem;
+                    detailsBtn.Click += (s2, e2) => { if (ownerV162 != null) ownerV162.OpenDetailsForRowV1735(rrCap); };
+                    nameRow.Children.Add(detailsBtn);
+                }
+                text.Children.Add(nameRow);
                 string ver = (it.Installed.Length > 0 ? it.Installed : "?") + "  →  " + (it.Latest.Length > 0 ? it.Latest : "?");
                 var meta = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap };
                 meta.Inlines.Add(new System.Windows.Documents.Run(ver + "    ·    " + (it.Category.Length > 0 ? it.Category : "Other")));
                 if (it.NeedsReboot) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    needs a Switch reboot afterwards") { Foreground = Amber });
                 if (it.Manual) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    no public auto-download (manual step)") { Foreground = Amber });
                 if (it.Asset.Length > 0 && it.TargetPath.Length > 0) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    " + it.Asset + " → sd:/" + it.TargetPath));
+                if (it.UpdateType.Length > 0) meta.Inlines.Add(new System.Windows.Documents.Run("    ·    " + it.UpdateType));
                 text.Children.Add(meta);
+                // v1.7.35: previous versions (local backups now, online releases fetched async).
+                var prevText = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+                var localPrev = RevertEngineV1727.LocalFor(it.Name).Select(b => b.FromVersion).Where(v => v.Length > 0).Distinct().ToList();
+                prevText.Text = localPrev.Count > 0 ? "Previous versions (backed up): " + string.Join(", ", localPrev.ToArray()) : "";
+                text.Children.Add(prevText);
+                if (it.Repo.Length > 0)
+                {
+                    var itCap2 = it; var prevCap = prevText;
+                    var th = new Thread(() =>
+                    {
+                        try
+                        {
+                            var tags = RevertEngineV1727.FetchReleaseTags(itCap2.Repo);
+                            var show = RevertEngineV1727.OnlineToShow(tags, itCap2.Installed, RevertEngineV1727.LocalFor(itCap2.Name)).Where(v => v.TrimStart('v', 'V') != (itCap2.Latest ?? "").TrimStart('v', 'V')).ToList();
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (show.Count == 0) return;
+                                string online = "Previous releases online: " + string.Join(", ", show.Take(6).ToArray());
+                                prevCap.Text = prevCap.Text.Length > 0 ? prevCap.Text + "    ·    " + online : online;
+                            }));
+                        }
+                        catch { }
+                    });
+                    th.IsBackground = true; th.Start();
+                }
                 var rowStatus = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
                 rowStatusV1719.Add(rowStatus);
                 var manualBtn = new Button { Content = "View manual step", Visibility = Visibility.Collapsed, Margin = new Thickness(10, 2, 0, 2), Padding = new Thickness(10, 3, 10, 3), Foreground = Fg, Background = Panel2, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Cursor = System.Windows.Input.Cursors.Hand };

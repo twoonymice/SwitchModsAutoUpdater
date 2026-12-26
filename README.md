@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.35
+
+- Push Updates rows now have the open-in-browser icon and Details button (same as the mod list), update type, and previous versions (local backups + online releases).
+
 ## What's new in v1.7.34
 
 - Startup width nudge now holds for 5 seconds before restoring, giving the list layout time to settle.
