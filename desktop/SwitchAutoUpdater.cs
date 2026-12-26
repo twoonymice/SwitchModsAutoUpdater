@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.80.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.80.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.81.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.81.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1780.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1781.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.80";
+        public const string AppVersion = "1.7.81";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1443,7 +1443,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l)); };   // v1.7.73: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info)); StartAppUpdateInactivityCheckV1781();; };   // v1.7.73: popup if app update available
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
@@ -1501,7 +1501,7 @@ namespace SwitchAutoUpdater
             foreach (var r in smashRows) if (r.Component == name) return r;
             return null;
         }
-        // v1.7.80: every Details button must visibly do something. Details windows are
+        // v1.7.81: every Details button must visibly do something. Details windows are
         // owned by the window the button lives in (Push/kit/Popular dialog), shown
         // modeless and activated — previously they were owned by the main window and
         // could open BEHIND the Push dialog, looking like nothing happened.
@@ -1818,7 +1818,7 @@ namespace SwitchAutoUpdater
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             hs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 16, 0) };   // v1.7.80: title/icon/switcher/How to Connect aligned with connection status row
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 16, 0) };   // v1.7.81: title/icon/switcher/How to Connect aligned with connection status row
             titleText = MakeText("Switch Mods Auto-Updater", 18, Fg, FontWeights.Bold);
             titleRow.Children.Add(BuildTitleIconV1429(activePage == AppPage.Smash));   // v1.4.29: larger page icon left of the title
             titleRow.Children.Add(titleText);
@@ -1844,7 +1844,7 @@ namespace SwitchAutoUpdater
             titleRow.Children.Add(howToConnectBtn);
             // v1.2.3: big "Push Updates to Switch" button directly under the title, with the smaller
             // "Offline Push" button beside it (moved up from the Live Log bar).
-            var leftCol = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 16, 0) };   // v1.7.80: top-aligned with bullet connection status (was Center, sat lower than right column)
+            var leftCol = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 16, 0) };   // v1.7.81: top-aligned with bullet connection status (was Center, sat lower than right column)
             headerLeftColV1779 = leftCol;
             titleRow.Margin = new Thickness(0);
             leftCol.Children.Add(titleRow);
@@ -2088,7 +2088,7 @@ namespace SwitchAutoUpdater
             starterEssentialsBtn = starterBtn;
             bar.Children.Add(starterBtn);
             bar.Children.Add(MakeButton("Backups…", false, (s, e) => OpenBackups()));
-            AddRcmDongleButtonV1742(bar);   // v1.7.42 utility bar; v1.7.80 Fix SD Archive Bits only in SD Card Options
+            AddRcmDongleButtonV1742(bar);   // v1.7.42 utility bar; v1.7.81 Fix SD Archive Bits only in SD Card Options
             AddToolsMenuV1514(bar);   // v1.5.14: Tools menu (crash logs, fighter slots, loadouts, SD storage, SD health, RCM dongle)
             var openAppFolderBtn = MakeButton("Open App Folder", false, (s, e) =>
             {
@@ -2235,7 +2235,7 @@ namespace SwitchAutoUpdater
                 if (b == null || !(b.Tag is string) || (string)b.Tag != "ModDetails") return;
                 e2.Handled = true;
                 var rr = b.DataContext as ComponentRow;
-                OpenDetailsForRowV1735(rr, false, this);   // v1.7.80: never silent, even if row is null
+                OpenDetailsForRowV1735(rr, false, this);   // v1.7.81: never silent, even if row is null
             }));
             var rowStyle = new Style(typeof(DataGridRow));
             rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, Fg));
@@ -2249,7 +2249,7 @@ namespace SwitchAutoUpdater
             rowHoverTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, FrozenBrush(150, 140, 200, 255)));
             rowStyle.Triggers.Add(rowHoverTrigger);
             rowStyle.Triggers.Add(rowSelTrigger);
-            // v1.7.80: disabled mods grey out in list view (opacity only — buttons remain clickable).
+            // v1.7.81: disabled mods grey out in list view (opacity only — buttons remain clickable).
             var rowDisabledTrigger = new DataTrigger { Binding = new System.Windows.Data.Binding("IsDisabledState"), Value = true };
             rowDisabledTrigger.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55));
             rowStyle.Triggers.Add(rowDisabledTrigger);
@@ -2339,7 +2339,7 @@ namespace SwitchAutoUpdater
             root.Children.Add(sb12);
             SetCompactMode(LoadCompactPref(), false);
             tableHostV1780 = WrapTableWithDisconnectedOverlayV152(grid);
-            var listHostV1780 = new Grid();   // v1.7.80: single DockPanel fill child for table + gallery
+            var listHostV1780 = new Grid();   // v1.7.81: single DockPanel fill child for table + gallery
             listHostV1780.Children.Add(tableHostV1780);
             listHostV1780.Children.Add(BuildGalleryHostV1780());
             root.Children.Add(listHostV1780);
@@ -2847,6 +2847,83 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v1.7.81: ONE refresh path for app-version status. Utilities
+        // Check for Updates (RemoteSources), Update App / Check Again
+        // (SelfUpdateDialog), startup popup check, and the inactivity
+        // check all land here so badge + button never go stale.
+        public void ApplyAppReleaseInfoV1781(AppReleaseInfo info)
+        {
+            if (info == null) return;
+            var rr = new RemoteSources.Result();
+            if (!string.IsNullOrEmpty(info.Error))
+            {
+                rr.AppText = "App version: v" + RemoteSources.AppVersion + " (update check failed)";
+            }
+            else if (info.UpdateAvailable)
+            {
+                rr.AppUpdateAvailable = true; rr.AppUpdateKnown = true;
+                rr.AppText = "App version: v" + RemoteSources.AppVersion + " (update " + info.LatestTag + " available)";
+            }
+            else
+            {
+                rr.AppUpdateKnown = true;
+                rr.AppText = "App version: v" + RemoteSources.AppVersion + " (up to date)";
+            }
+            ApplyAppUpdateResultV1773(rr);
+        }
+        public void ApplyAppReleaseInfoForTestV1781(AppReleaseInfo info) { ApplyAppReleaseInfoV1781(info); }
+
+        // v1.7.81: automatic silent app-update check after 30 minutes of
+        // inactivity (did not exist before; only startup + manual checks).
+        public static readonly TimeSpan AppUpdateInactivityIntervalV1781 = TimeSpan.FromMinutes(30);
+        DateTime lastInteractionV1781 = DateTime.UtcNow;
+        bool appUpdateIdleCheckRunningV1781 = false;
+        System.Windows.Threading.DispatcherTimer appUpdateIdleTimerV1781;
+        public static bool ShouldIdleCheckV1781(DateTime lastInteractionUtc, DateTime nowUtc, bool busy, bool alreadyRunning)
+        {
+            return !busy && !alreadyRunning && (nowUtc - lastInteractionUtc) >= AppUpdateInactivityIntervalV1781;
+        }
+        void StartAppUpdateInactivityCheckV1781()
+        {
+            if (isTestMode || Program.SelfTestRunV1422 || appUpdateIdleTimerV1781 != null) return;
+            lastInteractionV1781 = DateTime.UtcNow;
+            PreviewMouseDown += (s, e) => lastInteractionV1781 = DateTime.UtcNow;
+            PreviewKeyDown += (s, e) => lastInteractionV1781 = DateTime.UtcNow;
+            MouseMove += (s, e) => lastInteractionV1781 = DateTime.UtcNow;
+            Activated += (s, e) => lastInteractionV1781 = DateTime.UtcNow;
+            appUpdateIdleTimerV1781 = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+            appUpdateIdleTimerV1781.Tick += (s, e) =>
+            {
+                if (!ShouldIdleCheckV1781(lastInteractionV1781, DateTime.UtcNow, busy, appUpdateIdleCheckRunningV1781)) return;
+                appUpdateIdleCheckRunningV1781 = true;
+                lastInteractionV1781 = DateTime.UtcNow;   // next check after another 30 idle minutes
+                System.Threading.Tasks.Task.Factory.StartNew(() =>
+                {
+                    AppReleaseInfo info = null;
+                    try { info = SelfUpdater.CheckLatest(); } catch { }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        appUpdateIdleCheckRunningV1781 = false;
+                        if (info == null) return;
+                        ApplyAppReleaseInfoV1781(info);
+                        // Popup per existing rules (dismissed tag respected).
+                        try
+                        {
+                            string dismissed = "";
+                            try { dismissed = AppSettings.Load().DismissedAppUpdateTag ?? ""; } catch { }
+                            if (AppUpdatePopupV1757.ShouldShow(info.LatestTag, dismissed, info.UpdateAvailable) && string.IsNullOrEmpty(info.Error))
+                            {
+                                AppendLog("App update available: " + info.LatestTag + " (installed v" + RemoteSources.AppVersion + ").");
+                                new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show();
+                            }
+                        }
+                        catch { }
+                    }));
+                });
+            };
+            appUpdateIdleTimerV1781.Start();
+        }
+
         // v1.4.23: Start the offline-first scan immediately without waiting on RemoteSources; run RemoteSources in parallel.
         void RunCheckWithRemoteSources(string label, string args, bool publish)
         {
@@ -2990,7 +3067,7 @@ namespace SwitchAutoUpdater
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
                     ReconcileConnectedUiAfterScanV167(kindRef);   // v1.6.7: SD/FTP found by the scan => leave the disconnected state even if the monitor had marked Offline
-                    // v1.7.80: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
+                    // v1.7.81: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
                     // "Not detected" while disconnected, so applying cv before leaving that
                     // state (the old order) left FW/SSBU stuck on Not detected with SD connected.
                     if (cvRef != null) UpdateVersionBadges(cvRef);
@@ -3524,7 +3601,7 @@ namespace SwitchAutoUpdater
 
         void OpenSelfUpdateDialog()
         {
-            var dlg = new SelfUpdateDialog(this, l => AppendLog(l));
+            var dlg = new SelfUpdateDialog(this, l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info));   // v1.7.81
             ShowModelessV1736(dlg);
         }
 
@@ -4587,7 +4664,7 @@ namespace SwitchAutoUpdater
                 catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    // v1.7.80: opening the SD/FTP source proves a connection; leave the
+                    // v1.7.81: opening the SD/FTP source proves a connection; leave the
                     // disconnected state before applying badges or they stay "Not detected".
                     if (sourceOpened) ReconcileConnectedUiAfterScanV167(kind);
                     if (cv != null) UpdateVersionBadges(cv);

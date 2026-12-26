@@ -32,7 +32,7 @@ namespace SwitchAutoUpdater
             return !string.Equals(latest, NormalizeTag(dismissedTag), StringComparison.OrdinalIgnoreCase);
         }
 
-        public static void StartStartupCheck(Window owner, Action openSelfUpdate, Action<string> log)
+        public static void StartStartupCheck(Window owner, Action openSelfUpdate, Action<string> log, Action<AppReleaseInfo> onChecked = null)
         {
             if (started || owner == null) return;
             started = true;
@@ -42,6 +42,7 @@ namespace SwitchAutoUpdater
                 {
                     Thread.Sleep(3000);   // let startup/scan get going first; still off the UI thread
                     var info = SelfUpdater.CheckLatest();
+                    if (onChecked != null && info != null) { try { owner.Dispatcher.BeginInvoke(new Action(() => { try { onChecked(info); } catch { } })); } catch { } }   // v1.7.81: refresh badge/button
                     if (info == null || !string.IsNullOrEmpty(info.Error)) return;
                     string dismissed = "";
                     try { dismissed = AppSettings.Load().DismissedAppUpdateTag ?? ""; } catch { }

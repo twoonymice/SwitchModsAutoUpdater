@@ -313,13 +313,15 @@ namespace SwitchAutoUpdater
         static readonly Brush Red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
 
         readonly Action<string> log;
+        readonly Action<AppReleaseInfo> onCheckedV1781;   // v1.7.81: refresh header badge/button too
         TextBlock statusText, detailText;
         Button actionBtn, closeBtn, checkAgainBtn;   // v1.7.54
         AppReleaseInfo releaseInfo;
 
-        public SelfUpdateDialog(Window owner, Action<string> log)
+        public SelfUpdateDialog(Window owner, Action<string> log, Action<AppReleaseInfo> onChecked = null)
         {
             this.log = log;
+            this.onCheckedV1781 = onChecked;
             Title = "Update Switch Mods Auto-Updater";
             Width = 540; SizeToContent = SizeToContent.Height;
             Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; UiThemeV1423.ApplyToWindow(this);
@@ -384,6 +386,7 @@ namespace SwitchAutoUpdater
                 {
                     if (checkAgainBtn != null) checkAgainBtn.IsEnabled = true;   // v1.7.54
                     releaseInfo = info;
+                    if (onCheckedV1781 != null) { try { onCheckedV1781(info); } catch { } }   // v1.7.81: Update App / Check Again refresh header status
                     if (!string.IsNullOrEmpty(info.Error))
                     {
                         statusText.Text = "Could not check for updates: " + info.Error;

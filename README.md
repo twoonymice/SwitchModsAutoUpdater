@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.81
+
+- App-version status now refreshes from every check: Update App / Check Again and the startup check update the header badge and Update App button just like Utilities → Check for Updates (previously only the dialog itself updated).
+- New automatic silent app-update check after 30 minutes of inactivity (timer resets on mouse/keyboard use; popup still respects "Don't show for this version").
+
 ## What's new in v1.7.80
 
 - **Fighter Slots**: Enable/Disable and **Swap…** swapped places, and each mod card gets a **☰** button (top-right) opening a mod menu with fetched details, a gallery when a source is linked (or **Link a Source** when none is), and all the main-list actions (Update, Uninstall, Revert, Link/Change Source, etc.).
