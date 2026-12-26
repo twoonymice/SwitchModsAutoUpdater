@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.90.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.90.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.91.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.91.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1791" || args[0] == "--selftest-v1791" || args[0] == "--test-v1790" || args[0] == "--selftest-v1790" || args[0] == "--test-v1789" || args[0] == "--selftest-v1789" || args[0] == "--test-v1788" || args[0] == "--selftest-v1788" || args[0] == "--test-v1787" || args[0] == "--selftest-v1787" || args[0] == "--test-v1786" || args[0] == "--selftest-v1786" || args[0] == "--test-v1785" || args[0] == "--selftest-v1785" || args[0] == "--test-v1784" || args[0] == "--selftest-v1784" || args[0] == "--test-v1783" || args[0] == "--selftest-v1783" || args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1790.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1791.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.90";
+        public const string AppVersion = "1.7.91";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1852,7 +1852,7 @@ namespace SwitchAutoUpdater
             // v1.7.83: Eric: title/icon (both pages)/page switcher/How to Connect up a little
             // more. RenderTransform (not negative margin) so only the title row moves — the
             // push row below and header height are unchanged.
-            titleRow.RenderTransform = new TranslateTransform(0, -2);   // v1.7.90: -5 was slightly too high (Eric), eased to -2
+            titleRow.RenderTransform = new TranslateTransform(0, -2);   // v1.7.91: -5 was slightly too high (Eric), eased to -2
             leftCol.Children.Add(titleRow);
             var pushRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };   // v1.7.52 compact header
             pushBtn = MakeButton("Push Updates to Switch", true, (s, e) => OnPrimaryCtaClick());
@@ -2924,24 +2924,59 @@ namespace SwitchAutoUpdater
                     return;
                 }
                 timer.Stop();
-                AppendLog("Auto-update on start: downloading " + info.DownloadUrl + (info.UsesExeFallback ? " (standalone exe fallback)" : "") + " …");
+                var target1791 = info;
                 System.Threading.Tasks.Task.Factory.StartNew(() =>
                 {
-                    string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sua_app_update_" + Guid.NewGuid().ToString("N"));
-                    string stagedExe, stagedCat, err;
-                    bool ok = false;
-                    try { ok = SelfUpdater.StageRelease(info, tempDir, out stagedExe, out stagedCat, out err); }
-                    catch (Exception ex) { stagedExe = ""; stagedCat = ""; err = ex.Message; }
+                    string tempDir = ""; string stagedExe = "", stagedCat = "", err = ""; bool ok = false;
+                    // v1.7.91: fresh no-cache re-check right before staging
+                    // (after any busy wait) and again after download; if a
+                    // newer release appeared, re-target and stage that
+                    // instead — one restart, straight to latest. Cap loops.
+                    for (int attempt1791 = 0; attempt1791 < 3; attempt1791++)
+                    {
+                        try
+                        {
+                            var fresh1791 = SelfUpdater.CheckLatest();
+                            var best1791 = SelfUpdater.FreshestV1791(target1791, fresh1791);
+                            if (!object.ReferenceEquals(best1791, target1791))
+                            {
+                                AppendLog("Auto-update on start: newer release " + best1791.LatestTag + " found on fresh re-check (was " + target1791.LatestTag + "); installing latest directly.");
+                                target1791 = best1791;
+                                Dispatcher.BeginInvoke(new Action(() => ApplyAppReleaseInfoV1781(target1791)));
+                            }
+                        }
+                        catch { }
+                        AppendLog("Auto-update on start: downloading " + target1791.DownloadUrl + (target1791.UsesExeFallback ? " (standalone exe fallback)" : "") + " …");
+                        tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sua_app_update_" + Guid.NewGuid().ToString("N"));
+                        ok = false;
+                        try { ok = SelfUpdater.StageRelease(target1791, tempDir, out stagedExe, out stagedCat, out err); }
+                        catch (Exception ex) { stagedExe = ""; stagedCat = ""; err = ex.Message; }
+                        if (!ok) break;
+                        bool superseded1791 = false;
+                        try
+                        {
+                            var after1791 = SelfUpdater.CheckLatest();
+                            var bestAfter1791 = SelfUpdater.FreshestV1791(target1791, after1791);
+                            if (!object.ReferenceEquals(bestAfter1791, target1791))
+                            {
+                                AppendLog("Auto-update on start: " + bestAfter1791.LatestTag + " published during download of " + target1791.LatestTag + "; discarding intermediate and installing latest instead.");
+                                target1791 = bestAfter1791; superseded1791 = true;
+                            }
+                        }
+                        catch { }
+                        if (!superseded1791) break;
+                    }
+                    var finalInfo1791 = target1791;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         if (!ok)
                         {
                             autoUpdateOnStartRunningV1782 = false;
                             AppendLog("Auto-update on start failed: " + err + " Showing update popup instead.");
-                            try { new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
+                            try { new AppUpdateAvailableDialogV1757(this, finalInfo1791.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
                             return;
                         }
-                        AppendLog("Auto-update on start: downloaded " + info.LatestTag + "; swapping executable and relaunching…");
+                        AppendLog("Auto-update on start: downloaded " + finalInfo1791.LatestTag + "; swapping executable and relaunching…");
                         SelfUpdater.LaunchSwapAndExit(stagedExe, stagedCat, tempDir);
                     }));
                 });

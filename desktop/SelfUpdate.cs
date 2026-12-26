@@ -76,6 +76,18 @@ namespace SwitchAutoUpdater
             return info;
         }
 
+        // v1.7.91: one-restart auto-update. The startup check result can be
+        // minutes old by staging time (busy wait); a release published in
+        // between must win so we never install an intermediate version and
+        // restart again. Pure: fresh only when valid + strictly newer.
+        public static AppReleaseInfo FreshestV1791(AppReleaseInfo current, AppReleaseInfo fresh)
+        {
+            if (current == null) return fresh;
+            if (fresh == null || !string.IsNullOrEmpty(fresh.Error) || !fresh.UpdateAvailable || !fresh.HasInstallPackage) return current;
+            var cmp = ReleaseChecker.Compare(fresh.LatestTag, current.LatestTag);
+            return cmp != null && cmp.Value > 0 ? fresh : current;
+        }
+
         // v1.6.1: pick the share zip (preferred) and the standalone exe (fallback) from a release's asset URLs.
         public static void ResolveAssets(AppReleaseInfo info, IEnumerable<string> assets)
         {
