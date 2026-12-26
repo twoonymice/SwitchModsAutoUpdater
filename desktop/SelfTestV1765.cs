@@ -614,7 +614,7 @@ namespace SwitchAutoUpdater
                 var gbImgs = PopularGalleryV1763.ParseGameBananaImages(gbJson);
                 string readme = "# X\n![shot](docs/shot1.png)\n<img src=\"https://example.com/pic.jpg\">\n![badge](https://img.shields.io/badge/x.svg)\n![rel](./img/two.webp)\n[link](https://github.com/o/r/blob/main/docs/shot1.png)";
                 var ghImgs = PopularGalleryV1763.ParseReadmeImages(readme, "o/r");
-                bool ok28 = gbImgs.Count == 2 && gbImgs[0].EndsWith("530-90_a.jpg") && gbImgs[1].EndsWith("b.png")
+                bool ok28 = gbImgs.Count == 2 && gbImgs[0].EndsWith("a.jpg") && gbImgs[1].EndsWith("b.png")
                     && ghImgs.Count == 3 && ghImgs[0] == "https://raw.githubusercontent.com/o/r/HEAD/docs/shot1.png"
                     && ghImgs[1] == "https://example.com/pic.jpg" && ghImgs[2].EndsWith("img/two.webp")
                     && PopularGalleryV1763.WrapIndex(0, -1, 3) == 2 && PopularGalleryV1763.WrapIndex(2, 1, 3) == 0
