@@ -313,6 +313,8 @@ namespace SwitchAutoUpdater
         bool galleryModeV1780;
         Border galleryToggleV1780;
         TextBlock galleryToggleTextV1780;
+        System.Windows.Controls.Primitives.UniformGrid galleryIconV1782;   // v1.7.82: true 4-squares icon
+        public FrameworkElement GalleryIconForTestV1782 { get { return galleryIconV1782; } }
         ScrollViewer galleryHostV1780;
         WrapPanel galleryPanelV1780;
         UIElement tableHostV1780;
@@ -322,12 +324,29 @@ namespace SwitchAutoUpdater
         {
             galleryToggleTextV1780 = new TextBlock
             {
-                Text = "▦ Gallery", FontSize = 12, FontWeight = FontWeights.SemiBold,
-                Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Tag = "GalleryToggleTextV1780"
+                Text = "Gallery", FontSize = 12, FontWeight = FontWeights.SemiBold,
+                Foreground = Fg, VerticalAlignment = VerticalAlignment.Center, Tag = "GalleryToggleTextV1780",
+                Margin = new Thickness(6, 0, 0, 0)
             };
+            // v1.7.82: true 4-squares icon — 2x2 grid of drawn squares
+            // (the old ▦ glyph was not four squares).
+            galleryIconV1782 = new System.Windows.Controls.Primitives.UniformGrid
+            {
+                Rows = 2, Columns = 2, Width = 14, Height = 14,
+                VerticalAlignment = VerticalAlignment.Center, Tag = "GalleryIconV1782"
+            };
+            for (int i = 0; i < 4; i++)
+                galleryIconV1782.Children.Add(new System.Windows.Shapes.Rectangle
+                {
+                    Width = 6, Height = 6, RadiusX = 1, RadiusY = 1, Fill = Fg,
+                    Margin = new Thickness(i % 2 == 0 ? 0 : 2, i < 2 ? 0 : 2, 0, 0)
+                });
+            var toggleRowV1782 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            toggleRowV1782.Children.Add(galleryIconV1782);
+            toggleRowV1782.Children.Add(galleryToggleTextV1780);
             galleryToggleV1780 = new Border
             {
-                Child = galleryToggleTextV1780, CornerRadius = new CornerRadius(12),
+                Child = toggleRowV1782, CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(11, 3, 11, 3), Margin = new Thickness(8, 0, 0, 0),
                 Background = Panel2, Cursor = Cursors.Hand, Tag = "GalleryToggleV1780",
                 ToolTip = "Gallery view: medium panels with thumbnails and short descriptions instead of the table."
@@ -355,7 +374,13 @@ namespace SwitchAutoUpdater
             {
                 galleryToggleV1780.Background = on ? Accent : Panel2;
                 galleryToggleTextV1780.Foreground = on ? Brushes.White : Fg;
-                galleryToggleTextV1780.Text = on ? "▦ Gallery ✓" : "▦ Gallery";
+                galleryToggleTextV1780.Text = on ? "Gallery ✓" : "Gallery";   // v1.7.82: checkmark when on
+                if (galleryIconV1782 != null)
+                    foreach (var sq in galleryIconV1782.Children)
+                    {
+                        var rect = sq as System.Windows.Shapes.Rectangle;
+                        if (rect != null) rect.Fill = on ? Brushes.White : Fg;
+                    }
             }
             if (tableHostV1780 != null) tableHostV1780.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
             if (galleryHostV1780 != null) galleryHostV1780.Visibility = on ? Visibility.Visible : Visibility.Collapsed;

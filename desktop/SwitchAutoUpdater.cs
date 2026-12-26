@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.81.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.81.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.82.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.82.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
+            if (args.Length >= 2 && (args[0] == "--test-v1782" || args[0] == "--selftest-v1782" || args[0] == "--test-v1781" || args[0] == "--selftest-v1781" || args[0] == "--test-v1780" || args[0] == "--selftest-v1780" || args[0] == "--test-v1779" || args[0] == "--selftest-v1779"
                 || args[0] == "--test-v1778" || args[0] == "--selftest-v1778"
                 || args[0] == "--test-v1777" || args[0] == "--selftest-v1777"
                 || args[0] == "--test-v1776" || args[0] == "--selftest-v1776"
@@ -310,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v1.7.52: the latest suite supersedes v172-v174; all flags run it
                 // so the automatic build workflow keeps working unchanged.
-                return SelfTestV1781.Run(Path.GetFullPath(args[1]));
+                return SelfTestV1782.Run(Path.GetFullPath(args[1]));
             }
             if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
             {
@@ -919,7 +919,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.81";
+        public const string AppVersion = "1.7.82";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1303,6 +1303,8 @@ namespace SwitchAutoUpdater
         public WrapPanel InfoWrapForTestV1766 { get { return infoWrapV1766; } }
         public TextBlock HbTextForTestV1766 { get { return hbText; } }
         public Button AppUpdateButtonForTestV1766 { get { return appUpdateBtn; } }
+        CheckBox autoUpdateOnStartChkV1782;   // v1.7.82
+        public CheckBox AutoUpdateOnStartCheckForTestV1782 { get { return autoUpdateOnStartChkV1782; } }
         public TextBlock AppVersionBadgeForTestV1773 { get { return appUpdateText; } }
         public void ApplyAppUpdateResultForTestV1773(RemoteSources.Result rr) { ApplyAppUpdateResultV1773(rr); }
         public TextBlock CheckedTextForTestV1752 { get { return checkedText; } }
@@ -1443,7 +1445,7 @@ namespace SwitchAutoUpdater
             hbTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             Loaded += (s, e) => RefreshVersionsAsync();
-            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info)); StartAppUpdateInactivityCheckV1781();; };   // v1.7.73: popup if app update available
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info), info => TryAutoUpdateOnStartV1782(info));   // v1.7.82 StartAppUpdateInactivityCheckV1781();; };   // v1.7.73: popup if app update available
             // v1.2.1: keep the window inside the screen work area (small laptop displays).
             SourceInitialized += (s, e) =>
             {
@@ -1962,6 +1964,19 @@ namespace SwitchAutoUpdater
             scanText = MakeText("Last scanned: —", 11, Muted); scanText.Margin = new Thickness(0, 1, 8, 1); scanText.VerticalAlignment = VerticalAlignment.Center;
             scanText.TextWrapping = TextWrapping.Wrap; scanText.TextTrimming = TextTrimming.None; scanText.MaxWidth = double.PositiveInfinity;
             infoWrap.Children.Add(scanText); infoWrap.Children.Add(badgeBorders[2]); infoWrap.Children.Add(appUpdateBtn);   // v1.7.73: app version badge next to Update App
+            // v1.7.82: "Auto-update on start" tick box next to Update App.
+            // ON by default for everyone until unticked (ui_prefs.json).
+            autoUpdateOnStartChkV1782 = new CheckBox
+            {
+                Content = "Auto-update on start",
+                IsChecked = UiPrefsV166.AutoUpdateOnStartV1782,
+                FontSize = 11, Foreground = Fg,
+                Margin = new Thickness(8, 1, 0, 1), VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "When ticked (default), a newer app version found at startup is downloaded and installed automatically (the app swaps the exe and relaunches). Untick to get the update popup instead."
+            };
+            autoUpdateOnStartChkV1782.Checked += (s, e) => { UiPrefsV166.AutoUpdateOnStartV1782 = true; AppendLog("Auto-update on start: ON."); };
+            autoUpdateOnStartChkV1782.Unchecked += (s, e) => { UiPrefsV166.AutoUpdateOnStartV1782 = false; AppendLog("Auto-update on start: OFF (startup update popup instead)."); };
+            infoWrap.Children.Add(autoUpdateOnStartChkV1782);
             right.Children.Add(info);
             hs.Children.Add(right);
             var headerRightCol = BuildHeaderRightColumnV1432();   // v1.4.28 Support Me (Ko-fi) + v1.4.33 GitHub: MoonyTwice badge + v1.4.32 Discord: MoonySB badge
@@ -2872,6 +2887,64 @@ namespace SwitchAutoUpdater
             ApplyAppUpdateResultV1773(rr);
         }
         public void ApplyAppReleaseInfoForTestV1781(AppReleaseInfo info) { ApplyAppReleaseInfoV1781(info); }
+
+        // v1.7.82: auto-update on start (tick box next to Update App, ON by
+        // default). Pure decision for tests: install only when ticked, an
+        // update is available, a package exists, and the check did not error.
+        public static bool ShouldAutoUpdateV1782(bool prefOn, bool updateAvailable, bool hasPackage, string error)
+        {
+            return prefOn && updateAvailable && hasPackage && string.IsNullOrEmpty(error);
+        }
+        bool autoUpdateOnStartRunningV1782 = false;
+        // Returns true when auto-update takes over (popup suppressed). Waits
+        // out a busy state (startup scan / writes) instead of swapping the
+        // exe mid-operation; if still busy after ~5 minutes, or staging
+        // fails, falls back to the popup + log — never silent.
+        bool TryAutoUpdateOnStartV1782(AppReleaseInfo info)
+        {
+            if (info == null || !ShouldAutoUpdateV1782(UiPrefsV166.AutoUpdateOnStartV1782, info.UpdateAvailable, info.HasInstallPackage, info.Error)) return false;
+            if (autoUpdateOnStartRunningV1782) return true;
+            autoUpdateOnStartRunningV1782 = true;
+            AppendLog("Auto-update on start: " + info.LatestTag + " available (installed v" + RemoteSources.AppVersion + "); will download and install automatically.");
+            int waits = 0;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            timer.Tick += (s, e) =>
+            {
+                if (busy || MutatingBusyV1435)
+                {
+                    if (++waits < 60) return;   // ~5 minutes max
+                    timer.Stop();
+                    autoUpdateOnStartRunningV1782 = false;
+                    AppendLog("Auto-update on start: app still busy, not installing automatically; showing update popup instead.");
+                    try { new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
+                    return;
+                }
+                timer.Stop();
+                AppendLog("Auto-update on start: downloading " + info.DownloadUrl + (info.UsesExeFallback ? " (standalone exe fallback)" : "") + " …");
+                System.Threading.Tasks.Task.Factory.StartNew(() =>
+                {
+                    string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sua_app_update_" + Guid.NewGuid().ToString("N"));
+                    string stagedExe, stagedCat, err;
+                    bool ok = false;
+                    try { ok = SelfUpdater.StageRelease(info, tempDir, out stagedExe, out stagedCat, out err); }
+                    catch (Exception ex) { stagedExe = ""; stagedCat = ""; err = ex.Message; }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!ok)
+                        {
+                            autoUpdateOnStartRunningV1782 = false;
+                            AppendLog("Auto-update on start failed: " + err + " Showing update popup instead.");
+                            try { new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
+                            return;
+                        }
+                        AppendLog("Auto-update on start: downloaded " + info.LatestTag + "; swapping executable and relaunching…");
+                        SelfUpdater.LaunchSwapAndExit(stagedExe, stagedCat, tempDir);
+                    }));
+                });
+            };
+            timer.Start();
+            return true;
+        }
 
         // v1.7.81: automatic silent app-update check after 30 minutes of
         // inactivity (did not exist before; only startup + manual checks).

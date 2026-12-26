@@ -58,6 +58,14 @@ namespace SwitchAutoUpdater
             set { WriteBool("gallery_view", value); }
         }
 
+        // v1.7.82: auto-update on start; ON by default for everyone
+        // (including existing users) until they untick it next to Update App.
+        public static bool AutoUpdateOnStartV1782
+        {
+            get { return ReadBool("auto_update_on_start", true); }
+            set { WriteBool("auto_update_on_start", value); }
+        }
+
         public static bool AutoCheckAppUpdates
         {
             get { return ReadBool("auto_check_app_updates", true); }

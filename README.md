@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.82
+
+- **Auto-update on start** tick box next to **Update App**, **on by default** (including existing installs, until unticked; remembered in `ui_prefs.json`). When ticked, a newer app version found at startup downloads and installs automatically — waiting for any scan/write to finish first — then swaps the exe and relaunches, with no popup. If it can't install, it falls back to the update popup and logs why, never silently. Untick it to get the popup instead.
+- Gallery view toggle now uses a true **4-squares** icon (2×2 grid) instead of the ▦ glyph, with a checkmark when gallery view is on.
+
 ## What's new in v1.7.81
 
 - App-version status now refreshes from every check: Update App / Check Again and the startup check update the header badge and Update App button just like Utilities → Check for Updates (previously only the dialog itself updated).
