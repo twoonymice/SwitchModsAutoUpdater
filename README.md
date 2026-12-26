@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.79
+
+- Header top-left (title, icon, page switcher, How to Connect) moved up to align with the bullet connection status to their right.
+- Smash Ball glow (red/green) is 15% thicker; its inner edge still traces the ball.
+
 ## What's new in v1.7.78
 
 - Removed the duplicate **Fix SD Archive Bits** button from the utility toolbar; it remains in the **SD Card Options** menu under Eject.

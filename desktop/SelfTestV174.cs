@@ -63,11 +63,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.78" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.78.0";
-                    check("1. App version is 1.7.78 (1.7.78.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.7.79" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.79.0";
+                    check("1. App version is 1.7.79 (1.7.79.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion + " asm=" + typeof(Program).Assembly.GetName().Version);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.78 (1.7.78.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.7.79 (1.7.79.0)", false, ex.ToString()); }
 
                 // 2. Real-mod shape: UTF-16 xmsbt + patch prcxml + prcx + config gaps + kirby cap
                 try

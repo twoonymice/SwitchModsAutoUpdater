@@ -28,10 +28,10 @@ namespace SwitchAutoUpdater
         // pulse, opacity and blur as before; only the geometry moved outward.
         public const double SmashBallGlowBlurV1765 = 36;
         // v1.7.70: 25% thicker ring (4 -> 5 at scale 1); inner edge still traces the ball, clip kept.
-        // v1.7.78: another 10% thicker (5 -> 5.5 at scale 1, floor 2.5 -> 2.75). One border
+        // v1.7.78: another 15% thicker (5.5 -> 6.325 at scale 1, floor 2.75 -> 3.1625). One border
         // for both colours (brush/glow colour swapped in UpdateConsoleStatusV167), so red
         // and green thicken together.
-        public static double SmashBallGlowThicknessV1765(double scale) { return Math.Max(2.75, 5.5 * scale); }
+        public static double SmashBallGlowThicknessV1765(double scale) { return Math.Max(3.1625, 6.325 * scale); }
         // Inner size = the ball itself; outer size = inner + one stroke thickness on every side, so the
         // stroke's inner edge lands exactly on the ball's outer edge.
         public static void SmashBallGlowGeometryV1765(double scale, out double thickness, out double innerWidth, out double innerHeight, out double outerWidth, out double outerHeight)
