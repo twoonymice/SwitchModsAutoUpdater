@@ -83,6 +83,14 @@ namespace SwitchAutoUpdater
         readonly Image thumbImg;
         readonly TextBlock thumbPlaceholder;
         bool closed;
+        // v1.7.63 gallery
+        readonly List<string> galleryUrls = new List<string>();
+        int galleryIndex;
+        Button prevBtn, nextBtn;
+        TextBlock counterText;
+        WrapPanel stripPanel;
+        public int GalleryCountForTest { get { return galleryUrls.Count; } }
+        public int GalleryIndexForTest { get { return galleryIndex; } }
 
         public PopularDetailsDialogV1762(Window owner, PopularModEntry e, bool smash, Action<PopularModEntry> installAction)
         {
@@ -125,9 +133,31 @@ namespace SwitchAutoUpdater
             var thumbGrid = new Grid();
             thumbGrid.Children.Add(thumbPlaceholder);
             thumbGrid.Children.Add(thumbImg);
+            // v1.7.63: gallery arrows + counter (hidden until >1 image known)
+            prevBtn = MakeNavBtn("‹", HorizontalAlignment.Left, -1);
+            nextBtn = MakeNavBtn("›", HorizontalAlignment.Right, 1);
+            counterText = new TextBlock { Text = "", Foreground = Fg, FontSize = 11, FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6),
+                Background = B(0xB0, 0x10, 0x15, 0x22), Padding = new Thickness(7, 1, 7, 1), Visibility = Visibility.Collapsed };
+            thumbGrid.Children.Add(prevBtn);
+            thumbGrid.Children.Add(nextBtn);
+            thumbGrid.Children.Add(counterText);
             var thumbBorder = new Border { Background = Panel2, BorderBrush = B(0x35, 0x3B, 0x4B), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Height = 300, ClipToBounds = true, Child = thumbGrid, Cursor = Cursors.Hand, ToolTip = ImageLightbox.ExpandTooltip };
-            ImageLightbox.AttachExpand(thumbBorder, () => entry.Name, () => entry.ThumbnailUrl, () => thumbImg.Source);
+            // v1.7.63: click opens the gallery lightbox at the current image
+            thumbBorder.MouseLeftButtonUp += (s, ev) =>
+            {
+                ev.Handled = true;
+                var urls = galleryUrls.Count > 0 ? new List<string>(galleryUrls) : new List<string>();
+                if (urls.Count == 0 && !string.IsNullOrEmpty(entry.ThumbnailUrl)) urls.Add(entry.ThumbnailUrl);
+                if (urls.Count == 0 && thumbImg.Source == null) return;
+                ImageLightbox.ShowGallery(this, entry.Name, urls, galleryIndex, thumbImg.Source,
+                    galleryUrls.Count > 1 ? (Func<List<string>>)null : () => { var d = EssentialsDetailsFetcherV171.Fetch(entry.PageUrl ?? ""); return d != null ? d.ImageUrls : null; });
+            };
+            thumbBorder.MouseLeftButtonDown += (s, ev) => { ev.Handled = true; };
             left.Children.Add(thumbBorder);
+            stripPanel = new WrapPanel { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+            left.Children.Add(stripPanel);
+            if (!string.IsNullOrEmpty(e.ThumbnailUrl)) galleryUrls.Add(e.ThumbnailUrl);
             if (model.Stats.Length > 0)
                 left.Children.Add(new TextBlock { Text = model.Stats, Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
             Grid.SetColumn(left, 0);
@@ -150,6 +180,81 @@ namespace SwitchAutoUpdater
 
             LoadThumbAsync(e.ThumbnailUrl);
             FetchDescriptionAsync();
+        }
+
+        Button MakeNavBtn(string glyph, HorizontalAlignment align, int delta)
+        {
+            var b = new Button { Content = glyph, Width = 30, Height = 44, FontSize = 20, FontWeight = FontWeights.Bold,
+                Background = B(0xB0, 0x1A, 0x20, 0x30), Foreground = Fg, BorderThickness = new Thickness(0), Cursor = Cursors.Hand,
+                HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Center,
+                Margin = align == HorizontalAlignment.Left ? new Thickness(6, 0, 0, 0) : new Thickness(0, 0, 6, 0),
+                ToolTip = delta < 0 ? "Previous image" : "Next image", Visibility = Visibility.Collapsed };
+            b.Click += (s, ev) => { ev.Handled = true; NavigateGallery(delta); };
+            return b;
+        }
+
+        void SetGallery(List<string> fetched)
+        {
+            var merged = PopularGalleryV1763.Merge(entry.ThumbnailUrl, fetched);
+            if (merged.Count == 0) return;
+            galleryUrls.Clear(); galleryUrls.AddRange(merged);
+            galleryIndex = 0;
+            bool multi = galleryUrls.Count > 1;
+            prevBtn.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            nextBtn.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            counterText.Text = PopularGalleryV1763.Counter(galleryIndex, galleryUrls.Count);
+            counterText.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            BuildStrip();
+        }
+
+        void BuildStrip()
+        {
+            stripPanel.Children.Clear();
+            stripPanel.Visibility = galleryUrls.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = 0; i < galleryUrls.Count; i++)
+            {
+                int idx = i;
+                var img = new Image { Stretch = Stretch.UniformToFill, Width = 52, Height = 34 };
+                var cell = new Border { Width = 54, Height = 36, Margin = new Thickness(0, 0, 4, 4), CornerRadius = new CornerRadius(4),
+                    Background = Panel2, BorderBrush = i == galleryIndex ? Accent : B(0x35, 0x3B, 0x4B), BorderThickness = new Thickness(i == galleryIndex ? 2 : 1),
+                    ClipToBounds = true, Child = img, Cursor = Cursors.Hand, ToolTip = "Image " + (i + 1) + " of " + galleryUrls.Count };
+                cell.MouseLeftButtonUp += (s, ev) => { ev.Handled = true; ShowGalleryImage(idx); };
+                stripPanel.Children.Add(cell);
+                LoadStripThumbAsync(galleryUrls[i], img);
+            }
+        }
+
+        void LoadStripThumbAsync(string url, Image img)
+        {
+            if (string.IsNullOrEmpty(url) || GbThumbnails.DisableLoading) return;
+            var th = new Thread(() =>
+            {
+                try
+                {
+                    byte[] bytes = GbThumbnails.DownloadHook != null ? GbThumbnails.DownloadHook(url) : Download(url);
+                    if (bytes == null || bytes.Length == 0) return;
+                    var bmp = GbThumbnails.Decode(bytes);
+                    if (bmp == null) return;
+                    Dispatcher.BeginInvoke(new Action(() => { if (!closed) img.Source = bmp; }));
+                }
+                catch { }
+            });
+            th.IsBackground = true; th.Start();
+        }
+
+        public void NavigateGallery(int delta)
+        {
+            if (galleryUrls.Count <= 1) return;
+            ShowGalleryImage(PopularGalleryV1763.WrapIndex(galleryIndex, delta, galleryUrls.Count));
+        }
+
+        void ShowGalleryImage(int idx)
+        {
+            if (idx < 0 || idx >= galleryUrls.Count) return;
+            galleryIndex = idx;
+            counterText.Text = PopularGalleryV1763.Counter(galleryIndex, galleryUrls.Count);
+            BuildStrip();
+            LoadThumbAsync(galleryUrls[idx]);
         }
 
         Button MakeBtn(string text, bool primary)
@@ -179,6 +284,7 @@ namespace SwitchAutoUpdater
             model.ApplyLive(d);
             descText.Text = model.Description;
             statusText.Text = d != null && d.Ok ? "Description from " + model.SourceSite : "";
+            if (d != null && d.ImageUrls != null && d.ImageUrls.Count > 0) SetGallery(d.ImageUrls);   // v1.7.63
             if (thumbImg.Source == null && d != null && d.PreviewBytes != null)
             {
                 var bmp = GbThumbnails.Decode(d.PreviewBytes);
@@ -199,7 +305,12 @@ namespace SwitchAutoUpdater
                     if (bytes == null || bytes.Length == 0) return;
                     var bmp = GbThumbnails.Decode(bytes);
                     if (bmp == null) return;
-                    Dispatcher.BeginInvoke(new Action(() => { if (!closed) { thumbImg.Source = bmp; thumbPlaceholder.Visibility = Visibility.Collapsed; } }));
+                    Dispatcher.BeginInvoke(new Action(() =>   // v1.7.63: ignore stale loads after navigation
+                    {
+                        if (closed) return;
+                        if (galleryUrls.Count > 0 && !string.Equals(galleryUrls[galleryIndex], url, StringComparison.OrdinalIgnoreCase)) return;
+                        thumbImg.Source = bmp; thumbPlaceholder.Visibility = Visibility.Collapsed;
+                    }));
                 }
                 catch { }
             });

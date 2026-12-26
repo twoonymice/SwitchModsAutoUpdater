@@ -472,7 +472,9 @@ namespace SwitchAutoUpdater
                 var thumb = new Border { Width = 96, Height = 54, CornerRadius = new CornerRadius(4), Background = Panel2, BorderBrush = CardBorder, BorderThickness = new Thickness(1), ClipToBounds = true, Margin = new Thickness(0, 0, 10, 0), Child = img, Cursor = Cursors.Hand, ToolTip = ImageLightbox.ExpandTooltip };
                 thumb.Clip = new RectangleGeometry(new Rect(0, 0, 94, 52), 3, 3);
                 var ee = e;
-                ImageLightbox.AttachExpand(thumb, () => ee.Name, () => ee.ThumbnailUrl, () => img.Source);
+                // v1.7.63: gallery lightbox — full image list fetched lazily (session-cached details)
+                ImageLightbox.AttachExpandGallery(thumb, () => ee.Name, () => ee.ThumbnailUrl, () => img.Source,
+                    () => { var d = EssentialsDetailsFetcherV171.Fetch(ee.PageUrl ?? ""); return d != null ? d.ImageUrls : null; });
                 LoadThumbAsync(e.ThumbnailUrl, img);
                 DockPanel.SetDock(thumb, Dock.Left);
                 row.Children.Add(thumb);

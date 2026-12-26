@@ -65,6 +65,39 @@ namespace SwitchAutoUpdater
             return dlg;
         }
 
+        // v1.7.63: gallery lightbox. lazyFetch (optional) runs on a background thread and may return
+        // the full image list; navigation appears when it arrives with >1 image.
+        public static ImageLightboxDialog ShowGallery(Window owner, string caption, IList<string> urls, int startIndex, ImageSource preview, Func<List<string>> lazyFetch)
+        {
+            var dlg = new ImageLightboxDialog(owner, caption, urls, startIndex, preview, lazyFetch);
+            LastOpened = dlg;
+            if (owner != null && owner.IsVisible && !NonModalForTest) dlg.ShowDialog();
+            else dlg.Show();
+            return dlg;
+        }
+
+        public static void AttachExpandGallery(FrameworkElement thumbBox, Func<string> caption, Func<string> thumbUrl, Func<ImageSource> preview, Func<List<string>> lazyFetch)
+        {
+            if (thumbBox == null) return;
+            thumbBox.Cursor = Cursors.Hand;
+            thumbBox.ToolTip = ExpandTooltip;
+            thumbBox.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                try
+                {
+                    string url = thumbUrl != null ? (thumbUrl() ?? "") : "";
+                    ImageSource prev = preview != null ? preview() : null;
+                    if (url.Length == 0 && prev == null) return;
+                    var urls = new List<string>();
+                    if (url.Length > 0) urls.Add(url);
+                    ShowGallery(Window.GetWindow(thumbBox), caption != null ? (caption() ?? "") : "", urls, 0, prev, lazyFetch);
+                }
+                catch { }
+            };
+            thumbBox.MouseLeftButtonDown += (s, e) => { e.Handled = true; };
+        }
+
         internal static BitmapSource GetCachedFull(string url)
         {
             if (string.IsNullOrEmpty(url)) return null;
@@ -185,6 +218,7 @@ namespace SwitchAutoUpdater
         readonly Border frame, backdrop, closeBtn;
         readonly TextBlock captionText, loadingText;
         readonly Grid root;
+        Grid frameGrid;   // v1.7.63
         public string FullUrl { get; private set; }
         public string ThumbUrl { get; private set; }
         public bool FullResLoaded { get; private set; }
@@ -197,6 +231,14 @@ namespace SwitchAutoUpdater
         public Border FrameForTest { get { return frame; } }
         public Border BackdropForTest { get { return backdrop; } }
         public string CaptionForTest { get { return captionText.Text; } }
+        // v1.7.63 gallery state
+        readonly List<string> galleryUrls = new List<string>();
+        int galleryIndex;
+        Border prevBtn, nextBtn;
+        TextBlock counterText;
+        public int GalleryCountForTest { get { return galleryUrls.Count; } }
+        public int GalleryIndexForTest { get { return galleryIndex; } }
+        public string CounterForTest { get { return counterText != null ? counterText.Text : ""; } }
 
         static Brush B(byte a, byte r, byte g, byte bl) { var b = new SolidColorBrush(Color.FromArgb(a, r, g, bl)); b.Freeze(); return b; }
 
@@ -262,7 +304,7 @@ namespace SwitchAutoUpdater
             closeBtn.MouseLeave += (s, e) => closeBtn.Background = normalBg;
             closeBtn.MouseLeftButtonUp += (s, e) => { e.Handled = true; CloseWith("x"); };
 
-            var frameGrid = new Grid();
+            frameGrid = new Grid();
             frameGrid.Children.Add(stack);
             frameGrid.Children.Add(closeBtn);
 
@@ -302,6 +344,114 @@ namespace SwitchAutoUpdater
             Loaded += (s, e) => { Activate(); Focus(); Keyboard.Focus(this); };
 
             StartFullResLoad(preview);
+        }
+
+        // v1.7.63: gallery constructor — prev/next arrows, counter, arrow keys, lazy list fetch.
+        public ImageLightboxDialog(Window owner, string caption, IList<string> urls, int startIndex, ImageSource preview, Func<List<string>> lazyFetch)
+            : this(owner, caption, urls != null && urls.Count > 0 ? urls[Math.Max(0, Math.Min(startIndex, urls.Count - 1))] : "", preview)
+        {
+            if (urls != null) foreach (var u in urls) if (!string.IsNullOrEmpty(u) && !galleryUrls.Contains(u)) galleryUrls.Add(u);
+            galleryIndex = galleryUrls.Count == 0 ? 0 : Math.Max(0, Math.Min(startIndex, galleryUrls.Count - 1));
+            BuildGalleryChrome();
+            UpdateGalleryChrome();
+            if (lazyFetch != null)
+            {
+                var disp = Dispatcher;
+                Task.Run(() =>
+                {
+                    List<string> fetched = null;
+                    try { fetched = lazyFetch(); } catch { }
+                    if (fetched == null || fetched.Count == 0) return;
+                    try
+                    {
+                        disp.BeginInvoke(new Action(() =>
+                        {
+                            string current = galleryUrls.Count > 0 ? galleryUrls[galleryIndex] : ThumbUrl;
+                            var merged = PopularGalleryV1763.Merge(current, fetched);
+                            if (merged.Count <= galleryUrls.Count && galleryUrls.Count > 1) return;
+                            galleryUrls.Clear(); galleryUrls.AddRange(merged);
+                            galleryIndex = Math.Max(0, galleryUrls.FindIndex(u => string.Equals(ImageLightbox.FullResolutionUrl(u), ImageLightbox.FullResolutionUrl(current), StringComparison.OrdinalIgnoreCase)));
+                            UpdateGalleryChrome();
+                        }));
+                    }
+                    catch { }
+                });
+            }
+        }
+
+        Border MakeNavBtn(string glyph, HorizontalAlignment align, int delta)
+        {
+            var t = new TextBlock { Text = glyph, Foreground = Brushes.White, FontSize = 22, FontWeight = FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -3, 0, 0) };
+            var b = new Border { Width = 40, Height = 56, CornerRadius = new CornerRadius(8), Background = B(0xB0, 0x1A, 0x20, 0x30),
+                BorderBrush = B(0x88, 0xFF, 0xFF, 0xFF), BorderThickness = new Thickness(1), Child = t,
+                HorizontalAlignment = align, VerticalAlignment = VerticalAlignment.Center,
+                Margin = align == HorizontalAlignment.Left ? new Thickness(10, 0, 0, 0) : new Thickness(0, 0, 10, 0),
+                Cursor = Cursors.Hand, ToolTip = delta < 0 ? "Previous image (Left arrow)" : "Next image (Right arrow)", Visibility = Visibility.Collapsed };
+            b.MouseLeftButtonUp += (s, e) => { e.Handled = true; NavigateGallery(delta); };
+            b.MouseLeftButtonDown += (s, e) => { e.Handled = true; };
+            return b;
+        }
+
+        void BuildGalleryChrome()
+        {
+            prevBtn = MakeNavBtn("‹", HorizontalAlignment.Left, -1);
+            nextBtn = MakeNavBtn("›", HorizontalAlignment.Right, 1);
+            counterText = new TextBlock { Text = "", Foreground = B(0xFF, 0xE6, 0xEC, 0xF6), FontSize = 12, FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0),
+                Background = B(0xB0, 0x10, 0x15, 0x22), Padding = new Thickness(8, 2, 8, 2), Visibility = Visibility.Collapsed };
+            frameGrid.Children.Add(prevBtn);
+            frameGrid.Children.Add(nextBtn);
+            frameGrid.Children.Add(counterText);
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Left) { e.Handled = true; NavigateGallery(-1); }
+                else if (e.Key == Key.Right) { e.Handled = true; NavigateGallery(1); }
+            };
+        }
+
+        void UpdateGalleryChrome()
+        {
+            bool multi = galleryUrls.Count > 1;
+            if (prevBtn != null) prevBtn.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            if (nextBtn != null) nextBtn.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            if (counterText != null)
+            {
+                counterText.Text = PopularGalleryV1763.Counter(galleryIndex, galleryUrls.Count);
+                counterText.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        public void NavigateGallery(int delta)
+        {
+            if (galleryUrls.Count <= 1) return;
+            galleryIndex = PopularGalleryV1763.WrapIndex(galleryIndex, delta, galleryUrls.Count);
+            ThumbUrl = galleryUrls[galleryIndex];
+            FullUrl = ImageLightbox.FullResolutionUrl(ThumbUrl);
+            FullResLoaded = false; FullResFailed = false;
+            UpdateGalleryChrome();
+            var cached = ImageLightbox.GetCachedFull(FullUrl);
+            if (cached != null) { image.Source = cached; FullResLoaded = true; ApplyEnclosureSizing(cached); return; }
+            loadingText.Text = "Loading image…"; loadingText.Visibility = Visibility.Visible;
+            string url = FullUrl;
+            var disp = Dispatcher;
+            LoadTask = Task.Run(() =>
+            {
+                BitmapSource bmp = null;
+                try { bmp = ImageLightbox.LoadFull(url); } catch { }
+                var b = bmp;
+                try
+                {
+                    disp.BeginInvoke(new Action(() =>
+                    {
+                        if (!string.Equals(FullUrl, url, StringComparison.OrdinalIgnoreCase)) return;   // navigated away
+                        loadingText.Visibility = Visibility.Collapsed;
+                        if (b != null) { image.Source = b; FullResLoaded = true; ApplyEnclosureSizing(b); }
+                        else FullResFailed = true;
+                    }));
+                }
+                catch { }
+            });
         }
 
         void SizeToOwner(Window owner)

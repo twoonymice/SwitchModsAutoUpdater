@@ -119,6 +119,7 @@ namespace SwitchAutoUpdater
         public string Version = "";
         public string Updated = "";
         public string PreviewUrl = "";
+        public List<string> ImageUrls = new List<string>();   // v1.7.63: gallery images (GB preview media / GitHub README)
         public byte[] PreviewBytes;
         public string Note = "";
         public bool Ok;
@@ -198,6 +199,7 @@ namespace SwitchAutoUpdater
                             if (p.DateUpdated > 0) d.Updated = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(p.DateUpdated).ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                             d.Description = Trim(StripHtml(p.Description), 6000);
                             d.PreviewUrl = p.ThumbnailUrl ?? "";
+                            d.ImageUrls = PopularGalleryV1763.Merge(d.PreviewUrl, p.PreviewImageUrls);   // v1.7.63
                             if (d.PreviewUrl.Length > 0) d.PreviewBytes = DownloadImage(d.PreviewUrl);
                             d.Ok = true; cacheable = true;
                         }
@@ -236,6 +238,16 @@ namespace SwitchAutoUpdater
                             }
                         }
                         catch { if (d.Ok && d.LatestTag.Length == 0) d.Note = "No published latest release was found for this repository."; }
+                        try   // v1.7.63: README images for the gallery
+                        {
+                            string readme = Get("https://raw.githubusercontent.com/" + repo + "/HEAD/README.md");
+                            if (!string.IsNullOrWhiteSpace(readme))
+                            {
+                                d.ImageUrls = PopularGalleryV1763.ParseReadmeImages(readme, repo);
+                                if (!d.Ok) { d.ReleaseNotes = Trim(readme.Replace("\r\n", "\n"), 4000); d.Note = "GitHub API details were unavailable, so the repository README is shown instead."; d.Ok = true; }
+                            }
+                        }
+                        catch { }
                         if (d.Ok) cacheable = true;
                         else
                         {

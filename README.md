@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.63
+
+- Popular Mods details and thumbnail viewer support multiple images (arrows, counter, thumbnail strip, arrow keys) when the source provides them.
+
 ## What's new in v1.7.62
 
 - Popular Mods entries have a Details button: thumbnail on the left, stats and full description (fetched live from GameBanana/GitHub) on the right, with Install and Open page.
