@@ -51,6 +51,9 @@ namespace SwitchAutoUpdater
             req.AllowAutoRedirect = redirects;
             req.Timeout = 30000;
             req.ReadWriteTimeout = 120000;
+            req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);   // v1.7.55: never serve stale release redirects
+            req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
+            req.Headers[HttpRequestHeader.Pragma] = "no-cache";
             return req;
         }
 
@@ -66,7 +69,7 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                var req = Req("https://github.com/" + repo + "/releases/latest", false);
+                var req = Req("https://github.com/" + repo + "/releases/latest?nocache=" + DateTime.UtcNow.Ticks, false);   // v1.7.55 cache-buster
                 string loc = null;
                 try { using (var r = req.GetResponse()) loc = r.Headers["Location"]; }
                 catch (WebException we) { if (we.Response != null) { loc = we.Response.Headers["Location"]; we.Response.Close(); } }
