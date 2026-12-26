@@ -878,9 +878,21 @@ namespace SwitchAutoUpdater
             {
                 var pt = kv.Value; int seq = pt.Seq;
                 var cardRef = pt.Card;
-                EnsureRemoteThumbV17130(pt.Thumb, pt.Url,
-                    () => galleryModeV1780 && galleryShownKeysV17134.Count >= 0 && shownCardsV17134.Contains(cardRef),
-                    pt.ModDir, pt.ModName);   // v1.7.130
+                var thumbRef = pt.Thumb;
+                Func<bool> validFn = () => galleryModeV1780 && galleryShownKeysV17134.Count >= 0 && shownCardsV17134.Contains(cardRef);
+                EnsureRemoteThumbV17130(thumbRef, pt.Url, validFn, pt.ModDir, pt.ModName);   // v1.7.130
+                // v1.8.0: if still showing fallback and a local mod folder exists, decode off the UI thread via 2-worker pool.
+                if (thumbRef != null && Convert.ToString(thumbRef.Tag).EndsWith(":fallback", StringComparison.Ordinal)
+                    && !string.IsNullOrEmpty(pt.ModDir))
+                {
+                    bool isSmash = activePage == AppPage.Smash;
+                    string srcKind = !string.IsNullOrEmpty(pt.Url)
+                        ? ModThumbnailsV161.ThumbKindOfflineV17129
+                        : ModThumbnailsV161.ThumbKindUnsourcedV17129;
+                    string bgKey = ModThumbnailsV161.ModThumbKeyV17129(pt.ModDir, pt.ModName);
+                    BackgroundTexDecodeQueueV180.Enqueue(bgKey, pt.ModDir, pt.ModName, false, isSmash, srcKind,
+                        validFn, Dispatcher, (p, bmp) => { if (validFn()) SetThumbImageV1784(thumbRef, bmp); });
+                }
             }
         }
         System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
@@ -941,17 +953,54 @@ namespace SwitchAutoUpdater
             return galleryToggleV1780;
         }
 
+        // v1.8.0: 4 cached gallery containers (Switch/Smash x Regular/Compact) so
+        // switching views or pages is an O(1) Visibility toggle with preserved scroll offsets.
+        readonly ScrollViewer[] galleryScrollSlotsV180 = new ScrollViewer[4];
+        readonly WrapPanel[] galleryPanelSlotsV180 = new WrapPanel[4];
+        int activeGallerySlotV180 = -1;
+        public int GallerySlotCountForTestV180 { get { return galleryScrollSlotsV180.Length; } }
+        public int ActiveGallerySlotForTestV180 { get { return activeGallerySlotV180; } }
+        public ScrollViewer GetGallerySlotScrollForTestV180(int slot) { return (slot >= 0 && slot < 4) ? galleryScrollSlotsV180[slot] : null; }
+        public WrapPanel GetGallerySlotPanelForTestV180(int slot) { return (slot >= 0 && slot < 4) ? galleryPanelSlotsV180[slot] : null; }
+
+        int ComputeGallerySlotV180()
+        {
+            return (activePage == AppPage.Smash ? 2 : 0) + (compactMode ? 1 : 0);
+        }
+
+        internal void SwitchActiveGallerySlotV180()
+        {
+            if (galleryScrollSlotsV180[0] == null) return;
+            int slot = ComputeGallerySlotV180();
+            if (slot == activeGallerySlotV180 && galleryHostV1780 != null && galleryPanelV1780 != null) return;
+            activeGallerySlotV180 = slot;
+            for (int i = 0; i < 4; i++)
+            {
+                if (galleryScrollSlotsV180[i] != null)
+                    galleryScrollSlotsV180[i].Visibility = (i == slot) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            galleryHostV1780 = galleryScrollSlotsV180[slot];
+            galleryPanelV1780 = galleryPanelSlotsV180[slot];
+        }
+
         internal UIElement BuildGalleryHostV1780()
         {
-            galleryPanelV1780 = new WrapPanel { Tag = "GalleryPanelV1780", Margin = new Thickness(2, 0, 2, 2) };   // v1.7.112: no top gap under search bar
-            galleryHostV1780 = new ScrollViewer
+            for (int i = 0; i < 4; i++)
             {
-                Content = galleryPanelV1780, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Tag = "GalleryHostV1780"
-            };
-            galleryHostV1780.ScrollChanged += (s, e) => ProcessVisibleThumbsV1793();
-            galleryHostV1780.SizeChanged += (s, e) => ScheduleVisibleThumbsV1793();
+                var wp = new WrapPanel { Tag = "GalleryPanelV1780", Margin = new Thickness(2, 0, 2, 2) };
+                var sv = new ScrollViewer
+                {
+                    Content = wp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Tag = "GalleryHostV1780",
+                    Visibility = Visibility.Collapsed
+                };
+                sv.ScrollChanged += (s, e) => ProcessVisibleThumbsV1793();
+                sv.SizeChanged += (s, e) => ScheduleVisibleThumbsV1793();
+                galleryPanelSlotsV180[i] = wp;
+                galleryScrollSlotsV180[i] = sv;
+            }
+            SwitchActiveGallerySlotV180();
             // v1.7.134 (Eric): progress bar while panels populate
             // one by one after a view/page switch; the switch itself
             // is instant (first panel + buttons inline, rest stream).
@@ -978,7 +1027,8 @@ namespace SwitchAutoUpdater
             {
                 Visibility = Visibility.Collapsed, Tag = "GalleryHostWrapV17134"
             };
-            galleryHostWrapV17134.Children.Add(galleryHostV1780);
+            for (int i = 0; i < 4; i++)
+                galleryHostWrapV17134.Children.Add(galleryScrollSlotsV180[i]);
             galleryHostWrapV17134.Children.Add(galleryProgressWrapV17134);
             return galleryHostWrapV17134;
         }
@@ -1029,6 +1079,7 @@ namespace SwitchAutoUpdater
 
         internal void RefreshGalleryV1780()
         {
+            SwitchActiveGallerySlotV180();
             if (!galleryModeV1780 || galleryPanelV1780 == null) return;
             int seq = ++galleryRefreshSeqV1780;   // v1.7.100: counts refreshes (SetGalleryMode dedupe); card reuse is by entry key/sig, not seq
             var rows = new List<ComponentRow>();
@@ -1092,7 +1143,7 @@ namespace SwitchAutoUpdater
                     string hk = "\u00a7" + (lastSection ?? "");
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
                     int sectionCount; sectionCountsV17134.TryGetValue(lastSection ?? "", out sectionCount);
-                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount, Collapsed = IsCategoryCollapsedV1420(lastSection) });
+                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + (compactMode ? "compact\u001f" : "full\u001f") + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount, Collapsed = IsCategoryCollapsedV1420(lastSection) });
                 }
                 // v1.7.118 (Eric): gallery categories collapse like details
                 // (same collapsedCategoriesV1420 set, so both views agree).
@@ -1146,7 +1197,10 @@ namespace SwitchAutoUpdater
             }
             foreach (var leftover in oldByKey.Values)
             {
-                if (leftover.Element != null) galleryPanelV1780.Children.Remove(leftover.Element);
+                // v1.8.0: only detach elements that belong to the CURRENT slot's WrapPanel;
+                // cards from the other 3 cached slots remain attached for instant 0ms switch-back.
+                if (leftover.Element != null && ReferenceEquals(System.Windows.Media.VisualTreeHelper.GetParent(leftover.Element), galleryPanelV1780))
+                    galleryPanelV1780.Children.Remove(leftover.Element);
                 galleryEntryCacheV17100[leftover.Key] = leftover;   // filter-clear reuse
             }
             galleryEntriesV17100.Clear();
@@ -1631,12 +1685,16 @@ namespace SwitchAutoUpdater
                     if (b != null && Convert.ToString(b.Tag) == "GalleryCardV1780" && seen.Add(b))
                         list.Add(b);
                 }
-                if (galleryPanelV1780 != null)
-                    foreach (UIElement c in galleryPanelV1780.Children)
+                for (int si = 0; si < 4; si++)
+                {
+                    var sp = galleryPanelSlotsV180[si];
+                    if (sp == null) continue;
+                    foreach (UIElement c in sp.Children)
                     {
                         var b = c as Border;
                         if (b != null && Convert.ToString(b.Tag) == "GalleryCardV1780" && seen.Add(b)) list.Add(b);
                     }
+                }
             }
             catch { }
             return list;

@@ -353,7 +353,7 @@ namespace SwitchAutoUpdater
             if (connRowV156 != null && busyText != null && ReferenceEquals(HeaderTextHostV166(busyText).Parent, connRowV156) && avail < 1000)
             {
                 var ft = new FormattedText(linkText.Text ?? "", System.Globalization.CultureInfo.CurrentUICulture, linkText.FlowDirection,
-                    new Typeface(linkText.FontFamily, linkText.FontStyle, linkText.FontWeight, linkText.FontStretch), linkText.FontSize, Brushes.White);
+                    new Typeface(linkText.FontFamily, linkText.FontStyle, linkText.FontWeight, linkText.FontStretch), linkText.FontSize, Brushes.White, 1.0);
                 double reserve = 300;
                 if (ft.WidthIncludingTrailingWhitespace > avail - reserve - 8 && avail - reserve > 200) avail = avail - reserve;
             }

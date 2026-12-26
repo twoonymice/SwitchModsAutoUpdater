@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.0
+
+- **Instant 0ms gallery view and page switching:** Replaced the single shared gallery `WrapPanel` with 4 cached `ScrollViewer` + `WrapPanel` containers (Switch/Smash × Regular/Compact) toggled via `Visibility`, preserving scroll position and eliminating visual-tree rebuild stalls.
+- **Off-UI-thread 2-worker background texture decode queue:** First-time `.bntx`, `.nutexb`, and `.nro` thumbnail decodes now run on a bounded 2-thread background worker pool with key deduplication and frozen bitmap UI-thread marshaling, while already-cached thumbnails remain instant.
+- **Deeper texture & stage preview support:** Added pure C# `BC4`, `BC5`, and `BC6H` (HDR tone-mapped) texture block decoders for both `.bntx` and `.nutexb`, plus `ui_stage_db.prcxml` parsing to map custom stage mods directly to their `stage_2`/`stage_3` preview images.
+- **Milestone polish:** Unified the `SwitchUpdater.ovl` / HUD companion version checker against `twoonymice/SwitchUpdaterOverlay` (`version.json`) and added a one-click **Export Diagnostics Bundle…** button in **Help → Feedback** that creates a sanitized `.zip` with passwords, tokens, FTP credentials, private IPs, and Windows usernames strictly scrubbed.
+- **Zero-warning, leaner build:** Removed all 47 remaining legacy `SelfTestV130`–`SelfTestV17136` files (~1.7 MB of dead code) and fixed all remaining compiler warnings for a clean 0-warning build and a leaner executable.
+
 ## What's new in v1.7.136
 
 - Expanded gallery thumbnail discovery for both regular and compact views:

@@ -22,6 +22,12 @@ namespace SwitchAutoUpdater
         public const ushort FmtBc1Srgb    = 0x0485;
         public const ushort FmtBc3Unorm   = 0x04A0;
         public const ushort FmtBc3Srgb    = 0x04A5;
+        public const ushort FmtBc4Unorm   = 0x0180;
+        public const ushort FmtBc4Snorm   = 0x0185;
+        public const ushort FmtBc5Unorm   = 0x0280;
+        public const ushort FmtBc5Snorm   = 0x0285;
+        public const ushort FmtBc6hUfloat = 0x04D7;
+        public const ushort FmtBc6hSfloat = 0x04D8;
         public const ushort FmtBc7Unorm   = 0x04E0;
         public const ushort FmtBc7Srgb    = 0x04E5;
 
@@ -40,15 +46,18 @@ namespace SwitchAutoUpdater
             public string TextureName;
         }
 
-        static bool IsSupportedFormat(ushort fmt, out bool isRgba8, out bool isBgra8, out bool isBc1, out bool isBc3, out bool isBc7)
+        static bool IsSupportedFormat(ushort fmt, out bool isRgba8, out bool isBgra8, out bool isBc1, out bool isBc3, out bool isBc4, out bool isBc5, out bool isBc6h, out bool isBc7, out bool isSigned)
         {
-            // Normalize low byte too in case a writer omits the channel-count high byte
             isRgba8 = fmt == FmtRgba8Unorm || fmt == FmtRgba8Srgb || fmt == 0x0000 || fmt == 0x0005;
             isBgra8 = fmt == FmtBgra8Unorm || fmt == FmtBgra8Srgb || fmt == 0x0050 || fmt == 0x0055;
             isBc1   = fmt == FmtBc1Unorm   || fmt == FmtBc1Srgb   || fmt == 0x0080 || fmt == 0x0085;
             isBc3   = fmt == FmtBc3Unorm   || fmt == FmtBc3Srgb   || fmt == 0x00A0 || fmt == 0x00A5;
+            isBc4   = fmt == FmtBc4Unorm   || fmt == FmtBc4Snorm;
+            isBc5   = fmt == FmtBc5Unorm   || fmt == FmtBc5Snorm;
+            isBc6h  = fmt == FmtBc6hUfloat || fmt == FmtBc6hSfloat;
             isBc7   = fmt == FmtBc7Unorm   || fmt == FmtBc7Srgb   || fmt == 0x00E0 || fmt == 0x00E5;
-            return isRgba8 || isBgra8 || isBc1 || isBc3 || isBc7;
+            isSigned = fmt == FmtBc4Snorm || fmt == FmtBc5Snorm || fmt == FmtBc6hSfloat;
+            return isRgba8 || isBgra8 || isBc1 || isBc3 || isBc4 || isBc5 || isBc6h || isBc7;
         }
 
         // Exact Tegra X1 mip-0 block height in GOBs (next power of two >= ceil(hBlocks / 8), clamped to [1, 16]).
@@ -130,8 +139,8 @@ namespace SwitchAutoUpdater
                 }
                 var info = ParseFooter(footer);
                 if (info == null) return false;
-                bool r8, b8, bc1, bc3, bc7;
-                if (!IsSupportedFormat(info.Format, out r8, out b8, out bc1, out bc3, out bc7)) return false;
+                bool r8, b8, bc1, bc3, bc4, bc5, bc6h, bc7, sgn;
+                if (!IsSupportedFormat(info.Format, out r8, out b8, out bc1, out bc3, out bc4, out bc5, out bc6h, out bc7, out sgn)) return false;
                 width = info.Width;
                 height = info.Height;
                 return true;
@@ -158,12 +167,12 @@ namespace SwitchAutoUpdater
                 var info = ParseFooter(data);
                 if (info == null) return null;
 
-                bool isRgba8, isBgra8, isBc1, isBc3, isBc7;
-                if (!IsSupportedFormat(info.Format, out isRgba8, out isBgra8, out isBc1, out isBc3, out isBc7))
+                bool isRgba8, isBgra8, isBc1, isBc3, isBc4, isBc5, isBc6h, isBc7, isSigned;
+                if (!IsSupportedFormat(info.Format, out isRgba8, out isBgra8, out isBc1, out isBc3, out isBc4, out isBc5, out isBc6h, out isBc7, out isSigned))
                     return null;
 
                 bool isRaw = isRgba8 || isBgra8;
-                int bpp = isRaw ? 4 : (isBc1 ? 8 : 16);
+                int bpp = isRaw ? 4 : ((isBc1 || isBc4) ? 8 : 16);
                 int wBlocks = isRaw ? info.Width : (info.Width + 3) / 4;
                 int hBlocks = isRaw ? info.Height : (info.Height + 3) / 4;
                 int linearLen = wBlocks * hBlocks * bpp;
@@ -203,6 +212,9 @@ namespace SwitchAutoUpdater
                 }
                 else if (isBc1) BntxDecoderV166.DecodeBc1Internal(linear, info.Width, info.Height, bgra);
                 else if (isBc3) BntxDecoderV166.DecodeBc3Internal(linear, info.Width, info.Height, bgra);
+                else if (isBc4) ExtraTexDecodersV180.DecodeBc4(linear, info.Width, info.Height, bgra, isSigned);
+                else if (isBc5) ExtraTexDecodersV180.DecodeBc5(linear, info.Width, info.Height, bgra, isSigned);
+                else if (isBc6h) ExtraTexDecodersV180.DecodeBc6h(linear, info.Width, info.Height, bgra, isSigned);
                 else if (isBc7) BntxDecoderV166.DecodeBc7Internal(linear, info.Width, info.Height, bgra);
 
                 var bmp = new Bitmap(info.Width, info.Height, PixelFormat.Format32bppArgb);
@@ -240,11 +252,11 @@ namespace SwitchAutoUpdater
         // Builds a valid Switch Ultimate .nutexb file from linear texture bytes (for self-tests).
         public static byte[] BuildSyntheticNutexbForTest(int width, int height, ushort format, byte[] linearData, bool swizzled = true, string texName = "test_tex")
         {
-            bool isRgba8, isBgra8, isBc1, isBc3, isBc7;
-            if (!IsSupportedFormat(format, out isRgba8, out isBgra8, out isBc1, out isBc3, out isBc7))
+            bool isRgba8, isBgra8, isBc1, isBc3, isBc4, isBc5, isBc6h, isBc7, isSigned;
+            if (!IsSupportedFormat(format, out isRgba8, out isBgra8, out isBc1, out isBc3, out isBc4, out isBc5, out isBc6h, out isBc7, out isSigned))
                 throw new ArgumentException("Unsupported format");
             bool isRaw = isRgba8 || isBgra8;
-            int bpp = isRaw ? 4 : (isBc1 ? 8 : 16);
+            int bpp = isRaw ? 4 : ((isBc1 || isBc4) ? 8 : 16);
             int wBlocks = isRaw ? width : (width + 3) / 4;
             int hBlocks = isRaw ? height : (height + 3) / 4;
             int bh = ComputeBlockHeight(hBlocks);

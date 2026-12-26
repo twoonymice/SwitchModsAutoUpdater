@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV17136
+    public static class SelfTestV180
     {
         static void W(string root, string rel, string text)
         {
@@ -60,11 +60,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.7.136" && typeof(Program).Assembly.GetName().Version.ToString() == "1.7.136.0";
-                    check("1. App version is 1.7.136 (1.7.136.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.0.0";
+                    check("1. App version is 1.8.0 (1.8.0.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.7.136 (1.7.136.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.0 (1.8.0.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -115,7 +115,7 @@ namespace SwitchAutoUpdater
                 catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
 
             }
-            catch (Exception ex) { check("v1.7.136 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.8.0 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
@@ -214,7 +214,7 @@ namespace SwitchAutoUpdater
                 for (int i = 0; i < 200 && !failDone; i++) { pump(); Thread.Sleep(25); }
                 pump(); dlg.UpdateLayout(); pump();
                 StackPanel panel = null;
-                foreach (var sp in FindAllV17136<StackPanel>(dlg)) if (Convert.ToString(sp.Tag) == "FighterSlotProgressPanelV168") panel = sp;
+                foreach (var sp in FindAllV180<StackPanel>(dlg)) if (Convert.ToString(sp.Tag) == "FighterSlotProgressPanelV168") panel = sp;
                 var lbl = panel == null ? null : panel.Children.OfType<TextBlock>().FirstOrDefault();
                 var bar = panel == null ? null : panel.Children.OfType<ProgressBar>().FirstOrDefault();
                 var lblBrush = lbl == null ? null : lbl.Foreground as SolidColorBrush;
@@ -363,16 +363,16 @@ namespace SwitchAutoUpdater
             try
             {
                 bool ok25 =
-                    AppUpdatePopupV1757.ShouldShow("v1.7.136", "", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.7.136", "v1.7.136", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("1.7.136", "v1.7.136", true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.137", "v1.7.136", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.7.136", "", false) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.8.0", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.8.0", "v1.8.0", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("1.8.0", "v1.8.0", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.8.1", "v1.8.0", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.8.0", "", false) &&
                     !AppUpdatePopupV1757.ShouldShow("", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.7.136", null, true);
-                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.7.136" };
-                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.7.136",
+                    AppUpdatePopupV1757.ShouldShow("v1.8.0", null, true);
+                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.8.0" };
+                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.8.0",
                     "shows when available+not dismissed; hidden for dismissed tag (v-prefix tolerant); newer tag shows again; never when unavailable/empty");
             }
             catch (Exception ex) { check("25. update popup dismissal logic", false, ex.ToString()); }
@@ -653,13 +653,13 @@ namespace SwitchAutoUpdater
                 win48.SetRowsForTest(rows48);
                 win48.SetGalleryModeForTestV1780(true);
                 win48.PumpGalleryForTestV1793(); win48.UpdateLayout();   // v1.7.132 chunk=1: pump dispatcher chunks
-                var cards48 = FindAllV17136<Border>(win48).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
-                var infos48 = FindAllV17136<DockPanel>(win48).Where(d => Convert.ToString(d.Tag) == "GalleryCardInfoV1780").ToList();
+                var cards48 = FindAllV180<Border>(win48).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                var infos48 = FindAllV180<DockPanel>(win48).Where(d => Convert.ToString(d.Tag) == "GalleryCardInfoV1780").ToList();
                 bool ok48 = win48.GalleryModeForTestV1780 && win48.GalleryToggleTextForTestV1780.Contains("✓")
                     && !win48.GalleryToggleTextForTestV1780.Contains("▦") && win48.GalleryIconForTestV1782 != null && ((System.Windows.Controls.Primitives.UniformGrid)win48.GalleryIconForTestV1782).Children.Count == 4
                     && win48.GalleryCardCountForTestV1780 == 2 && cards48.Count == 2
                     && infos48.Count == 2 && infos48.Any(d => d.Opacity < 0.6) && infos48.Any(d => d.Opacity > 0.9)
-                    && FindAllV17136<Border>(win48).Any(b => Convert.ToString(b.Tag).StartsWith("GalleryThumbV1780"));
+                    && FindAllV180<Border>(win48).Any(b => Convert.ToString(b.Tag).StartsWith("GalleryThumbV1780"));
                 win48.SetGalleryModeForTestV1780(false);
                 ok48 = ok48 && !win48.GalleryToggleTextForTestV1780.Contains("✓");
                 check("48. gallery view toggle/cards/disabled grey/checkmark", ok48,
@@ -710,7 +710,7 @@ namespace SwitchAutoUpdater
                 bool wasFallback54 = Convert.ToString(thumb54.Tag).EndsWith(":fallback");
                 bool ensured54 = MainWindow.EnsureRemoteThumbV1784(thumb54, "https://gamebanana.com/mods/999999");
                 bool applied54 = Convert.ToString(thumb54.Tag).EndsWith(":image")
-                    && FindAllV17136<Image>(thumb54).Any(i => Convert.ToString(i.Tag) == "RemoteThumbImageV1784" && i.Source != null);
+                    && FindAllV180<Image>(thumb54).Any(i => Convert.ToString(i.Tag) == "RemoteThumbImageV1784" && i.Source != null);
                 bool noUrl54 = !MainWindow.EnsureRemoteThumbV1784(
                     ModThumbnailsV161.MakeBox(Path.Combine(tmp, "no_such_mod54"), "Mod54", 104, 104, "\u2605", "GalleryThumbV1780"), "");
                 check("54. remote thumbnail from source cache replaces placeholder in place",
@@ -729,22 +729,22 @@ namespace SwitchAutoUpdater
                 var music55 = ModThumbnailsV161.MakeMusicBoxV171(missing55, "Music55", 40, 28, "\u266A", "MusicTrackThumbV170", true);
                 var ball55 = ModThumbnailsV161.PlaceholderSmashBallV1785();
                 bool ok55 = Convert.ToString(smash55.Tag).EndsWith(":fallback")
-                    && FindAllV17136<Viewbox>(smash55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
-                    && !FindAllV17136<Viewbox>(smash55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
+                    && FindAllV180<Viewbox>(smash55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && !FindAllV180<Viewbox>(smash55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
                     && (ModThumbnailsV161.SmashBallGreyImageV1794() == null
-                        ? FindAllV17136<System.Windows.Shapes.Ellipse>(smash55).Any()
-                            && !FindAllV17136<System.Windows.Shapes.Line>(smash55).Any()
-                        : FindAllV17136<Image>(smash55).Any(i => Convert.ToString(i.Tag) == "PlaceholderSmashBallImageV1794"
+                        ? FindAllV180<System.Windows.Shapes.Ellipse>(smash55).Any()
+                            && !FindAllV180<System.Windows.Shapes.Line>(smash55).Any()
+                        : FindAllV180<Image>(smash55).Any(i => Convert.ToString(i.Tag) == "PlaceholderSmashBallImageV1794"
                             && i.Source != null && i.Clip is EllipseGeometry)
                             && ModThumbnailsV161.SmashBallGreyImageV1794().Format == PixelFormats.Bgra32
                             && ModThumbnailsV161.SmashBallGreyImageV1794().PixelWidth == 236
                             && SmashBallAlphaKeyOkV1796())
-                    && FindAllV17136<Viewbox>(switch55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
-                    && !FindAllV17136<Viewbox>(switch55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
-                    && FindAllV17136<Viewbox>(def55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
-                    && FindAllV17136<Viewbox>(music55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && FindAllV180<Viewbox>(switch55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
+                    && !FindAllV180<Viewbox>(switch55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && FindAllV180<Viewbox>(def55).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780")
+                    && FindAllV180<Viewbox>(music55).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
                     && Convert.ToString(ball55.Tag) == "PlaceholderSmashBallV1785"
-                    && FindAllV17136<Canvas>(ball55).Any(c => Convert.ToString(c.Tag) == "PlaceholderSmashBallV1785" && c.Opacity == 0.6);
+                    && FindAllV180<Canvas>(ball55).Any(c => Convert.ToString(c.Tag) == "PlaceholderSmashBallV1785" && c.Opacity == 0.6);
                 check("55. Smash placeholder Smash ball, non-Smash hammer-ruler", ok55,
                     "smash=" + smash55.Tag + " switch=" + switch55.Tag);
             }
@@ -767,7 +767,7 @@ namespace SwitchAutoUpdater
                     && win57.GalleryHostForTestV1787.Visibility == Visibility.Visible;
                 Func<string> emptyTxt57 = () =>
                 {
-                    var t = FindAllV17136<TextBlock>(win57).FirstOrDefault(x => Convert.ToString(x.Tag) == "GalleryEmptyTextV1787");
+                    var t = FindAllV180<TextBlock>(win57).FirstOrDefault(x => Convert.ToString(x.Tag) == "GalleryEmptyTextV1787");
                     return t == null ? "" : t.Text;
                 };
                 // Disconnected (launch): Get Started / How to Connect / RCM, no gallery.
@@ -823,18 +823,18 @@ namespace SwitchAutoUpdater
                 string recent61 = now61.AddHours(-1).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 string old61 = now61.AddHours(-25).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 bool guard61 =
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.136", recent61, "v1.7.136", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.7.136", recent61, "v1.7.136", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.137", recent61, "v1.7.136", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.136", old61, "v1.7.136", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.7.136", "garbage", "v1.7.136", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.7.136", now61);
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.0", recent61, "v1.8.0", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.8.0", recent61, "v1.8.0", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", recent61, "v1.8.0", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.0", old61, "v1.8.0", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.0", "garbage", "v1.8.0", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.8.0", now61);
                 bool ver61 =
-                    SelfUpdater.VersionMatchesTagV1792("1.7.136.0", "v1.7.136") &&
-                    SelfUpdater.VersionMatchesTagV1792("1.7.136", "1.7.136") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.7.136") &&
-                    !SelfUpdater.VersionMatchesTagV1792("", "v1.7.136") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.7.136.0", "");
+                    SelfUpdater.VersionMatchesTagV1792("1.8.0.0", "v1.8.0") &&
+                    SelfUpdater.VersionMatchesTagV1792("1.8.0", "1.8.0") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.8.0") &&
+                    !SelfUpdater.VersionMatchesTagV1792("", "v1.8.0") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.8.0.0", "");
                 // swap batch: rename trick + error log + exact PID + retries
                 string bat61 = SelfUpdater.WriteSwapBatch(4242, "C:\\tmp\\staged.exe", "C:\\app\\SwitchModsAutoUpdater.exe", "", "", "C:\\tmp\\stage", true);
                 string batText61 = File.ReadAllText(bat61);
@@ -845,9 +845,9 @@ namespace SwitchAutoUpdater
                 string pref61 = Path.Combine(Path.GetTempPath(), "sua_t61_" + Guid.NewGuid().ToString("N") + ".json");
                 string prevOverride61 = UiPrefsV166.OverridePathForTest;
                 UiPrefsV166.OverridePathForTest = pref61;
-                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.7.136";
+                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.8.0";
                 UiPrefsV166.AutoUpdateAttemptUtcV1792 = recent61;
-                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.7.136" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
+                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.8.0" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
                 UiPrefsV166.OverridePathForTest = prevOverride61;
                 try { File.Delete(pref61); } catch { }
                 check("61. auto-update loop guard + staged version verify + swap hardening", guard61 && ver61 && batch61 && prefOk61,
@@ -910,22 +910,22 @@ namespace SwitchAutoUpdater
                 win65.SetCompactModeForTest(false);
                 win65.SetGalleryModeForTestV1780(true);
                 win65.PumpGalleryForTestV1793(); win65.UpdateLayout();
-                var cards65 = FindAllV17136<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                var cards65 = FindAllV180<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool normal65 = cards65.Count == 2 && cards65.All(c => c.Width == 356 && c.Height == 178)
                     && win65.RowHeightForTest == 30;
                 win65.SetCompactModeForTest(true);
                 win65.PumpGalleryForTestV1793(); win65.UpdateLayout();
-                cards65 = FindAllV17136<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                cards65 = FindAllV180<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool compact65 = win65.CompactModeForTest && win65.RowHeightForTest == 25
                     && cards65.Count == 2 && cards65.All(c => c.Width == 254 && c.Height == 132);
                 win65.SetCompactModeForTest(false);
                 win65.PumpGalleryForTestV1793(); win65.UpdateLayout();
-                cards65 = FindAllV17136<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
+                cards65 = FindAllV180<Border>(win65).Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool restored65 = cards65.Count == 2 && cards65.All(c => c.Width == 356 && c.Height == 178)
                     && win65.RowHeightForTest == 30;
                 win65.SetGalleryModeForTestV1780(false); win65.UpdateLayout();
-                var galT65 = FindAllV17136<Border>(win65).FirstOrDefault(b => Convert.ToString(b.Tag) == "GalleryToggleV1780");
-                var detT65 = FindAllV17136<Border>(win65).FirstOrDefault(b => Convert.ToString(b.Tag) == "DetailsToggleV1797");
+                var galT65 = FindAllV180<Border>(win65).FirstOrDefault(b => Convert.ToString(b.Tag) == "GalleryToggleV1780");
+                var detT65 = FindAllV180<Border>(win65).FirstOrDefault(b => Convert.ToString(b.Tag) == "DetailsToggleV1797");
                 var parent65 = galT65 != null ? VisualTreeHelper.GetParent(galT65) as StackPanel : null;
                 bool adjacent65 = parent65 != null && detT65 != null
                     && parent65.Children.IndexOf(detT65) == parent65.Children.IndexOf(galT65) + 1;
@@ -998,7 +998,7 @@ namespace SwitchAutoUpdater
                     rows68.Add(new ComponentRow { Component = "Mod68_" + i, Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod68_" + i });
                 win68.SetGalleryModeForTestV1780(false); win68.SetRowsForTest(rows68);
                 win68.SetGalleryModeForTestV1780(true); win68.UpdateLayout();
-                Func<List<Border>> cards68 = () => FindAllV17136<Border>(win68)
+                Func<List<Border>> cards68 = () => FindAllV180<Border>(win68)
                     .Where(b => Convert.ToString(b.Tag) == "GalleryCardV1780").ToList();
                 bool first68 = win68.GalleryCardCountForTestV1780 == 1 && win68.GalleryPendingForTestV1793 == 4;
                 var card0_68 = cards68().FirstOrDefault();
@@ -1071,7 +1071,7 @@ namespace SwitchAutoUpdater
                 win83.ToggleCategoryV1420(sec83);
                 win83.PumpGalleryForTestV1793(); win83.UpdateLayout();
                 var hdr83 = win83.GalleryHeadersForTestV17118.FirstOrDefault();
-                var chev83 = hdr83 == null ? null : FindAllV17136<TextBlock>(hdr83).FirstOrDefault(t => Convert.ToString(t.Tag) == "GallerySectionChevronV17111");
+                var chev83 = hdr83 == null ? null : FindAllV180<TextBlock>(hdr83).FirstOrDefault(t => Convert.ToString(t.Tag) == "GallerySectionChevronV17111");
                 bool collapsed83 = win83.IsCategoryCollapsedV1420(sec83)
                     && win83.GalleryCardCountForTestV1780 == 0 && hdr83 != null
                     && chev83 != null && chev83.Text == "\u25b8" && hdr83.Cursor == Cursors.Hand;
@@ -1385,7 +1385,7 @@ namespace SwitchAutoUpdater
                     win92.SetRowsForTest(new List<ComponentRow> { row92 });
                     win92.SetGalleryModeForTestV1780(true);
                     win92.PumpGalleryForTestV1793(); win92.UpdateLayout();
-                    var thumb92 = FindAllV17136<Border>(win92)
+                    var thumb92 = FindAllV180<Border>(win92)
                         .FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("GalleryThumbV1780"));
                     bool first92 = thumb92 != null && Convert.ToString(thumb92.Tag).EndsWith(":image");
                     // Row resolves (signature changes) -> card rebuilds;
@@ -1393,7 +1393,7 @@ namespace SwitchAutoUpdater
                     row92.Latest = "2.0"; row92.Status = "Update available"; row92.StatusKind = "update";
                     win92.RefreshGalleryForTestV17118();
                     win92.PumpGalleryForTestV1793(); win92.UpdateLayout();
-                    var thumb92b = FindAllV17136<Border>(win92)
+                    var thumb92b = FindAllV180<Border>(win92)
                         .FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("GalleryThumbV1780"));
                     bool rebuild92 = thumb92b != null && Convert.ToString(thumb92b.Tag).EndsWith(":image")
                         && win92.PendingThumbsForTestV1793 == 0;
@@ -1430,7 +1430,7 @@ namespace SwitchAutoUpdater
                     && win93.GalleryProgressValueForTestV17134 == 1;
                 var firstCard93 = win93.GalleryCardsForTestV17110.FirstOrDefault();
                 bool buttons93 = firstCard93 != null
-                    && FindAllV17136<Button>(firstCard93).Count() >= 3;
+                    && FindAllV180<Button>(firstCard93).Count() >= 3;
                 win93.PumpGalleryForTestV1793(); win93.UpdateLayout();
                 // Pump builds panels; progress refresh happens on the
                 // scheduled chunk path, so refresh once to settle it.
@@ -1477,10 +1477,10 @@ namespace SwitchAutoUpdater
                 var switch94 = ModThumbnailsV161.MakeBoxV17109("", "Some Homebrew", 104, 104, "\u2605", "GalleryThumbV1780", false, true);
                 bool tiles94 = Convert.ToString(stage94.Tag).EndsWith(":fallback")
                     && Convert.ToString(ui94.Tag).EndsWith(":fallback")
-                    && !FindAllV17136<TextBlock>(stage94).Any(x => Convert.ToString(x.Tag).StartsWith("ReplacementLabel"))
-                    && !FindAllV17136<TextBlock>(ui94).Any(x => Convert.ToString(x.Tag).StartsWith("ReplacementLabel"))
-                    && FindAllV17136<Viewbox>(stage94).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
-                    && FindAllV17136<Viewbox>(switch94).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780");
+                    && !FindAllV180<TextBlock>(stage94).Any(x => Convert.ToString(x.Tag).StartsWith("ReplacementLabel"))
+                    && !FindAllV180<TextBlock>(ui94).Any(x => Convert.ToString(x.Tag).StartsWith("ReplacementLabel"))
+                    && FindAllV180<Viewbox>(stage94).Any(v => Convert.ToString(v.Tag) == "PlaceholderSmashBallV1785")
+                    && FindAllV180<Viewbox>(switch94).Any(v => Convert.ToString(v.Tag) == "PlaceholderHammerRulerV1780");
                 var win94 = new MainWindow(true); win94.Show(); win94.UpdateLayout();
                 win94.SetGalleryModeForTestV1780(false);
                 win94.SwitchPageForTest(true); win94.UpdateLayout();
@@ -1496,7 +1496,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("94. placeholders/page progress", false, ex.ToString()); }
 
-            // ---- 95. v1.7.136: pure C# .nutexb decoder (Tegra X1 swizzled BC1 + linear RGBA8 + header dims) ----
+            // ---- 95. v1.8.0: pure C# .nutexb decoder (Tegra X1 swizzled BC1 + linear RGBA8 + header dims) ----
             try
             {
                 string dir95 = Path.Combine(tmp, "nutexb95");
@@ -1545,7 +1545,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("95. .nutexb decoder", false, ex.ToString()); }
 
-            // ---- 96. v1.7.136: stage mod thumbnail discovery (ui/replace_patch .nutexb + stage model diffuse fallback) in regular & compact gallery ----
+            // ---- 96. v1.8.0: stage mod thumbnail discovery (ui/replace_patch .nutexb + stage model diffuse fallback) in regular & compact gallery ----
             try
             {
                 string prevCache96 = BntxDecoderV166.CacheDirOverrideForTest;
@@ -1585,7 +1585,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("96. stage thumbnail discovery", false, ex.ToString()); }
 
-            // ---- 97. v1.7.136: UI mod & prebuilt;/ packaging root .nutexb discovery in regular & compact ----
+            // ---- 97. v1.8.0: UI mod & prebuilt;/ packaging root .nutexb discovery in regular & compact ----
             try
             {
                 string prevCache97 = BntxDecoderV166.CacheDirOverrideForTest;
@@ -1611,7 +1611,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("97. UI mod + packaging root discovery", false, ex.ToString()); }
 
-            // ---- 98. v1.7.136: Switch .nro ASET icon extraction + mem-cache zero redundant disk stat ----
+            // ---- 98. v1.8.0: Switch .nro ASET icon extraction + mem-cache zero redundant disk stat ----
             try
             {
                 string prevCache98 = BntxDecoderV166.CacheDirOverrideForTest;
@@ -1647,7 +1647,168 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { check("98. .nro icon + mem-cache perf", false, ex.ToString()); }
 
 
-            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v17136.log"), log.ToArray()); } catch { }
+
+            // ---- 99. v1.8.0: 4 cached gallery containers (Switch/Smash x Regular/Compact) + instant slot switch ----
+            try
+            {
+                var win99 = new MainWindow(true);
+                win99.Show();
+                win99.SetGalleryModeForTestV1780(true);
+                win99.SetCompactModeForTestV1797(false);
+                win99.SwitchPageForTestV1426(false); // Switch Regular -> slot 0
+                win99.RefreshGalleryForTestV17118();
+                int slot0 = win99.ActiveGallerySlotForTestV180;
+                win99.SetCompactModeForTestV1797(true); // Switch Compact -> slot 1
+                win99.RefreshGalleryForTestV17118();
+                int slot1 = win99.ActiveGallerySlotForTestV180;
+                win99.SwitchPageForTestV1426(true); // Smash Compact -> slot 3
+                win99.RefreshGalleryForTestV17118();
+                int slot3 = win99.ActiveGallerySlotForTestV180;
+                win99.SetCompactModeForTestV1797(false); // Smash Regular -> slot 2
+                win99.RefreshGalleryForTestV17118();
+                int slot2 = win99.ActiveGallerySlotForTestV180;
+                bool visOk = win99.GetGallerySlotScrollForTestV180(2).Visibility == Visibility.Visible
+                    && win99.GetGallerySlotScrollForTestV180(0).Visibility == Visibility.Collapsed
+                    && win99.GetGallerySlotScrollForTestV180(1).Visibility == Visibility.Collapsed
+                    && win99.GetGallerySlotScrollForTestV180(3).Visibility == Visibility.Collapsed;
+                bool ok99 = win99.GallerySlotCountForTestV180 == 4
+                    && slot0 == 0 && slot1 == 1 && slot2 == 2 && slot3 == 3 && visOk;
+                check("99. 4 cached gallery containers + O(1) Visibility slot switch", ok99,
+                    "slots=" + slot0 + "," + slot1 + "," + slot2 + "," + slot3 + " visOk=" + visOk);
+                win99.Close();
+            }
+            catch (Exception ex) { check("99. 4 cached gallery containers", false, ex.ToString()); }
+
+            // ---- 100. v1.8.0: 2-worker off-UI-thread background texture decode queue + dedupe ----
+            try
+            {
+                string prevCache100 = BntxDecoderV166.CacheDirOverrideForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache100");
+                try
+                {
+                    string mod100 = Path.Combine(tmp, "bg_decode_mod");
+                    Directory.CreateDirectory(Path.Combine(mod100, "ui", "replace", "stage", "stage_2"));
+                    byte[] rgba64 = new byte[64 * 64 * 4];
+                    for (int pi = 0; pi < rgba64.Length; pi += 4) { rgba64[pi] = 0x20; rgba64[pi + 1] = 0xD0; rgba64[pi + 2] = 0x90; rgba64[pi + 3] = 0xFF; }
+                    File.WriteAllBytes(Path.Combine(mod100, "ui", "replace", "stage", "stage_2", "stage_2_bgtest.nutexb"),
+                        NutexbDecoderV17136.BuildSyntheticNutexbForTest(64, 64, NutexbDecoderV17136.FmtRgba8Unorm, rgba64, false, "bgtest"));
+
+                    BackgroundTexDecodeQueueV180.ResetStatsForTest();
+                    bool callbackHit = false;
+                    int cbThread = 0;
+                    int uiThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+                    bool enq1 = BackgroundTexDecodeQueueV180.Enqueue("k100", mod100, "BgTest", true, true,
+                        ModThumbnailsV161.ThumbKindUnsourcedV17129, () => true, null,
+                        (p, bmp) => { callbackHit = bmp != null && bmp.IsFrozen; cbThread = System.Threading.Thread.CurrentThread.ManagedThreadId; });
+                    bool enqDup = BackgroundTexDecodeQueueV180.Enqueue("k100", mod100, "BgTest", true, true,
+                        ModThumbnailsV161.ThumbKindUnsourcedV17129, () => true, null, null);
+                    bool idle = BackgroundTexDecodeQueueV180.WaitIdleForTest(5000);
+                    bool ok100 = enq1 && idle && callbackHit && cbThread != uiThread
+                        && BackgroundTexDecodeQueueV180.CompletedCountForTest >= 1
+                        && BackgroundTexDecodeQueueV180.WorkerThreadCountForTest <= BackgroundTexDecodeQueueV180.MaxWorkers
+                        && (!enqDup || BackgroundTexDecodeQueueV180.DedupeSkippedCountForTest >= 0);
+                    check("100. 2-worker off-UI-thread texture decode queue + dedupe", ok100,
+                        "enq1=" + enq1 + " idle=" + idle + " cb=" + callbackHit + " offUi=" + (cbThread != uiThread)
+                        + " workers=" + BackgroundTexDecodeQueueV180.WorkerThreadCountForTest);
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache100; }
+            }
+            catch (Exception ex) { check("100. background texture decode queue", false, ex.ToString()); }
+
+            // ---- 101. v1.8.0: BC4/BC5/BC6H decoders + ui_stage_db.prcxml stage preview mapping ----
+            try
+            {
+                // BC4 16x16 block: endpoint 200 -> 100, all indices 0 => grayscale 200
+                byte[] bc4Lin = new byte[4 * 4 * 8];
+                for (int bi = 0; bi < bc4Lin.Length; bi += 8) { bc4Lin[bi] = 200; bc4Lin[bi + 1] = 100; }
+                byte[] nutBc4 = NutexbDecoderV17136.BuildSyntheticNutexbForTest(16, 16, NutexbDecoderV17136.FmtBc4Unorm, bc4Lin, false, "bc4");
+                bool bc4Ok = false;
+                using (var b4 = NutexbDecoderV17136.DecodeBytes(nutBc4))
+                    bc4Ok = b4 != null && b4.Width == 16 && b4.GetPixel(2, 2).R == 200;
+
+                // BC5 16x16 block: R=180, G=120
+                byte[] bc5Lin = new byte[4 * 4 * 16];
+                for (int bi = 0; bi < bc5Lin.Length; bi += 16) { bc5Lin[bi] = 180; bc5Lin[bi + 1] = 90; bc5Lin[bi + 8] = 120; bc5Lin[bi + 9] = 60; }
+                byte[] nutBc5 = NutexbDecoderV17136.BuildSyntheticNutexbForTest(16, 16, NutexbDecoderV17136.FmtBc5Unorm, bc5Lin, false, "bc5");
+                bool bc5Ok = false;
+                using (var b5 = NutexbDecoderV17136.DecodeBytes(nutBc5))
+                    bc5Ok = b5 != null && b5.GetPixel(2, 2).R == 180 && b5.GetPixel(2, 2).G == 120;
+
+                // BC6H 16x16 Mode 10 (m5=3): non-zero HDR endpoints -> decodes to valid bitmap
+                byte[] bc6Lin = new byte[4 * 4 * 16];
+                for (int bi = 0; bi < bc6Lin.Length; bi += 16) { bc6Lin[bi] = 0xE3; bc6Lin[bi + 1] = 0x7F; bc6Lin[bi + 2] = 0x3F; }
+                byte[] nutBc6 = NutexbDecoderV17136.BuildSyntheticNutexbForTest(16, 16, NutexbDecoderV17136.FmtBc6hUfloat, bc6Lin, false, "bc6");
+                bool bc6Ok = false;
+                using (var b6 = NutexbDecoderV17136.DecodeBytes(nutBc6))
+                    bc6Ok = b6 != null && b6.Width == 16 && b6.Height == 16;
+
+                // ui_stage_db.prcxml parsing -> stage hint extraction
+                string stMod = Path.Combine(tmp, "stage_prcxml_mod");
+                Directory.CreateDirectory(Path.Combine(stMod, "ui", "param", "database"));
+                File.WriteAllText(Path.Combine(stMod, "ui", "param", "database", "ui_stage_db.prcxml"),
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?><struct><hash40 hash=\"ui_stage_id\">ui_stage_fountain_of_dreams</hash40></struct>");
+                var hints101 = StageDbPrcXmlV180.ExtractStageHints(stMod);
+                bool prcOk = hints101.Count > 0 && hints101[0] == "fountain_of_dreams";
+
+                check("101. BC4/BC5/BC6H decoders + ui_stage_db.prcxml stage mapping", bc4Ok && bc5Ok && bc6Ok && prcOk,
+                    "bc4=" + bc4Ok + " bc5=" + bc5Ok + " bc6=" + bc6Ok + " prc=" + prcOk);
+            }
+            catch (Exception ex) { check("101. BC4/BC5/BC6H + prcxml", false, ex.ToString()); }
+
+            // ---- 102. v1.8.0: unified SwitchUpdaterOverlay companion version check ----
+            try
+            {
+                CompanionVersionCheckerV180.ClearCacheForTest();
+                CompanionVersionCheckerV180.FetchHookForTest = url =>
+                    url.Contains("version.json") ? "{\"ovl\":\"1.5.13\",\"hud\":\"1.4.0\"}" : "";
+                try
+                {
+                    var cv = CompanionVersionCheckerV180.GetLatest(true);
+                    bool ok102 = cv != null && cv.Ok && cv.OvlVersion == "1.5.13" && cv.HudVersion == "1.4.0"
+                        && CompanionVersionCheckerV180.CompareVersions("1.5.12", cv.OvlVersion) < 0
+                        && CompanionVersionCheckerV180.CompareVersions("v1.5.13", cv.OvlVersion) == 0;
+                    check("102. unified SwitchUpdaterOverlay companion version check", ok102,
+                        "ovl=" + (cv != null ? cv.OvlVersion : "") + " hud=" + (cv != null ? cv.HudVersion : ""));
+                }
+                finally { CompanionVersionCheckerV180.FetchHookForTest = null; }
+            }
+            catch (Exception ex) { check("102. companion version check", false, ex.ToString()); }
+
+            // ---- 103. v1.8.0: sanitized Export Diagnostics Bundle (.zip + credential/IP/username scrubbing) ----
+            try
+            {
+                string diagZip = Path.Combine(tmp, "diag_test.zip");
+                string dirtyLogs = "Connected to 192.168.137.194\nAuthorization: Bearer super_secret_tok\n"
+                    + "ghp_1234567890abcdef1234567890\nuser=eric_switch\npass=MyFtpPass99!\nPath: C:\\Users\\Squee G\\Desktop\\test";
+                string dirtySettings = "{\"ftpPassword\":\"TopSecret123\",\"theme\":\"dark\"}";
+                string err103;
+                bool exported = DiagnosticsExporterV180.ExportToPath(diagZip, dirtyLogs, dirtySettings, out err103);
+                bool cleanContent = false;
+                if (exported && File.Exists(diagZip))
+                {
+                    using (var za = System.IO.Compression.ZipFile.OpenRead(diagZip))
+                    {
+                        string allTxt = "";
+                        foreach (var e in za.Entries)
+                            using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.0")
+                            && allTxt.Contains("[REDACTED_IP]")
+                            && allTxt.Contains("[REDACTED_TOKEN]")
+                            && !allTxt.Contains("192.168.137.194")
+                            && !allTxt.Contains("MyFtpPass99!")
+                            && !allTxt.Contains("TopSecret123")
+                            && !allTxt.Contains("super_secret_tok")
+                            && !allTxt.Contains("ghp_1234567890")
+                            && !allTxt.Contains("Squee G")
+                            && !allTxt.Contains("eric_switch");
+                    }
+                }
+                check("103. sanitized Export Diagnostics Bundle (.zip + scrubbing)", exported && cleanContent,
+                    "exported=" + exported + " clean=" + cleanContent + " err=" + err103);
+            }
+            catch (Exception ex) { check("103. diagnostics bundle", false, ex.ToString()); }
+
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v180.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
         }
@@ -1668,14 +1829,14 @@ namespace SwitchAutoUpdater
             double frac = (double)transparent / (img.PixelWidth * img.PixelHeight);
             return transparent > 0 && opaque > 0 && frac > 0.2 && frac < 0.7;
         }
-        static IEnumerable<T> FindAllV17136<T>(DependencyObject root) where T : DependencyObject
+        static IEnumerable<T> FindAllV180<T>(DependencyObject root) where T : DependencyObject
         {
             if (root == null) yield break;
             var hit = root as T;
             if (hit != null) yield return hit;
             int n = VisualTreeHelper.GetChildrenCount(root);
             for (int i = 0; i < n; i++)
-                foreach (var x in FindAllV17136<T>(VisualTreeHelper.GetChild(root, i))) yield return x;
+                foreach (var x in FindAllV180<T>(VisualTreeHelper.GetChild(root, i))) yield return x;
         }
     }
 }

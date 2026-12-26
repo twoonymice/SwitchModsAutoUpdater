@@ -149,7 +149,7 @@ namespace SwitchAutoUpdater
             {
                 string label = "Push Smash Updates to Switch";
                 var ft = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                    new Typeface(pushBtn.FontFamily, pushBtn.FontStyle, FontWeights.Bold, pushBtn.FontStretch), pushBtn.FontSize, Brushes.White);
+                    new Typeface(pushBtn.FontFamily, pushBtn.FontStyle, FontWeights.Bold, pushBtn.FontStretch), pushBtn.FontSize, Brushes.White, 1.0);
                 return Math.Ceiling(ft.WidthIncludingTrailingWhitespace) + pushBtn.Padding.Left + pushBtn.Padding.Right + pushBtn.BorderThickness.Left + pushBtn.BorderThickness.Right + 2;
             }
             catch { return 240; }

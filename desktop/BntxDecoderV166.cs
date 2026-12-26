@@ -24,6 +24,12 @@ namespace SwitchAutoUpdater
         public const uint FmtBc1Srgb = 0x1A06;
         public const uint FmtBc3Unorm = 0x1C01;
         public const uint FmtBc3Srgb = 0x1C06;
+        public const uint FmtBc4Unorm = 0x1D01;
+        public const uint FmtBc4Snorm = 0x1D02;
+        public const uint FmtBc5Unorm = 0x1E01;
+        public const uint FmtBc5Snorm = 0x1E02;
+        public const uint FmtBc6hUfloat = 0x1F01;
+        public const uint FmtBc6hSfloat = 0x1F02;
         public const uint FmtBc7Unorm = 0x2001;
         public const uint FmtBc7Srgb = 0x2006;
 
@@ -80,13 +86,18 @@ namespace SwitchAutoUpdater
                 if (hdr.Width <= 0 || hdr.Height <= 0 || hdr.Width > 4096 || hdr.Height > 4096) return null;
 
                 uint fmtType = (hdr.Format >> 8) & 0xFF;
+                uint fmtSub = hdr.Format & 0xFF;
                 bool isRgba8 = fmtType == 0x0B;
                 bool isBc1 = fmtType == 0x1A;
                 bool isBc3 = fmtType == 0x1C;
+                bool isBc4 = fmtType == 0x1D;
+                bool isBc5 = fmtType == 0x1E;
+                bool isBc6h = fmtType == 0x1F;
                 bool isBc7 = fmtType == 0x20;
-                if (!isRgba8 && !isBc1 && !isBc3 && !isBc7) return null;
+                bool isSigned = fmtSub == 0x02;
+                if (!isRgba8 && !isBc1 && !isBc3 && !isBc4 && !isBc5 && !isBc6h && !isBc7) return null;
 
-                int bpp = isRgba8 ? 4 : (isBc1 ? 8 : 16);
+                int bpp = isRgba8 ? 4 : ((isBc1 || isBc4) ? 8 : 16);
                 int wBlocks = isRgba8 ? hdr.Width : (hdr.Width + 3) / 4;
                 int hBlocks = isRgba8 ? hdr.Height : (hdr.Height + 3) / 4;
                 int linearLen = wBlocks * hBlocks * bpp;
@@ -122,6 +133,9 @@ namespace SwitchAutoUpdater
                 }
                 else if (isBc1) DecodeBc1(linear, hdr.Width, hdr.Height, bgra);
                 else if (isBc3) DecodeBc3(linear, hdr.Width, hdr.Height, bgra);
+                else if (isBc4) ExtraTexDecodersV180.DecodeBc4(linear, hdr.Width, hdr.Height, bgra, isSigned);
+                else if (isBc5) ExtraTexDecodersV180.DecodeBc5(linear, hdr.Width, hdr.Height, bgra, isSigned);
+                else if (isBc6h) ExtraTexDecodersV180.DecodeBc6h(linear, hdr.Width, hdr.Height, bgra, isSigned);
                 else if (isBc7) DecodeBc7(linear, hdr.Width, hdr.Height, bgra);
 
                 var bmp = new Bitmap(hdr.Width, hdr.Height, PixelFormat.Format32bppArgb);
@@ -754,15 +768,22 @@ namespace SwitchAutoUpdater
             {
                 if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return "";
                 var candidates = new List<string>();
+                // v1.8.0: if no explicit hintName, extract stage IDs from ui_stage_db.prcxml when present.
+                string effStageHint = hintName;
+                if (string.IsNullOrEmpty(effStageHint))
+                {
+                    var prcHints = StageDbPrcXmlV180.ExtractStageHints(modDir);
+                    if (prcHints.Count > 0) effStageHint = prcHints[0];
+                }
                 if (preferStage)
                 {
-                    candidates.AddRange(FindBntxInGroup(modDir, "stage", StagePriority, hintName, null));
+                    candidates.AddRange(FindBntxInGroup(modDir, "stage", StagePriority, effStageHint, null));
                     candidates.AddRange(FindBntxInGroup(modDir, "chara", CharaPriority, hintName, hintSlot));
                 }
                 else
                 {
                     candidates.AddRange(FindBntxInGroup(modDir, "chara", CharaPriority, hintName, hintSlot));
-                    candidates.AddRange(FindBntxInGroup(modDir, "stage", StagePriority, hintName, null));
+                    candidates.AddRange(FindBntxInGroup(modDir, "stage", StagePriority, effStageHint, null));
                 }
                 // v1.7.136: any other .bntx/.nutexb under ui/replace/, ui/replace_patch/, or ui/layout/ across packaging roots
                 if (candidates.Count == 0)

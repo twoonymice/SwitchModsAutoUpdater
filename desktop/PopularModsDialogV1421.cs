@@ -28,7 +28,7 @@ namespace SwitchAutoUpdater
         readonly Func<List<ComponentRow>> homebrewRowsV17113;
         public Button HomebrewButtonForTestV17113;
         public Button PopularButtonForTestV17129;   // v1.7.129: in Homebrew menu instead of Homebrew button
-        bool returnSmashV17129; Func<List<ComponentRow>> returnRowsV17129; Action<PopularModEntry> returnInstallV17129;
+        bool returnSmashV17129;
         Func<List<ComponentRow>> installedRows;
         Action<PopularModEntry> installAction;
         Func<List<ComponentRow>> popularRowsV17129; Action<PopularModEntry> popularInstallV17129; bool closedHookedV17129;
@@ -595,24 +595,6 @@ namespace SwitchAutoUpdater
         void Render(PopularResult res)
         {
             RenderStreamingV1433(res);   // v1.4.33: stream cards in tiny background-priority chunks into the virtualized list
-            if (true) return;
-            RenderPassesForTestV1431++;   // v1.4.31
-            ClearListV1433();
-            InstallButtonsForTest.Clear(); DetailsButtonsForTestV1762.Clear(); InstallLabelsForTest.Clear(); RenderedNamesForTestV1427.Clear();
-            var rows = installedRows != null ? (installedRows() ?? new List<ComponentRow>()) : new List<ComponentRow>();
-            string filter = inlineFilterBox != null ? inlineFilterBox.Text : "";
-            int shown = 0;
-            foreach (var e in res.Items)
-            {
-                if (!PopularSearchV1427.MatchesFilter(e, filter)) continue;   // v1.4.27: inline live filter
-                e.Installed = listKindV17130 == 1 ? PopularModsV1421.IsInstalledSmash(e, rows) : PopularModsV1421.IsInstalledSwitch(e, rows);
-                AddListItemV1433(MakeCard(e));
-                RenderedNamesForTestV1427.Add(e.Name);
-                shown++;
-            }
-            if (shown == 0 && !string.IsNullOrEmpty(filter))
-                AddListItemV1433(new TextBlock { Text = "No mods in this list match \"" + filter + "\".", Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), FontSize = 14 });
-            RenderedCount = shown;
         }
 
         Border MakeCard(PopularModEntry e)

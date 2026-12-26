@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.7.136.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.136.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -231,223 +231,13 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0].StartsWith("--test-v17", StringComparison.Ordinal) || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
+            if (args.Length >= 2 && (args[0].StartsWith("--test-v18", StringComparison.Ordinal)
+                || args[0].StartsWith("--selftest-v18", StringComparison.Ordinal)
+                || args[0].StartsWith("--test-v17", StringComparison.Ordinal)
+                || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
-                // v1.7.136: all v17* self-test flags route to the lean halved suite.
-                return SelfTestV17136.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && (args[0] == "--test-v160" || args[0] == "--selftest-v160"))
-            {
-                return SelfTestV160.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && args[0] == "--test-v1514")
-            {
-                return SelfTestV1514.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && args[0] == "--test-v152")
-            {
-                return SelfTestV152.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && args[0] == "--test-v151")
-            {
-                return SelfTestV151.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && args[0] == "--test-v150")
-            {
-                return SelfTestV150.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && args[0] == "--test-startunmodded")
-            {
-                return SelfTestStartUnmodded.Run(Path.GetFullPath(args[1]));
-            }
-            if (args.Length >= 2 && args[0] == "--test-v1438")
-            {
-                return SelfTestV1438.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1437")
-            {
-                return SelfTestV1437.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1436")
-            {
-                return SelfTestV1436.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1435")
-            {
-                return SelfTestV1435.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1434")
-            {
-                return SelfTestV1434.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1433")
-            {
-                return SelfTestV1433.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1432")
-            {
-                return SelfTestV1432.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1431")
-            {
-                return SelfTestV1431.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1430")
-            {
-                return SelfTestV1430.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1429")
-            {
-                return SelfTestV1429.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1428")
-            {
-                return SelfTestV1428.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1427")
-            {
-                return SelfTestV1427.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1426")
-            {
-                return SelfTestV1426.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1425")
-            {
-                return SelfTestV1425.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1424")
-            {
-                return SelfTestV1424.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1423")
-            {
-                return SelfTestV1423.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1422")
-            {
-                return SelfTestV1422.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1421")
-            {
-                return SelfTestV1421.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1420")
-            {
-                return SelfTestV1420.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1419")
-            {
-                return SelfTestV1419.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1418")
-            {
-                return SelfTestV1418.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1417")
-            {
-                return SelfTestV1417.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1416")
-            {
-                return SelfTestV1416.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1415")
-            {
-                return SelfTestV1415.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1414")
-            {
-                return SelfTestV1414.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1413")
-            {
-                return SelfTestV1413.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1412")
-            {
-                return SelfTestV1412.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1411")
-            {
-                return SelfTestV1411.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v1410")
-            {
-                return SelfTestV1410.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v149")
-            {
-                return SelfTestV149.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v148")
-            {
-                return SelfTestV148.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v147")
-            {
-                return SelfTestV147.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v146")
-            {
-                return SelfTestV146.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v145")
-            {
-                return SelfTestV145.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v136")
-            {
-                return SelfTestV136.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v132")
-            {
-                return SelfTestV132.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v131")
-            {
-                return SelfTestV131.Run(Path.GetFullPath(args[1]));
-            }
-
-            if (args.Length >= 2 && args[0] == "--test-v130")
-            {
-                return SelfTestV130.Run(Path.GetFullPath(args[1]));
+                // v1.8.0: route current & workflow self-test flags to the lean SelfTestV180 suite.
+                return SelfTestV180.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -843,7 +633,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.7.136";
+        public const string AppVersion = "1.8.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1231,7 +1021,7 @@ namespace SwitchAutoUpdater
         Border connectBanner;
         TextBlock linkText, hbText, checkedText, pingedText, summaryText, busyText, sourcesText, appUpdateText, scanText;
         StackPanel infoPanelV1752;
-        StackPanel infoRow1V1753, infoRow2V1753;   // v1.7.73: retired fixed rows, kept for older self-test compiles
+        StackPanel infoRow1V1753 = null, infoRow2V1753 = null;   // v1.7.73: retired fixed rows
         WrapPanel infoWrapV1766;
         public TextBlock BusyTextForTestV1752 { get { return busyText; } }
         public StackPanel InfoPanelForTestV1752 { get { return infoPanelV1752; } }
@@ -1725,7 +1515,7 @@ namespace SwitchAutoUpdater
         static double PageSwitchTextWidthV17106(string text, FontFamily family, double size, FontWeight weight)
         {
             var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal), size, Brushes.White);
+                new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal), size, Brushes.White, 1.0);
             return ft.WidthIncludingTrailingWhitespace;
         }
 

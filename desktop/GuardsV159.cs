@@ -240,7 +240,7 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow
     {
-        Button fixArchiveBtnV159;
+        Button fixArchiveBtnV159 = null;
         Button rcmDongleBtnV1742;
         public Button RcmDongleButtonForTestV1742 { get { return rcmDongleBtnV1742; } }
         CheckBox autoInjectCheckV159;

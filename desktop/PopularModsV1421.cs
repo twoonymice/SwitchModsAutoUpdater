@@ -287,7 +287,7 @@ namespace SwitchAutoUpdater
             e.Updated = Unix(upd);
             e.WifiSafe = B(rec, "_bIsWifiSafe");
             long added = L(rec, "_tsDateAdded", 0);
-            e.Downloads = e.Downloads; // filled from ProfilePage when available
+            // Downloads filled from ProfilePage when available
             AssessSmash(e);
             if (added > 0 && e.Updated == null) e.Updated = Unix(added);
             return e.Id.Length > 0 && e.Name.Length > 0 ? e : null;

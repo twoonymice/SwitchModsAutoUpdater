@@ -300,7 +300,7 @@ namespace SwitchAutoUpdater
         public TextBox TitleBox, DescriptionBox;
         public CheckBox IncludeEnvCheck;
         public TextBlock StatusText;
-        public Button SubmitButton, SaveButton, ExportButton, CopyAllButton;
+        public Button SubmitButton, SaveButton, ExportButton, CopyAllButton, DiagnosticsButton;
         public FeedbackEntryV170 LastEntryForTest = null;
         public string LastIssueUrlForTest = "";
         public Task SubmitTaskForTest = null;
@@ -336,8 +336,10 @@ namespace SwitchAutoUpdater
             SaveButton = MakeBtn("Save Locally Only", false);
             CopyAllButton = MakeBtn("Copy All Feedback", false);
             ExportButton = MakeBtn("Export Summary…", false);
+            DiagnosticsButton = MakeBtn("Export Diagnostics Bundle…", false);
+            DiagnosticsButton.ToolTip = "Save a sanitized .zip with app version, OS/.NET info, and scrubbed logs/settings (no passwords, tokens, IPs, or usernames).";
             var closeBtn = MakeBtn("Close", false);
-            btns.Children.Add(SubmitButton); btns.Children.Add(SaveButton); btns.Children.Add(CopyAllButton); btns.Children.Add(ExportButton); btns.Children.Add(closeBtn);
+            btns.Children.Add(SubmitButton); btns.Children.Add(SaveButton); btns.Children.Add(CopyAllButton); btns.Children.Add(ExportButton); btns.Children.Add(DiagnosticsButton); btns.Children.Add(closeBtn);
             DockPanel.SetDock(btns, Dock.Bottom); root.Children.Add(btns);
 
             var form = new DockPanel { LastChildFill = true };
@@ -381,6 +383,7 @@ namespace SwitchAutoUpdater
                 StatusText.Text = (ok ? "Copied " : "Prepared ") + FeedbackStoreV170.Load().Count + " feedback submission(s).";
             };
             ExportButton.Click += (s, e) => ExportSummary();
+            DiagnosticsButton.Click += (s, e) => ExportDiagnosticsBundleV180();
             RefreshPrevious();
         }
 
@@ -456,6 +459,28 @@ namespace SwitchAutoUpdater
                 catch { }
             });
             return entry;
+        }
+
+        void ExportDiagnosticsBundleV180()
+        {
+            try
+            {
+                var sfd = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Export Sanitized Diagnostics Bundle",
+                    Filter = "ZIP archive (*.zip)|*.zip",
+                    FileName = DiagnosticsExporterV180.DefaultZipFileName(),
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+                };
+                if (sfd.ShowDialog(this) != true) return;
+                string err;
+                bool ok = DiagnosticsExporterV180.ExportToPath(sfd.FileName, "", null, out err);
+                StatusText.Foreground = ok ? B(0x3D, 0xD6, 0x8C) : B(0xFF, 0x9B, 0x9B);
+                StatusText.Text = ok
+                    ? "Exported sanitized diagnostics bundle to " + Path.GetFileName(sfd.FileName) + " (credentials, IPs, and usernames scrubbed)."
+                    : "Diagnostics export failed: " + err;
+            }
+            catch (Exception ex) { StatusText.Text = "Diagnostics export failed: " + ex.Message; }
         }
 
         void ExportSummary()
