@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.7.34
+
+- Startup width nudge now holds for 5 seconds before restoring, giving the list layout time to settle.
+
 ## What's new in v1.7.33
 
 - Window auto-nudges its width by 3px about a second after opening (then restores), forcing the column layout to refit so the list doesn't open cut off.
