@@ -919,6 +919,11 @@ namespace SwitchAutoUpdater
             return Path.Combine(ThumbCacheDirV17129(), kind + "_" + key + ".png");
         }
 
+        static string ThumbCachePathInDirV17132(string dir, string kind, string key)
+        {
+            return Path.Combine(dir, kind + "_" + key + ".png");
+        }
+
         static string JsonEscV17129(string s)
         {
             return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
@@ -1020,22 +1025,43 @@ namespace SwitchAutoUpdater
 
         public static void StoreCachedThumbV17129(string modDir, string modName, string kind, string sourcePath, BitmapSource bmp, string sourceUrl)
         {
-            StoreCachedThumbByKeyV17129(ModThumbKeyV17129(modDir, modName), kind, modDir, modName, sourcePath, bmp, sourceUrl);
+            StoreCachedThumbV17132(modDir, modName, kind, sourcePath, bmp, sourceUrl, ThumbCacheDirV17129());
+        }
+
+        // v1.7.132: write BOTH the normalized key (modfolder|...)
+        // and the legacy full-path key (mod|...). Readers check
+        // normalized first then legacy; writing only normalized
+        // meant any reader still resolving the legacy key (older
+        // build, or a folder shape ModFolderLeaf does not
+        // recognize on one side) missed an entry that was in
+        // fact stored -- check 91 stored=False / kind empty.
+        // The cache dir is captured by the caller at queue time
+        // so an async store cannot land in a different cache
+        // directory than the one readers are checking.
+        static void StoreCachedThumbV17132(string modDir, string modName, string kind, string sourcePath, BitmapSource bmp, string sourceUrl, string cacheDir)
+        {
+            string key = ModThumbKeyV17129(modDir, modName);
+            StoreCachedThumbByKeyV17129(key, kind, modDir, modName, sourcePath, bmp, sourceUrl, cacheDir);
+            string legacyKey = ModThumbKeyLegacyV17130(modDir, modName);
+            if (legacyKey != key)
+                StoreCachedThumbByKeyV17129(legacyKey, kind, modDir, modName, sourcePath, bmp, sourceUrl, cacheDir);
         }
 
         public static void StoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
         {
             if (string.IsNullOrEmpty(url) || bmp == null) return;
             RememberOnlineThumbV17130(url, bmp);   // v1.7.130
-            StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url);
+            StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url, ThumbCacheDirV17129());
         }
 
-        static void StoreCachedThumbByKeyV17129(string key, string kind, string modDir, string modName, string sourcePath, BitmapSource bmp, string sourceUrl)
+        static void StoreCachedThumbByKeyV17129(string key, string kind, string modDir, string modName, string sourcePath, BitmapSource bmp, string sourceUrl, string cacheDir)
         {
             try
             {
                 if (bmp == null || string.IsNullOrEmpty(kind)) return;
-                string png = ThumbCachePathV17129(kind, key);
+                if (string.IsNullOrEmpty(cacheDir)) cacheDir = ThumbCacheDirV17129();
+                try { Directory.CreateDirectory(cacheDir); } catch { }
+                string png = ThumbCachePathInDirV17132(cacheDir, kind, key);
                 lock (thumbCacheGateV17129)
                 {
                     if (File.Exists(png) && CachedThumbValidV17129(png, kind, modDir)) return;
@@ -1084,14 +1110,27 @@ namespace SwitchAutoUpdater
             if (bmp == null) return;
             RememberThumbV17130(modDir, modName, kind, bmp);   // v1.7.130: in memory now, disk async
             if (!string.IsNullOrEmpty(sourceUrl)) RememberOnlineThumbV17130(sourceUrl, bmp);
-            Task.Run(() => StoreCachedThumbV17129(modDir, modName, kind, sourcePath, bmp, sourceUrl));
+            // v1.7.132: dedicated thread, not Task.Run -- the
+            // thread pool can be saturated by background preload
+            // work, starving the store so the entry never lands
+            // (check 91 poll timed out, kind empty). Cache dir
+            // captured now, matching where readers look.
+            string dir32 = ThumbCacheDirV17129();
+            var t32 = new System.Threading.Thread(() =>
+                StoreCachedThumbV17132(modDir, modName, kind, sourcePath, bmp, sourceUrl, dir32));
+            t32.IsBackground = true;
+            t32.Start();
         }
 
         public static void QueueStoreCachedOnlineThumbV17129(string url, BitmapSource bmp)
         {
             if (bmp == null || string.IsNullOrEmpty(url)) return;
             RememberOnlineThumbV17130(url, bmp);   // v1.7.130
-            Task.Run(() => StoreCachedOnlineThumbV17129(url, bmp));
+            string dir32 = ThumbCacheDirV17129();
+            var t32 = new System.Threading.Thread(() =>
+                StoreCachedThumbByKeyV17129(OnlineThumbKeyV17129(url), ThumbKindOnlineV17129, "", "", "", bmp, url, dir32));
+            t32.IsBackground = true;
+            t32.Start();
         }
 
         static bool IsImageExt(string p)
@@ -1812,6 +1851,13 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(hintName)
                 && TryGetMemThumbV17130(modDir, modName, sourceKind, out memBmp30, out memKind30))
             {
+                // v1.7.132: a memory hit must not skip the disk
+                // store -- if the original async store has not
+                // landed yet, queue it again (no-op once a valid
+                // entry exists) so the marked cache persists.
+                string memDiskPath32, memDiskKind32;
+                if (!TryGetCachedThumbV17129(modDir, modName, memKind30, out memDiskPath32, out memDiskKind32))
+                    QueueStoreCachedThumbV17129(modDir, modName, memKind30, "", memBmp30, "");
                 var mg30 = new Grid();
                 mg30.Children.Add(new Image { Source = memBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                 var mbox30 = new Border
