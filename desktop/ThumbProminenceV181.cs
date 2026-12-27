@@ -482,7 +482,7 @@ namespace SwitchAutoUpdater
                 else if (forcedTier == 3)
                 {
                     // Stage model diffuse fallback ONLY for Stage mods
-                    if (archetype != ModThumbArchetypeV181.Stage) return;
+                    if (arch != ModThumbArchetypeV181.Stage) return;
                     if (hasDims)
                     {
                         if (Math.Min(w, h) < 128) return;
