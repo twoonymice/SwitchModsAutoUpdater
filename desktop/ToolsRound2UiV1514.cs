@@ -688,6 +688,7 @@ namespace SwitchAutoUpdater
         void BuildThumbV161(DockPanel root)
         {
             ThumbImage = new Image { Stretch = Stretch.UniformToFill, Tag = "MusicPlayerThumbImageV161" };
+            ThumbCenterCropV185.Center(ThumbImage);   // v1.8.5
             ThumbFallback = new TextBlock { Text = "♪", FontSize = 26, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "MusicPlayerThumbFallbackV161" };
             var g = new Grid();
             g.Children.Add(ThumbFallback);
@@ -711,6 +712,7 @@ namespace SwitchAutoUpdater
             string path = ModThumbnailsV161.ResolveMusicThumbV171(modDir, modName);   // v1.7.1: own preview only, same as the track rows
             BitmapSource bmp = path.Length > 0 ? ModThumbnailsV161.LoadNoLock(path) : null;
             ThumbImage.Source = bmp;
+            ThumbCenterCropV185.ApplyShift(ThumbImage);   // v1.8.5: re-center after the cover art changes
             ThumbFallback.Visibility = bmp == null ? Visibility.Visible : Visibility.Collapsed;
             ThumbPathForTest = bmp != null ? path : "";
             ThumbBox.ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail — showing music cover";
@@ -1271,7 +1273,12 @@ namespace SwitchAutoUpdater
             if (replaces == null) replaces = "";
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
             var g = new Grid();
-            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            if (bmp != null)
+            {
+                var imgNew185 = new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                ThumbCenterCropV185.Center(imgNew185);
+                g.Children.Add(imgNew185);
+            }
             else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {
@@ -1714,6 +1721,33 @@ namespace SwitchAutoUpdater
             // ahead of any incidental chara/stage file Resolve() finds and
             // ahead of the labeled placeholder, which now only shows when
             // the mod ships no decodable ui/ image at all.
+            // v1.8.5 (Eric): a Switch-page homebrew row that maps to its own .nro file
+            // (switch/daybreak.nro, switch/haze.nro, switch/reboot_to_payload.nro, ...) shows that
+            // .nro's embedded ASET icon, ahead of any cached/online shared parent-repo banner
+            // (Daybreak/Haze/Reboot to Payload all link to Atmosphere-NX/Atmosphere).
+            if (string.IsNullOrEmpty(hintName) && HomebrewNroThumbV185.IsNroFile(modDir))
+            {
+                string ownIcon185 = HomebrewNroThumbV185.OwnIconPng(modDir);
+                BitmapSource ownBmp185 = ownIcon185.Length > 0 ? LoadNoLock(ownIcon185) : null;
+                if (ownBmp185 != null)
+                {
+                    RememberThumbV17130(modDir, modName, ThumbKindOfflineV17129, ownBmp185);
+                    var ng185 = new Grid();
+                    var nimg185 = new Image { Source = ownBmp185, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    ThumbCenterCropV185.Center(nimg185);
+                    ng185.Children.Add(nimg185);
+                    var nbox185 = new Border
+                    {
+                        Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
+                        Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1),
+                        Child = ng185, Tag = tag + ":image", DataContext = ThumbKindOfflineV17129,
+                        ToolTip = "Mod thumbnail: " + Path.GetFileName(modDir) + " icon",
+                        Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+                    };
+                    nbox185.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+                    return nbox185;
+                }
+            }
             string path = "";
             string cachedKind29 = "";
             // v1.7.130: in-memory cache first (page/view switch or
@@ -1744,7 +1778,9 @@ namespace SwitchAutoUpdater
                     }
                 }
                 var mg30 = new Grid();
-                mg30.Children.Add(new Image { Source = memBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                var im_mg30 = new Image { Source = memBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                ThumbCenterCropV185.Center(im_mg30);
+                mg30.Children.Add(im_mg30);
                 var mbox30 = new Border
                 {
                     Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
@@ -1765,7 +1801,9 @@ namespace SwitchAutoUpdater
                 {
                     RememberThumbV17130(modDir, modName, cachedKind29, cachedBmp29);   // v1.7.130
                     var cg29 = new Grid();
-                    cg29.Children.Add(new Image { Source = cachedBmp29, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    var im_cg29 = new Image { Source = cachedBmp29, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                ThumbCenterCropV185.Center(im_cg29);
+                cg29.Children.Add(im_cg29);
                     var cbox29 = new Border
                     {
                         Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
@@ -1798,7 +1836,9 @@ namespace SwitchAutoUpdater
                 {
                     RememberThumbV17130(modDir, modName, ThumbKindOnlineV17129, onlineBmp30);
                     var og30 = new Grid();
-                    og30.Children.Add(new Image { Source = onlineBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    var im_og30 = new Image { Source = onlineBmp30, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                ThumbCenterCropV185.Center(im_og30);
+                og30.Children.Add(im_og30);
                     var obox30 = new Border
                     {
                         Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
@@ -1834,7 +1874,12 @@ namespace SwitchAutoUpdater
             // ruler (non-Smash). Category detection above is kept solely
             // to score the mod's real ui/ artwork; replaces is not shown.
             var g = new Grid();
-            if (bmp != null) g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            if (bmp != null)
+            {
+                var imgNew185 = new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                ThumbCenterCropV185.Center(imgNew185);
+                g.Children.Add(imgNew185);
+            }
             else g.Children.Add(PlaceholderV1785(smashPlaceholder));
             var box = new Border
             {

@@ -288,6 +288,7 @@ namespace SwitchAutoUpdater
                 img.Stretch = Stretch.UniformToFill;
                 img.HorizontalAlignment = HorizontalAlignment.Center;
                 img.VerticalAlignment = VerticalAlignment.Center;
+                ThumbCenterCropV185.Center(img);   // v1.8.5: center-crop wide/tall art instead of top-left bias
                 break;
             }
         }
@@ -298,7 +299,9 @@ namespace SwitchAutoUpdater
             var g = thumb.Child as Grid;
             if (g == null) { g = new Grid(); thumb.Child = g; }
             g.Children.Clear();
-            g.Children.Add(new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "RemoteThumbImageV1784" });
+            var remoteImg185 = new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "RemoteThumbImageV1784" };
+            ThumbCenterCropV185.Center(remoteImg185);
+            g.Children.Add(remoteImg185);
             AdaptThumbBoxV17107(thumb, bmp);
             string tag = Convert.ToString(thumb.Tag);
             thumb.Tag = tag.EndsWith(":fallback", StringComparison.Ordinal)

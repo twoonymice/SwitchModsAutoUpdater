@@ -30,7 +30,7 @@ namespace SwitchAutoUpdater
         {
             get { return smashBallFlamesTimerV180 != null && smashBallFlamesTimerV180.IsEnabled; }
         }
-        public byte[] SmashBallFlamesMaskForTestV180 { get { return smashBallFlamesMaskV180; } }
+        public byte[] SmashBallFlamesMaskForTestV180 { get { if (smashBallFlamesMaskV180 == null) BuildSmashBallFlamesMaskV180(); return smashBallFlamesMaskV180; } }
 
         public void SetLinkTextForTestV180(string text)
         {
@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
             try
             {
                 if (consoleStatusOverlayV167 == null || smashBallFlamesImageV180 != null) return;
-                BuildSmashBallFlamesMaskV180();
+                // v1.8.5: the 4-piece flame mask is built lazily on the first flame frame (not during startup).
                 smashBallFlamesBmpV180 = new WriteableBitmap(
                     SmashBallFlamesWV180, SmashBallFlamesHV180, 96, 96, PixelFormats.Bgra32, null);
                 smashBallFlamesPixelsV180 = new byte[SmashBallFlamesWV180 * SmashBallFlamesHV180 * 4];
@@ -439,6 +439,7 @@ namespace SwitchAutoUpdater
 
         void RenderSmashBallFlamesV180(double t)
         {
+            if (smashBallFlamesMaskV180 == null) BuildSmashBallFlamesMaskV180();   // v1.8.5 lazy
             if (smashBallFlamesBmpV180 == null || smashBallFlamesPixelsV180 == null || smashBallFlamesMaskV180 == null) return;
             int w = SmashBallFlamesWV180, h = SmashBallFlamesHV180;
             byte[] px = smashBallFlamesPixelsV180;

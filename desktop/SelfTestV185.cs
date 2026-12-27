@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV184
+    public static class SelfTestV185
     {
         static void W(string root, string rel, string text)
         {
@@ -60,11 +60,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.4.0";
-                    check("1. App version is 1.8.4 (1.8.4.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.5.0";
+                    check("1. App version is 1.8.5 (1.8.5.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.4 (1.8.4.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.5 (1.8.5.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1791,7 +1791,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.4")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.5")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2124,11 +2124,11 @@ namespace SwitchAutoUpdater
                 string sameTag = AppUpdatePopupV1757.OpenUpdatePopupTagV182;
                 bool sameOk = sameCount == 1 && sameTag == "1.8.3";
 
-                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.4", null);
+                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.5", null);
                 int newerCount = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
                 string newerTag = AppUpdatePopupV1757.OpenUpdatePopupTagV182;
                 bool oldClosed = first109 != null && !first109.IsLoaded;
-                bool newerOk = newerCount == 1 && newerTag == "1.8.4" && oldClosed;
+                bool newerOk = newerCount == 1 && newerTag == "1.8.5" && oldClosed;
 
                 AppUpdatePopupV1757.ClosePreviousUpdatePopupsV182();
                 int cleared = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
@@ -2213,7 +2213,7 @@ namespace SwitchAutoUpdater
                     string sakRes2 = ThumbProminenceScorerV181.ResolveBestThumb(sak110, "Sakura Smashville", true, null, null, null);
                     bool sakStage2Decoded = sakRes2.Length > 0 && File.Exists(sakRes2);
 
-                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v183";
+                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v185";
                     bool ok110 = rawRejected && sakPreviewOk && sakStage2Ok && noTier3 && sakStage2Decoded && markerOk;
                     check("110. stage/results mods reject raw stage model textures (Vaporwave/Night Results, Dark FD, Ice Blue Yoshi's Island, Sakura Smashville)", ok110,
                         "vaporwave=" + (vapRes == "") + " night=" + (nightRes == "") + " darkFD=" + (dfdRes == "") + " iceBlue=" + (iceRes == "")
@@ -2224,7 +2224,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("110. stage/results mods reject raw stage model textures", false, ex.ToString()); }
 
-            // ---- 111. v1.8.4: non-square (16:9) thumbnails have a transparent square slot (no blue letterbox bars) ----
+            // ---- 111. v1.8.5: non-square (16:9) thumbnails have a transparent square slot (no blue letterbox bars) ----
             try
             {
                 string prevCache111 = BntxDecoderV166.CacheDirOverrideForTest;
@@ -2312,6 +2312,242 @@ namespace SwitchAutoUpdater
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache111; }
             }
             catch (Exception ex) { check("111. 16:9 thumbnails use a transparent square slot (no blue letterbox bars)", false, ex.ToString()); }
+
+
+            // ---- 112. v1.8.5: Atmosphere-bundled homebrew uses its own .nro ASET icon over the shared Atmosphere banner ----
+            try
+            {
+                string prevCache112 = BntxDecoderV166.CacheDirOverrideForTest;
+                string prevRoot112 = MainWindow.ToolRootOverrideForTestV1514;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache112");
+                try
+                {
+                    string sd112 = Path.Combine(tmp, "sd112");
+                    Directory.CreateDirectory(Path.Combine(sd112, "switch"));
+                    byte[] iconPng112;
+                    using (var bmp = new System.Drawing.Bitmap(64, 64))
+                    using (var g = System.Drawing.Graphics.FromImage(bmp))
+                    using (var ms = new MemoryStream())
+                    {
+                        g.Clear(System.Drawing.Color.FromArgb(0xF2, 0xC2, 0x1B));
+                        bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                        iconPng112 = ms.ToArray();
+                    }
+                    File.WriteAllBytes(Path.Combine(sd112, "switch", "daybreak.nro"), NroIconExtractorV17136.BuildSyntheticNroWithIconForTest(iconPng112));
+                    File.WriteAllBytes(Path.Combine(sd112, "switch", "haze.nro"), NroIconExtractorV17136.BuildSyntheticNroWithIconForTest(iconPng112));
+                    Directory.CreateDirectory(Path.Combine(sd112, "switch", "reboot"));
+                    File.WriteAllBytes(Path.Combine(sd112, "switch", "reboot", "reboot_to_payload.nro"), NroIconExtractorV17136.BuildSyntheticNroWithIconForTest(iconPng112));
+                    MainWindow.ToolRootOverrideForTestV1514 = sd112;
+                    var win112 = new MainWindow(true);
+                    var daybreak112 = new ComponentRow { Component = "Daybreak", Category = "Homebrew App", CatalogId = "hb-daybreak", Repo = "Atmosphere-NX/Atmosphere", SwitchPath = "switch/daybreak.nro" };
+                    var haze112 = new ComponentRow { Component = "Haze (USB File Transfer)", Category = "Homebrew App", CatalogId = "hb-haze", Repo = "Atmosphere-NX/Atmosphere", SwitchPath = "switch/haze.nro" };
+                    var reboot112 = new ComponentRow { Component = "Reboot to Payload", Category = "Homebrew App", CatalogId = "hb-reboot-payload", Repo = "Atmosphere-NX/Atmosphere", SwitchPath = "" };
+                    string dDir = win112.ResolveLocalModDirForDetailsV170(daybreak112);
+                    string hDir = win112.ResolveLocalModDirForDetailsV170(haze112);
+                    string rDir = win112.ResolveLocalModDirForDetailsV170(reboot112);
+                    bool dirOk = dDir.EndsWith("daybreak.nro", StringComparison.OrdinalIgnoreCase) && File.Exists(dDir)
+                        && hDir.EndsWith("haze.nro", StringComparison.OrdinalIgnoreCase) && File.Exists(hDir)
+                        && rDir.EndsWith("reboot_to_payload.nro", StringComparison.OrdinalIgnoreCase) && File.Exists(rDir);
+
+                    var banner112 = new WriteableBitmap(600, 120, 96, 96, PixelFormats.Bgra32, null);
+                    banner112.Freeze();
+                    string atmoUrl112 = "https://github.com/Atmosphere-NX/Atmosphere";
+                    ModThumbnailsV161.RememberThumbV17130("", "Daybreak", ModThumbnailsV161.ThumbKindOnlineV17129, banner112);
+                    ModThumbnailsV161.RememberOnlineThumbV17130(atmoUrl112, banner112);
+                    ModThumbnailsV161.QueueStoreCachedOnlineThumbV17129(atmoUrl112, banner112);
+
+                    var dBox = ModThumbnailsV161.MakeBoxV17130(dDir, "Daybreak", 104, 104, "\u2605", "GalleryThumbV1780", false, true, ModThumbnailsV161.ThumbKindOfflineV17129, atmoUrl112);
+                    var hBox = ModThumbnailsV161.MakeBoxV17130(hDir, "Haze (USB File Transfer)", 72, 72, "\u2605", "GalleryThumbV1780", false, true, ModThumbnailsV161.ThumbKindOfflineV17129, atmoUrl112);
+                    var rBox = ModThumbnailsV161.MakeBoxV17130(rDir, "Reboot to Payload", 96, 96, "\u2605", "ModMenuThumbV1780", false, true, ModThumbnailsV161.ThumbKindOfflineV17129, atmoUrl112);
+                    Func<Border, bool> ownIcon112 = delegate(Border bx)
+                    {
+                        var src = ModThumbnailsV161.ExtractImageSource(bx) as BitmapSource;
+                        if (src == null || !Convert.ToString(bx.Tag).EndsWith(":image")) return false;
+                        return src.PixelWidth == src.PixelHeight && src.PixelWidth <= 256;
+                    };
+                    bool iconOk = ownIcon112(dBox) && ownIcon112(hBox) && ownIcon112(rBox);
+                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v185";
+
+                    string smashDir112 = Path.Combine(sd112, "ultimate", "mods", "Cool Skin");
+                    Directory.CreateDirectory(smashDir112);
+                    var smashRow112 = new ComponentRow { Component = "Cool Skin", Category = "Cosmetic Mod", SwitchPath = "ultimate/mods/Cool Skin" };
+                    bool smashOk = string.Equals(win112.ResolveLocalModDirForDetailsV170(smashRow112), smashDir112, StringComparison.OrdinalIgnoreCase);
+                    try { win112.Close(); } catch { }
+
+                    bool ok112 = dirOk && iconOk && marker185 && smashOk;
+                    check("112. Daybreak/Haze/Reboot to Payload use their own .nro ASET icon instead of the cached shared Atmosphere banner", ok112,
+                        "dirs=" + dirOk + " ownIcons=" + iconOk + " daybreak=" + dBox.Tag + " haze=" + hBox.Tag + " reboot=" + rBox.Tag
+                        + " marker=" + ThumbProminenceScorerV181.ScorerVersionMarkerV181 + " smashFolderUnchanged=" + smashOk
+                        + " resolved=" + dDir + " | " + rDir);
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache112; MainWindow.ToolRootOverrideForTestV1514 = prevRoot112; }
+            }
+            catch (Exception ex) { check("112. bundled homebrew .nro icon over shared Atmosphere banner", false, ex.ToString()); }
+
+            // ---- 113. v1.8.5: cropped thumbnails are centered (no left/top bias) ----
+            try
+            {
+                Point wide = ThumbCenterCropV185.ShiftFor(104, 58.5, 800, 200);
+                double expectX = (104 - 800 * (58.5 / 200.0)) / 2.0;
+                bool wideOk = wide.X < -1 && Math.Abs(wide.X - expectX) < 0.01 && Math.Abs(wide.Y) < 0.01;
+                Point tall = ThumbCenterCropV185.ShiftFor(104, 104, 100, 300);
+                double expectY = (104 - 300 * (104 / 100.0)) / 2.0;
+                bool tallOk = tall.Y < -1 && Math.Abs(tall.Y - expectY) < 0.01 && Math.Abs(tall.X) < 0.01;
+                Point lb = ThumbCenterCropV185.ShiftFor(104, 58.5, 640, 360);
+                bool lbOk = Math.Abs(lb.X) < 0.01 && Math.Abs(lb.Y) < 0.01;
+                Point sq = ThumbCenterCropV185.ShiftFor(104, 104, 256, 256);
+                bool sqOk = Math.Abs(sq.X) < 0.01 && Math.Abs(sq.Y) < 0.01;
+
+                string prevCache113 = BntxDecoderV166.CacheDirOverrideForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache113");
+                bool renderOk = false, boxOk = false, swapOk = false, slotOk = false;
+                string detail113 = "";
+                try
+                {
+                    string pano = Path.Combine(tmp, "Panorama Banner 113");
+                    Directory.CreateDirectory(pano);
+                    using (var bw = new System.Drawing.Bitmap(800, 200))
+                    {
+                        using (var gw = System.Drawing.Graphics.FromImage(bw))
+                        {
+                            gw.Clear(System.Drawing.Color.Lime);
+                            gw.FillRectangle(System.Drawing.Brushes.Red, 0, 0, 200, 200);
+                            gw.FillRectangle(System.Drawing.Brushes.Blue, 600, 0, 200, 200);
+                        }
+                        bw.Save(Path.Combine(pano, "preview.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    var box113 = ModThumbnailsV161.MakeBoxV17130(pano, "Panorama Banner 113", 104, 104, "\u2605", "GalleryThumbV1780", false, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    box113.MinHeight = 104;
+                    MainWindow.AdaptThumbBoxV17107(box113, ModThumbnailsV161.ExtractImageSource(box113) as BitmapSource);
+                    Image im113 = null;
+                    var g113 = box113.Child as Grid;
+                    if (g113 != null) foreach (var ch in g113.Children) { var im = ch as Image; if (im != null && im.Source != null) im113 = im; }
+                    box113.Measure(new Size(200, 200));
+                    box113.Arrange(new Rect(0, 0, 200, 200));
+                    box113.UpdateLayout();
+                    if (im113 != null) ThumbCenterCropV185.ApplyShift(im113);
+                    Point sh = ThumbCenterCropV185.CurrentShift(im113);
+                    boxOk = im113 != null && sh.X < -1;
+                    var bgB = box113.Background as SolidColorBrush;
+                    slotOk = bgB != null && bgB.Color.A == 0;
+
+                    var rtb = new RenderTargetBitmap(104, 104, 96, 96, PixelFormats.Pbgra32);
+                    var dv = new DrawingVisual();
+                    using (var dc = dv.RenderOpen())
+                    {
+                        var vb = new VisualBrush(box113);
+                        dc.DrawRectangle(vb, null, new Rect(0, 0, 104, 104));
+                    }
+                    rtb.Render(dv);
+                    var px = new byte[104 * 104 * 4];
+                    rtb.CopyPixels(px, 104 * 4, 0);
+                    int yMid = 52;
+                    int xl = (yMid * 104 + 3) * 4;
+                    int xr = (yMid * 104 + 100) * 4;
+                    bool leftGreen = px[xl + 1] > 150 && px[xl + 2] < 100 && px[xl] < 100;
+                    bool rightGreen = px[xr + 1] > 150 && px[xr + 2] < 100 && px[xr] < 100;
+                    renderOk = leftGreen && rightGreen;
+                    detail113 = "shiftX=" + sh.X.ToString("0.0") + " leftBGRA=" + px[xl] + "," + px[xl + 1] + "," + px[xl + 2] + "," + px[xl + 3]
+                        + " rightBGRA=" + px[xr] + "," + px[xr + 1] + "," + px[xr + 2] + "," + px[xr + 3];
+
+                    string none113 = Path.Combine(tmp, "No Preview 113");
+                    Directory.CreateDirectory(none113);
+                    var ph113 = ModThumbnailsV161.MakeBoxV17130(none113, "No Preview 113", 104, 104, "\u2605", "GalleryThumbV1780", false, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    ph113.MinHeight = 104;
+                    MainWindow.SetThumbImageV1784(ph113, ModThumbnailsV161.ExtractImageSource(box113) as BitmapSource);
+                    Image im2 = null;
+                    var g2 = ph113.Child as Grid;
+                    if (g2 != null) foreach (var ch in g2.Children) { var im = ch as Image; if (im != null && im.Source != null) im2 = im; }
+                    ph113.Measure(new Size(200, 200));
+                    ph113.Arrange(new Rect(0, 0, 200, 200));
+                    ph113.UpdateLayout();
+                    if (im2 != null) ThumbCenterCropV185.ApplyShift(im2);
+                    swapOk = im2 != null && ThumbCenterCropV185.CurrentShift(im2).X < -1;
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache113; }
+                bool ok113 = wideOk && tallOk && lbOk && sqOk && boxOk && renderOk && swapOk && slotOk;
+                check("113. cropped wide/tall thumbnails are center-cropped; 16:9 letterbox and transparent slot unchanged", ok113,
+                    "wideCentered=" + wideOk + " tallCentered=" + tallOk + " letterboxNoShift=" + lbOk + " squareNoShift=" + sqOk
+                    + " galleryShift=" + boxOk + " renderedCentered=" + renderOk + " asyncSwapCentered=" + swapOk + " transparentSlot=" + slotOk + " " + detail113);
+            }
+            catch (Exception ex) { check("113. centered thumbnail cropping", false, ex.ToString()); }
+
+            // ---- 114. v1.8.5: faster startup (lazy Smash artwork + lazy flame mask) ----
+            try
+            {
+                var win114 = new MainWindow(true);
+                bool smashDeferred = win114.ActiveBackgroundForTest == "bg_switch_mods.jpg";
+                win114.Show();
+                win114.UpdateLayout();
+                win114.SwitchPageForTest(true);
+                win114.UpdateLayout();
+                bool smashLoaded = win114.ActiveBackgroundForTest == "bg_smash_mods.jpg" && win114.SmashBackgroundForTest != null;
+                win114.SwitchPageForTest(false);
+                bool backSwitch = win114.ActiveBackgroundForTest == "bg_switch_mods.jpg";
+                bool maskOk = win114.SmashBallFlamesMaskForTestV180 != null;
+                try { win114.Close(); } catch { }
+                bool ok114 = smashDeferred && smashLoaded && backSwitch && maskOk;
+                check("114. startup defers Smash artwork decode until the Smash page; flame mask still available lazily", ok114,
+                    "switchBgAtStartup=" + smashDeferred + " smashBgOnVisit=" + smashLoaded + " backToSwitch=" + backSwitch + " lazyMask=" + maskOk);
+            }
+            catch (Exception ex) { check("114. startup deferral", false, ex.ToString()); }
+
+            // ---- 115. v1.8.5: pulsing cyber blue lines on the Switch page background ----
+            try
+            {
+                var win115 = new MainWindow(true);
+                var art115 = win115.SwitchBackgroundForTest;
+                var lines115 = MainWindow.BuildSwitchCyberLinesV185(art115);
+                bool built = lines115 != null && lines115.IsFrozen && art115 != null && lines115.PixelWidth == art115.PixelWidth;
+                int opaque = 0, joyOpaque = 0, total = 0;
+                if (built)
+                {
+                    int stride = lines115.PixelWidth * 4;
+                    var px = new byte[stride * lines115.PixelHeight];
+                    lines115.CopyPixels(px, stride, 0);
+                    for (int y = 0; y < lines115.PixelHeight; y++)
+                        for (int x = 0; x < lines115.PixelWidth; x++)
+                        {
+                            total++;
+                            if (px[y * stride + x * 4 + 3] > 40)
+                            {
+                                opaque++;
+                                if (x >= MainWindow.SwitchCyberJoyL && x <= MainWindow.SwitchCyberJoyR && y >= MainWindow.SwitchCyberJoyT && y <= MainWindow.SwitchCyberJoyB) joyOpaque++;
+                            }
+                        }
+                }
+                double frac = total > 0 ? (double)opaque / total : 0;
+                bool maskOk = built && frac > 0.01 && frac < 0.15 && joyOpaque == 0;
+
+                win115.Show();
+                win115.UpdateLayout();
+                win115.ScheduleSwitchCyberLinesV185();
+                Action pump115 = delegate
+                {
+                    var frame = new DispatcherFrame();
+                    var t115 = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMilliseconds(300) };
+                    t115.Tick += delegate { t115.Stop(); frame.Continue = false; };
+                    t115.Start();
+                    Dispatcher.PushFrame(frame);
+                };
+                for (int i = 0; i < 30 && win115.SwitchCyberLinesForTestV185 == null; i++) pump115();
+                var ov = win115.SwitchCyberLinesForTestV185;
+                bool attached = ov != null && ov.Source != null && ov.Stretch == win115.PageBackgroundImageForTest.Stretch;
+                bool switchOn = ov != null && ov.Visibility == Visibility.Visible && win115.SwitchCyberPulseRunningForTestV185;
+                var anim = win115.SwitchCyberPulseForTestV185;
+                bool animOk = anim != null && anim.AutoReverse && anim.RepeatBehavior == RepeatBehavior.Forever && anim.EasingFunction as SineEase != null
+                    && MainWindow.SwitchCyberLayerOpacityV185 > 0.38;
+                win115.SwitchPageForTest(true);
+                bool smashOff = ov != null && ov.Visibility == Visibility.Collapsed && !win115.SwitchCyberPulseRunningForTestV185;
+                win115.SwitchPageForTest(false);
+                bool switchBack = ov != null && ov.Visibility == Visibility.Visible && win115.SwitchCyberPulseRunningForTestV185;
+                try { win115.Close(); } catch { }
+                bool ok115 = maskOk && attached && switchOn && animOk && smashOff && switchBack;
+                check("115. Switch page blue circuit lines pulse above the artwork and stop on the Smash page", ok115,
+                    "mask=" + maskOk + " lineFrac=" + frac.ToString("0.000") + " joyConExcluded=" + (joyOpaque == 0) + " attached=" + attached
+                    + " switchPulse=" + switchOn + " anim=" + animOk + " smashStopped=" + smashOff + " switchResumed=" + switchBack);
+            }
+            catch (Exception ex) { check("115. cyber blue lines pulse", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

@@ -1201,9 +1201,12 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(root)) return "";
             if (!string.IsNullOrWhiteSpace(row.SwitchPath))
             {
-                string cand = Path.Combine(root, row.SwitchPath.Trim('/').Replace('/', '\\'));
+                string cand = Path.Combine(root, row.SwitchPath.Split(',')[0].Trim().Trim('/').Replace('/', '\\'));
                 if (Directory.Exists(cand)) return cand;
             }
+            // v1.8.5: homebrew rows point at a loose .nro file (switch/daybreak.nro etc.), not a folder.
+            string nro185 = HomebrewNroThumbV185.FindLocalNro(root, row);
+            if (nro185.Length > 0) return nro185;
             string folder = !string.IsNullOrWhiteSpace(row.ModFolder) ? row.ModFolder : ModConflictDetector.ExtractModFolderName(row);
             if (!string.IsNullOrWhiteSpace(folder))
             {

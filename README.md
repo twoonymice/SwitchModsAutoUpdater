@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.5
+
+- **Atmosphère-bundled homebrew thumbnails:** Daybreak, Haze, and Reboot to Payload (and other Switch-page homebrew rows that map to a specific `.nro`) now show that app's own embedded `.nro` icon (`switch/daybreak.nro`, `switch/haze.nro`, `switch/reboot_to_payload.nro`, or `switch/<name>/<name>.nro`) instead of the shared Atmosphère banner. Loose `.nro` paths are now resolved on the local SD card, and the app icon is preferred over any cached or online parent-repo banner. The thumbnail scorer marker is now `v185`, so older cached thumbnails are re-scored.
+- **Centered thumbnail cropping:** very wide images (such as the Atmosphère banner) and tall images are now center-cropped inside their thumbnail slot instead of being biased toward the top-left. This applies to the regular gallery, compact gallery, Mod Menu header, cache hits, async/online swaps, and the music player cover. The 1.8.4 transparent square slot for letterboxed 16:9 images is unchanged.
+- **Faster startup:** the Smash page background artwork is decoded only on the first visit to the Smash page, and the Smash ball flame mask is built lazily on the first flame frame instead of during window construction. The new Switch-page blue-line overlay is also prepared after the first frame on a background thread.
+- **Pulsing cyber blue lines on the Switch page:** the bright blue circuit lines of the Switch page background are isolated into a separate overlay (the left Joy-Con body is excluded) and pulse with a smooth sine opacity animation at the Smash glow's 0.85 layer level, brighter than the base artwork. The pulse runs only while the Switch page is visible and stops on the Smash page or when minimized.
+
 ## What's new in v1.8.4
 
 - **No more blue bars around non-square thumbnails:** Gallery cards (Regular 104 and Compact 72) and the Mod Menu header (96) letterbox 16:9 and other wide images inside a fixed square slot, and that slot was painted with a blue gradient plus a blue-gray border, which showed as blue bars above and below the picture. Whenever a real thumbnail is shown (direct load, memory-cache hit, disk-cache hit, online cache, or a background/online image swapped in later), the square slot's background and border are now transparent, so the bars are invisible. The slot keeps its fixed square size, so card alignment and instant page switching are unchanged. Placeholder tiles (Smash ball, replacement, hammer) keep their normal styled background and border, and the hover preview eye overlay now hugs the letterboxed image instead of darkening the empty bars.

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.5.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -237,7 +237,7 @@ namespace SwitchAutoUpdater
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
                 // v1.8.2: route current & workflow self-test flags to the lean SelfTestV184 suite.
-                return SelfTestV184.Run(Path.GetFullPath(args[1]));
+                return SelfTestV185.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -633,7 +633,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.8.4";
+        public const string AppVersion = "1.8.5";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1166,6 +1166,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => StartupAfterRender()));
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => CheckMultiSourceTargetsV151(true)));   // v1.5.1
             };
+            Loaded += (s, e) => { try { ScheduleSwitchCyberLinesV185(); } catch { } };   // v1.8.5: lazy cyber blue-line pulse (after first frame)
             Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };   // v1.5.14: optional tray mode
             Loaded += (s, e) => { try { StartMoonyModsSiteCheckV171(); } catch { } };   // v1.7.1: background MoonyMods.com live + ownership check
             Loaded += (s, e) => { if (!isTestMode) StartSdDirtyWarningV171(); };   // v1.7.1: SD card dirty-bit warning with Scan and Repair
@@ -1573,13 +1574,14 @@ namespace SwitchAutoUpdater
         {
             if (pageBgImage == null) return;
             bool smash = activePage == AppPage.Smash;
+            if (smash && bgSmashMods == null) bgSmashMods = LoadEmbeddedImage("bg_smash_mods.jpg");   // v1.8.5: decoded on first Smash page visit
             pageBgImage.Source = smash ? bgSmashMods : bgSwitchMods;
             activeBgName = pageBgImage.Source == null ? "" : (smash ? "bg_smash_mods.jpg" : "bg_switch_mods.jpg");
         }
 
         public string ActiveBackgroundForTest { get { return activeBgName; } }
         public BitmapSource SwitchBackgroundForTest { get { return bgSwitchMods; } }
-        public BitmapSource SmashBackgroundForTest { get { return bgSmashMods; } }
+        public BitmapSource SmashBackgroundForTest { get { if (bgSmashMods == null) bgSmashMods = LoadEmbeddedImage("bg_smash_mods.jpg"); return bgSmashMods; } }
         public Image PageBackgroundImageForTest { get { return pageBgImage; } }
 
         void BuildUi()
@@ -1592,7 +1594,7 @@ namespace SwitchAutoUpdater
             var bgCache = new BitmapCache { RenderAtScale = 1.0 }; bgCache.Freeze();
             pageBgImage.CacheMode = bgCache;   // v1.3.11: cache the faint artwork so scrolling/resizing doesn't re-render it
             bgSwitchMods = LoadEmbeddedImage("bg_switch_mods.jpg");
-            bgSmashMods = LoadEmbeddedImage("bg_smash_mods.jpg");
+            // v1.8.5: the Smash artwork is decoded lazily on the first Smash page visit (faster startup).
 
             // Header (v1.2.1 compact): title on the left, connection + status info spread across the right side.
             var header = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 1, 12, 0), Margin = new Thickness(0, 0, 0, 4) };   // v1.5.6: slightly tighter vertical padding keeps the header compact with the connection row
@@ -3638,6 +3640,7 @@ namespace SwitchAutoUpdater
             activePage = target;
             RefreshSwitchDetailsButtonsV171();   // v1.7.1: Details button on every Switch Mods page row
             ApplyPageBackground();   // v1.3.9: swap the faint page artwork
+            try { UpdateSwitchCyberLinesV185(); } catch { }   // v1.8.5: pulse only while the Switch page is active
             try { UpdateConsoleStatusV167(); } catch { }   // v1.6.8: console screen glow only on the Switch Mods page
             bool isSmash = target == AppPage.Smash;
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
