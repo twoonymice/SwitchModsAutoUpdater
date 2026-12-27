@@ -214,6 +214,9 @@ namespace SwitchAutoUpdater
         public static string FromLocalPath(string path)
         {
             if (string.IsNullOrEmpty(path)) return "";
+            // v1.8.10: layout.arc / font specimen thumbnails are hashed cache PNGs; their label is registered by generator.
+            string generated1810 = LayoutArcThumbV1810.LabelForGeneratedPath(path);
+            if (generated1810.Length > 0) return generated1810;
             string p = path.Replace('\\', '/').ToLowerInvariant();
             string file = Path.GetFileName(p);
             string stem = Path.GetFileNameWithoutExtension(file);

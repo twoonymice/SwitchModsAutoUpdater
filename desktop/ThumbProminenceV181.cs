@@ -38,7 +38,7 @@ namespace SwitchAutoUpdater
     public static class ThumbProminenceScorerV181
     {
         public const double MinQualityScoreV181 = 250.0;
-        public const string ScorerVersionMarkerV181 = "v188";
+        public const string ScorerVersionMarkerV181 = "v1810";
 
         static readonly string[] TechnicalMapSuffixes = {
             "_nor", "_nrm", "_normal", "_prm", "_emi", "_emissive", "_met", "_metal",

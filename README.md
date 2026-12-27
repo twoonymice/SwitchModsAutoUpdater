@@ -9,6 +9,18 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.10
+
+- **Thumbnails for unsourced UI mods:** Smash mods with no GameBanana link that keep their artwork inside `ui/layout/.../layout.arc` now get a real thumbnail instead of the Smash ball. The app reads the layout archive (an uncompressed SARC) and picks the right picture from the combined `timg/__Combined.bntx`, which holds many textures, instead of only the first one:
+  - Arena backgrounds (for example Forest Trees Arena): `online_buddy_bg_00` from `ui/layout/menu/online_buddy/online_buddy/layout.arc`.
+  - Title wallpapers (for example Hexagon Title Wallpaper): the full-size `com_white32` from `ui/layout/menu/title/title/layout.arc`. Title mods that only change the logo, where that texture is shrunk to 4x4, fall back to the largest logo letter piece.
+  - CSS / menu backgrounds: `select_bg_bg_00` from `select_bg`, then the character select background.
+  - Loading icons: `loading_pic_01` from `ui/layout/system/loading/loading/layout.arc`.
+  - Other UI layouts: the largest clean full-color texture, skipping masks, effects and tiny or flat images.
+- **Font mod specimens:** Font mods that ship obfuscated `ui/font/*.bfotf` / `*.bfttf` files are decrypted in memory and shown as a specimen ("Aa", "Bb Cc 123", "Smash Ultimate") drawn in the mod's own font. Empty 0-byte font files are skipped.
+- **Only as a fallback:** This runs only when the mod has no preview image and no loose UI picture, so existing thumbnails stay the same. Results-screen mods that only contain `stage/resultstage` 3D model textures stay excluded, as since 1.8.3. The work runs on the existing background thumbnail workers.
+- **Viewer labels:** The preview viewer shows where these thumbnails came from: "Arena background (layout.arc)", "Title wallpaper (layout.arc)", "Menu background (layout.arc)", "Loading icon (layout.arc)", "UI layout artwork (layout.arc)" or "Font specimen (.bfotf)". The label is kept in the thumbnail cache. The thumbnail cache marker is now `v1810`, so thumbnails cached by earlier versions are checked once more.
+
 ## What's new in v1.8.9
 
 - **Smoother scrolling while mods load:** Gallery cards are now built without reading from disk on the UI thread. Only thumbnails already in memory are drawn immediately; finding each mod's folder, reading the thumbnail cache and its metadata, scanning mod folders and decoding artwork all happen on low-priority background workers. Finished thumbnails and descriptions are swapped in together in small batches that run after input and rendering.

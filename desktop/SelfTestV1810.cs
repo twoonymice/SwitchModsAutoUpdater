@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV189
+    public static class SelfTestV1810
     {
         static void W(string root, string rel, string text)
         {
@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.9.0";
-                    check("1. App version is 1.8.9 (1.8.9.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.10.0";
+                    check("1. App version is 1.8.10 (1.8.10.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.9 (1.8.9.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.10 (1.8.10.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.9")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.10")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2214,7 +2214,7 @@ namespace SwitchAutoUpdater
                     string sakRes2 = ThumbProminenceScorerV181.ResolveBestThumb(sak110, "Sakura Smashville", true, null, null, null);
                     bool sakStage2Decoded = sakRes2.Length > 0 && File.Exists(sakRes2);
 
-                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
+                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v1810";
                     bool ok110 = rawRejected && sakPreviewOk && sakStage2Ok && noTier3 && sakStage2Decoded && markerOk;
                     check("110. stage/results mods reject raw stage model textures (Vaporwave/Night Results, Dark FD, Ice Blue Yoshi's Island, Sakura Smashville)", ok110,
                         "vaporwave=" + (vapRes == "") + " night=" + (nightRes == "") + " darkFD=" + (dfdRes == "") + " iceBlue=" + (iceRes == "")
@@ -2367,7 +2367,7 @@ namespace SwitchAutoUpdater
                         return src.PixelWidth == src.PixelHeight && src.PixelWidth <= 256;
                     };
                     bool iconOk = ownIcon112(dBox) && ownIcon112(hBox) && ownIcon112(rBox);
-                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
+                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v1810";
 
                     string smashDir112 = Path.Combine(sd112, "ultimate", "mods", "Cool Skin");
                     Directory.CreateDirectory(smashDir112);
@@ -2617,7 +2617,7 @@ namespace SwitchAutoUpdater
                     // Priority: a thumbnail box that already shows a local image is never replaced by the online fetch.
                     var localBox = new Border { Tag = "GalleryThumbV1780:image" };
                     bool localWins = !MainWindow.EnsureRemoteThumbV1784(localBox, "https://github.com/proferabg/EdiZon-Overlay");
-                    bool marker186 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
+                    bool marker186 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v1810";
 
                     bool ok116 = ghUrlOk && ghFetchOk && gbParseOk && gbFetchOk && gbMissOk && artOk && iconOk && glOk && localWins && marker186;
                     check("116. owner/author avatar final thumbnail fallback (GitHub owner, GameBanana submitter, GitLab/generic) below artwork and local images", ok116,
@@ -2751,7 +2751,7 @@ namespace SwitchAutoUpdater
                     bool viewerHidden = dlg2 != null && !dlg2.OwnerPfpCaptionVisibleForTestV187;
                     try { if (dlg2 != null) dlg2.CloseWith("test"); } catch { }
                     bool emptyOwnerOk = OwnerPfpLabelV187.ProfileCaption("") == "Owner profile picture";
-                    bool marker187 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
+                    bool marker187 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v1810";
 
                     bool ok117 = ghOk && gbOk && glOk && iconOk && artOk && sideOk && memOk && diskOk && makeBoxOk && staleDropped
                         && labelShown && cmpMenuShown && placeholderHidden && asyncShown && artworkHidden && viewerOk && viewerHidden && emptyOwnerOk && marker187;
@@ -2902,7 +2902,7 @@ namespace SwitchAutoUpdater
                     OwnerPfpLabelV187.Wrap(liveBox, true);
                     var liveTile = OwnerPfpLabelV187.LabelFor(liveBox);
                     if (liveTile != null && liveTile.Visibility == Visibility.Visible) tileOnlyPfp = false;
-                    bool marker188 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
+                    bool marker188 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v1810";
 
                     bool ok118 = mapOk && liveOk && memOk && diskOk && onlineDiskOk && onlineMemOk && layerOk && placeholderOk && tileOnlyPfp && marker188;
                     check("118. viewer shows a short source label for every thumbnail type (live + memory/disk cache), 'Owner PFP' stays the only under-tile label", ok118,
@@ -3101,6 +3101,202 @@ namespace SwitchAutoUpdater
                 win120.Close();
             }
             catch (Exception ex) { check("120. utility panels", false, ex.ToString()); }
+
+            // ---- 121. v1.8.10: unsourced UI layout.arc (SARC + multi-texture BNTX) and .bfotf font specimen thumbnails ----
+            try
+            {
+                var prevCache121 = BntxDecoderV166.CacheDirOverrideForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache121");
+                try
+                {
+                    Func<int, int, int, byte[]> rgba121 = delegate (int w, int h, int seed)
+                    {
+                        var px = new byte[w * h * 4];
+                        for (int y = 0; y < h; y++)
+                            for (int x = 0; x < w; x++)
+                            {
+                                int o = (y * w + x) * 4;
+                                bool band = ((x / 16) + (y / 16) + seed) % 3 == 0;
+                                px[o] = (byte)((x * 255) / Math.Max(1, w - 1));
+                                px[o + 1] = (byte)(band ? 220 : (y * 255) / Math.Max(1, h - 1));
+                                px[o + 2] = (byte)(40 + seed * 50);
+                                px[o + 3] = 255;
+                            }
+                        return px;
+                    };
+                    Func<string, int, int, int, uint, LayoutArcThumbV1810.TestTexture> tex121 = delegate (string name, int w, int h, int seed, uint fmt)
+                    {
+                        return new LayoutArcThumbV1810.TestTexture { Name = name, Width = w, Height = h, Format = fmt, Linear = rgba121(w, h, seed) };
+                    };
+                    Func<string, string, List<LayoutArcThumbV1810.TestTexture>, string> mkArc121 = delegate (string modName, string rel, List<LayoutArcThumbV1810.TestTexture> texs)
+                    {
+                        string mod = Path.Combine(tmp, "lay121", modName);
+                        string arc = Path.Combine(mod, rel.Replace('/', '\\'));
+                        Directory.CreateDirectory(Path.GetDirectoryName(arc));
+                        var files = new List<KeyValuePair<string, byte[]>>();
+                        files.Add(new KeyValuePair<string, byte[]>("blyt/dummy.bflyt", Encoding.ASCII.GetBytes("FLYT0000")));
+                        files.Add(new KeyValuePair<string, byte[]>("timg/__Combined.bntx", LayoutArcThumbV1810.BuildMultiBntxForTest(texs)));
+                        File.WriteAllBytes(arc, LayoutArcThumbV1810.BuildSarcForTest(files));
+                        return mod;
+                    };
+                    const uint rgbaFmt = 0x0B01, bc4Fmt = 0x1D01;
+
+                    // SARC round trip + multi-texture listing.
+                    var arenaTex = new List<LayoutArcThumbV1810.TestTexture>();
+                    arenaTex.Add(tex121("chara_select_base_btn0_14_type_bg_s^s", 32, 32, 0, bc4Fmt));
+                    arenaTex.Add(tex121("com_eff_fire_05_00^u", 128, 128, 1, rgbaFmt));
+                    arenaTex.Add(tex121("online_buddy_bg_00^u", 256, 144, 2, rgbaFmt));
+                    string arenaMod = mkArc121("Forest Trees Arena", "ui/layout/menu/online_buddy/online_buddy/layout.arc", arenaTex);
+                    byte[] arenaArcBytes = File.ReadAllBytes(Path.Combine(arenaMod, "ui", "layout", "menu", "online_buddy", "online_buddy", "layout.arc"));
+                    var sarcEntries = LayoutArcThumbV1810.ReadSarc(arenaArcBytes);
+                    bool sarcOk = sarcEntries != null && sarcEntries.Count == 2 && sarcEntries[1].Name == "timg/__Combined.bntx";
+                    byte[] arenaBntx = null;
+                    if (sarcOk)
+                    {
+                        arenaBntx = new byte[sarcEntries[1].Size];
+                        Buffer.BlockCopy(arenaArcBytes, sarcEntries[1].Offset, arenaBntx, 0, sarcEntries[1].Size);
+                    }
+                    var listed = arenaBntx == null ? null : LayoutArcThumbV1810.ListBntxTextures(arenaBntx);
+                    bool listOk = listed != null && listed.Count == 3 && listed[0].Name == "chara_select_base_btn0_14_type_bg_s^s"
+                        && listed[2].Name == "online_buddy_bg_00^u" && listed[2].Width == 256 && listed[2].Height == 144;
+                    bool idxOk = false;
+                    if (listOk)
+                    {
+                        using (var b2 = LayoutArcThumbV1810.DecodeBntxTexture(arenaBntx, 2))
+                            idxOk = b2 != null && b2.Width == 256 && b2.Height == 144;
+                    }
+                    bool compressedSkipped = LayoutArcThumbV1810.ReadSarc(Encoding.ASCII.GetBytes("Yaz0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")) == null;
+
+                    string arenaRes = ModThumbnailsV161.Resolve(arenaMod, "Forest Trees Arena");
+                    string arenaLabel = ThumbSourceLabelV188.FromLocalPath(arenaRes);
+                    bool arenaOk = arenaRes.Length > 0 && arenaLabel == LayoutArcThumbV1810.LabelArena;
+                    bool arenaSizeOk = false;
+                    if (arenaRes.Length > 0)
+                    {
+                        var ab = ModThumbnailsV161.LoadNoLock(arenaRes);
+                        arenaSizeOk = ab != null && ab.PixelWidth == 256 && ab.PixelHeight == 144;
+                    }
+
+                    // Title wallpaper: com_white32 full size (index 1).
+                    var titleTex = new List<LayoutArcThumbV1810.TestTexture>();
+                    titleTex.Add(tex121("com_eff_indirect_01+u", 128, 128, 0, rgbaFmt));
+                    titleTex.Add(tex121("com_white32^s", 640, 360, 3, rgbaFmt));
+                    titleTex.Add(tex121("title_front_us_01a^s", 140, 156, 1, bc4Fmt));
+                    string titleMod = mkArc121("Hexagon Title Wallpaper (Rainbow)", "ui/layout/menu/title/title/layout.arc", titleTex);
+                    string titleRes = ModThumbnailsV161.Resolve(titleMod, "Hexagon Title Wallpaper (Rainbow)");
+                    bool titleOk = titleRes.Length > 0 && ThumbSourceLabelV188.FromLocalPath(titleRes) == LayoutArcThumbV1810.LabelTitle;
+                    if (titleOk)
+                    {
+                        var tb = ModThumbnailsV161.LoadNoLock(titleRes);
+                        titleOk = tb != null && tb.PixelWidth == 256 && tb.PixelHeight == 144;
+                    }
+
+                    // Logo-only title mod: com_white32 shrunk to 4x4 -> falls back to the largest title_front letter piece.
+                    var logoTex = new List<LayoutArcThumbV1810.TestTexture>();
+                    logoTex.Add(tex121("com_eff_indirect_01+u", 4, 4, 0, rgbaFmt));
+                    logoTex.Add(tex121("com_white32^s", 4, 4, 0, rgbaFmt));
+                    logoTex.Add(tex121("title_front_us_01a^s", 96, 96, 1, rgbaFmt));
+                    logoTex.Add(tex121("title_front_us_01m^s", 144, 176, 2, rgbaFmt));
+                    string logoMod = mkArc121("P5 Title Screen", "ui/layout/menu/title/title/layout.arc", logoTex);
+                    string logoRes = ModThumbnailsV161.Resolve(logoMod, "P5 Title Screen");
+                    bool logoOk = logoRes.Length > 0 && ThumbSourceLabelV188.FromLocalPath(logoRes) == LayoutArcThumbV1810.LabelTitle;
+                    if (logoOk)
+                    {
+                        var lb = ModThumbnailsV161.LoadNoLock(logoRes);
+                        logoOk = lb != null && lb.PixelHeight == 256 && lb.PixelWidth < 256;
+                    }
+
+                    // CSS / menu background under prebuilt; packaging root.
+                    var cssTex = new List<LayoutArcThumbV1810.TestTexture>();
+                    cssTex.Add(tex121("select_bg_bg_00^u", 320, 180, 1, rgbaFmt));
+                    cssTex.Add(tex121("select_bg_locus_00^t", 128, 320, 2, 0x1E01));
+                    string cssMod = mkArc121("Vaporwave-CSS-Bar", "prebuilt;/ui/layout/menu/select_bg/select_bg/layout.arc", cssTex);
+                    string cssRes = ModThumbnailsV161.Resolve(cssMod, "Vaporwave-CSS-Bar");
+                    bool cssOk = cssRes.Length > 0 && ThumbSourceLabelV188.FromLocalPath(cssRes) == LayoutArcThumbV1810.LabelMenu;
+
+                    // Loading icon.
+                    var loadTex = new List<LayoutArcThumbV1810.TestTexture>();
+                    loadTex.Add(tex121("colle_tips_top_mark_fighter^u", 108, 108, 0, rgbaFmt));
+                    loadTex.Add(tex121("loading_pic_01^u", 200, 200, 2, rgbaFmt));
+                    string loadMod = mkArc121("Fire Loading Icon", "ui/layout/system/loading/loading/layout.arc", loadTex);
+                    string loadRes = ModThumbnailsV161.Resolve(loadMod, "Fire Loading Icon");
+                    bool loadOk = loadRes.Length > 0 && ThumbSourceLabelV188.FromLocalPath(loadRes) == LayoutArcThumbV1810.LabelLoading;
+
+                    // Existing preview image keeps priority over layout.arc.
+                    using (var pb = new System.Drawing.Bitmap(120, 80))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(pb)) g.Clear(System.Drawing.Color.Orange);
+                        pb.Save(Path.Combine(arenaMod, "preview.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    string prioRes = ModThumbnailsV161.Resolve(arenaMod, "Forest Trees Arena");
+                    bool priorityOk = prioRes.EndsWith("preview.png", StringComparison.OrdinalIgnoreCase);
+
+                    // Disk cache persistence of the viewer label (sidecar sourceLabel), including after the in-memory label registry is bypassed.
+                    bool persistOk = false;
+                    if (arenaRes.Length > 0)
+                    {
+                        var gbmp = ModThumbnailsV161.LoadNoLock(arenaRes);
+                        ThumbSourceLabelV188.Set(gbmp, ThumbSourceLabelV188.FromLocalPath(arenaRes));
+                        ModThumbnailsV161.StoreCachedThumbV17129(arenaMod, "Forest Trees Arena", ModThumbnailsV161.ThumbKindUnsourcedV17129, arenaRes, gbmp, "");
+                        string cp, ck;
+                        if (ModThumbnailsV161.TryGetCachedThumbV17129(arenaMod, "Forest Trees Arena", ModThumbnailsV161.ThumbKindUnsourcedV17129, out cp, out ck))
+                        {
+                            var cb = ModThumbnailsV161.LoadNoLock(cp);
+                            ThumbSourceLabelV188.RestoreFromSidecar(cp, cb, ck);
+                            persistOk = cb != null && ThumbSourceLabelV188.Get(cb) == LayoutArcThumbV1810.LabelArena
+                                && File.ReadAllText(cp + ".json").Contains("\"sourceLabel\":\"" + LayoutArcThumbV1810.LabelArena + "\"");
+                        }
+                    }
+                    bool marker121 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v1810";
+
+                    // Fonts: obfuscated .bfotf decrypted in memory and rendered as a specimen; 0-byte files skipped.
+                    string fontDir = Path.Combine(tmp, "lay121", "Minecraft Font", "prebuilt;", "ui", "font");
+                    Directory.CreateDirectory(fontDir);
+                    File.WriteAllBytes(Path.Combine(fontDir, "fot-rodin_ntlg_pro-ub.bfotf"), new byte[0]);
+                    string winFonts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+                    bool fontOk = false, decryptOk = false, zeroSkipOk = false;
+                    string fontDetail = "arial missing";
+                    if (File.Exists(winFonts))
+                    {
+                        byte[] plain = File.ReadAllBytes(winFonts);
+                        byte[] enc = LayoutArcThumbV1810.EncryptNxFontForTest(plain);
+                        byte[] dec = LayoutArcThumbV1810.DecryptNxFont(enc);
+                        decryptOk = dec != null && dec.Length == plain.Length;
+                        if (decryptOk) for (int i = 0; i < plain.Length; i++) if (dec[i] != plain[i]) { decryptOk = false; break; }
+                        File.WriteAllBytes(Path.Combine(fontDir, "fot-rodin_ntlg_pro-eb.bfotf"), enc);
+                        string fontMod = Path.Combine(tmp, "lay121", "Minecraft Font");
+                        string fontRes = ModThumbnailsV161.Resolve(fontMod, "Minecraft Font");
+                        fontOk = fontRes.Length > 0 && ThumbSourceLabelV188.FromLocalPath(fontRes) == LayoutArcThumbV1810.LabelFontBfotf;
+                        if (fontOk)
+                        {
+                            var fb = ModThumbnailsV161.LoadNoLock(fontRes);
+                            fontOk = fb != null && fb.PixelWidth == 256 && fb.PixelHeight == 256;
+                        }
+                        fontDetail = "font=" + fontRes;
+                    }
+                    string zeroDir = Path.Combine(tmp, "lay121", "Empty Font", "ui", "font");
+                    Directory.CreateDirectory(zeroDir);
+                    File.WriteAllBytes(Path.Combine(zeroDir, "fot-rodin_ntlg_pro-eb.bfotf"), new byte[0]);
+                    zeroSkipOk = ModThumbnailsV161.Resolve(Path.Combine(tmp, "lay121", "Empty Font"), "Empty Font") == ""
+                        && LayoutArcThumbV1810.DecryptNxFont(new byte[0]) == null;
+
+                    // stage/resultstage raw 3D model textures stay excluded (1.8.3 rule).
+                    string resMod = Path.Combine(tmp, "lay121", "Night Results", "stage", "resultstage", "normal", "model", "resultstage_skydome_set");
+                    Directory.CreateDirectory(resMod);
+                    File.WriteAllBytes(Path.Combine(resMod, "result_sky01_col.bntx"), BntxDecoderV166.BuildSyntheticBntxForTest(256, 256, rgbaFmt, rgba121(256, 256, 1), 0, 1));
+                    bool resultsExcluded = ModThumbnailsV161.Resolve(Path.Combine(tmp, "lay121", "Night Results"), "Night Results") == "";
+
+                    bool ok121 = sarcOk && listOk && idxOk && compressedSkipped && arenaOk && arenaSizeOk && titleOk && logoOk && cssOk && loadOk
+                        && priorityOk && persistOk && marker121 && decryptOk && fontOk && zeroSkipOk && resultsExcluded;
+                    check("121. unsourced UI layout.arc (SARC + multi-texture BNTX) and .bfotf font specimen thumbnails with viewer labels", ok121,
+                        "sarc=" + sarcOk + " list=" + listOk + " idx2=" + idxOk + " yaz0Skip=" + compressedSkipped + " arena=" + arenaOk + "/" + arenaSizeOk
+                        + " title=" + titleOk + " logoFallback=" + logoOk + " css=" + cssOk + " loading=" + loadOk + " previewPriority=" + priorityOk
+                        + " labelPersisted=" + persistOk + " marker=" + marker121 + " decrypt=" + decryptOk + " font=" + fontOk + " zeroByteSkip=" + zeroSkipOk
+                        + " resultsExcluded=" + resultsExcluded + " " + fontDetail + " arenaLabel=" + arenaLabel);
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache121; }
+            }
+            catch (Exception ex) { check("121. layout.arc / font specimen thumbnails", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

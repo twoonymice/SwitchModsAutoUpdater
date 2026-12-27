@@ -1209,6 +1209,10 @@ namespace SwitchAutoUpdater
                         string nroPng = NroIconExtractorV17136.ResolveLocalNroIconAsPng(modDir, 256);
                         if (nroPng.Length > 0) return nroPng;
                     }
+                    // v1.8.10: unsourced UI mods whose artwork lives inside ui/layout/.../layout.arc
+                    // (arena / title / CSS / loading) or in obfuscated ui/font/*.bfotf fonts.
+                    string arcPng1810 = LayoutArcThumbV1810.ResolveFallback(modDir, modName);
+                    if (arcPng1810.Length > 0) return arcPng1810;
                 }
                 string name = !string.IsNullOrEmpty(modName) ? modName : (!string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "");
                 if (name.Length > 0 && !string.IsNullOrEmpty(Program.BaseDir))
