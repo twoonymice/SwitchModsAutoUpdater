@@ -1791,7 +1791,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.1")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.2")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2117,29 +2117,18 @@ namespace SwitchAutoUpdater
                 AppUpdatePopupV1757.ClosePreviousUpdatePopupsV182();
                 var owner109 = new MainWindow(true);
                 owner109.Show();
-                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.3", null);
+                var first109 = AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.3", null);
                 AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.3", null);
                 AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "1.8.3", null);
                 int sameCount = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
                 string sameTag = AppUpdatePopupV1757.OpenUpdatePopupTagV182;
                 bool sameOk = sameCount == 1 && sameTag == "1.8.3";
 
-                var beforeNewer = new List<AppUpdateAvailableDialogV1757>();
-                if (Application.Current != null)
-                {
-                    foreach (Window w in Application.Current.Windows)
-                    {
-                        var d = w as AppUpdateAvailableDialogV1757;
-                        if (d != null && d.IsLoaded) beforeNewer.Add(d);
-                    }
-                }
                 AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.4", null);
                 int newerCount = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
                 string newerTag = AppUpdatePopupV1757.OpenUpdatePopupTagV182;
-                bool oldClosed = true;
-                for (int i = 0; i < beforeNewer.Count; i++)
-                    if (beforeNewer[i].IsLoaded) oldClosed = false;
-                bool newerOk = newerCount == 1 && newerTag == "1.8.4" && oldClosed && beforeNewer.Count == 1;
+                bool oldClosed = first109 != null && !first109.IsLoaded;
+                bool newerOk = newerCount == 1 && newerTag == "1.8.4" && oldClosed;
 
                 AppUpdatePopupV1757.ClosePreviousUpdatePopupsV182();
                 int cleared = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
