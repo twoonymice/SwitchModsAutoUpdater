@@ -201,18 +201,6 @@ namespace SwitchAutoUpdater
                 var tt = img.RenderTransform as TranslateTransform;
                 if (tt != null) img.RenderTransform = Transform.Identity;
                 return;
-                if (s.X == 0 && s.Y == 0)
-                {
-                    if (tt != null) img.RenderTransform = Transform.Identity;
-                    return;
-                }
-                if (tt == null || tt.IsFrozen)
-                {
-                    tt = new TranslateTransform();
-                    img.RenderTransform = tt;
-                }
-                tt.X = s.X;
-                tt.Y = s.Y;
             }
             catch { }
         }
