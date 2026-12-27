@@ -1278,6 +1278,7 @@ namespace SwitchAutoUpdater
         {
             if (syncMetadataBtnV1430 != null)
                 syncMetadataBtnV1430.Visibility = activePage == AppPage.Smash ? Visibility.Visible : Visibility.Collapsed;
+            SyncArcGroupPanelV189();
         }
 
         public void OpenPerModMetadataDialogV1430(ComponentRow r)

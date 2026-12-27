@@ -356,6 +356,7 @@ namespace SwitchAutoUpdater
             }
             sb.Append("}\r\n");
             File.WriteAllText(CustomSourcesPath, sb.ToString(), new UTF8Encoding(false));
+            SourceLinkSnapshotV189.Invalidate();
         }
 
         // replace = false -> Merge (keeps existing local entries not present in the file).

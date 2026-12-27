@@ -514,6 +514,7 @@ namespace SwitchAutoUpdater
             sb.AppendLine("  ]");
             sb.AppendLine("}");
             File.WriteAllText(p, sb.ToString(), new UTF8Encoding(false));
+            SourceLinkSnapshotV189.Invalidate();
         }
 
         public static void SaveSingleMapping(GbModMapping entry, string path = null)

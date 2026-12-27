@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV188
+    public static class SelfTestV189
     {
         static void W(string root, string rel, string text)
         {
@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.8.0";
-                    check("1. App version is 1.8.8 (1.8.8.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.9" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.9.0";
+                    check("1. App version is 1.8.9 (1.8.9.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.8 (1.8.8.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.9 (1.8.9.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1486,10 +1486,10 @@ namespace SwitchAutoUpdater
                 win94.SetGalleryModeForTestV1780(false);
                 win94.SwitchPageForTest(true); win94.UpdateLayout();
                 bool pageBar94 = win94.PageProgressVisibleForTestV17135;
-                bool batch94 = MainWindow.GalleryChunkMaxV17134 >= 24
-                    && MainWindow.ViewPreloadMaxV17134 >= 24
-                    && MainWindow.GalleryChunkBudgetMsV17134 >= 14;
-                check("94. no category placeholders + page progress + faster batches",
+                bool batch94 = MainWindow.GalleryChunkMaxV17134 > 1 && MainWindow.GalleryChunkMaxV17134 <= 16
+                    && MainWindow.ViewPreloadMaxV17134 > 1
+                    && MainWindow.GalleryChunkBudgetMsV17134 <= 10;   // v1.8.9: responsive slices
+                check("94. no category placeholders + page progress + responsive batches",
                     tiles94 && pageBar94 && batch94,
                     "tiles=" + tiles94 + " pageBar=" + pageBar94 + " batch=" + batch94
                     + " stageTag=" + stage94.Tag + " uiTag=" + ui94.Tag);
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.8")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.9")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2918,6 +2918,176 @@ namespace SwitchAutoUpdater
                 }
             }
             catch (Exception ex) { check("118. viewer source labels", false, ex.ToString()); }
+
+            // ---- 119. v1.8.9: responsive gallery build + batched thumbnail swaps ----
+            try
+            {
+                var prevCache119 = BntxDecoderV166.CacheDirOverrideForTest;
+                string prevRoot119 = MainWindow.ToolRootOverrideForTestV1514;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache119");
+                MainWindow win119 = null;
+                try
+                {
+                    string sd119 = Path.Combine(tmp, "sd119");
+                    string mod119 = Path.Combine(sd119, "ultimate", "mods", "Mod119");
+                    Directory.CreateDirectory(mod119);
+                    using (var b119 = new System.Drawing.Bitmap(128, 96))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(b119)) g.Clear(System.Drawing.Color.FromArgb(0x30, 0x80, 0xC0));
+                        b119.Save(Path.Combine(mod119, "preview.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    MainWindow.ToolRootOverrideForTestV1514 = sd119;
+                    ModThumbnailsV161.ClearMemThumbCacheForTestV17130();
+                    GalleryThumbLoaderV189.ClearMissesForTest();
+                    ScrollActivityV189.Clear();
+                    win119 = new MainWindow(true); win119.Show(); win119.UpdateLayout();
+                    win119.SwitchPageForTest(true);
+                    win119.SetGalleryModeForTestV1780(false);
+                    var rows119 = new List<ComponentRow>();
+                    rows119.Add(new ComponentRow { Component = "Mod119", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod119", SwitchPath = "ultimate/mods/Mod119" });
+                    for (int i = 0; i < 40; i++)
+                        rows119.Add(new ComponentRow { Component = "Fill119_" + i, Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Fill119_" + i });
+                    win119.SetRowsForTest(rows119);
+                    win119.SetGalleryModeForTestV1780(true);
+                    int uiThread119 = Thread.CurrentThread.ManagedThreadId;
+                    win119.PumpGalleryForTestV1793(); win119.UpdateLayout();
+                    var card119 = win119.GalleryCardsForTestV17110.FirstOrDefault(c => Convert.ToString(c.DataContext).StartsWith("mod119|"));
+                    var thumb119 = card119 == null ? null : FindAllV180<Border>(card119).FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("GalleryThumbV1780"));
+                    // The card build itself did no disk work: the preview arrives later from a worker.
+                    bool deferred119 = thumb119 != null && Convert.ToString(thumb119.Tag).EndsWith(":fallback") && win119.GalleryThumbsLoadingForTestV189 > 0;
+                    Action pump119 = delegate
+                    {
+                        var frame = new DispatcherFrame();
+                        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+                        Dispatcher.PushFrame(frame);
+                    };
+                    bool idle119 = GalleryThumbLoaderV189.WaitIdleForTest(20000);
+                    for (int i = 0; i < 100 && win119.GalleryThumbsLoadingForTestV189 > 0; i++) { pump119(); Thread.Sleep(10); }
+                    var src119 = thumb119 == null ? null : ModThumbnailsV161.ExtractImageSource(thumb119) as BitmapSource;
+                    bool landed119 = idle119 && src119 != null && ThumbSourceLabelV188.Get(src119) == "Mod preview image"
+                        && Convert.ToString(thumb119.DataContext) == ModThumbnailsV161.ThumbKindUnsourcedV17129;
+                    bool worker119 = GalleryThumbLoaderV189.LastWorkerPriorityForTest == ThreadPriority.BelowNormal
+                        && GalleryThumbLoaderV189.LastWorkerThreadForTest != uiThread119
+                        && LowPriorityWorkerV189.Priority == ThreadPriority.BelowNormal;
+
+                    // Coalescing: 30 swaps posted together run in a few Background slices.
+                    var q119 = new UiBatchQueueV189(Dispatcher.CurrentDispatcher, 1000, ThumbSwapBatcherV189.MaxPerSlice);
+                    int ran119 = 0;
+                    for (int i = 0; i < 30; i++) q119.Post(() => ran119++);
+                    bool inputFirst119 = false;
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => inputFirst119 = ran119 == 0));
+                    pump119();
+                    bool batch119 = ran119 == 30 && q119.SlicesRun == 3 && inputFirst119
+                        && UiBatchQueueV189.Priority == DispatcherPriority.Background
+                        && MainWindow.GalleryChunkPriorityV189 == DispatcherPriority.Background;
+
+                    // Chunked build: one dispatcher turn builds at most one slice.
+                    var rows119b = new List<ComponentRow>();
+                    for (int i = 0; i < 60; i++)
+                        rows119b.Add(new ComponentRow { Component = "Slice119_" + i, Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Slice119_" + i });
+                    win119.SetRowsForTest(rows119b);
+                    win119.RefreshGalleryForTestV17118();
+                    int before119 = win119.GalleryCardCountForTestV1780;
+                    var f119 = new DispatcherFrame();
+                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => f119.Continue = false));
+                    Dispatcher.PushFrame(f119);
+                    int slice119 = win119.GalleryCardCountForTestV1780 - before119;
+                    bool chunk119 = slice119 >= 1 && slice119 <= MainWindow.GalleryChunkMaxV17134 && win119.GalleryPendingForTestV1793 > 0;
+                    // Switching compact cancels the old chain and the new one still finishes.
+                    win119.SetCompactModeForTest(true);
+                    for (int i = 0; i < 400 && win119.GalleryPendingForTestV1793 > 0; i++) pump119();
+                    bool cancel119 = win119.GalleryPendingForTestV1793 == 0 && win119.GalleryCardsForTestV17110.Length == 60
+                        && win119.GalleryCardsForTestV17110.All(c => c.Width == 254);
+
+                    // Source-link lookups reuse one parsed snapshot.
+                    SourceLinkSnapshotV189.Invalidate();
+                    int reads0 = SourceLinkSnapshotV189.DiskReadsForTest;
+                    var linkRow = new ComponentRow { Component = "Link119", Category = "Homebrew App", CatalogId = "hb-link119", Repo = "owner/repo119", ModFolder = "Link119" };
+                    for (int i = 0; i < 50; i++) BrowserLinks.UrlFor(linkRow);
+                    int reads119 = SourceLinkSnapshotV189.DiskReadsForTest - reads0;
+                    bool snap119 = reads119 <= 6;
+
+                    bool ok119 = deferred119 && landed119 && worker119 && batch119 && chunk119 && cancel119 && snap119;
+                    check("119. gallery build offloads disk work to BelowNormal workers, Background-priority chunks and batched thumbnail swaps", ok119,
+                        "deferred=" + deferred119 + " landed=" + landed119 + " worker=" + worker119 + " batch=" + batch119 + " slices=" + q119.SlicesRun
+                        + " chunk=" + slice119 + " cancel=" + cancel119 + " snapshotReads=" + reads119);
+                }
+                finally
+                {
+                    if (win119 != null) { try { win119.Close(); } catch { } }
+                    GalleryThumbLoaderV189.WaitIdleForTest(20000);
+                    BntxDecoderV166.CacheDirOverrideForTest = prevCache119;
+                    MainWindow.ToolRootOverrideForTestV1514 = prevRoot119;
+                    ModThumbnailsV161.ClearMemThumbCacheForTestV17130();
+                }
+            }
+            catch (Exception ex) { check("119. responsive gallery", false, ex.ToString()); }
+
+            // ---- 120. v1.8.9: dark/gray SD free panel + grouped ARCropolis controls ----
+            try
+            {
+                var win120 = new MainWindow(true);
+                win120.Width = 1366 / 1.25; win120.Height = 768 / 1.25;
+                win120.Show(); win120.UpdateLayout();
+                Func<Border, bool> dark120 = p =>
+                {
+                    var bg = p == null ? null : p.Background as SolidColorBrush;
+                    var edge = p == null ? null : p.BorderBrush as SolidColorBrush;
+                    return bg != null && edge != null && bg.Color.A >= 0xC0 && bg.Color.R < 0x30 && bg.Color.G < 0x30 && bg.Color.B < 0x40
+                        && p.CornerRadius.TopLeft == 6 && p.BorderThickness.Left == 1;
+                };
+                var bar120 = win120.ToolbarBarForTest;
+                var sd120 = win120.SdFreePanelForTestV189;
+                var sdText120 = win120.SdFreeTextForTestV1514;
+                bool sdHidden120 = sd120 != null && sd120.Visibility == Visibility.Collapsed;
+                win120.SetSdFreeTextForTestV189("SD free: 42.0 GB / 128 GB");
+                win120.UpdateLayout();
+                bool sdOk120 = dark120(sd120) && sdHidden120 && ReferenceEquals(sd120.Child, sdText120) && bar120.Children.Contains(sd120)
+                    && sd120.Visibility == Visibility.Visible && sd120.ActualWidth >= sdText120.ActualWidth;
+
+                var arc120 = win120.ArcGroupPanelForTestV189;
+                var row120 = win120.ArcGroupRowForTestV189;
+                bool arcHidden120 = arc120 != null && arc120.Visibility == Visibility.Collapsed;
+                win120.SwitchPageForTest(true);
+                var label120 = win120.ArcProfileLabelForTestV189;
+                var combo120 = win120.ArcProfileBoxForTest;
+                var nw120 = win120.NewWorkspaceButtonForTestV1429;
+                var cc120 = win120.CheckConflictsButtonForTestV1510;
+                var sm120 = win120.SyncMetadataBtnForTestV1430;
+                bool shown120 = arc120 != null && arc120.Visibility == Visibility.Visible && cc120.Visibility == Visibility.Visible && sm120.Visibility == Visibility.Visible;
+                bool order120 = row120 != null && ReferenceEquals(arc120.Child, row120) && bar120.Children.Contains(arc120)
+                    && row120.Children.Count >= 5
+                    && ReferenceEquals(row120.Children[0], label120) && ReferenceEquals(row120.Children[1], combo120)
+                    && ReferenceEquals(row120.Children[2], nw120) && ReferenceEquals(row120.Children[3], cc120)
+                    && ReferenceEquals(row120.Children[4], sm120)
+                    && !bar120.Children.Contains(cc120) && !bar120.Children.Contains(sm120);
+                var nwBg = nw120.Background as SolidColorBrush;
+                bool color120 = nwBg != null && nwBg.Color == Color.FromRgb(0x1F, 0x3A, 0x5A)
+                    && ReferenceEquals(cc120.Background, nw120.Background) && ReferenceEquals(sm120.Background, nw120.Background)
+                    && ReferenceEquals(cc120.Foreground, nw120.Foreground) && ReferenceEquals(sm120.Foreground, nw120.Foreground)
+                    && ReferenceEquals(cc120.BorderBrush, nw120.BorderBrush) && ReferenceEquals(sm120.BorderBrush, nw120.BorderBrush);
+
+                // 1366x768 at 125% DPI: both panels stay inside the toolbar width.
+                label120.Visibility = Visibility.Visible; combo120.Visibility = Visibility.Visible; nw120.Visibility = Visibility.Visible;
+                win120.UpdateLayout();
+                Func<Border, bool> fits120 = p =>
+                {
+                    var r = p.TransformToAncestor(bar120).TransformBounds(new Rect(0, 0, p.ActualWidth, p.ActualHeight));
+                    return p.ActualWidth > 0 && r.Left >= -0.5 && r.Right <= bar120.ActualWidth + 0.5;
+                };
+                bool inner120 = row120.Children.OfType<FrameworkElement>().Where(c => c.Visibility == Visibility.Visible).All(c =>
+                {
+                    var r = c.TransformToAncestor(row120).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight));
+                    return r.Right <= row120.ActualWidth + 0.5 && r.Bottom <= row120.ActualHeight + 0.5;
+                });
+                bool fit120 = fits120(sd120) && fits120(arc120) && inner120;
+                bool ok120 = sdOk120 && dark120(arc120) && arcHidden120 && shown120 && order120 && color120 && fit120;
+                check("120. SD free and grouped ARCropolis controls sit on dark/gray panels with matching button colors and wrap at 1366x768 @ 125%", ok120,
+                    "sd=" + sdOk120 + " arcDark=" + dark120(arc120) + " shown=" + shown120 + " order=" + order120 + " colors=" + color120
+                    + " fit=" + fit120 + " arcWidth=" + (arc120 == null ? 0 : arc120.ActualWidth) + " barWidth=" + bar120.ActualWidth);
+                win120.Close();
+            }
+            catch (Exception ex) { check("120. utility panels", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

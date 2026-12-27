@@ -146,6 +146,7 @@ namespace SwitchAutoUpdater
                 File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
                 if (File.Exists(CustomPath)) File.Replace(tmp, CustomPath, null); else File.Move(tmp, CustomPath);
             }
+            SourceLinkSnapshotV189.Invalidate();
         }
 
         public static void SetCustom(string id, CustomSource c)
@@ -165,7 +166,7 @@ namespace SwitchAutoUpdater
             return true;
         }
 
-        public static bool HasCustom(string id) { return !string.IsNullOrEmpty(id) && LoadCustom().ContainsKey(id); }
+        public static bool HasCustom(string id) { return !string.IsNullOrEmpty(id) && SourceLinkSnapshotV189.Custom().ContainsKey(id); }
 
         // ---------------- link normalization ----------------
         // Accepts owner/repo, https://github.com/owner/repo(.git), a releases / tag / download URL, or a direct https archive/file URL.
@@ -215,13 +216,13 @@ namespace SwitchAutoUpdater
         {
             var e = new EffectiveSource { Id = id ?? "", Repo = catalogRepo ?? "" };
             BundleMeta m;
-            if (CatalogMeta().TryGetValue(id ?? "", out m))
+            if (SourceLinkSnapshotV189.Meta().TryGetValue(id ?? "", out m))
             {
                 e.BundleId = m.BundleId; e.BundleName = m.BundleName; e.Member = m.Member; e.Asset = m.Asset; e.Companions = new List<string>(m.Companions);
                 e.Managed = m.BundleId.Length > 0 || m.Member.Length > 0;
             }
             CustomSource c;
-            if (!string.IsNullOrEmpty(id) && LoadCustom().TryGetValue(id, out c))
+            if (!string.IsNullOrEmpty(id) && SourceLinkSnapshotV189.Custom().TryGetValue(id, out c))
             {
                 e.FromCustom = true; e.Managed = true;
                 e.Repo = c.Repo; e.Mode = c.Mode; e.Tag = c.Tag;
@@ -242,7 +243,7 @@ namespace SwitchAutoUpdater
             string catRepo = r.Repo ?? "";
             if (id.Length > 0)
             {
-                try { var ce = Catalog.Load().FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase)); if (ce != null) catRepo = ce.Repo; } catch { }
+                try { string cr189 = SourceLinkSnapshotV189.CatalogRepo(id); if (cr189 != null) catRepo = cr189; } catch { }   // v1.8.9: cached snapshot
             }
             var e = Resolve(id.Length > 0 ? id : RowKey(r), catRepo);
             if (!e.FromCustom && id.Length == 0) { e.Repo = r.Repo ?? ""; e.Unlinked = e.Repo.Length == 0; }
@@ -271,7 +272,7 @@ namespace SwitchAutoUpdater
         {
             var list = new List<SourceSuggestion>();
             BundleMeta m;
-            if (CatalogMeta().TryGetValue(id ?? "", out m))
+            if (SourceLinkSnapshotV189.Meta().TryGetValue(id ?? "", out m))
             {
                 foreach (var s in m.Suggested)
                 {

@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.9
+
+- **Smoother scrolling while mods load:** Gallery cards are now built without reading from disk on the UI thread. Only thumbnails already in memory are drawn immediately; finding each mod's folder, reading the thumbnail cache and its metadata, scanning mod folders and decoding artwork all happen on low-priority background workers. Finished thumbnails and descriptions are swapped in together in small batches that run after input and rendering.
+- **No more repeated source-file reads:** Working out a mod's source link used to re-read `sources_catalog.json`, `custom_sources.json` and `gamebanana_mods.json` from disk for every row, on every gallery refresh and background progress tick. These files are now parsed once and reused until they change.
+- **Lighter gallery card building:** Cards are built in smaller slices at background priority, so scrolling and painting always go first. Switching pages, filters or Compact mode cancels any older build. Background preloading of the other views pauses while you scroll and while the visible gallery is still filling in.
+- **Smoother startup and background Smash loading:** Scans and the background preload of the other page run on low-priority threads. Streamed rows are applied in batches, and the filter tabs, summary and progress are refreshed once per batch instead of once per row. Log lines are written to disk in the background.
+- **Dark panels in the utility section:** The `SD free` storage readout now sits on a dark gray rounded panel so it stays easy to read over the background artwork. The ARCropolis controls are grouped in a matching panel: the `ARCropolis:` label, the workspace dropdown, `+ New Workspace`, `Check Conflicts` and `Sync Metadata…`. All three buttons share the `+ New Workspace` color, and the group wraps cleanly on smaller or scaled displays.
+
 ## What's new in v1.8.8
 
 - **Source label in the preview viewer for every thumbnail:** Clicking any thumbnail now shows a short label under the viewable image in the preview viewer, on the same subtle line under the title that 1.8.7 used for owner profile pictures:

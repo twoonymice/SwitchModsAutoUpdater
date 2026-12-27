@@ -89,11 +89,9 @@ namespace SwitchAutoUpdater
                 if (c == null) return;
                 SelectArcProfileV1426(c.Key, true);   // v1.4.26: instant from cache / async otherwise, never blocks the UI thread
             };
-            bar.Children.Add(arcProfileLabelV1420);
-            bar.Children.Add(arcProfileBoxV1420);
-            bar.Children.Add(BuildNewWorkspaceButtonV1429());   // v1.4.29: + New Workspace right beside the ARCropolis dropdown
+            BuildNewWorkspaceButtonV1429();   // v1.4.29: + New Workspace right beside the ARCropolis dropdown
             arcPresetStatusV1426 = new TextBlock { Text = "", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0), Visibility = Visibility.Collapsed };   // v1.4.26
-            bar.Children.Add(arcPresetStatusV1426);
+            bar.Children.Add(BuildArcGroupPanelV189());   // v1.8.9: grouped ARCropolis controls
         }
 
         void UpdateArcProfilePickerVisibilityV1420()
@@ -106,6 +104,7 @@ namespace SwitchAutoUpdater
             arcProfileLabelV1420.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             UpdateNewWorkspaceButtonVisibilityV1429();   // v1.4.29
             UpdateOfflineDisabledControlsV1510();   // v1.5.10
+            SyncArcGroupPanelV189();
         }
 
         public void RefreshArcProfileChoicesV1420()

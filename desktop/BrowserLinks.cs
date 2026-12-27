@@ -54,7 +54,7 @@ namespace SwitchAutoUpdater
                     if (!string.IsNullOrEmpty(folder))
                     {
                         GbModMapping mp;
-                        if (GameBananaClient.LoadMappings().TryGetValue(folder, out mp) && mp != null)
+                        if (SourceLinkSnapshotV189.Mappings().TryGetValue(folder, out mp) && mp != null)   // v1.8.9
                         {
                             if (IsWebUrl(mp.Url)) return mp.Url.Trim();
                             if (Regex.IsMatch(mp.ModId ?? "", @"^\d+$")) return "https://gamebanana.com/mods/" + mp.ModId;

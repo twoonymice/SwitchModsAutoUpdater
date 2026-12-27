@@ -52,6 +52,7 @@ namespace SwitchAutoUpdater
             if (arcPresetStatusV1426 == null) return;
             arcPresetStatusV1426.Text = text ?? "";
             arcPresetStatusV1426.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+            SyncArcGroupPanelV189();
         }
 
         // Applies a known preset (cached or live) to Smash rows in place: Toggle + Conflicts.

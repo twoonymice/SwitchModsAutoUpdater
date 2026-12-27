@@ -99,7 +99,7 @@ namespace SwitchAutoUpdater
             var logLock = new object();
             try
             {
-                Parallel.ForEach(pairs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, o.Parallelism), CancellationToken = o.Cancel }, pair =>
+                Parallel.ForEach(pairs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, o.Parallelism), CancellationToken = o.Cancel }, pair => LowPriorityWorkerV189.RunLowered(() =>
                 {
                     var c = pair.Key; var row = pair.Value;
                     if (o.BeforeResolveForTest != null) o.BeforeResolveForTest(c);
@@ -117,7 +117,7 @@ namespace SwitchAutoUpdater
                     int n = Interlocked.Increment(ref resolved);
                     if (o.Cancel.IsCancellationRequested) return;
                     if (o.OnResolvedRow != null) o.OnResolvedRow(row, n, pairs.Count);
-                });
+                }));
             }
             catch (OperationCanceledException) { res.Cancelled = true; }
             res.Resolved = resolved;

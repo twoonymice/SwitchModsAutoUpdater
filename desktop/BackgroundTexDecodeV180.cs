@@ -133,7 +133,7 @@ namespace SwitchAutoUpdater
                                 string pCopy = path;
                                 BitmapSource bCopy = bmp;
                                 if (job.UiDispatcher != null)
-                                    job.UiDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => cb(pCopy, bCopy)));
+                                    ThumbSwapBatcherV189.Post(job.UiDispatcher, () => cb(pCopy, bCopy));   // v1.8.9: coalesced
                                 else
                                     cb(pCopy, bCopy);
                             }

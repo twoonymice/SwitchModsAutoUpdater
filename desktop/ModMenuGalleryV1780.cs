@@ -94,8 +94,16 @@ namespace SwitchAutoUpdater
 
         // v1.7.84: gallery + menu buttons carry the exact main-list row colors
         // (ActionButtonCol / ToggleCol / StatusCol Revert / ConflictsCol / Details).
+        static readonly Dictionary<string, Brush[]> rowButtonBrushesV189 = new Dictionary<string, Brush[]>();
         internal static void ApplyRowButtonColorsV1784(Button b, string kind)
         {
+            Brush[] hit189;
+            if (rowButtonBrushesV189.TryGetValue(kind ?? "", out hit189))
+            {
+                b.Background = hit189[0]; b.BorderBrush = hit189[1]; b.Foreground = hit189[2];
+                b.BorderThickness = new Thickness(1);
+                return;
+            }
             string bg, border, fg;
             switch (kind)
             {
@@ -110,9 +118,12 @@ namespace SwitchAutoUpdater
                 default: bg = "#272D3A"; border = "#3D475C"; fg = "#E6E8EE"; break;                // plain Update / other row actions
             }
             var conv = new BrushConverter();
-            b.Background = (Brush)conv.ConvertFromString(bg);
-            b.BorderBrush = (Brush)conv.ConvertFromString(border);
-            b.Foreground = (Brush)conv.ConvertFromString(fg);
+            var set189 = new[] { (Brush)conv.ConvertFromString(bg), (Brush)conv.ConvertFromString(border), (Brush)conv.ConvertFromString(fg) };
+            foreach (var br189 in set189) br189.Freeze();
+            rowButtonBrushesV189[kind ?? ""] = set189;   // v1.8.9: parse once, reuse frozen brushes
+            b.Background = set189[0];
+            b.BorderBrush = set189[1];
+            b.Foreground = set189[2];
             b.BorderThickness = new Thickness(1);
         }
 
@@ -240,7 +251,7 @@ namespace SwitchAutoUpdater
                 if (start) galleryFetchActiveV1793++;
             }
             if (!start) return;
-            Task.Run(() =>
+            LowPriorityWorkerV189.Start("SuaGalleryFetchV189", () =>   // v1.8.9: BelowNormal worker
             {
                 System.Threading.Thread.Sleep(250);   // headroom for startup ops
                 while (true)
@@ -278,8 +289,15 @@ namespace SwitchAutoUpdater
             ModThumbnailsV161.ApplyImageSlotChromeV184(thumb);   // v1.8.4: transparent slot behind letterboxed wide images
             double box = thumb.MinHeight > 0 ? thumb.MinHeight : thumb.Height;
             if (double.IsNaN(box) || box <= 0) box = 104;
-            thumb.Width = box; thumb.Height = box;   // boundary stays square
-            thumb.Clip = new RectangleGeometry(new Rect(0, 0, box, box), 6, 6);
+            if (thumb.Width != box) thumb.Width = box;
+            if (thumb.Height != box) thumb.Height = box;   // boundary stays square
+            var clip189 = thumb.Clip as RectangleGeometry;
+            if (clip189 == null || clip189.Rect.Width != box || clip189.Rect.Height != box)
+            {
+                clip189 = new RectangleGeometry(new Rect(0, 0, box, box), 6, 6);
+                clip189.Freeze();
+                thumb.Clip = clip189;
+            }
             var size = ThumbImageSizeV17107((double)bmp.PixelWidth / bmp.PixelHeight, box);
             var g = thumb.Child as Grid;
             if (g == null) return;
@@ -301,6 +319,8 @@ namespace SwitchAutoUpdater
             if (thumb == null || bmp == null) return false;
             var g = thumb.Child as Grid;
             if (g == null) { g = new Grid(); thumb.Child = g; }
+            if (g.Children.Count > 0 && ReferenceEquals(ModThumbnailsV161.ExtractImageSource(thumb), bmp)
+                && Convert.ToString(thumb.Tag).EndsWith(":image", StringComparison.Ordinal)) return true;   // v1.8.9: already showing
             g.Children.Clear();
             var remoteImg185 = new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "RemoteThumbImageV1784" };
             ThumbCenterCropV185.Center(remoteImg185);
@@ -346,21 +366,7 @@ namespace SwitchAutoUpdater
                 SetThumbImageV1784(thumb, memBmp30);
                 return true;
             }
-            string onlinePath29;
-            if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
-            {
-                var onlineBmp29 = ModThumbnailsV161.LoadNoLock(onlinePath29);
-                if (onlineBmp29 != null) { OwnerPfpLabelV187.RestoreFromSidecar(onlinePath29, onlineBmp29); ThumbSourceLabelV188.RestoreFromSidecar(onlinePath29, onlineBmp29, ModThumbnailsV161.ThumbKindOnlineV17129); }   // v1.8.7/v1.8.8
-                if (onlineBmp29 != null)
-                {
-                    lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url] = onlineBmp29;
-                    ModThumbnailsV161.RememberOnlineThumbV17130(url, onlineBmp29);
-                    if (!string.IsNullOrEmpty(modName))
-                        ModThumbnailsV161.RememberThumbV17130(modDir, modName, ModThumbnailsV161.ThumbKindOnlineV17129, onlineBmp29);
-                    SetThumbImageV1784(thumb, onlineBmp29);
-                    return true;
-                }
-            }
+            // v1.8.9: the persistent online cache is read on the fetch worker below, not on the UI thread.
             BitmapSource cached;
             lock (RemoteThumbGateV1784)
             {
@@ -390,6 +396,22 @@ namespace SwitchAutoUpdater
             string srcUrl = url; string fetchModDir30 = modDir; string fetchModName30 = modName;
             EnqueueGalleryFetchV1793(() =>
             {
+                BitmapSource disk189 = null;
+                try { disk189 = ModThumbnailsV161.LoadCachedOnlineThumbV189(srcUrl); } catch { }
+                if (disk189 != null)
+                {
+                    if (!string.IsNullOrEmpty(fetchModName30))
+                        ModThumbnailsV161.RememberThumbV17130(fetchModDir30, fetchModName30, ModThumbnailsV161.ThumbKindOnlineV17129, disk189);
+                    List<Border> t189;
+                    lock (RemoteThumbGateV1784)
+                    {
+                        RemoteThumbCacheV1784[srcUrl] = disk189;
+                        RemoteThumbWaitersV1784.TryGetValue(srcUrl, out t189);
+                        RemoteThumbWaitersV1784.Remove(srcUrl);
+                    }
+                    if (t189 != null) foreach (var t in t189) PostThumbSwapV189(t, disk189);
+                    return;
+                }
                 BitmapSource bmp = null;
                 EssentialsLiveDetailsV171 d = null;   // v1.8.6
                 bool artwork188 = false;   // v1.8.8
@@ -457,13 +479,22 @@ namespace SwitchAutoUpdater
                     RemoteThumbWaitersV1784.Remove(srcUrl);
                 }
                 if (bmp == null || targets == null) return;
-                foreach (var t in targets)
-                {
-                    var target = t; var image = bmp;
-                    try { target.Dispatcher.BeginInvoke(new Action(() => SetThumbImageV1784(target, image))); } catch { }
-                }
+                foreach (var t in targets) PostThumbSwapV189(t, bmp);   // v1.8.9: coalesced Background-priority swaps
             }, stillValid, true);
             return true;
+        }
+
+        static void PostThumbSwapV189(Border target, BitmapSource image)
+        {
+            try
+            {
+                ThumbSwapBatcherV189.Post(target.Dispatcher, () =>
+                {
+                    if (Convert.ToString(target.Tag).EndsWith(":image", StringComparison.Ordinal)) return;   // local art landed first
+                    SetThumbImageV1784(target, image);
+                });
+            }
+            catch { }
         }
 
         // ---------- ☰ details-style mod menu ----------
@@ -689,10 +720,13 @@ namespace SwitchAutoUpdater
         // Time-sliced panel building: first panel inline (switch is
         // visible immediately), then batches within a frame budget
         // so WrapPanel lays out once per batch, not once per panel.
-        internal const int GalleryChunkBudgetMsV17134 = 14;   // v1.7.135: faster populate
-        internal const int GalleryChunkMaxV17134 = 24;
-        internal const int ViewPreloadBudgetMsV17134 = 12;
-        internal const int ViewPreloadMaxV17134 = 24;
+        // v1.8.9: smaller slices so each Background turn stays well under one frame.
+        internal const int GalleryChunkBudgetMsV17134 = 8;
+        internal const int GalleryChunkMaxV17134 = 14;
+        internal const int ViewPreloadBudgetMsV17134 = 5;
+        internal const int ViewPreloadMaxV17134 = 8;
+        internal const int ViewPreloadGapMsV189 = 12;
+        internal const System.Windows.Threading.DispatcherPriority GalleryChunkPriorityV189 = System.Windows.Threading.DispatcherPriority.Background;
         void UpdateGalleryProgressV17134()
         {
             if (galleryProgressWrapV17134 == null) return;
@@ -707,16 +741,6 @@ namespace SwitchAutoUpdater
                 galleryProgressBarV17134.Value = built;
                 galleryProgressTextV17134.Text = "Loading panels " + built + " / " + total;
             }
-        }
-        string GalleryModDirV17134(ComponentRow r)
-        {
-            string key = GalleryRowKeyV17100(r);
-            KeyValuePair<string, DateTime> hit;
-            if (galleryModDirCacheV17134.TryGetValue(key, out hit)
-                && (DateTime.UtcNow - hit.Value).TotalSeconds < 300) return hit.Key;
-            string dir = ResolveLocalModDirForDetailsV170(r) ?? "";
-            galleryModDirCacheV17134[key] = new KeyValuePair<string, DateTime>(dir, DateTime.UtcNow);
-            return dir;
         }
         UIElement tableHostV1780;
         int galleryRefreshSeqV1780;
@@ -860,14 +884,17 @@ namespace SwitchAutoUpdater
             pendingThumbsV1793.Add(new PendingThumbV1793 { Thumb = thumb, Card = card, Url = url, Seq = seq, ModDir = modDir ?? "", ModName = modName ?? "" });
             ScheduleVisibleThumbsV1793();
         }
+        bool visibleThumbsScheduledV189;
         void ScheduleVisibleThumbsV1793()
         {
+            if (visibleThumbsScheduledV189 || pendingThumbsV1793.Count == 0) return;   // v1.8.9: coalesce
+            visibleThumbsScheduledV189 = true;
             try
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
-                    new Action(ProcessVisibleThumbsV1793));
+                    new Action(() => { visibleThumbsScheduledV189 = false; ProcessVisibleThumbsV1793(); }));
             }
-            catch { }
+            catch { visibleThumbsScheduledV189 = false; }
         }
         internal void ProcessVisibleThumbsV1793()
         {
@@ -892,6 +919,21 @@ namespace SwitchAutoUpdater
                     pendingThumbSetV17134.Remove(pt.Thumb); pendingThumbsV1793.RemoveAt(i);
                     continue;
                 }
+                string loading189;
+                if (loadingThumbsV189.TryGetValue(pt.Thumb, out loading189))
+                {
+                    // v1.8.9: wait for the background local/cache lookup before going online.
+                    if (vh > 0 && vw > 0)
+                    {
+                        try
+                        {
+                            var lr = pt.Card.TransformToAncestor(galleryHostV1780).TransformBounds(new Rect(0, 0, pt.Card.ActualWidth, pt.Card.ActualHeight));
+                            if (lr.Bottom >= -220 && lr.Top <= vh + 220) GalleryThumbLoaderV189.Promote(loading189);
+                        }
+                        catch { }
+                    }
+                    continue;
+                }
                 double dist = 0;
                 bool visible = vh <= 0 || vw <= 0;   // no layout yet: don't starve
                 if (!visible)
@@ -910,23 +952,11 @@ namespace SwitchAutoUpdater
             ready.Sort((a, b) => a.Key.CompareTo(b.Key));   // viewport-centre first
             foreach (var kv in ready)
             {
-                var pt = kv.Value; int seq = pt.Seq;
+                var pt = kv.Value;
                 var cardRef = pt.Card;
                 var thumbRef = pt.Thumb;
                 Func<bool> validFn = () => galleryModeV1780 && galleryShownKeysV17134.Count >= 0 && shownCardsV17134.Contains(cardRef);
-                EnsureRemoteThumbV17130(thumbRef, pt.Url, validFn, pt.ModDir, pt.ModName);   // v1.7.130
-                // v1.8.0: if still showing fallback and a local mod folder exists, decode off the UI thread via 2-worker pool.
-                if (thumbRef != null && Convert.ToString(thumbRef.Tag).EndsWith(":fallback", StringComparison.Ordinal)
-                    && !string.IsNullOrEmpty(pt.ModDir))
-                {
-                    bool isSmash = activePage == AppPage.Smash;
-                    string srcKind = !string.IsNullOrEmpty(pt.Url)
-                        ? ModThumbnailsV161.ThumbKindOfflineV17129
-                        : ModThumbnailsV161.ThumbKindUnsourcedV17129;
-                    string bgKey = ModThumbnailsV161.ModThumbKeyV17129(pt.ModDir, pt.ModName);
-                    BackgroundTexDecodeQueueV180.Enqueue(bgKey, pt.ModDir, pt.ModName, false, isSmash, srcKind,
-                        validFn, Dispatcher, (p, bmp) => { if (validFn()) SetThumbImageV1784(thumbRef, bmp); });
-                }
+                EnsureRemoteThumbV17130(thumbRef, pt.Url, validFn, pt.ModDir, pt.ModName);   // v1.7.130 (v1.8.9: local art already resolved by GalleryThumbLoaderV189)
             }
         }
         System.Windows.Threading.DispatcherTimer galleryRefreshTimerV1789;
@@ -1105,7 +1135,11 @@ namespace SwitchAutoUpdater
                     Tag = "GalleryHostV1780",
                     Visibility = Visibility.Collapsed
                 };
-                sv.ScrollChanged += (s, e) => ScheduleVisibleThumbsV1793();
+                sv.ScrollChanged += (s, e) =>
+                {
+                    if (e.VerticalChange != 0 && e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0) ScrollActivityV189.Note();   // v1.8.9
+                    ScheduleVisibleThumbsV1793();
+                };
                 sv.SizeChanged += (s, e) => ScheduleVisibleThumbsV1793();
                 galleryPanelSlotsV180[i] = wp;
                 galleryScrollSlotsV180[i] = sv;
@@ -1192,6 +1226,7 @@ namespace SwitchAutoUpdater
             SwitchActiveGallerySlotV180();
             if (!galleryModeV1780 || galleryPanelV1780 == null) return;
             int seq = ++galleryRefreshSeqV1780;   // v1.7.100: counts refreshes (SetGalleryMode dedupe); card reuse is by entry key/sig, not seq
+            galleryChunkScheduledV17100 = false;   // v1.8.9: any in-flight chunk chain of an older generation cancels itself
             var rows = new List<ComponentRow>();
             try
             {
@@ -1472,6 +1507,7 @@ namespace SwitchAutoUpdater
                             string key = (pg.Key ? "smash\u001f" : "switch\u001f")
                                 + (compact ? "compact\u001f" : "full\u001f") + rk + "#" + rc;
                             if (galleryShownKeysV17134.Contains(key)) continue;   // shown variant builds via gallery chunk
+                            if (r.StatusKind == "checking" && !isTestMode && !Program.SelfTestRunV1422 && ((scanLoading && !bgPromotedV165) || (bgRunningV165 && bgPanelPhaseV17126 == 0))) continue;   // v1.8.9: would be rebuilt once resolved
                             GalleryEntryV17100 e;
                             string sig = GalleryCardSigV17119(r, compact, pg.Key);
                             if (galleryEntryCacheV17100.TryGetValue(key, out e)
@@ -1640,11 +1676,13 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                 {
                     viewPreloadScheduledV17119 = false;
-                    if (externalWriteV1435)
+                    if (externalWriteV1435 || ScrollActivityV189.IsScrolling() || (galleryModeV1780 && galleryChunkScheduledV17100))
                     {
-                        var retry = new System.Windows.Threading.DispatcherTimer
-                            { Interval = TimeSpan.FromMilliseconds(250) };
-                        retry.Tick += (s2, e2) => { retry.Stop(); PumpViewPreloadV17119(); };
+                        // v1.8.9: step aside while the user scrolls or the visible gallery is still building.
+                        viewPreloadScheduledV17119 = true;
+                        var retry = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+                            { Interval = TimeSpan.FromMilliseconds(externalWriteV1435 ? 250 : 100) };
+                        retry.Tick += (s2, e2) => { retry.Stop(); viewPreloadScheduledV17119 = false; PumpViewPreloadV17119(); };
                         retry.Start();
                         return;
                     }
@@ -1657,7 +1695,15 @@ namespace SwitchAutoUpdater
                         builtBatch++;
                         if (sw.ElapsedMilliseconds >= budgetMs) break;
                     }
-                    if (viewPreloadQueueV17119.Count > 0) PumpViewPreloadV17119();
+                    if (viewPreloadQueueV17119.Count > 0)
+                    {
+                        // v1.8.9: short breather between preload slices keeps the UI thread mostly idle.
+                        viewPreloadScheduledV17119 = true;
+                        var gap = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+                            { Interval = TimeSpan.FromMilliseconds(ViewPreloadGapMsV189) };
+                        gap.Tick += (s2, e2) => { gap.Stop(); viewPreloadScheduledV17119 = false; PumpViewPreloadV17119(); };
+                        gap.Start();
+                    }
                 }));
             }
             catch { viewPreloadScheduledV17119 = false; }
@@ -1673,8 +1719,8 @@ namespace SwitchAutoUpdater
             {
                 if (viewPreloadThrottleV17128 == null)
                 {
-                    viewPreloadThrottleV17128 = new System.Windows.Threading.DispatcherTimer
-                        { Interval = TimeSpan.FromMilliseconds(400) };
+                    viewPreloadThrottleV17128 = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+                        { Interval = TimeSpan.FromMilliseconds(1200) };   // v1.8.9: fewer re-schedules while rows stream
                     viewPreloadThrottleV17128.Tick += (s, e) =>
                     { viewPreloadThrottleV17128.Stop(); ScheduleViewPreloadV17119(); };
                 }
@@ -1718,8 +1764,9 @@ namespace SwitchAutoUpdater
                 // render/layout runs between batches). One panel
                 // per Background turn meant 200+ layout passes and
                 // a long visible trickle; a batch lays out once.
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+                Dispatcher.BeginInvoke(GalleryChunkPriorityV189, new Action(() =>   // v1.8.9: below Input and Render
                 {
+                    if (seq != galleryRefreshSeqV1780) return;   // superseded by a newer page/filter/compact build
                     galleryChunkScheduledV17100 = false;
                     if (!galleryModeV1780) { UpdateGalleryProgressV17134(); return; }
                     BuildGalleryChunkBatchV17134(seq);
@@ -1734,13 +1781,17 @@ namespace SwitchAutoUpdater
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             int builtBatch = 0;
-            while (GalleryPendingForTestV1793 > 0 && builtBatch < GalleryChunkMaxV17134)
+            bool scrolling189 = ScrollActivityV189.IsScrolling();
+            int budget189 = scrolling189 ? 3 : GalleryChunkBudgetMsV17134;
+            int pending189 = GalleryPendingForTestV1793;
+            while (pending189 > 0 && builtBatch < GalleryChunkMaxV17134)
             {
-                int before = GalleryPendingForTestV1793;
                 BuildGalleryChunkV1793(seq);   // one panel (with its header)
-                if (GalleryPendingForTestV1793 >= before) break;   // no progress (header-only tail)
+                int after189 = GalleryPendingForTestV1793;
+                if (after189 >= pending189) break;   // no progress (header-only tail)
+                pending189 = after189;
                 builtBatch++;
-                if (sw.ElapsedMilliseconds >= GalleryChunkBudgetMsV17134) break;
+                if (sw.ElapsedMilliseconds >= budget189) break;
             }
         }
 
@@ -1844,7 +1895,7 @@ namespace SwitchAutoUpdater
         string ComputeGalleryHeaderSigV181(string section, List<ComponentRow> viewRows)
         {
             int tog = 0, en = 0, dis = 0, load = 0, unl = 0, uninst = 0;
-            var cat = Catalog.Load();
+            var cat = SourceLinkSnapshotV189.CatalogEntries();
             for (int i = 0; i < viewRows.Count; i++)
             {
                 var r = viewRows[i];
@@ -1856,7 +1907,7 @@ namespace SwitchAutoUpdater
                     if (DisableToggle.IsDisabledRow(r)) dis++; else en++;
                 }
                 if (CategoryBulkLinkV1420.IsUnlinked(r)) unl++;
-                if (IsUninstallableRowV1427(r, cat)) uninst++;
+                if (uninst == 0 && IsUninstallableRowV1427(r, cat)) uninst++;   // v1.8.9: only the flag is used
             }
             return tog + ":" + en + ":" + dis + ":" + load + ":" + unl + ":" + (uninst > 0 ? 1 : 0);
         }
@@ -1872,7 +1923,7 @@ namespace SwitchAutoUpdater
             bool anyEnabled = toggleRows.Any(r => !DisableToggle.IsDisabledRow(r));
             bool anyDisabled = toggleRows.Any(r => DisableToggle.IsDisabledRow(r));
             var unlinkedRows = secRows.Where(CategoryBulkLinkV1420.IsUnlinked).ToList();
-            var cat = Catalog.Load();
+            var cat = SourceLinkSnapshotV189.CatalogEntries();
             bool anyUninstall = secRows.Any(r => IsUninstallableRowV1427(r, cat));
 
             if (toggleRows.Count > 0)
@@ -2096,12 +2147,9 @@ namespace SwitchAutoUpdater
 
             // Info area greys out when disabled.
             var info = new DockPanel { Opacity = disabled ? 0.5 : 1.0, Tag = "GalleryCardInfoV1780" };
-            string modDir = GalleryModDirV17134(rr);   // v1.7.134: cached (was Directory.Exists per card per variant)
-            // v1.7.109: no-source non-fighter card shows what it replaces.
-            // v1.7.130: memory -> persistent marked cache -> online
-            // cache -> folder walk, in that order (MakeBoxV17130).
-            var thumb = ModThumbnailsV161.MakeBoxV17130(modDir ?? "", rr.Component, compact ? 72 : 104, compact ? 72 : 104, "★", "GalleryThumbV1780", entry != null ? entry.Smash : activePage == AppPage.Smash, true,
-                url.Length > 0 ? ModThumbnailsV161.ThumbKindOfflineV17129 : ModThumbnailsV161.ThumbKindUnsourcedV17129, url);
+            string modDir;
+            // v1.8.9: memory cache only on the UI thread; folder lookup, disk cache and decodes run on workers.
+            var thumb = BuildGalleryThumbV189(rr, entry, url, compact, entry != null ? entry.Smash : activePage == AppPage.Smash, out modDir);
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
@@ -2190,10 +2238,11 @@ namespace SwitchAutoUpdater
                     { lock (descFetchQueuedV17134) descFetchQueuedV17134.Remove(descUrl); return; }
                     try
                     {
-                        Dispatcher.BeginInvoke(new Action(() =>
+                        string descText189 = TrimDescV1780(d.Description);
+                        ThumbSwapBatcherV189.Post(Dispatcher, () =>
                         {
-                            desc.Text = TrimDescV1780(d.Description);   // v1.7.119: cached/preload cards too
-                        }));
+                            desc.Text = descText189;   // v1.7.119: cached/preload cards too
+                        });
                     }
                     catch { }
                 }, () => true);   // v1.7.119: background preload fetches too

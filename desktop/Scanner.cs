@@ -207,9 +207,11 @@ namespace SwitchAutoUpdater
             }
             sb.Append("  ]\r\n}\r\n");
             File.WriteAllText(Path_, sb.ToString(), new UTF8Encoding(false));
+            SourceLinkSnapshotV189.Invalidate();
         }
 
-        public static string SmashTitleId()
+        public static string SmashTitleId() { return SourceLinkSnapshotV189.SmashTitleId(); }   // v1.8.9: cached
+        public static string SmashTitleIdUncachedV189()
         {
             try { string s = JsonLite.Str(File.ReadAllText(Path_), "smash_title_id"); if (s.Length > 0) return s.ToUpperInvariant(); } catch { }
             return "01006A800016E000";
@@ -1879,6 +1881,7 @@ namespace SwitchAutoUpdater
                         : new Regex("(\"smash_title_id\"\\s*:\\s*\"[^\"]*\"\\s*,)").Replace(lj, m1 => m1.Groups[1].Value + "\n  " + block + ",", 1);
                     if (changes == 0) File.Copy(Catalog.Path_, Catalog.Path_ + ".bak", true);
                     File.WriteAllText(Catalog.Path_, nj, new UTF8Encoding(false));
+                    SourceLinkSnapshotV189.Invalidate();
                     log.Add("Sources manifest: official versions updated — Switch firmware " + (nh.Length > 0 ? nh : oh) + ", SSBU " + (ns.Length > 0 ? ns : os_) + ".");
                 }
             }

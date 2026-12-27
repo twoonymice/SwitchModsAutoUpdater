@@ -69,8 +69,18 @@ namespace SwitchAutoUpdater
         }
 
         // Same external-link icon as the installed mod list (Component column): transparent button, slate stroke, sky-blue on hover.
+        static ControlTemplate browserIconTemplateV189;
         public static Button MakeBrowserIcon(string url, string id)
         {
+            Button b;
+            if (browserIconTemplateV189 != null)
+            {
+                // v1.8.9: reuse the parsed template instead of parsing XAML for every gallery card.
+                b = new Button { Tag = "EssentialsBrowserLinkV171", Cursor = System.Windows.Input.Cursors.Hand, Focusable = false, Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0), Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), Width = 16, Height = 18,
+                    VerticalAlignment = VerticalAlignment.Center, Template = browserIconTemplateV189 };
+                return WireBrowserIconV189(b, url, id);
+            }
             string xaml =
                 "<Button xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' Tag='EssentialsBrowserLinkV171' Cursor='Hand' Focusable='False' Background='Transparent' BorderThickness='0' Padding='0' Margin='6,0,0,0' Width='16' Height='18' VerticalAlignment='Center'>" +
                 "<Button.Template><ControlTemplate TargetType='Button'>" +
@@ -79,7 +89,12 @@ namespace SwitchAutoUpdater
                 "</Canvas></Viewbox></Border>" +
                 "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='extIcon' Property='Stroke' Value='#38BDF8'/></Trigger></ControlTemplate.Triggers>" +
                 "</ControlTemplate></Button.Template></Button>";
-            var b = (Button)XamlReader.Parse(xaml);
+            b = (Button)XamlReader.Parse(xaml);
+            browserIconTemplateV189 = b.Template;
+            return WireBrowserIconV189(b, url, id);
+        }
+        static Button WireBrowserIconV189(Button b, string url, string id)
+        {
             b.ToolTip = "Open on " + SiteName(url) + ": " + url;
             System.Windows.Automation.AutomationProperties.SetAutomationId(b, "EssentialsBrowserLinkV171:" + id);
             b.Click += (s, e) => { e.Handled = true; BrowserLinks.Open(url); };

@@ -38,15 +38,15 @@ namespace SwitchAutoUpdater
                 helpBtnV171.ToolTip = "Help: Crash Logs, Power user diagnostics, Troubleshoot, Feedback.";
                 sdFreeTextV1514 = MakeText("", 12, Muted);
                 sdFreeTextV1514.VerticalAlignment = VerticalAlignment.Center;
-                sdFreeTextV1514.Margin = new Thickness(4, 0, 6, ToolbarRowGapV1424);
+                var sdPanel189 = BuildSdFreePanelV189();   // v1.8.9: dark/gray backing panel
                 int idx = -1;
                 for (int i = 0; i < bar.Children.Count; i++)
                 {
                     var b = bar.Children[i] as Button;
                     if (b != null && Convert.ToString(b.Content) == "Backups…") { idx = i; break; }
                 }
-                if (idx >= 0) { bar.Children.Insert(idx + 1, toolsBtnV1514); bar.Children.Insert(idx + 2, helpBtnV171); bar.Children.Insert(idx + 3, sdFreeTextV1514); }
-                else { bar.Children.Add(toolsBtnV1514); bar.Children.Add(helpBtnV171); bar.Children.Add(sdFreeTextV1514); }
+                if (idx >= 0) { bar.Children.Insert(idx + 1, toolsBtnV1514); bar.Children.Insert(idx + 2, helpBtnV171); bar.Children.Insert(idx + 3, sdPanel189); }
+                else { bar.Children.Add(toolsBtnV1514); bar.Children.Add(helpBtnV171); bar.Children.Add(sdPanel189); }
                 toolsBtnV1514.Margin = new Thickness(toolsBtnV1514.Margin.Left, toolsBtnV1514.Margin.Top, toolsBtnV1514.Margin.Right, ToolbarRowGapV1424);
                 helpBtnV171.Margin = toolsBtnV1514.Margin;
                 UpdateSdFreeIndicatorV1514();
@@ -55,6 +55,11 @@ namespace SwitchAutoUpdater
         }
 
         internal void UpdateSdFreeIndicatorV1514()
+        {
+            UpdateSdFreeTextV189();
+            SyncSdFreePanelV189();
+        }
+        void UpdateSdFreeTextV189()
         {
             try
             {

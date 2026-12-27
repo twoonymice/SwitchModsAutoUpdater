@@ -109,6 +109,7 @@ namespace SwitchAutoUpdater
                         double dt = marqueeLastTickV167 == DateTime.MinValue ? 0.016 : (now - marqueeLastTickV167).TotalSeconds;
                         marqueeLastTickV167 = now;
                         if (dt > 0.25) dt = 0.25;
+                        if (ScrollActivityV189.IsScrolling()) return;   // v1.8.9: scrolling first
                         TickHeaderMarqueeV166(dt);
                     };
                     Closed += (s, e) => { try { headerMarqueeTimerV166.Stop(); } catch { } };

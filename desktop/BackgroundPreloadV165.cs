@@ -163,7 +163,15 @@ namespace SwitchAutoUpdater
             {
                 bgWaitingForActiveV165 = false;
                 if (!bgPendingV165) return;
-                if (scanLoading || busy) { ScheduleBgPreloadV165(); return; }   // active page still has priority
+                if (scanLoading || busy)
+                {
+                    // v1.8.9: active page still has priority; wait on a timer instead of spinning the dispatcher.
+                    bgWaitingForActiveV165 = true;
+                    var wait189 = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
+                    wait189.Tick += (s189, e189) => { wait189.Stop(); bgWaitingForActiveV165 = false; ScheduleBgPreloadV165(); };
+                    wait189.Start();
+                    return;
+                }
                 bgPendingV165 = false;
                 MaybeStartBgPreloadV165();
             }));
@@ -222,7 +230,8 @@ namespace SwitchAutoUpdater
             TraceV165("background preload start " + PageNameV165(page));
             UpdateBgIndicatorV165();
             string modeOv = scanModeOverride;
-            Task.Factory.StartNew(() =>
+            var bgUi189 = NewScanUiQueueV189();   // v1.8.9
+            LowPriorityWorkerV189.Start("SuaBgPreloadV189", () =>
             {
                 var log = new List<string>();
                 ScanResult scan = null; ConsoleVersions cv = null; string kind = "";
@@ -244,28 +253,35 @@ namespace SwitchAutoUpdater
                 if (token.IsCancellationRequested) return;
                 if (scan == null || !scan.Ok)
                 {
-                    Dispatcher.BeginInvoke(new Action(() => { if (gen == bgGenV165) { TraceV165("background preload: nothing reachable"); FinishBgPreloadV165(false, null, log); } }));
+                    bgUi189.Post(new Action(() => { if (gen == bgGenV165) { TraceV165("background preload: nothing reachable"); FinishBgPreloadV165(false, null, log); } }));
                     return;
                 }
-                Dispatcher.BeginInvoke(new Action(() => { if (gen == bgGenV165) SetBgPercentV165(Math.Max(bgPctV165, 5)); }));
+                bgUi189.Post(new Action(() => { if (gen == bgGenV165) SetBgPercentV165(Math.Max(bgPctV165, 5)); }));
                 var known = ReleaseChecker.LoadKnownVersions();
                 var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 2, QueryRemote = true };   // v1.7.126: headroom -- background lookups leave cores for foreground work
                 if (BgBeforeResolveHookForTestV165 != null) opt.BeforeResolveForTest = BgBeforeResolveHookForTestV165;
                                 var rowMap = new Dictionary<ComponentRow, ComponentRow>();
                 int localTotal = 0; opt.OnTotal = total => { localTotal = total; };
-                opt.OnLocalRow = (row, idx, total) => Dispatcher.BeginInvoke(new Action(() =>
+                Dictionary<string, ComponentRow> bgIndex189 = null;
+                opt.OnLocalRow = (row, idx, total) => bgUi189.Post(new Action(() =>
                 {
                     if (gen != bgGenV165 || token.IsCancellationRequested) return;
                     string rkey = ModListCacheV1423.RowIdentityKey(row);
-                    var existing = hadCachedRows && rkey.Length > 0 ? pageRows.FirstOrDefault(x => ModListCacheV1423.RowIdentityKey(x).Equals(rkey, StringComparison.OrdinalIgnoreCase)) : null;
+                    ComponentRow existing = null;
+                    if (hadCachedRows && rkey.Length > 0)
+                    {
+                        if (bgIndex189 == null) bgIndex189 = RowIndexV189(pageRows);
+                        bgIndex189.TryGetValue(rkey, out existing);
+                        if (existing == null) bgIndex189[rkey] = row;
+                    }
                     if (existing != null) { existing.CopyFrom(row); rowMap[row] = existing; }
                     else { pageRows.Add(row); rowMap[row] = row; if (page == activePage) { allRows.Add(row); AddToLiveView(row); } }
                     int t = Math.Max(1, Math.Max(total, localTotal));
                     SetBgPercentV165(BgPhasePercentV17126(0, idx, t));
-                    ScheduleViewPreloadThrottledV17128();   // v1.7.128: prepare views as rows land
-                    if (page == activePage) { BuildFilterPills(); UpdateSummary(); }
+                    if (row.StatusKind != "checking") ScheduleViewPreloadThrottledV17128();   // v1.7.128; v1.8.9: skip rows about to be resolved
+                    if (page == activePage) { scanChromePillsV189 = true; scanChromeSummaryV189 = true; }
                 }));
-                opt.OnResolvedRow = (row, done, total) => Dispatcher.BeginInvoke(new Action(() =>
+                opt.OnResolvedRow = (row, done, total) => bgUi189.Post(new Action(() =>
                 {
                     if (gen != bgGenV165 || token.IsCancellationRequested) return;
                     ComponentRow bound;
@@ -273,7 +289,7 @@ namespace SwitchAutoUpdater
                     int t = Math.Max(1, Math.Max(total, localTotal));
                     SetBgPercentV165(BgPhasePercentV17126(1, done, t));
                     ScheduleViewPreloadThrottledV17128();   // v1.7.128: re-prepare panels whose rows just resolved
-                    if (page == activePage) { UpdateSummary(); UpdatePushButton(); }
+                    if (page == activePage) { scanChromeSummaryV189 = true; scanChromePushV189 = true; }
                 }));
                 ProgressiveBuildResult pr;
                 try { pr = ProgressiveRowBuilder.Build(scan, known, log, opt); }
@@ -283,9 +299,10 @@ namespace SwitchAutoUpdater
                 if (token.IsCancellationRequested) return;
                 try { if (cv != null) CompatEvaluator.Apply(pr.Rows, scan, cv, true); } catch { }
                 var finalRows = pr.Rows;
-                Dispatcher.BeginInvoke(new Action(() =>
+                bgUi189.Post(new Action(() =>
                 {
                     if (gen != bgGenV165 || token.IsCancellationRequested) return;
+                    FlushScanChromeV189();
                     FinishBgPreloadV165(true, finalRows, log);
                 }));
             });
@@ -312,7 +329,7 @@ namespace SwitchAutoUpdater
                 bgCompletionsV165++;
                 AppendLog("Background preload: " + PageNameV165(page) + " list ready (" + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + "); loading gallery panels.");
             }
-            foreach (var l in log) AppendLog("[background " + PageNameV165(page) + "] " + l);
+            AppendLogsV189(log.Select(l => "[background " + PageNameV165(page) + "] " + l).ToList());
             TraceV165("background preload end " + PageNameV165(page) + " ok=" + ok + " promoted=" + promoted);
             if (ok && finalRows != null)
             {
@@ -361,8 +378,8 @@ namespace SwitchAutoUpdater
                     bgPanelTotalV17126));
             if (bgPanelTimerV17126 == null)
             {
-                bgPanelTimerV17126 = new System.Windows.Threading.DispatcherTimer
-                    { Interval = TimeSpan.FromMilliseconds(100) };
+                bgPanelTimerV17126 = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+                    { Interval = TimeSpan.FromMilliseconds(400) };   // v1.8.9
                 bgPanelTimerV17126.Tick += (s, e) => BgPanelTickV17126();
             }
             bgPanelTimerV17126.Start();
@@ -378,6 +395,7 @@ namespace SwitchAutoUpdater
             }
             AppPage page = bgPageV165;
             bool smash = page == AppPage.Smash;
+            if (ScrollActivityV189.IsScrolling()) return;   // v1.8.9
             if (DateTime.UtcNow > bgPanelDeadlineV17126)
             {
                 TraceV165("background panel phase stalled; finishing anyway");

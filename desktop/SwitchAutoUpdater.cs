@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.8.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.9.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -237,7 +237,7 @@ namespace SwitchAutoUpdater
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
                 // v1.8.2: route current & workflow self-test flags to the lean SelfTestV184 suite.
-                return SelfTestV188.Run(Path.GetFullPath(args[1]));
+                return SelfTestV189.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -633,7 +633,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.8.8";
+        public const string AppVersion = "1.8.9";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1158,6 +1158,12 @@ namespace SwitchAutoUpdater
             catch { }
             UiThemeV1423.ApplyToWindow(this);   // v1.4.23: global dark disabled-button style + off-screen self-test guard
             BuildUi();
+            if (!testMode && !Program.SelfTestRunV1422)
+            {
+                SourceLinkSnapshotV189.WarmAsync();   // v1.8.9
+                LowPriorityWorkerV189.Start("SuaPlaceholderWarmV189", () => ModThumbnailsV161.SmashBallGreyImageV1794());
+                Closed += (s189, e189) => AsyncLogWriterV189.Flush();
+            }
             InitArcProfileEarlyV1422();   // v1.4.22: ARCropolis dropdown from local cache immediately, then early config read
             Loaded += (s, e) =>
             {
@@ -1345,6 +1351,7 @@ namespace SwitchAutoUpdater
         public bool OverlayBannerButtonVisibleForTest { get { return overlayBannerBtn != null && overlayBannerBtn.Visibility == Visibility.Visible; } }
         public void EvaluateOverlayBannerForTest(List<ComponentRow> rows) { switchRows.Clear(); switchRows.AddRange(rows); UpdateOverlayBanner(true); }
 
+        static Style buttonCornerStyleV189;
         Button MakeButton(string label, bool primary, RoutedEventHandler onClick)
         {
             var b = new Button
@@ -1353,9 +1360,13 @@ namespace SwitchAutoUpdater
                 Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
             };
-            var style = new Style(typeof(Border));
-            style.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
-            b.Resources.Add(typeof(Border), style);
+            if (buttonCornerStyleV189 == null)
+            {
+                buttonCornerStyleV189 = new Style(typeof(Border));
+                buttonCornerStyleV189.Setters.Add(new Setter(Border.CornerRadiusProperty, new CornerRadius(6)));
+                buttonCornerStyleV189.Seal();
+            }
+            b.Resources.Add(typeof(Border), buttonCornerStyleV189);   // v1.8.9: shared sealed style
             b.Click += onClick;
             buttons.Add(b);
             return b;
@@ -1858,9 +1869,7 @@ namespace SwitchAutoUpdater
             checkConflictsBtn = MakeButton("Check Conflicts", false, (s, e) => OpenConflictDetector(null));
             checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
             checkConflictsBtn.Visibility = Visibility.Collapsed;
-            bar.Children.Add(checkConflictsBtn);
-            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods)
-            bar.Children.Add(BuildSyncMetadataButtonV1430());   // v1.4.30: Batch ARCropolis metadata sync (Smash Mods)
+            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
@@ -2694,7 +2703,7 @@ namespace SwitchAutoUpdater
                 foreach (string l in text.Replace("\r\n", "\n").Split('\n')) if (l.Trim().Length > 0) last = l.Trim();
                 if (last != null) { logSummaryText.Text = stamp + "  " + last; logSummaryText.ToolTip = last; }
             }
-            try { File.AppendAllText(logFile, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + text.TrimEnd() + "\r\n"); } catch { }
+            WriteLogFileV189("[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + text.TrimEnd() + "\r\n");   // v1.8.9: off the UI thread
         }
 
         void SetBusy(bool on, string what)
@@ -3054,7 +3063,8 @@ namespace SwitchAutoUpdater
             if (!hadCachedRows && targetPage == activePage) { allRows.Clear(); ResetLiveView(); UpdateSummary(); }
             if (isSwitchDisconnectedV152) UpdateDisconnectedListUiV152();   // v1.5.13: offline panel stays continuously visible during background refresh
 
-            Task.Factory.StartNew(() =>
+            var scanUi189 = NewScanUiQueueV189();   // v1.8.9: ordered, coalesced Background-priority UI updates
+            LowPriorityWorkerV189.Start("SuaScanV189", () =>
             {
                 var log = new List<string>();
                 string hkCombo = "", hkSrc = "";
@@ -3107,10 +3117,10 @@ namespace SwitchAutoUpdater
 
                 if (scan == null || !scan.Ok)
                 {
-                    Dispatcher.BeginInvoke(new Action(() =>
+                    scanUi189.Post(new Action(() =>
                     {
                         if (gen != scanGeneration) return;
-                        foreach (var l in log) AppendLog(l);
+                        AppendLogsV189(log);
                         StopProgress(null);
                         scanText.Text = "Last scanned: nothing reachable"; scanText.ToolTip = NotConnectedMsg;
                         NoteConnOfflineV1438();   // v1.4.38
@@ -3126,10 +3136,10 @@ namespace SwitchAutoUpdater
 
                 // Connected: show header info and switch the progress bar to determinate.
                 var scanRef = scan; var cvRef = cv; string kindRef = kind; var missingRef = missingEssentials; var smashDetectedRef = smashDetectedCore;
-                Dispatcher.BeginInvoke(new Action(() =>
+                scanUi189.Post(new Action(() =>
                 {
                     if (gen != scanGeneration) return;
-                    foreach (var l in log) AppendLog(l);
+                    AppendLogsV189(log);
                     log.Clear();
                     overlayHotkey = hkCombo; overlayHotkeySource = hkSrc;
                     if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
@@ -3149,13 +3159,20 @@ namespace SwitchAutoUpdater
                 var known = ReleaseChecker.LoadKnownVersions();
                 var opt = new ProgressiveBuildOptions { Cancel = token, Parallelism = 6, QueryRemote = true };
                 if (BgBeforeResolveHookForTestV165 != null) opt.BeforeResolveForTest = BgBeforeResolveHookForTestV165;   // v1.6.5 test hook
-                opt.OnTotal = total => Dispatcher.BeginInvoke(new Action(() => { if (gen == scanGeneration) SetProgressTotal(total); }));
+                opt.OnTotal = total => scanUi189.Post(new Action(() => { if (gen == scanGeneration) SetProgressTotal(total); }));
                 var rowMapV1423 = new Dictionary<ComponentRow, ComponentRow>();
-                opt.OnLocalRow = (row, idx, total) => Dispatcher.BeginInvoke(new Action(() =>
+                Dictionary<string, ComponentRow> rowIndex189 = null;
+                opt.OnLocalRow = (row, idx, total) => scanUi189.Post(new Action(() =>
                 {
                     if (gen != scanGeneration || token.IsCancellationRequested) return;
                     string rkey = ModListCacheV1423.RowIdentityKey(row);
-                    var existing = hadCachedRows && rkey.Length > 0 ? pageRows.FirstOrDefault(x => ModListCacheV1423.RowIdentityKey(x).Equals(rkey, StringComparison.OrdinalIgnoreCase)) : null;
+                    ComponentRow existing = null;
+                    if (hadCachedRows && rkey.Length > 0)
+                    {
+                        if (rowIndex189 == null) rowIndex189 = RowIndexV189(pageRows);
+                        rowIndex189.TryGetValue(rkey, out existing);
+                        if (existing == null) rowIndex189[rkey] = row;
+                    }
                     if (existing != null) { existing.CopyFrom(row); rowMapV1423[row] = existing; }
                     else
                     {
@@ -3164,17 +3181,17 @@ namespace SwitchAutoUpdater
                         if (targetPage == activePage) { allRows.Add(row); AddToLiveView(row); }
                     }
                     progDone = idx; progTotal = total; progPhase = "local";
-                    UpdateProgressText();
-                    if (targetPage == activePage) { BuildFilterPills(); UpdateSummary(); ScheduleGalleryRefreshV1789(); }
+                    scanChromeProgressV189 = true;
+                    if (targetPage == activePage) { scanChromePillsV189 = true; scanChromeSummaryV189 = true; scanChromeGalleryV189 = true; }
                 }));
-                opt.OnResolvedRow = (row, done, total) => Dispatcher.BeginInvoke(new Action(() =>
+                opt.OnResolvedRow = (row, done, total) => scanUi189.Post(new Action(() =>
                 {
                     if (gen != scanGeneration || token.IsCancellationRequested) return;
                     ComponentRow bound;
                     if (rowMapV1423.TryGetValue(row, out bound) && !ReferenceEquals(bound, row)) bound.CopyFrom(row);
                     progDone = done; progTotal = total; progPhase = "remote";
-                    UpdateProgressText();
-                    if (targetPage == activePage) { UpdateSummary(); UpdatePushButton(); }
+                    scanChromeProgressV189 = true;
+                    if (targetPage == activePage) { scanChromeSummaryV189 = true; scanChromePushV189 = true; }
                 }));
 
                 ProgressiveBuildResult pr;
@@ -3185,10 +3202,11 @@ namespace SwitchAutoUpdater
 
                 try { if (cvRef != null) CompatEvaluator.Apply(pr.Rows, scan, cvRef, true); } catch (Exception ex) { log.Add("Compatibility check failed: " + ex.Message); }
                 var finalRows = pr.Rows;
-                Dispatcher.BeginInvoke(new Action(() =>
+                scanUi189.Post(new Action(() =>
                 {
                     if (gen != scanGeneration || token.IsCancellationRequested) return;
-                    foreach (var l in log) AppendLog(l);
+                    FlushScanChromeV189();
+                    AppendLogsV189(log);
                     var reconciled = ModListCacheV1423.ReconcileInPlace(pageRows, finalRows,
                         added => { if (targetPage == activePage) { allRows.Add(added); AddToLiveView(added); } },
                         removed => { if (targetPage == activePage) { allRows.Remove(removed); viewRows.Remove(removed); } });
@@ -4129,7 +4147,7 @@ namespace SwitchAutoUpdater
             var conflictToken = conflictCts.Token;
             if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("conflict scan");   // v1.4.22
             string mode = scanModeOverride;
-            Task.Run(() =>
+            LowPriorityWorkerV189.Start("SuaConflictScanV189", () =>
             {
                 try
                 {
@@ -4138,7 +4156,7 @@ namespace SwitchAutoUpdater
                     if (fs == null) return;
                     var res = ModConflictDetector.ScanEnabledMods(fs, false, null, conflictToken);
                     if (res.Cancelled || conflictToken.IsCancellationRequested) return;
-                    Dispatcher.BeginInvoke(new Action(() =>
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                     {
                         if (conflictToken.IsCancellationRequested) return;
                         ModConflictDetector.ApplyToRows(smashRows, res);
@@ -4470,9 +4488,35 @@ namespace SwitchAutoUpdater
 
         void BuildFilterPills()
         {
+            var names = activePage == AppPage.Smash ? SmashFilterNames : SwitchFilterNames;
+            // v1.8.9: same pills already shown -> update counts in place instead of rebuilding the bar.
+            if (filterPills.Count == names.Length && filterBar.Children.Count == names.Length)
+            {
+                bool same189 = true;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var p = filterPills[i];
+                    bool act = sectionFilter == names[i];
+                    if (Convert.ToString(p.Tag) != names[i] || !ReferenceEquals(filterBar.Children[i], p)
+                        || !ReferenceEquals(p.Background, act ? Accent : GlassPill) || !(p.Child is TextBlock)) { same189 = false; break; }
+                }
+                if (same189)
+                {
+                    var counts189 = new Dictionary<string, int>();
+                    foreach (var r in allRows) { string s = r.Section ?? ""; int c; counts189.TryGetValue(s, out c); counts189[s] = c + 1; }
+                    for (int i = 0; i < names.Length; i++)
+                    {
+                        string f = names[i]; int c = 0;
+                        if (f == "All") c = allRows.Count; else counts189.TryGetValue(f, out c);
+                        var tb = (TextBlock)filterPills[i].Child;
+                        string txt = f + " (" + c + ")";
+                        if (tb.Text != txt) tb.Text = txt;
+                    }
+                    return;
+                }
+            }
             filterBar.Children.Clear();
             filterPills.Clear();
-            var names = activePage == AppPage.Smash ? SmashFilterNames : SwitchFilterNames;
             foreach (var name in names)
             {
                 string f = name;

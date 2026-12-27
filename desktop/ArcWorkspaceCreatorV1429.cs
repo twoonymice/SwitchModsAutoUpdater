@@ -386,6 +386,7 @@ namespace SwitchAutoUpdater
             bool haveArc = (ArcPresetReader.LastChoices != null && ArcPresetReader.LastChoices.Count > 0) || (arcProfileBoxV1420 != null && arcProfileBoxV1420.Items.Count > 0);
             newWorkspaceBtnV1429.Visibility = smash && haveArc ? Visibility.Visible : Visibility.Collapsed;
             UpdateOfflineDisabledControlsV1510();   // v1.5.10
+            SyncArcGroupPanelV189();
         }
 
         ArcWorkspaceChoice CurrentArcChoiceV1429()

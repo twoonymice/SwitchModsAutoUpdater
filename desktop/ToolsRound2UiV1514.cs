@@ -723,7 +723,7 @@ namespace SwitchAutoUpdater
 
     // v1.6.1: shared mod thumbnail resolver for the Music player bar, Fighter Slot Grid and Stage Mod Manager.
     // Loads images fully into memory (BitmapCacheOption.OnLoad) so files on the SD card are never locked.
-    public static class ModThumbnailsV161
+    public static partial class ModThumbnailsV161
     {
         static readonly Dictionary<string, BitmapSource> decodedCacheV17129 =
             new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
@@ -884,7 +884,7 @@ namespace SwitchAutoUpdater
             try { if (!bmp.IsFrozen) bmp.Freeze(); } catch { }
             lock (memThumbV17130)
             {
-                if (memThumbV17130.Count > 800) memThumbV17130.Clear();
+                if (memThumbV17130.Count > 2400) memThumbV17130.Clear();   // v1.8.9
                 memThumbV17130[kind + "|" + ModThumbKeyV17129(modDir, modName)] = bmp;
                 string name = (modName ?? "").Trim().ToLowerInvariant();
                 if (name.Length > 0) memThumbV17130[kind + "|name|" + name] = bmp;
@@ -897,7 +897,7 @@ namespace SwitchAutoUpdater
             try { if (!bmp.IsFrozen) bmp.Freeze(); } catch { }
             lock (memThumbV17130)
             {
-                if (memThumbV17130.Count > 800) memThumbV17130.Clear();
+                if (memThumbV17130.Count > 2400) memThumbV17130.Clear();   // v1.8.9
                 memThumbV17130[ThumbKindOnlineV17129 + "|url|" + OnlineThumbKeyV17129(url)] = bmp;
             }
         }
@@ -1326,15 +1326,25 @@ namespace SwitchAutoUpdater
         // ball is 40% transparent (canvas Opacity 0.6). The art is cleanly
         // bimodal (dark ~25-40, ball ~250), so the key ramp is narrow.
         static BitmapSource smashBallGreyV1794;
-        static bool smashBallGreyTriedV1794;
+        static volatile bool smashBallGreyTriedV1794;
+        static readonly object smashBallGateV189 = new object();
         public static BitmapSource SmashBallGreyImageV1794()
         {
             if (smashBallGreyTriedV1794) return smashBallGreyV1794;
-            smashBallGreyTriedV1794 = true;
+            lock (smashBallGateV189)
+            {
+                if (smashBallGreyTriedV1794) return smashBallGreyV1794;
+                BuildSmashBallGreyV189();
+                smashBallGreyTriedV1794 = true;
+                return smashBallGreyV1794;
+            }
+        }
+        static void BuildSmashBallGreyV189()
+        {
             try
             {
                 var bg = MainWindow.LoadEmbeddedImage("bg_smash_mods.jpg");
-                if (bg == null || bg.PixelWidth < 757 || bg.PixelHeight < 306) return null;
+                if (bg == null || bg.PixelWidth < 757 || bg.PixelHeight < 306) return;
                 var crop = new CroppedBitmap(bg, new Int32Rect(521, 83, 236, 223));
                 var bgra = new FormatConvertedBitmap(crop, PixelFormats.Bgra32, null, 0);
                 int w96 = bgra.PixelWidth, h96 = bgra.PixelHeight, stride96 = w96 * 4;
@@ -1355,7 +1365,6 @@ namespace SwitchAutoUpdater
                 smashBallGreyV1794 = keyed;
             }
             catch { smashBallGreyV1794 = null; }
-            return smashBallGreyV1794;
         }
 
         public static FrameworkElement PlaceholderSmashBallV1785()
@@ -1368,7 +1377,7 @@ namespace SwitchAutoUpdater
                 {
                     Source = img, Stretch = Stretch.Fill, Width = 88, Height = 83,
                     Tag = "PlaceholderSmashBallImageV1794",
-                    Clip = new EllipseGeometry(new Point(44, 41.5), 44, 41.5)
+                    Clip = ballClipV189
                 };
                 Canvas.SetLeft(pic, 6); Canvas.SetTop(pic, 8.5);
                 canvas.Children.Add(pic);
@@ -1407,14 +1416,20 @@ namespace SwitchAutoUpdater
 
         // v1.7.80: drawn grey faded hammer-and-ruler placeholder for mods without a thumbnail
         // (vector paths drawn in code — no external icon/licensing/embedding needed).
+        static T FrozenV189<T>(T f) where T : Freezable { f.Freeze(); return f; }
+        static readonly Brush hammerGreyV189 = FrozenV189(new SolidColorBrush(Color.FromArgb(0x8C, 0x9A, 0xA1, 0xB2)));
+        static readonly Brush tickBrushV189 = FrozenV189(new SolidColorBrush(Color.FromArgb(0xB0, 0x2A, 0x2E, 0x36)));
+        static readonly Geometry rulerGeoV189 = FrozenV189(Geometry.Parse("M18,78 L78,18 L88,28 L28,88 Z"));
+        static readonly Geometry hammerGeoV189 = FrozenV189(Geometry.Parse("M14,26 L38,14 L46,24 L34,30 L72,72 L62,82 L24,40 L18,38 Z"));
+        static readonly Geometry ballClipV189 = FrozenV189<Geometry>(new EllipseGeometry(new Point(44, 41.5), 44, 41.5));
         public static FrameworkElement PlaceholderHammerRulerV1780()
         {
-            var grey = new SolidColorBrush(Color.FromArgb(0x8C, 0x9A, 0xA1, 0xB2));
+            var grey = hammerGreyV189;
             var canvas = new Canvas { Width = 100, Height = 100, Tag = "PlaceholderHammerRulerV1780", Opacity = 0.75 };
             // Ruler: diagonal bar bottom-left to top-right with tick marks.
             var ruler = new System.Windows.Shapes.Path
             {
-                Data = Geometry.Parse("M18,78 L78,18 L88,28 L28,88 Z"),
+                Data = rulerGeoV189,
                 Fill = grey, Stroke = grey, StrokeThickness = 1
             };
             canvas.Children.Add(ruler);
@@ -1424,13 +1439,13 @@ namespace SwitchAutoUpdater
                 canvas.Children.Add(new System.Windows.Shapes.Line
                 {
                     X1 = x, Y1 = y, X2 = x + 5, Y2 = y + 5,
-                    Stroke = new SolidColorBrush(Color.FromArgb(0xB0, 0x2A, 0x2E, 0x36)), StrokeThickness = 2
+                    Stroke = tickBrushV189, StrokeThickness = 2
                 });
             }
             // Hammer: head top-left, handle crossing the ruler.
             var hammer = new System.Windows.Shapes.Path
             {
-                Data = Geometry.Parse("M14,26 L38,14 L46,24 L34,30 L72,72 L62,82 L24,40 L18,38 Z"),
+                Data = hammerGeoV189,
                 Fill = grey, Stroke = grey, StrokeThickness = 1, StrokeLineJoin = PenLineJoin.Round
             };
             canvas.Children.Add(hammer);
