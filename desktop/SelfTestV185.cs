@@ -2433,13 +2433,12 @@ namespace SwitchAutoUpdater
                     slotOk = bgB != null && bgB.Color.A == 0;
 
                     var rtb = new RenderTargetBitmap(104, 104, 96, 96, PixelFormats.Pbgra32);
-                    var dv = new DrawingVisual();
-                    using (var dc = dv.RenderOpen())
-                    {
-                        var vb = new VisualBrush(box113);
-                        dc.DrawRectangle(vb, null, new Rect(0, 0, 104, 104));
-                    }
-                    rtb.Render(dv);
+                    box113.Margin = new Thickness(0);
+                    box113.Measure(new Size(104, 104));
+                    box113.Arrange(new Rect(0, 0, 104, 104));
+                    box113.UpdateLayout();
+                    if (im113 != null) ThumbCenterCropV185.ApplyShift(im113);
+                    rtb.Render(box113);
                     var px = new byte[104 * 104 * 4];
                     rtb.CopyPixels(px, 104 * 4, 0);
                     int yMid = 52;
