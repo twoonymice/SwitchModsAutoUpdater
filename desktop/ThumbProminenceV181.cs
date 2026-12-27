@@ -89,7 +89,7 @@ namespace SwitchAutoUpdater
 
         public static ModThumbArchetypeV181 InferArchetype(string modDir, string modName, bool preferStage, string hintName)
         {
-            string label = ((modName ?? "") + " " + (string.IsNullOrEmpty(modDir) ? "" : Path.GetFileName(modDir.TrimEnd('\\', '/')))).ToLowerInvariant();
+            string label = ((modName ?? "") + " " + (string.IsNullOrEmpty(modDir) ? "" : Path.GetFileName(modDir.TrimEnd('\', '/')))).ToLowerInvariant();
             bool hasStageDir = false, hasStageUi = false, hasArenaUi = false, hasFontDir = false;
             bool hasCssLayout = false, hasTitleMenuUi = false, hasFighterDir = false, hasCharaUi = false;
             bool hasStagePrc = false;
@@ -293,7 +293,7 @@ namespace SwitchAutoUpdater
         {
             var tokens = new List<string>();
             string raw = (modName ?? "") + " " + (hintName ?? "") + " "
-                + (string.IsNullOrEmpty(modDir) ? "" : Path.GetFileName(modDir.TrimEnd('\\', '/')));
+                + (string.IsNullOrEmpty(modDir) ? "" : Path.GetFileName(modDir.TrimEnd('\', '/')));
             foreach (Match m in Regex.Matches(raw.ToLowerInvariant(), @"[a-z0-9]{3,}"))
             {
                 string v = m.Value;
@@ -311,7 +311,7 @@ namespace SwitchAutoUpdater
             var results = new List<ThumbCandidateV181>();
             if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return results;
 
-            string fullMod = Path.GetFullPath(modDir).TrimEnd('\\', '/');
+            string fullMod = Path.GetFullPath(modDir).TrimEnd('\', '/');
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var prcStageHints = new List<string>();
             try
@@ -331,9 +331,9 @@ namespace SwitchAutoUpdater
                 if (!IsCandidateExt(filePath)) return;
 
                 string rel = filePath.Length > fullMod.Length && filePath.StartsWith(fullMod, StringComparison.OrdinalIgnoreCase)
-                    ? filePath.Substring(fullMod.Length).TrimStart('\\', '/')
+                    ? filePath.Substring(fullMod.Length).TrimStart('\', '/')
                     : fn;
-                string relSlash = "/" + rel.Replace('\\', '/').ToLowerInvariant();
+                string relSlash = "/" + rel.Replace('\', '/').ToLowerInvariant();
                 string stem = Path.GetFileNameWithoutExtension(fn).ToLowerInvariant();
 
                 // Hard rejections (never apply to explicit Tier 1 mod-root preview files)
@@ -533,7 +533,7 @@ namespace SwitchAutoUpdater
                     Match m = Regex.Match(File.ReadAllText(infoPath), @"(?m)^s*previews*=s*["']([^"']+)["']");
                     if (m.Success)
                     {
-                        string p = Path.Combine(modDir, m.Groups[1].Value.Replace('/', '\\'));
+                        string p = Path.Combine(modDir, m.Groups[1].Value.Replace('/', '\'));
                         if (File.Exists(p) && IsRasterImageExt(p))
                         {
                             addCandidate(p, 1);
