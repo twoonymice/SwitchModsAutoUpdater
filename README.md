@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.7
+
+- **"Owner PFP" label under avatar thumbnails:** When a thumbnail comes from the 1.8.6 owner/author avatar fallback (GitHub owner, GameBanana submitter, or GitLab group/user), a small, subtle "Owner PFP" caption now appears directly under the thumbnail in the regular gallery, the compact gallery, and the Mod Menu header. It stays hidden for local `.nro` icons, mod `preview.*` / `ui/` artwork, GameBanana previews, GitHub README screenshots, site icons, and placeholders, and it is collapsed for those cards so their layout does not change. The caption also updates when an online thumbnail arrives asynchronously.
+- **"Profile picture of <owner>" in the preview viewer:** Clicking an owner-PFP thumbnail opens the viewer with "Profile picture of <owner>" under the viewable image (for example "Profile picture of proferabg" for `proferabg/EdiZon-Overlay`, or the GameBanana submitter or GitLab group/user name). If the owner name is unavailable, it reads "Owner profile picture". The thumbnail tooltip also notes "Owner PFP".
+- **Cached loads are labeled too:** The avatar's owner name is remembered with the in-memory online thumbnail cache and saved in the persistent thumbnail cache metadata (`ownerPfp` / `ownerName`). The thumbnail cache marker is now `v187`, so online thumbnails cached by 1.8.6 are refreshed once and avatar fallbacks pick up their label and owner name.
+- **Faster, deeper Switch page cyber-line pulse:** The blue circuit lines on the Switch page background now pulse faster (about 1.6s per half-cycle instead of 2.4s) and fade out deeper at the trough (down to 0.08 instead of 0.35), so the pulse is more noticeable. The peak opacity is unchanged at 0.85.
+
 ## What's new in v1.8.6
 
 - **Owner/author avatars as the final thumbnail fallback:** Linked items whose source has no usable artwork (for example EdiZon Overlay, an `.ovl` with no embedded `.nro` icon and a GitHub README that only has a downloads badge) no longer drop straight to the generic placeholder. After every higher-priority image has been tried, the gallery now uses the source owner's or author's avatar: the GitHub repository owner's avatar (`https://github.com/<owner>.png?size=256`, which needs no GitHub API call), or the GameBanana submitter's avatar (`_sHdAvatarUrl`, otherwise `_sAvatarUrl`). For other linked hosts, the page's `og:image` is treated as artwork, and the GitLab group/user avatar or the site's `apple-touch-icon` is the last layer before the placeholder.

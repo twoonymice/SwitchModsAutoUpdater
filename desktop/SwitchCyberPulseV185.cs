@@ -22,6 +22,8 @@ namespace SwitchAutoUpdater
         Grid switchCyberRootV185;
 
         public const double SwitchCyberLayerOpacityV185 = 0.85;   // same glow layer level as the Smash glow
+        public const double SwitchCyberPulseFromV187 = 0.08;              // v1.8.7: deeper fade at the trough (was 0.35)
+        public const double SwitchCyberPulseHalfCycleSecondsV187 = 1.6;   // v1.8.7: faster pulse (was 2.4s)
         public Image SwitchCyberLinesForTestV185 { get { return switchCyberLinesV185; } }
         public BitmapSource SwitchCyberLinesBitmapForTestV185 { get { return switchCyberLinesBmpV185; } }
         public bool SwitchCyberPulseRunningForTestV185 { get { return switchCyberPulseRunningV185; } }
@@ -122,7 +124,8 @@ namespace SwitchAutoUpdater
                 else switchCyberRootV185.Children.Add(switchCyberLinesV185);
                 switchCyberPulseV185 = new DoubleAnimation
                 {
-                    From = 0.35, To = 1.0, Duration = TimeSpan.FromSeconds(2.4),
+                    // v1.8.7 (Eric): faster (~1.6s half-cycle) and deeper trough (0.08); peak unchanged (layer opacity stays 0.85).
+                    From = SwitchCyberPulseFromV187, To = 1.0, Duration = TimeSpan.FromSeconds(SwitchCyberPulseHalfCycleSecondsV187),
                     AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
                     EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
                 };

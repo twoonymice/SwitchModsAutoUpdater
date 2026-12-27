@@ -967,6 +967,10 @@ namespace SwitchAutoUpdater
                     if (long.TryParse(SidecarFieldV17129(json, "storedUtcTicks"), out ticks)
                         && (DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalDays > 30)
                         return false;
+                    // v1.8.7: online thumbnails cached before v187 (e.g. 1.8.6 owner avatars without
+                    // ownerPfp/ownerName metadata) are refetched once so avatar fallbacks get labeled.
+                    if (SidecarFieldV17129(json, "scorerVer") != ThumbProminenceScorerV181.ScorerVersionMarkerV181)
+                        return false;
                     return true;
                 }
                 // v1.8.1: re-score pre-v181 unsourced/offline thumbnails when the mod folder is present,
@@ -1113,7 +1117,8 @@ namespace SwitchAutoUpdater
                         + "\",\"sourceLength\":\"" + len
                         + "\",\"sourceMtimeUtcTicks\":\"" + mt
                         + "\",\"sourceUrl\":\"" + JsonEscV17129(sourceUrl)
-                        + "\",\"scorerVer\":\"" + ThumbProminenceScorerV181.ScorerVersionMarkerV181 + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\"}";
+                        + "\",\"scorerVer\":\"" + ThumbProminenceScorerV181.ScorerVersionMarkerV181 + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\""
+                        + OwnerPfpLabelV187.SidecarFragment(bmp) + "}";   // v1.8.7 owner PFP provenance
                     // v1.7.131: sidecar BEFORE the png lands, so a
                     // cache hit always has its kind/fingerprint --
                     // previously the png appeared first and a reader
@@ -1797,6 +1802,7 @@ namespace SwitchAutoUpdater
                 && TryGetCachedThumbV17129(modDir, modName, sourceKind, out path, out cachedKind29))
             {
                 BitmapSource cachedBmp29 = LoadNoLock(path);
+                if (cachedBmp29 != null) OwnerPfpLabelV187.RestoreFromSidecar(path, cachedBmp29);   // v1.8.7
                 if (cachedBmp29 != null)
                 {
                     RememberThumbV17130(modDir, modName, cachedKind29, cachedBmp29);   // v1.7.130
@@ -1829,6 +1835,7 @@ namespace SwitchAutoUpdater
                 if (!onlineHit30 && TryGetCachedOnlineThumbV17129(sourceUrl, out onlinePath30))
                 {
                     onlineBmp30 = LoadNoLock(onlinePath30);
+                    if (onlineBmp30 != null) OwnerPfpLabelV187.RestoreFromSidecar(onlinePath30, onlineBmp30);   // v1.8.7
                     onlineHit30 = onlineBmp30 != null;
                     if (onlineHit30) RememberOnlineThumbV17130(sourceUrl, onlineBmp30);
                 }
@@ -2066,7 +2073,7 @@ namespace SwitchAutoUpdater
                     string cap = getCaption != null ? (getCaption() ?? caption ?? "") : (caption ?? "");
                     Window w = owner ?? Window.GetWindow(box);
                     if (customOpen != null) { customOpen(); return; }   // v1.7.1: stage full-view loader
-                    ImageLightbox.Show(w, cap, "", src);
+                    OwnerPfpLabelV187.ApplyLightbox(ImageLightbox.Show(w, cap, "", src), box);   // v1.8.7
                 }
                 catch { }
             };

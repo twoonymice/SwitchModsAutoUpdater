@@ -217,6 +217,7 @@ namespace SwitchAutoUpdater
         readonly Image image;
         readonly Border frame, backdrop, closeBtn;
         readonly TextBlock captionText, loadingText;
+        TextBlock ownerPfpTextV187;   // v1.8.7: "Profile picture of <owner>" under the viewable image
         readonly Grid root;
         Grid frameGrid;   // v1.7.63
         public string FullUrl { get; private set; }
@@ -232,6 +233,16 @@ namespace SwitchAutoUpdater
         public Border FrameForTest { get { return frame; } }
         public Border BackdropForTest { get { return backdrop; } }
         public string CaptionForTest { get { return captionText.Text; } }
+        public string OwnerPfpCaptionForTestV187 { get { return ownerPfpTextV187 != null ? ownerPfpTextV187.Text : ""; } }
+        public bool OwnerPfpCaptionVisibleForTestV187 { get { return ownerPfpTextV187 != null && ownerPfpTextV187.Visibility == Visibility.Visible; } }
+        // v1.8.7: show "Profile picture of <owner>" under the viewable image ("" hides it).
+        public void SetOwnerPfpCaptionV187(string text)
+        {
+            if (ownerPfpTextV187 == null) return;
+            ownerPfpTextV187.Text = text ?? "";
+            ownerPfpTextV187.Visibility = string.IsNullOrWhiteSpace(ownerPfpTextV187.Text) ? Visibility.Collapsed : Visibility.Visible;
+            ApplyEnclosureSizing(image.Source);
+        }
         // v1.7.63 gallery state
         readonly List<string> galleryUrls = new List<string>();
         int galleryIndex;
@@ -280,6 +291,13 @@ namespace SwitchAutoUpdater
             var stack = new DockPanel { LastChildFill = true };
             var capBar = new StackPanel { Background = B(0xB0, 0x10, 0x15, 0x22) };
             capBar.Children.Add(captionText);
+            ownerPfpTextV187 = new TextBlock
+            {
+                Text = "", Foreground = B(0xFF, 0x9A, 0xA6, 0xBC), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center, Margin = new Thickness(14, 0, 14, 8), Visibility = Visibility.Collapsed,
+                Tag = "LightboxOwnerPfpCaptionV187"
+            };
+            capBar.Children.Add(ownerPfpTextV187);   // v1.8.7: directly under the viewable thumbnail (caption bar is docked below the image)
             capBar.Children.Add(loadingText);
             DockPanel.SetDock(capBar, Dock.Bottom);
             stack.Children.Add(capBar);
@@ -509,6 +527,7 @@ namespace SwitchAutoUpdater
             bool hasCaption = !string.IsNullOrWhiteSpace(captionText != null ? captionText.Text : "");
             double chromeW = 14.0;   // 6px left + 6px right padding + 2px border
             double chromeH = (hasCaption ? 46.0 : 12.0) + 12.0;   // caption bar + top/bottom padding + border
+            if (ownerPfpTextV187 != null && ownerPfpTextV187.Visibility == Visibility.Visible) chromeH += 22.0;   // v1.8.7
             double availW = Math.Max(200.0, Width - 24.0);
             double availH = Math.Max(160.0, Height - 24.0);
             var sz = ImageLightbox.ComputeEnclosureSize(iw, ih, availW, availH, chromeW, chromeH);

@@ -58,21 +58,24 @@ namespace SwitchAutoUpdater
         internal static void OpenThumbGalleryV17108(Window owner, string title, Border thumb, string url)
         {
             var preview = ModThumbnailsV161.ExtractPreviewImageSourceV17121(thumb); // v1.7.121: placeholder shows in viewer, not blank
+            ImageLightboxDialog dlg187;
             if (string.IsNullOrEmpty(url))
             {
-                ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview, null);
+                dlg187 = ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview, null);
+                OwnerPfpLabelV187.ApplyLightbox(dlg187, thumb);   // v1.8.7
                 return;
             }
             var cached = EssentialsDetailsFetcherV171.Cached(url);
             if (cached != null && cached.ImageUrls != null && cached.ImageUrls.Count > 0)
-                ImageLightbox.ShowGallery(owner, title, cached.ImageUrls, 0, preview, null);
+                dlg187 = ImageLightbox.ShowGallery(owner, title, cached.ImageUrls, 0, preview, null);
             else
-                ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview,
+                dlg187 = ImageLightbox.ShowGallery(owner, title, new List<string>(), 0, preview,
                     () =>
                     {
                         var d = EssentialsDetailsFetcherV171.Fetch(url);
                         return d != null && d.ImageUrls != null ? d.ImageUrls : new List<string>();
                     });
+            OwnerPfpLabelV187.ApplyLightbox(dlg187, thumb);   // v1.8.7: "Profile picture of <owner>" for avatar fallbacks
         }
 
         static TextBlock TxtV1780(string t, double size, Brush fg, bool bold)
@@ -307,6 +310,7 @@ namespace SwitchAutoUpdater
             thumb.Tag = tag.EndsWith(":fallback", StringComparison.Ordinal)
                 ? tag.Substring(0, tag.Length - ":fallback".Length) + ":image" : tag + ":image";
             thumb.ToolTip = "Click for gallery";
+            OwnerPfpLabelV187.Sync(thumb);   // v1.8.7: show/hide "Owner PFP" under the thumbnail
             return true;
         }
 
@@ -346,6 +350,7 @@ namespace SwitchAutoUpdater
             if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
             {
                 var onlineBmp29 = ModThumbnailsV161.LoadNoLock(onlinePath29);
+                if (onlineBmp29 != null) OwnerPfpLabelV187.RestoreFromSidecar(onlinePath29, onlineBmp29);   // v1.8.7
                 if (onlineBmp29 != null)
                 {
                     lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url] = onlineBmp29;
@@ -413,12 +418,14 @@ namespace SwitchAutoUpdater
                     }
                 }
                 catch { bmp = null; }
+                bool isOwnerPfp187 = false; string ownerName187 = "";   // v1.8.7
                 if (bmp == null)
                 {
                     // v1.8.6 (Eric): final online layer before the placeholder -- generic host og:image
                     // (artwork) first, then the owner/author avatar (GitHub owner avatar, GameBanana
                     // submitter avatar, GitLab avatar / generic apple-touch-icon).
-                    try { bmp = AvatarThumbFallbackV186.FetchLastLayerThumb(srcUrl, d != null ? d.AvatarUrl : ""); } catch { bmp = null; }
+                    try { bmp = AvatarThumbFallbackV186.FetchLastLayerThumbV187(srcUrl, d != null ? d.AvatarUrl : "", d != null ? d.Author : "", out isOwnerPfp187, out ownerName187); } catch { bmp = null; }
+                    if (bmp != null) OwnerPfpLabelV187.Mark(bmp, isOwnerPfp187, ownerName187);   // v1.8.7 provenance
                 }
                 List<Border> targets;
                 if (bmp != null)
@@ -469,8 +476,9 @@ namespace SwitchAutoUpdater
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.Cursor = Cursors.Hand;
             thumb.ToolTip = "Click for gallery";
-            DockPanel.SetDock(thumb, Dock.Left);
-            head.Children.Add(thumb);
+            var thumbCol187 = OwnerPfpLabelV187.Wrap(thumb, false);   // v1.8.7: "Owner PFP" caption under avatar fallbacks
+            DockPanel.SetDock(thumbCol187, Dock.Left);
+            head.Children.Add(thumbCol187);
             var headText = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             headText.Children.Add(TxtV1780(title, 17, Brushes.White, true));
             if (row != null)
@@ -2086,8 +2094,9 @@ namespace SwitchAutoUpdater
             thumb.MinHeight = compact ? 72 : 104;   // v1.7.107 fixed square boundary
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.VerticalAlignment = VerticalAlignment.Top;
-            DockPanel.SetDock(thumb, Dock.Left);
-            info.Children.Add(thumb);
+            var thumbCol187 = OwnerPfpLabelV187.Wrap(thumb, compact);   // v1.8.7: "Owner PFP" caption under avatar fallbacks
+            DockPanel.SetDock(thumbCol187, Dock.Left);
+            info.Children.Add(thumbCol187);
             if (entry != null) { entry.Thumb = thumb; entry.Url = url; entry.ModDir = modDir ?? ""; }
             if (entry == null || !entry.PreloadOnly) RegisterPendingThumbV17130(thumb, card, url, seq, modDir ?? "", rr.Component);   // v1.7.93 viewport-first; preload registers on show
 

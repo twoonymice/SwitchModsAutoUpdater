@@ -234,6 +234,17 @@ namespace SwitchAutoUpdater
         // knownAvatar: avatar learned during the details fetch (may be empty).
         public static System.Windows.Media.Imaging.BitmapSource FetchLastLayerThumb(string sourceUrl, string knownAvatar)
         {
+            bool isPfp; string owner;
+            return FetchLastLayerThumbV187(sourceUrl, knownAvatar, "", out isPfp, out owner);
+        }
+
+        // v1.8.7 (Eric): same last-layer fetch, also reporting whether the picture that won is an
+        // owner/author PFP (GitHub owner, GameBanana submitter, GitLab group/user) and that owner's name.
+        // Generic og:image artwork and a site apple-touch-icon are never reported as an owner PFP.
+        public static System.Windows.Media.Imaging.BitmapSource FetchLastLayerThumbV187(string sourceUrl, string knownAvatar, string knownOwner,
+            out bool isOwnerPfp, out string ownerName)
+        {
+            isOwnerPfp = false; ownerName = "";
             var tried = new List<string>();
             if (!IsGitHub(sourceUrl) && !IsGameBanana(sourceUrl))
             {
@@ -242,7 +253,7 @@ namespace SwitchAutoUpdater
                 {
                     tried.Add(art);
                     var ab = DecodeBytes(GetBytes(art));
-                    if (ab != null) return ab;
+                    if (ab != null) return ab;   // page artwork, not an owner PFP
                 }
             }
             string known = knownAvatar ?? "";
@@ -253,7 +264,19 @@ namespace SwitchAutoUpdater
                 if (m.Success)
                 {
                     string model = m.Groups[1].Value.ToLowerInvariant() == "wips" ? "Wip" : m.Groups[1].Value.ToLowerInvariant() == "sounds" ? "Sound" : "Mod";
-                    known = GameBananaSubmitterAvatar(GetText("https://gamebanana.com/apiv11/" + model + "/" + m.Groups[2].Value + "/ProfilePage"));
+                    string pj = GetText("https://gamebanana.com/apiv11/" + model + "/" + m.Groups[2].Value + "/ProfilePage");
+                    known = GameBananaSubmitterAvatar(pj);
+                    if (string.IsNullOrEmpty(knownOwner)) knownOwner = GameBananaSubmitterName(pj);
+                }
+            }
+            if (IsGameBanana(sourceUrl) && string.IsNullOrEmpty(knownOwner) && IsHttp(known))
+            {
+                // Avatar already learned from details, but not the submitter name: read it once (avatar fallback only).
+                var m2 = Regex.Match(sourceUrl ?? "", @"gamebanana\.com/(mods|wips|sounds)/(\d+)", RegexOptions.IgnoreCase);
+                if (m2.Success)
+                {
+                    string model2 = m2.Groups[1].Value.ToLowerInvariant() == "wips" ? "Wip" : m2.Groups[1].Value.ToLowerInvariant() == "sounds" ? "Sound" : "Mod";
+                    knownOwner = GameBananaSubmitterName(GetText("https://gamebanana.com/apiv11/" + model2 + "/" + m2.Groups[2].Value + "/ProfilePage"));
                 }
             }
             foreach (string u in LastLayerCandidates(sourceUrl, known))
@@ -261,7 +284,16 @@ namespace SwitchAutoUpdater
                 if (tried.Contains(u)) continue;
                 tried.Add(u);
                 var b = DecodeBytes(GetBytes(u));
-                if (b != null) return b;
+                if (b != null)
+                {
+                    bool icon = !IsGitHub(sourceUrl) && !IsGameBanana(sourceUrl) && !IsGitLabAvatarCandidateV187(sourceUrl, u, known);
+                    if (!icon)
+                    {
+                        isOwnerPfp = true;
+                        ownerName = OwnerNameForV187(sourceUrl, knownOwner);
+                    }
+                    return b;
+                }
             }
             return null;
         }
@@ -270,6 +302,39 @@ namespace SwitchAutoUpdater
         {
             if (bytes == null || bytes.Length == 0) return null;
             try { return GbThumbnails.Decode(bytes); } catch { return null; }
+        }
+
+        // v1.8.7: GameBanana submitter display name (_aSubmitter._sName).
+        public static string GameBananaSubmitterName(string profileJson)
+        {
+            string sub = JsonObject(profileJson, "_aSubmitter");
+            return sub.Length == 0 ? "" : JsonString(sub, "_sName").Trim();
+        }
+
+        public static string GitLabOwner(string url)
+        {
+            var gl = Regex.Match(url ?? "", @"^https?://(?:www\.)?gitlab\.com/([^/?#]+)", RegexOptions.IgnoreCase);
+            if (!gl.Success) return "";
+            try { return Uri.UnescapeDataString(gl.Groups[1].Value); } catch { return gl.Groups[1].Value; }
+        }
+
+        // A generic-host candidate is the GitLab avatar when the source is on gitlab.com and the URL is not the
+        // site icon; the known avatar learned from details also counts.
+        static bool IsGitLabAvatarCandidateV187(string sourceUrl, string candidate, string known)
+        {
+            if (GitLabOwner(sourceUrl).Length == 0) return false;
+            if (!string.IsNullOrEmpty(known) && candidate == known) return true;
+            string low = (candidate ?? "").ToLowerInvariant();
+            return low.IndexOf("apple-touch-icon", StringComparison.Ordinal) < 0;
+        }
+
+        static string OwnerNameForV187(string sourceUrl, string knownOwner)
+        {
+            if (IsGitHub(sourceUrl)) return GitHubOwner(sourceUrl);
+            if (IsGameBanana(sourceUrl)) return (knownOwner ?? "").Trim();
+            string gl = GitLabOwner(sourceUrl);
+            if (gl.Length > 0) return gl;
+            return (knownOwner ?? "").Trim();
         }
 }
 }
