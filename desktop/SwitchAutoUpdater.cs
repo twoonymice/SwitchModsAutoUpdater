@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.8.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.2.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -236,8 +236,8 @@ namespace SwitchAutoUpdater
                 || args[0].StartsWith("--test-v17", StringComparison.Ordinal)
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
-                // v1.8.1: route current & workflow self-test flags to the lean SelfTestV181 suite.
-                return SelfTestV181.Run(Path.GetFullPath(args[1]));
+                // v1.8.2: route current & workflow self-test flags to the lean SelfTestV182 suite.
+                return SelfTestV182.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -633,7 +633,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.8.1";
+        public const string AppVersion = "1.8.2";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2865,7 +2865,7 @@ namespace SwitchAutoUpdater
                     autoUpdateOnStartRunningV1782 = false;
                     AppendLog("Auto-update on start: app still busy, not installing automatically; showing update popup instead.");
                     ReleaseStartupGateV1798("auto-update gave up (busy)", true);   // v1.7.98
-                    try { new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
+                    try { AppUpdatePopupV1757.ShowUpdatePopupV182(this, info.LatestTag, () => OpenSelfUpdateDialog()); } catch { }
                     return;
                 }
                 timer.Stop();
@@ -2919,7 +2919,7 @@ namespace SwitchAutoUpdater
                             autoUpdateOnStartRunningV1782 = false;
                             AppendLog("Auto-update on start failed: " + err + " Showing update popup instead.");
                             ReleaseStartupGateV1798("auto-update failed", true);   // v1.7.98: mods load now
-                            try { new AppUpdateAvailableDialogV1757(this, finalInfo1791.LatestTag, () => OpenSelfUpdateDialog()).Show(); } catch { }
+                            try { AppUpdatePopupV1757.ShowUpdatePopupV182(this, finalInfo1791.LatestTag, () => OpenSelfUpdateDialog()); } catch { }
                             return;
                         }
                         AppendLog("Auto-update on start: downloaded " + finalInfo1791.LatestTag + "; swapping executable and relaunching…");
@@ -2974,7 +2974,7 @@ namespace SwitchAutoUpdater
                             if (AppUpdatePopupV1757.ShouldShow(info.LatestTag, dismissed, info.UpdateAvailable) && string.IsNullOrEmpty(info.Error))
                             {
                                 AppendLog("App update available: " + info.LatestTag + " (installed v" + RemoteSources.AppVersion + ").");
-                                new AppUpdateAvailableDialogV1757(this, info.LatestTag, () => OpenSelfUpdateDialog()).Show();
+                                AppUpdatePopupV1757.ShowUpdatePopupV182(this, info.LatestTag, () => OpenSelfUpdateDialog());
                             }
                         }
                         catch { }

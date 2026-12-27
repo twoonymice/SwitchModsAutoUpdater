@@ -76,8 +76,8 @@ namespace SwitchAutoUpdater
                         try
                         {
                             if (log != null) log("App update available: " + tag + " (installed v" + RemoteSources.AppVersion + ").");
-                            var dlg = new AppUpdateAvailableDialogV1757(owner, tag, openSelfUpdate);
-                            dlg.Show();   // modeless: never blocks the main window
+                            // v1.8.2: single-popup discipline (same tag skipped, newer replaces older).
+                            ShowUpdatePopupV182(owner, tag, openSelfUpdate);
                         }
                         catch { }
                     }));
@@ -88,6 +88,139 @@ namespace SwitchAutoUpdater
             t.Start();
         }
     }
+
+
+        // v1.8.2: track every open app-update popup so the 30-minute idle
+        // check (and startup / auto-update fallbacks) never stack windows.
+        static readonly System.Collections.Generic.List<AppUpdateAvailableDialogV1757> openUpdatePopupsV182 = new System.Collections.Generic.List<AppUpdateAvailableDialogV1757>();
+        static bool showingUpdatePopupV182;
+
+        public static int OpenUpdatePopupCountV182
+        {
+            get { PruneClosedUpdatePopupsV182(); return openUpdatePopupsV182.Count; }
+        }
+
+        public static string OpenUpdatePopupTagV182
+        {
+            get
+            {
+                PruneClosedUpdatePopupsV182();
+                if (openUpdatePopupsV182.Count == 0) return "";
+                return openUpdatePopupsV182[openUpdatePopupsV182.Count - 1].LatestTagV182 ?? "";
+            }
+        }
+
+        static bool IsUpdatePopupOpenV182(AppUpdateAvailableDialogV1757 w)
+        {
+            if (w == null) return false;
+            try { return w.IsLoaded; } catch { return false; }
+        }
+
+        static void PruneClosedUpdatePopupsV182()
+        {
+            for (int i = openUpdatePopupsV182.Count - 1; i >= 0; i--)
+            {
+                if (!IsUpdatePopupOpenV182(openUpdatePopupsV182[i])) openUpdatePopupsV182.RemoveAt(i);
+            }
+            try
+            {
+                if (Application.Current == null) return;
+                foreach (Window w in Application.Current.Windows)
+                {
+                    var dlg = w as AppUpdateAvailableDialogV1757;
+                    if (dlg == null || !IsUpdatePopupOpenV182(dlg)) continue;
+                    if (!openUpdatePopupsV182.Contains(dlg)) openUpdatePopupsV182.Add(dlg);
+                }
+            }
+            catch { }
+        }
+
+        // Close every open app-update popup. Programmatic Close does not
+        // write dismissed_app_update_tag (only the "Don't show" button does).
+        public static void ClosePreviousUpdatePopupsV182()
+        {
+            PruneClosedUpdatePopupsV182();
+            var snap = new System.Collections.Generic.List<AppUpdateAvailableDialogV1757>(openUpdatePopupsV182);
+            for (int i = 0; i < snap.Count; i++)
+            {
+                try { snap[i].Close(); } catch { }
+            }
+            PruneClosedUpdatePopupsV182();
+        }
+
+        static void TrackUpdatePopupV182(AppUpdateAvailableDialogV1757 dlg)
+        {
+            if (dlg == null) return;
+            if (!openUpdatePopupsV182.Contains(dlg)) openUpdatePopupsV182.Add(dlg);
+            dlg.Closed += delegate
+            {
+                openUpdatePopupsV182.Remove(dlg);
+            };
+        }
+
+        // Show at most one app-update popup.
+        // Same normalized tag already open: keep that window, close extras.
+        // Newer tag while an older popup is open: close the older ones, show the new tag.
+        // Older tag while a newer popup is open: leave the newer popup alone.
+        public static AppUpdateAvailableDialogV1757 ShowUpdatePopupV182(Window owner, string latestTag, Action openSelfUpdate)
+        {
+            string tag = NormalizeTag(latestTag);
+            if (tag.Length == 0) return null;
+            if (owner != null && !owner.Dispatcher.CheckAccess())
+            {
+                AppUpdateAvailableDialogV1757 marshaled = null;
+                owner.Dispatcher.Invoke(new Action(delegate { marshaled = ShowUpdatePopupV182(owner, latestTag, openSelfUpdate); }));
+                return marshaled;
+            }
+            if (showingUpdatePopupV182)
+            {
+                PruneClosedUpdatePopupsV182();
+                return openUpdatePopupsV182.Count > 0 ? openUpdatePopupsV182[openUpdatePopupsV182.Count - 1] : null;
+            }
+            showingUpdatePopupV182 = true;
+            try
+            {
+                PruneClosedUpdatePopupsV182();
+                AppUpdateAvailableDialogV1757 same = null;
+                AppUpdateAvailableDialogV1757 newer = null;
+                for (int i = 0; i < openUpdatePopupsV182.Count; i++)
+                {
+                    var w = openUpdatePopupsV182[i];
+                    int cmp = CompanionVersionCheckerV180.CompareVersions(w.LatestTagV182, tag);
+                    if (cmp == 0 && same == null) same = w;
+                    else if (cmp > 0 && newer == null) newer = w;
+                }
+                if (newer != null)
+                {
+                    var snap = new System.Collections.Generic.List<AppUpdateAvailableDialogV1757>(openUpdatePopupsV182);
+                    for (int i = 0; i < snap.Count; i++)
+                    {
+                        if (object.ReferenceEquals(snap[i], newer)) continue;
+                        try { snap[i].Close(); } catch { }
+                    }
+                    PruneClosedUpdatePopupsV182();
+                    return newer;
+                }
+                if (same != null)
+                {
+                    var snap = new System.Collections.Generic.List<AppUpdateAvailableDialogV1757>(openUpdatePopupsV182);
+                    for (int i = 0; i < snap.Count; i++)
+                    {
+                        if (object.ReferenceEquals(snap[i], same)) continue;
+                        try { snap[i].Close(); } catch { }
+                    }
+                    PruneClosedUpdatePopupsV182();
+                    try { same.Activate(); } catch { }
+                    return same;
+                }
+                ClosePreviousUpdatePopupsV182();
+                var dlg = new AppUpdateAvailableDialogV1757(owner, tag, openSelfUpdate);
+                TrackUpdatePopupV182(dlg);
+                dlg.Show();   // modeless: never blocks the main window
+                return dlg;
+            }
+            finally { showingUpdatePopupV182 = false; }
+        }
 
     public class AppUpdateAvailableDialogV1757 : Window
     {
@@ -100,9 +233,12 @@ namespace SwitchAutoUpdater
         static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
         static readonly Brush Amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x4D));
 
+        public string LatestTagV182 = "";
+
         public AppUpdateAvailableDialogV1757(Window owner, string latestTag, Action openSelfUpdate)
         {
             string tag = AppUpdatePopupV1757.NormalizeTag(latestTag);
+            LatestTagV182 = tag;
             Title = "App Update Available";
             Width = 460; SizeToContent = SizeToContent.Height;
             Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner;

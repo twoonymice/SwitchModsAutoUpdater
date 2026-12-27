@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.2
+
+- **One update pop-up at a time:** The 30-minute idle app-update check no longer stacks a new "App Update Available" window on every tick. If the same version is already showing, later checks leave that single pop-up alone. If a newer version appears while an older update pop-up is open, the older pop-up is closed automatically and only the latest one stays open. Closing it this way does not mark the old version as dismissed. Startup and auto-update fallback pop-ups use the same single-window rule.
+
 ## What's new in v1.8.1
 
 - **Filter button toggle-to-deselect:** Clicking the currently selected category filter pill (such as **Stages & Audio**, **Cosmetic Mods**, or **Moveset & Gameplay**) on either the Smash Mods or Switch Mods page now deselects it and resets the filter back to **All** immediately.

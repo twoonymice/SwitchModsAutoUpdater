@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV181
+    public static class SelfTestV182
     {
         static void W(string root, string rel, string text)
         {
@@ -60,11 +60,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.1.0";
-                    check("1. App version is 1.8.1 (1.8.1.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.2.0";
+                    check("1. App version is 1.8.2 (1.8.2.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.1 (1.8.1.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.2 (1.8.2.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -363,16 +363,16 @@ namespace SwitchAutoUpdater
             try
             {
                 bool ok25 =
-                    AppUpdatePopupV1757.ShouldShow("v1.8.1", "", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.8.1", "v1.8.1", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("1.8.1", "v1.8.1", true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.8.2", "v1.8.1", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.8.1", "", false) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.8.2", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.8.2", "v1.8.2", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("1.8.2", "v1.8.2", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.8.3", "v1.8.2", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.8.2", "", false) &&
                     !AppUpdatePopupV1757.ShouldShow("", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.8.1", null, true);
-                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.8.1" };
-                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.8.1",
+                    AppUpdatePopupV1757.ShouldShow("v1.8.2", null, true);
+                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.8.2" };
+                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.8.2",
                     "shows when available+not dismissed; hidden for dismissed tag (v-prefix tolerant); newer tag shows again; never when unavailable/empty");
             }
             catch (Exception ex) { check("25. update popup dismissal logic", false, ex.ToString()); }
@@ -823,16 +823,16 @@ namespace SwitchAutoUpdater
                 string recent61 = now61.AddHours(-1).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 string old61 = now61.AddHours(-25).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 bool guard61 =
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", recent61, "v1.8.1", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.8.1", recent61, "v1.8.1", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.2", recent61, "v1.8.1", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", old61, "v1.8.1", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", "garbage", "v1.8.1", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.2", recent61, "v1.8.2", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.8.2", recent61, "v1.8.2", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.3", recent61, "v1.8.2", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.2", old61, "v1.8.2", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.2", "garbage", "v1.8.2", now61) &&
                     !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.8.1", now61);
                 bool ver61 =
-                    SelfUpdater.VersionMatchesTagV1792("1.8.1.0", "v1.8.1") &&
-                    SelfUpdater.VersionMatchesTagV1792("1.8.1", "1.8.1") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.8.1") &&
+                    SelfUpdater.VersionMatchesTagV1792("1.8.2.0", "v1.8.2") &&
+                    SelfUpdater.VersionMatchesTagV1792("1.8.2", "1.8.2") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.8.2") &&
                     !SelfUpdater.VersionMatchesTagV1792("", "v1.8.1") &&
                     !SelfUpdater.VersionMatchesTagV1792("1.8.1.0", "");
                 // swap batch: rename trick + error log + exact PID + retries
@@ -845,9 +845,9 @@ namespace SwitchAutoUpdater
                 string pref61 = Path.Combine(Path.GetTempPath(), "sua_t61_" + Guid.NewGuid().ToString("N") + ".json");
                 string prevOverride61 = UiPrefsV166.OverridePathForTest;
                 UiPrefsV166.OverridePathForTest = pref61;
-                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.8.1";
+                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.8.2";
                 UiPrefsV166.AutoUpdateAttemptUtcV1792 = recent61;
-                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.8.1" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
+                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.8.2" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
                 UiPrefsV166.OverridePathForTest = prevOverride61;
                 try { File.Delete(pref61); } catch { }
                 check("61. auto-update loop guard + staged version verify + swap hardening", guard61 && ver61 && batch61 && prefOk61,
@@ -2110,6 +2110,49 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("108. gallery category header buttons", false, ex.ToString()); }
 
+
+            // ---- 109. v1.8.2: 30-minute update pop-up dedupe & auto-dismiss previous ----
+            try
+            {
+                AppUpdatePopupV1757.ClosePreviousUpdatePopupsV182();
+                var owner109 = new MainWindow(true);
+                owner109.Show();
+                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.3", null);
+                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.3", null);
+                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "1.8.3", null);
+                int sameCount = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
+                string sameTag = AppUpdatePopupV1757.OpenUpdatePopupTagV182;
+                bool sameOk = sameCount == 1 && sameTag == "1.8.3";
+
+                var beforeNewer = new List<AppUpdateAvailableDialogV1757>();
+                if (Application.Current != null)
+                {
+                    foreach (Window w in Application.Current.Windows)
+                    {
+                        var d = w as AppUpdateAvailableDialogV1757;
+                        if (d != null && d.IsLoaded) beforeNewer.Add(d);
+                    }
+                }
+                AppUpdatePopupV1757.ShowUpdatePopupV182(owner109, "v1.8.4", null);
+                int newerCount = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
+                string newerTag = AppUpdatePopupV1757.OpenUpdatePopupTagV182;
+                bool oldClosed = true;
+                for (int i = 0; i < beforeNewer.Count; i++)
+                    if (beforeNewer[i].IsLoaded) oldClosed = false;
+                bool newerOk = newerCount == 1 && newerTag == "1.8.4" && oldClosed && beforeNewer.Count == 1;
+
+                AppUpdatePopupV1757.ClosePreviousUpdatePopupsV182();
+                int cleared = AppUpdatePopupV1757.OpenUpdatePopupCountV182;
+                bool clearOk = cleared == 0 && AppUpdatePopupV1757.OpenUpdatePopupTagV182 == "";
+
+                bool ok109 = sameOk && newerOk && clearOk;
+                check("109. 30-minute update pop-up dedupe & auto-dismiss previous", ok109,
+                    "sameCount=" + sameCount + " sameTag=" + sameTag + " newerCount=" + newerCount + " newerTag=" + newerTag + " oldClosed=" + oldClosed + " cleared=" + cleared);
+                try { owner109.Close(); } catch { }
+            }
+            catch (Exception ex) { check("109. 30-minute update pop-up dedupe & auto-dismiss previous", false, ex.ToString()); }
+
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
