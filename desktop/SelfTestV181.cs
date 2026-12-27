@@ -2068,8 +2068,8 @@ namespace SwitchAutoUpdater
                 win108.SetGalleryModeForTestV1780(true);
                 var rows108 = new List<ComponentRow>
                 {
-                    new ComponentRow { Component = "Mod108A", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod108A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
-                    new ComponentRow { Component = "Mod108B", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod108B", Installed = "1.0", Latest = "1.0", Status = "Disabled", StatusKind = "disabled", UpdateType = "gamebanana" }
+                    new ComponentRow { Component = "Mod108A", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod108A", SwitchPath = "ultimate/mods/Mod108A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
+                    new ComponentRow { Component = "Mod108B", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod108B", SwitchPath = "ultimate/mods_disabled/Mod108B", Installed = "1.0", Latest = "1.0", Status = "Disabled", StatusKind = "disabled", UpdateType = "gamebanana" }
                 };
                 win108.SetRowsForTest(rows108);
                 win108.SetCompactModeForTest(false);

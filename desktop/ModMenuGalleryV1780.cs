@@ -1191,6 +1191,12 @@ namespace SwitchAutoUpdater
                 galleryEntriesV17100.Clear();
                 galleryShownKeysV17134.Clear();
                 UpdateGalleryProgressV17134();
+                if (activeGallerySlotV180 >= 0 && activeGallerySlotV180 < 4)
+                {
+                    gallerySlotBuiltV181[activeGallerySlotV180] = false;
+                    gallerySlotFingerprintV181[activeGallerySlotV180] = null;
+                    gallerySlotEntriesV181[activeGallerySlotV180].Clear();
+                }
                 galleryPanelV1780.Children.Clear();
                 string emptyMsgV1787 = allRows.Count > 0
                     ? "No mods match your search/filter."
