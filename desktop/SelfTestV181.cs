@@ -1944,8 +1944,8 @@ namespace SwitchAutoUpdater
                 win105.SwitchPageForTest(true);
                 var rows105 = new List<ComponentRow>
                 {
-                    new ComponentRow { Component = "StageA", Section = SectionMap.StagesAudio, Category = "Stage", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
-                    new ComponentRow { Component = "SkinA", Section = SectionMap.Cosmetic, Category = "Cosmetic", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" }
+                    new ComponentRow { Component = "StageA", Category = "Stage / Audio Mod", IsCosmeticMod = true, ModFolder = "StageA", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
+                    new ComponentRow { Component = "SkinA", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "SkinA", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" }
                 };
                 win105.SetRowsForTest(rows105);
                 win105.ClickFilterPillForTestV181(SectionMap.StagesAudio);
@@ -2032,8 +2032,8 @@ namespace SwitchAutoUpdater
                 win107.SetCompactModeForTest(false);
                 var rows107 = new List<ComponentRow>
                 {
-                    new ComponentRow { Component = "Mod107A", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod107A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
-                    new ComponentRow { Component = "Mod107B", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod107B", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" }
+                    new ComponentRow { Component = "Mod107A", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod107A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
+                    new ComponentRow { Component = "Mod107B", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod107B", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" }
                 };
                 win107.SetRowsForTest(rows107);
                 win107.PumpGalleryForTestV1793();
@@ -2068,8 +2068,8 @@ namespace SwitchAutoUpdater
                 win108.SetGalleryModeForTestV1780(true);
                 var rows108 = new List<ComponentRow>
                 {
-                    new ComponentRow { Component = "Mod108A", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod108A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", ShowDisableToggle = true, ShowLinkSource = true },
-                    new ComponentRow { Component = "Mod108B", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod108B", Installed = "1.0", Latest = "1.0", Status = "Disabled", StatusKind = "disabled", ShowDisableToggle = true }
+                    new ComponentRow { Component = "Mod108A", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod108A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
+                    new ComponentRow { Component = "Mod108B", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod108B", Installed = "1.0", Latest = "1.0", Status = "Disabled", StatusKind = "disabled", UpdateType = "gamebanana" }
                 };
                 win108.SetRowsForTest(rows108);
                 win108.SetCompactModeForTest(false);

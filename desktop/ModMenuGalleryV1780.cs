@@ -996,14 +996,14 @@ namespace SwitchAutoUpdater
                     sv.Visibility = Visibility.Visible;
                     sv.IsHitTestVisible = true;
                     sv.Focusable = true;
-                    Panel.SetZIndex(sv, 1);
+                    System.Windows.Controls.Panel.SetZIndex(sv, 1);
                 }
                 else
                 {
                     sv.Visibility = gallerySlotBuiltV181[i] ? Visibility.Hidden : Visibility.Collapsed;
                     sv.IsHitTestVisible = false;
                     sv.Focusable = false;
-                    Panel.SetZIndex(sv, 0);
+                    System.Windows.Controls.Panel.SetZIndex(sv, 0);
                 }
             }
             galleryHostV1780 = galleryScrollSlotsV180[slot];
@@ -1018,7 +1018,7 @@ namespace SwitchAutoUpdater
               .Append(sectionFilter ?? "").Append('|')
               .Append(searchQuery ?? "").Append('|')
               .Append(statusFilter ?? "").Append('|')
-              .Append(sortKey.HasValue ? sortKey.Value.ToString() : "").Append('|')
+              .Append(sortKey ?? "").Append('|')
               .Append(sortFlipped ? "1" : "0").Append('|')
               .Append(rows.Count).Append('|');
             if (collapsedCategoriesV1420.Count > 0)

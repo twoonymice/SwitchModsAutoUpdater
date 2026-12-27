@@ -307,7 +307,8 @@ namespace SwitchAutoUpdater
         public static List<ThumbCandidateV181> CollectAndScoreCandidates(
             string modDir, string modName, bool preferStage, string hintName, string hintSlot, out ModThumbArchetypeV181 archetype)
         {
-            archetype = InferArchetype(modDir, modName, preferStage, hintName);
+            ModThumbArchetypeV181 arch = InferArchetype(modDir, modName, preferStage, hintName);
+            archetype = arch;
             var results = new List<ThumbCandidateV181>();
             if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return results;
 
@@ -379,7 +380,7 @@ namespace SwitchAutoUpdater
                         || relSlash.Contains("/ui/replace/common/") || relSlash.Contains("/ui/replace_patch/common/");
                     bool isLayoutUi = relSlash.Contains("/ui/layout/");
 
-                    if (archetype == ModThumbArchetypeV181.Stage)
+                    if (arch == ModThumbArchetypeV181.Stage)
                     {
                         if (isStageUi || stem.StartsWith("stage_", StringComparison.Ordinal))
                         {
@@ -406,7 +407,7 @@ namespace SwitchAutoUpdater
                         }
                         if (hasDims) score += Math.Log((double)w * h, 2.0) * 6.0;
                     }
-                    else if (archetype == ModThumbArchetypeV181.ArenaBg)
+                    else if (arch == ModThumbArchetypeV181.ArenaBg)
                     {
                         if (isArenaUi) { score += 260.0; reason = "tier2_arena_ui"; }
                         if (stem.Contains("arena_bg") || stem.Contains("arena") || stem.Contains("bg_") || stem.Contains("_bg") || stem.Contains("back") || stem.Contains("wallpaper"))
@@ -419,7 +420,7 @@ namespace SwitchAutoUpdater
                             score += Math.Log((double)w * h, 2.0) * 10.0;
                         }
                     }
-                    else if (archetype == ModThumbArchetypeV181.CssOrRoster)
+                    else if (arch == ModThumbArchetypeV181.CssOrRoster)
                     {
                         if (stem.Contains("chara_select") || stem.Contains("css") || stem.Contains("roster")
                             || stem.Contains("bg") || stem.Contains("back") || stem.Contains("panel")
@@ -438,7 +439,7 @@ namespace SwitchAutoUpdater
                             else if (maxD <= 128) score -= 120.0;
                         }
                     }
-                    else if (archetype == ModThumbArchetypeV181.TitleOrMenuUi)
+                    else if (arch == ModThumbArchetypeV181.TitleOrMenuUi)
                     {
                         if (isTitleMenuUi || isLayoutUi) { score += 240.0; reason = "tier2_title_menu"; }
                         if (stem.Contains("title") || stem.Contains("logo") || stem.Contains("bg")
@@ -451,7 +452,7 @@ namespace SwitchAutoUpdater
                             if (Math.Max(w, h) >= 512) score += 80.0;
                         }
                     }
-                    else if (archetype == ModThumbArchetypeV181.Fighter)
+                    else if (arch == ModThumbArchetypeV181.Fighter)
                     {
                         if (isCharaUi || stem.StartsWith("chara_", StringComparison.Ordinal))
                         {
@@ -466,7 +467,7 @@ namespace SwitchAutoUpdater
                         }
                         if (hasDims) score += Math.Log((double)w * h, 2.0) * 6.0;
                     }
-                    else if (archetype == ModThumbArchetypeV181.Font)
+                    else if (arch == ModThumbArchetypeV181.Font)
                     {
                         // Font mods only accept Tier 1 explicit preview artwork; reject raw UI/font textures.
                         return;
@@ -596,7 +597,7 @@ namespace SwitchAutoUpdater
                     catch { }
                 }
 
-                if (archetype == ModThumbArchetypeV181.Stage)
+                if (arch == ModThumbArchetypeV181.Stage)
                 {
                     string stageRoot = Path.Combine(root, "stage");
                     if (Directory.Exists(stageRoot))
