@@ -2379,7 +2379,7 @@ namespace SwitchAutoUpdater
                     check("112. Daybreak/Haze/Reboot to Payload use their own .nro ASET icon instead of the cached shared Atmosphere banner", ok112,
                         "dirs=" + dirOk + " ownIcons=" + iconOk + " daybreak=" + dBox.Tag + " haze=" + hBox.Tag + " reboot=" + rBox.Tag
                         + " marker=" + ThumbProminenceScorerV181.ScorerVersionMarkerV181 + " smashFolderUnchanged=" + smashOk
-                        + " resolved=" + dDir + " | " + rDir);
+                        + " resolved=" + dDir + " | " + rDir + " sizes=" + Sz112(dBox) + "," + Sz112(hBox) + "," + Sz112(rBox) + " icon=" + HomebrewNroThumbV185.OwnIconPng(dDir));
                 }
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache112; MainWindow.ToolRootOverrideForTestV1514 = prevRoot112; }
             }
@@ -2554,6 +2554,11 @@ namespace SwitchAutoUpdater
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
+        }
+        static string Sz112(Border b)
+        {
+            var s = ModThumbnailsV161.ExtractImageSource(b) as BitmapSource;
+            return s == null ? "null" : s.PixelWidth + "x" + s.PixelHeight;
         }
         static bool SmashBallAlphaKeyOkV1796()
         {

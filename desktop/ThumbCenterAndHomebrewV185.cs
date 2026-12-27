@@ -60,6 +60,19 @@ namespace SwitchAutoUpdater
                         Path.Combine(Path.Combine(Path.Combine(switchDir, "disabled"), stem), n)
                     };
                     foreach (string c in cands) if (File.Exists(c)) return c;
+                    // switch/<folder>/<name>.nro where the folder name differs from the file name.
+                    try
+                    {
+                        if (Directory.Exists(switchDir))
+                        {
+                            foreach (string sub in Directory.GetDirectories(switchDir))
+                            {
+                                string c = Path.Combine(sub, n);
+                                if (File.Exists(c)) return c;
+                            }
+                        }
+                    }
+                    catch { }
                 }
             }
             catch { }
@@ -166,9 +179,19 @@ namespace SwitchAutoUpdater
             {
                 var src = img.Source as BitmapSource;
                 if (src == null || img.Stretch != Stretch.UniformToFill) return;
-                double w = img.ActualWidth, h = img.ActualHeight;
-                if (w <= 0 && !double.IsNaN(img.Width)) w = img.Width;
-                if (h <= 0 && !double.IsNaN(img.Height)) h = img.Height;
+                // The Image arranges itself to the scaled artwork size (larger than its slot on the
+                // overflowing axis), so ActualWidth/ActualHeight are NOT the slot. Use the explicit
+                // size when set (AdaptThumbBoxV17107), otherwise the parent slot's size.
+                double w = !double.IsNaN(img.Width) && img.Width > 0 ? img.Width : 0;
+                double h = !double.IsNaN(img.Height) && img.Height > 0 ? img.Height : 0;
+                var slot = VisualTreeHelper.GetParent(img) as FrameworkElement;
+                if (slot != null)
+                {
+                    if (w <= 0) w = slot.ActualWidth;
+                    if (h <= 0) h = slot.ActualHeight;
+                }
+                if (w <= 0) w = img.ActualWidth;
+                if (h <= 0) h = img.ActualHeight;
                 Point s = ShiftFor(w, h, src.Width, src.Height);
                 var tt = img.RenderTransform as TranslateTransform;
                 if (s.X == 0 && s.Y == 0)
