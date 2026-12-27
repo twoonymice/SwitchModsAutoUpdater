@@ -244,6 +244,15 @@ namespace SwitchAutoUpdater
         public static System.Windows.Media.Imaging.BitmapSource FetchLastLayerThumbV187(string sourceUrl, string knownAvatar, string knownOwner,
             out bool isOwnerPfp, out string ownerName)
         {
+            string layer;
+            return FetchLastLayerThumbV188(sourceUrl, knownAvatar, knownOwner, out isOwnerPfp, out ownerName, out layer);
+        }
+
+        // v1.8.8: also reports which last layer won: "owner" (owner/author PFP), "site" (og:image artwork) or "icon" (apple-touch-icon).
+        public static System.Windows.Media.Imaging.BitmapSource FetchLastLayerThumbV188(string sourceUrl, string knownAvatar, string knownOwner,
+            out bool isOwnerPfp, out string ownerName, out string layer)
+        {
+            layer = "";
             isOwnerPfp = false; ownerName = "";
             var tried = new List<string>();
             if (!IsGitHub(sourceUrl) && !IsGameBanana(sourceUrl))
@@ -253,7 +262,7 @@ namespace SwitchAutoUpdater
                 {
                     tried.Add(art);
                     var ab = DecodeBytes(GetBytes(art));
-                    if (ab != null) return ab;   // page artwork, not an owner PFP
+                    if (ab != null) { layer = "site"; return ab; }   // page artwork, not an owner PFP
                 }
             }
             string known = knownAvatar ?? "";
@@ -291,7 +300,9 @@ namespace SwitchAutoUpdater
                     {
                         isOwnerPfp = true;
                         ownerName = OwnerNameForV187(sourceUrl, knownOwner);
+                        layer = "owner";
                     }
+                    else layer = "icon";
                     return b;
                 }
             }

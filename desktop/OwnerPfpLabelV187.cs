@@ -159,10 +159,166 @@ namespace SwitchAutoUpdater
             try
             {
                 string owner;
-                if (TryGet(ExtractImageSource(thumb), out owner)) dlg.SetOwnerPfpCaptionV187(ProfileCaption(owner));
-                else dlg.SetOwnerPfpCaptionV187("");
+                // v1.8.8: every thumbnail shows its short source label in the viewer (owner PFP keeps "Profile picture of <owner>").
+                dlg.SetOwnerPfpCaptionV187(ThumbSourceLabelV188.ViewerLabel(thumb));
             }
             catch { }
+        }
+    }
+}
+
+// v1.8.8 (Eric): every thumbnail shows a short source label in the preview viewer, under the image.
+// The "Owner PFP" caption under the gallery tile stays reserved for owner-PFP fallbacks (1.8.7).
+namespace SwitchAutoUpdater
+{
+    public static class ThumbSourceLabelV188
+    {
+        public const string EmbeddedNroIcon = "Embedded .nro icon";
+        public const string ModPreviewImage = "Mod preview image";
+        public const string CharacterRender = "Smash mod character render";
+        public const string StagePreview = "Smash mod stage preview";
+        public const string UiArtwork = "Smash mod UI artwork";
+        public const string ModArtwork = "Smash mod artwork";
+        public const string GameBananaPreview = "GameBanana preview";
+        public const string GitHubReadmeImage = "GitHub README image";
+        public const string SitePreviewImage = "Site preview image";
+        public const string SiteIcon = "Site icon";
+        public const string Placeholder = "Placeholder";
+
+        sealed class LabelInfo { public string Label = ""; }
+        static readonly object gate = new object();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, LabelInfo> byBitmap =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, LabelInfo>();
+
+        public static void Set(BitmapSource bmp, string label)
+        {
+            if (bmp == null) return;
+            lock (gate)
+            {
+                byBitmap.Remove(bmp);
+                if (!string.IsNullOrEmpty(label)) byBitmap.Add(bmp, new LabelInfo { Label = label });
+            }
+        }
+
+        public static string Get(ImageSource src)
+        {
+            var bmp = src as BitmapSource;
+            if (bmp == null) return "";
+            lock (gate)
+            {
+                LabelInfo i;
+                return byBitmap.TryGetValue(bmp, out i) && i != null ? (i.Label ?? "") : "";
+            }
+        }
+
+        // Local thumbnail file -> short source label.
+        public static string FromLocalPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            string p = path.Replace('\\', '/').ToLowerInvariant();
+            string file = Path.GetFileName(p);
+            string stem = Path.GetFileNameWithoutExtension(file);
+            if (file.StartsWith("nro_", StringComparison.Ordinal) || file.EndsWith(".nro", StringComparison.Ordinal)
+                || p.IndexOf("/nro_", StringComparison.Ordinal) >= 0)
+                return EmbeddedNroIcon;
+            if (stem == "preview" || stem.StartsWith("preview_", StringComparison.Ordinal) || stem.StartsWith("preview-", StringComparison.Ordinal)
+                || stem.StartsWith("preview.", StringComparison.Ordinal))
+                return ModPreviewImage;
+            if (stem.StartsWith("thumb", StringComparison.Ordinal) || stem.StartsWith("banner", StringComparison.Ordinal)
+                || stem.StartsWith("cover", StringComparison.Ordinal) || stem.StartsWith("screenshot", StringComparison.Ordinal)
+                || stem.StartsWith("showcase", StringComparison.Ordinal))
+                return ModPreviewImage;
+            bool selectScreen = p.IndexOf("chara_select", StringComparison.Ordinal) >= 0 || p.IndexOf("css_bg", StringComparison.Ordinal) >= 0;
+            if (!selectScreen && (Regex.IsMatch(p, @"(^|/)chara_[0-9]+(/|$)") || Regex.IsMatch(stem, @"^chara_[0-9]+_")
+                || p.IndexOf("/ui/replace/chara/", StringComparison.Ordinal) >= 0 || p.IndexOf("/ui/replace_patch/chara/", StringComparison.Ordinal) >= 0))
+                return CharacterRender;
+            if (Regex.IsMatch(p, @"(^|/)stage_[0-9]+(/|$)") || Regex.IsMatch(stem, @"^stage_[0-9]+_") || stem.StartsWith("stage_", StringComparison.Ordinal)
+                || p.IndexOf("ui_stage", StringComparison.Ordinal) >= 0
+                || p.IndexOf("/ui/replace/stage/", StringComparison.Ordinal) >= 0 || p.IndexOf("/ui/replace_patch/stage/", StringComparison.Ordinal) >= 0)
+                return StagePreview;
+            if (p.IndexOf("/ui/", StringComparison.Ordinal) >= 0 || p.StartsWith("ui/", StringComparison.Ordinal))
+                return UiArtwork;
+            if (p.IndexOf("/preview/", StringComparison.Ordinal) >= 0 || p.IndexOf("/previews/", StringComparison.Ordinal) >= 0
+                || p.IndexOf("/screenshots/", StringComparison.Ordinal) >= 0)
+                return ModPreviewImage;
+            return ModArtwork;
+        }
+
+        // Online artwork (details preview / gallery image) -> label by host.
+        public static string FromOnlineArtwork(string sourceUrl)
+        {
+            if (AvatarThumbFallbackV186.IsGameBanana(sourceUrl)) return GameBananaPreview;
+            if (AvatarThumbFallbackV186.IsGitHub(sourceUrl)) return GitHubReadmeImage;
+            return SitePreviewImage;
+        }
+
+        static string Field(string json, string field)
+        {
+            var m = Regex.Match(json ?? "", "\"" + field + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            if (!m.Success) return "";
+            return m.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\");
+        }
+
+        static string Esc(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
+
+        public static string SidecarFragment(BitmapSource bmp, string kind, string sourcePath, string sourceUrl)
+        {
+            string label = Get(bmp);
+            if (label.Length == 0)
+            {
+                string owner;
+                if (OwnerPfpLabelV187.TryGet(bmp, out owner)) label = OwnerPfpLabelV187.ProfileCaption(owner);
+                else if (!string.IsNullOrEmpty(sourcePath)) label = FromLocalPath(sourcePath);
+                else if (kind == ModThumbnailsV161.ThumbKindOnlineV17129 && !string.IsNullOrEmpty(sourceUrl)) label = FromOnlineArtwork(sourceUrl);
+            }
+            return ",\"sourceLabel\":\"" + Esc(label) + "\"";
+        }
+
+        // Disk cache hit: stored label first, then derive from the recorded local file / owner PFP / source URL.
+        public static void RestoreFromSidecar(string pngPath, BitmapSource bmp, string kind)
+        {
+            if (bmp == null || string.IsNullOrEmpty(pngPath)) return;
+            try
+            {
+                string side = pngPath + ".json";
+                string json = File.Exists(side) ? File.ReadAllText(side) : "";
+                string label = Field(json, "sourceLabel");
+                if (label.Length == 0)
+                {
+                    string owner;
+                    string src = Field(json, "sourcePath");
+                    if (OwnerPfpLabelV187.TryGet(bmp, out owner)) label = OwnerPfpLabelV187.ProfileCaption(owner);
+                    else if (src.Length > 0) label = FromLocalPath(src);
+                    else if (kind == ModThumbnailsV161.ThumbKindOnlineV17129) label = FromOnlineArtwork(Field(json, "sourceUrl"));
+                }
+                if (label.Length > 0) Set(bmp, label);
+            }
+            catch { }
+        }
+
+        // Viewer caption for the clicked thumbnail box.
+        public static string ViewerLabel(Border thumb)
+        {
+            if (thumb == null) return "";
+            try
+            {
+                string owner;
+                var src = ModThumbnailsV161.ExtractImageSource(thumb);
+                if (OwnerPfpLabelV187.TryGet(src, out owner)) return OwnerPfpLabelV187.ProfileCaption(owner);
+                string tag = Convert.ToString(thumb.Tag);
+                if (src == null || tag.EndsWith(":fallback", StringComparison.Ordinal)) return Placeholder;
+                string label = Get(src);
+                if (label.Length > 0) return label;
+                string tip = thumb.ToolTip as string;
+                if (tip != null && tip.StartsWith("Mod thumbnail: ", StringComparison.Ordinal))
+                {
+                    string f = tip.Substring("Mod thumbnail: ".Length);
+                    if (f.EndsWith(" icon", StringComparison.Ordinal)) return EmbeddedNroIcon;
+                    return FromLocalPath(f);
+                }
+                return "";
+            }
+            catch { return ""; }
         }
     }
 }

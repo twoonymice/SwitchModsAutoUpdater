@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV187
+    public static class SelfTestV188
     {
         static void W(string root, string rel, string text)
         {
@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.7" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.7.0";
-                    check("1. App version is 1.8.7 (1.8.7.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.8" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.8.0";
+                    check("1. App version is 1.8.8 (1.8.8.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.7 (1.8.7.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.8 (1.8.8.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.7")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.8")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2214,7 +2214,7 @@ namespace SwitchAutoUpdater
                     string sakRes2 = ThumbProminenceScorerV181.ResolveBestThumb(sak110, "Sakura Smashville", true, null, null, null);
                     bool sakStage2Decoded = sakRes2.Length > 0 && File.Exists(sakRes2);
 
-                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v187";
+                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
                     bool ok110 = rawRejected && sakPreviewOk && sakStage2Ok && noTier3 && sakStage2Decoded && markerOk;
                     check("110. stage/results mods reject raw stage model textures (Vaporwave/Night Results, Dark FD, Ice Blue Yoshi's Island, Sakura Smashville)", ok110,
                         "vaporwave=" + (vapRes == "") + " night=" + (nightRes == "") + " darkFD=" + (dfdRes == "") + " iceBlue=" + (iceRes == "")
@@ -2367,7 +2367,7 @@ namespace SwitchAutoUpdater
                         return src.PixelWidth == src.PixelHeight && src.PixelWidth <= 256;
                     };
                     bool iconOk = ownIcon112(dBox) && ownIcon112(hBox) && ownIcon112(rBox);
-                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v187";
+                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
 
                     string smashDir112 = Path.Combine(sd112, "ultimate", "mods", "Cool Skin");
                     Directory.CreateDirectory(smashDir112);
@@ -2617,7 +2617,7 @@ namespace SwitchAutoUpdater
                     // Priority: a thumbnail box that already shows a local image is never replaced by the online fetch.
                     var localBox = new Border { Tag = "GalleryThumbV1780:image" };
                     bool localWins = !MainWindow.EnsureRemoteThumbV1784(localBox, "https://github.com/proferabg/EdiZon-Overlay");
-                    bool marker186 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v187";
+                    bool marker186 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
 
                     bool ok116 = ghUrlOk && ghFetchOk && gbParseOk && gbFetchOk && gbMissOk && artOk && iconOk && glOk && localWins && marker186;
                     check("116. owner/author avatar final thumbnail fallback (GitHub owner, GameBanana submitter, GitLab/generic) below artwork and local images", ok116,
@@ -2682,7 +2682,7 @@ namespace SwitchAutoUpdater
                     ModThumbnailsV161.QueueStoreCachedOnlineThumbV17129(ghUrl, gh);
                     string side = ModThumbnailsV161.ThumbCachePathV17129(ModThumbnailsV161.ThumbKindOnlineV17129, ModThumbnailsV161.OnlineThumbKeyV17129(ghUrl)) + ".json";
                     string sideJson = File.Exists(side) ? File.ReadAllText(side) : "";
-                    bool sideOk = sideJson.Contains("\"ownerPfp\":\"1\"") && sideJson.Contains("\"ownerName\":\"proferabg\"") && sideJson.Contains("\"scorerVer\":\"v187\"");
+                    bool sideOk = sideJson.Contains("\"ownerPfp\":\"1\"") && sideJson.Contains("\"ownerName\":\"proferabg\"") && sideJson.Contains("\"scorerVer\":\"v188\"");
                     BitmapSource mem;
                     string oMem;
                     bool memOk = ModThumbnailsV161.TryGetMemOnlineThumbV17130(ghUrl, out mem) && OwnerPfpLabelV187.TryGet(mem, out oMem) && oMem == "proferabg";
@@ -2706,7 +2706,7 @@ namespace SwitchAutoUpdater
                     string oldUrl = "https://github.com/proferabg/OldCached117";
                     ModThumbnailsV161.StoreCachedOnlineThumbV17129(oldUrl, gh);
                     string oldPng = ModThumbnailsV161.ThumbCachePathV17129(ModThumbnailsV161.ThumbKindOnlineV17129, ModThumbnailsV161.OnlineThumbKeyV17129(oldUrl));
-                    File.WriteAllText(oldPng + ".json", File.ReadAllText(oldPng + ".json").Replace("\"scorerVer\":\"v187\"", "\"scorerVer\":\"v186\""));
+                    File.WriteAllText(oldPng + ".json", File.ReadAllText(oldPng + ".json").Replace("\"scorerVer\":\"v188\"", "\"scorerVer\":\"v186\""));
                     string oldHit;
                     bool staleDropped = !ModThumbnailsV161.TryGetCachedOnlineThumbV17129(oldUrl, out oldHit);
 
@@ -2751,7 +2751,7 @@ namespace SwitchAutoUpdater
                     bool viewerHidden = dlg2 != null && !dlg2.OwnerPfpCaptionVisibleForTestV187;
                     try { if (dlg2 != null) dlg2.CloseWith("test"); } catch { }
                     bool emptyOwnerOk = OwnerPfpLabelV187.ProfileCaption("") == "Owner profile picture";
-                    bool marker187 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v187";
+                    bool marker187 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
 
                     bool ok117 = ghOk && gbOk && glOk && iconOk && artOk && sideOk && memOk && diskOk && makeBoxOk && staleDropped
                         && labelShown && cmpMenuShown && placeholderHidden && asyncShown && artworkHidden && viewerOk && viewerHidden && emptyOwnerOk && marker187;
@@ -2770,6 +2770,154 @@ namespace SwitchAutoUpdater
                 }
             }
             catch (Exception ex) { check("117. owner PFP labels", false, ex.ToString()); }
+
+            // ---- 118. v1.8.8: viewer source label under the image for every thumbnail type ----
+            try
+            {
+                var prevCache118 = BntxDecoderV166.CacheDirOverrideForTest;
+                bool prevNonModal118 = ImageLightbox.NonModalForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache118");
+                ImageLightbox.NonModalForTest = true;
+                try
+                {
+                    ModThumbnailsV161.ClearMemThumbCacheForTestV17130();
+                    // Path -> label mapping.
+                    bool mapOk = ThumbSourceLabelV188.FromLocalPath(@"C:\sd\thumbcache\nro_daybreak_256.png") == "Embedded .nro icon"
+                        && ThumbSourceLabelV188.FromLocalPath(@"C:\sd\switch\haze.nro") == "Embedded .nro icon"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Cool Mod\preview.webp") == "Mod preview image"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Cool Mod\preview.png") == "Mod preview image"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Cool Mod\preview.jpg") == "Mod preview image"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Skin\ui\replace\chara\chara_1\chara_1_mario_00.bntx") == "Smash mod character render"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Skin\ui\replace_patch\chara\chara_3\chara_3_link_01.png") == "Smash mod character render"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Stage\ui\replace\stage\stage_2\stage_2_battlefield.png") == "Smash mod stage preview"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Stage\ui\replace_patch\stage\stage_0\stage_0_x.nutexb") == "Smash mod stage preview"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Results\ui\replace\result\result_bg.png") == "Smash mod UI artwork"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\CSS\ui\layout\chara_select\bg.png") == "Smash mod UI artwork"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Arena\ui\replace\arena\arena_bg.png") == "Smash mod UI artwork"
+                        && ThumbSourceLabelV188.FromLocalPath(@"D:\mods\Other\art\picture.png") == "Smash mod artwork"
+                        && ThumbSourceLabelV188.FromOnlineArtwork("https://gamebanana.com/mods/1") == "GameBanana preview"
+                        && ThumbSourceLabelV188.FromOnlineArtwork("https://github.com/a/b") == "GitHub README image"
+                        && ThumbSourceLabelV188.FromOnlineArtwork("https://gitlab.com/g/p") == "Site preview image";
+
+                    Func<Border, string> viewer118 = delegate(Border b)
+                    {
+                        var d = ImageLightbox.Show(null, "t", "", ModThumbnailsV161.ExtractPreviewImageSourceV17121(b));
+                        OwnerPfpLabelV187.ApplyLightbox(d, b);
+                        string t = d.OwnerPfpCaptionVisibleForTestV187 ? d.OwnerPfpCaptionForTestV187 : "";
+                        try { d.CloseWith("test"); } catch { }
+                        return t;
+                    };
+
+                    // Local preview.* mod: live resolve, then memory and disk cache hits.
+                    string prevMod = Path.Combine(tmp, "mod118_preview");
+                    Directory.CreateDirectory(prevMod);
+                    using (var bprev = new System.Drawing.Bitmap(64, 40))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(bprev)) g.Clear(System.Drawing.Color.FromArgb(0x30, 0xA0, 0x60));
+                        bprev.Save(Path.Combine(prevMod, "preview.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    var liveBox = ModThumbnailsV161.MakeBoxV17130(prevMod, "Preview Mod 118", 104, 104, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    string liveLabel = viewer118(liveBox);
+                    bool liveOk = Convert.ToString(liveBox.Tag).EndsWith(":image") && liveLabel == "Mod preview image";
+                    var memBox = ModThumbnailsV161.MakeBoxV17130(prevMod, "Preview Mod 118", 72, 72, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    bool memOk = Convert.ToString(memBox.ToolTip).Contains("cache") && viewer118(memBox) == "Mod preview image";
+                    ModThumbnailsV161.ClearMemThumbCacheForTestV17130();
+                    var diskBox = ModThumbnailsV161.MakeBoxV17130(prevMod, "Preview Mod 118", 96, 96, "\u2605", "ModMenuThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    bool diskOk = Convert.ToString(diskBox.ToolTip).Contains("cache") && viewer118(diskBox) == "Mod preview image";
+
+                    // Online cache entries with stored source labels (GameBanana / GitHub / site preview / site icon / owner PFP).
+                    var opx = new byte[48 * 48 * 4];
+                    for (int i = 0; i < opx.Length; i += 4) { opx[i] = 200; opx[i + 1] = 120; opx[i + 2] = 40; opx[i + 3] = 255; }
+                    Func<byte, BitmapSource> mk = delegate(byte k)
+                    {
+                        var px = (byte[])opx.Clone(); px[0] = k;
+                        var b = BitmapSource.Create(48, 48, 96, 96, PixelFormats.Bgra32, null, px, 48 * 4);
+                        b.Freeze();
+                        return b;
+                    };
+                    string[] urls = { "https://gamebanana.com/mods/118001", "https://github.com/owner118/repo", "https://gitlab.com/grp118/proj", "https://example.org/tool118", "https://github.com/proferabg/EdiZon-Overlay-118" };
+                    string[] labels = { "GameBanana preview", "GitHub README image", "Site preview image", "Site icon", "Profile picture of proferabg" };
+                    bool onlineDiskOk = true, onlineMemOk = true, tileOnlyPfp = true;
+                    for (int i = 0; i < urls.Length; i++)
+                    {
+                        var ob = mk((byte)(10 + i * 30));
+                        ThumbSourceLabelV188.Set(ob, labels[i]);
+                        if (i == 4) OwnerPfpLabelV187.Mark(ob, true, "proferabg");
+                        ModThumbnailsV161.StoreCachedOnlineThumbV17129(urls[i], ob);
+                        string side = ModThumbnailsV161.ThumbCachePathV17129(ModThumbnailsV161.ThumbKindOnlineV17129, ModThumbnailsV161.OnlineThumbKeyV17129(urls[i])) + ".json";
+                        if (!File.Exists(side) || !File.ReadAllText(side).Contains("\"sourceLabel\":\"" + labels[i] + "\"")) onlineDiskOk = false;
+                        BitmapSource m;
+                        if (!ModThumbnailsV161.TryGetMemOnlineThumbV17130(urls[i], out m) || ThumbSourceLabelV188.Get(m) != labels[i]) onlineMemOk = false;
+                    }
+                    ModThumbnailsV161.ClearMemThumbCacheForTestV17130();   // force disk
+                    for (int i = 0; i < urls.Length; i++)
+                    {
+                        var bx = ModThumbnailsV161.MakeBoxV17130(Path.Combine(tmp, "no_such_118_" + i), "Online 118 " + i, 104, 104, "\u2605", "GalleryThumbV1780", false, true, ModThumbnailsV161.ThumbKindOfflineV17129, urls[i]);
+                        if (viewer118(bx) != labels[i]) onlineDiskOk = false;
+                        OwnerPfpLabelV187.Wrap(bx, false);
+                        var tile = OwnerPfpLabelV187.LabelFor(bx);
+                        bool shown = tile != null && tile.Visibility == Visibility.Visible;
+                        if (shown != (i == 4)) tileOnlyPfp = false;
+                    }
+
+                    // Last-layer fetch reports which layer won (site og:image vs site icon vs owner PFP).
+                    var prevHook118 = AvatarThumbFallbackV186.HttpHookForTest;
+                    byte[] png118;
+                    using (var bb = new System.Drawing.Bitmap(32, 32))
+                    using (var ms = new MemoryStream())
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(bb)) g.Clear(System.Drawing.Color.DarkSlateBlue);
+                        bb.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                        png118 = ms.ToArray();
+                    }
+                    AvatarThumbFallbackV186.HttpHookForTest = delegate(string u)
+                    {
+                        if (u == "https://example.org/art118") return Encoding.UTF8.GetBytes("<html><head><meta property=\"og:image\" content=\"https://example.org/og118.png\"></head></html>");
+                        if (u == "https://example.org/og118.png") return png118;
+                        if (u == "https://example.org/tool118x") return Encoding.UTF8.GetBytes("<html><head><link rel=\"apple-touch-icon\" href=\"/touch118.png\"></head></html>");
+                        if (u == "https://example.org/touch118.png") return png118;
+                        if (u.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) && u.Contains(".png?size=256")) return png118;
+                        return null;
+                    };
+                    bool layerOk;
+                    try
+                    {
+                        bool pf; string ow, ly;
+                        var a1 = AvatarThumbFallbackV186.FetchLastLayerThumbV188("https://example.org/art118", "", "", out pf, out ow, out ly);
+                        bool s1 = a1 != null && ly == "site" && !pf;
+                        var a2 = AvatarThumbFallbackV186.FetchLastLayerThumbV188("https://example.org/tool118x", "", "", out pf, out ow, out ly);
+                        bool s2 = a2 != null && ly == "icon" && !pf;
+                        var a3 = AvatarThumbFallbackV186.FetchLastLayerThumbV188("https://github.com/proferabg/EdiZon-Overlay", "", "", out pf, out ow, out ly);
+                        bool s3 = a3 != null && ly == "owner" && pf && ow == "proferabg";
+                        layerOk = s1 && s2 && s3;
+                    }
+                    finally { AvatarThumbFallbackV186.HttpHookForTest = prevHook118; }
+
+                    // Placeholder in the viewer.
+                    var phBox = ModThumbnailsV161.MakeBoxV17130(Path.Combine(tmp, "no_such_118_ph"), "Placeholder 118", 104, 104, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    bool placeholderOk = Convert.ToString(phBox.Tag).EndsWith(":fallback") && viewer118(phBox) == "Placeholder";
+                    OwnerPfpLabelV187.Wrap(phBox, false);
+                    var phTile = OwnerPfpLabelV187.LabelFor(phBox);
+                    if (phTile != null && phTile.Visibility == Visibility.Visible) tileOnlyPfp = false;
+                    OwnerPfpLabelV187.Wrap(liveBox, true);
+                    var liveTile = OwnerPfpLabelV187.LabelFor(liveBox);
+                    if (liveTile != null && liveTile.Visibility == Visibility.Visible) tileOnlyPfp = false;
+                    bool marker188 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v188";
+
+                    bool ok118 = mapOk && liveOk && memOk && diskOk && onlineDiskOk && onlineMemOk && layerOk && placeholderOk && tileOnlyPfp && marker188;
+                    check("118. viewer shows a short source label for every thumbnail type (live + memory/disk cache), 'Owner PFP' stays the only under-tile label", ok118,
+                        "mapping=" + mapOk + " previewLive=" + liveOk + " previewMemCache=" + memOk + " previewDiskCache=" + diskOk
+                        + " onlineDiskCache=" + onlineDiskOk + " onlineMemCache=" + onlineMemOk + " lastLayerKinds=" + layerOk
+                        + " placeholder=" + placeholderOk + " tileLabelOnlyOwnerPfp=" + tileOnlyPfp + " marker=" + ThumbProminenceScorerV181.ScorerVersionMarkerV181
+                        + " liveLabel=" + liveLabel);
+                }
+                finally
+                {
+                    BntxDecoderV166.CacheDirOverrideForTest = prevCache118;
+                    ImageLightbox.NonModalForTest = prevNonModal118;
+                }
+            }
+            catch (Exception ex) { check("118. viewer source labels", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

@@ -120,6 +120,7 @@ namespace SwitchAutoUpdater
                             path = ModThumbnailsV161.Resolve(job.ModDir, job.ModName, job.PreferStage, null, null);
 
                         BitmapSource bmp = !string.IsNullOrEmpty(path) ? ModThumbnailsV161.LoadNoLock(path) : null;
+                        if (bmp != null) ThumbSourceLabelV188.Set(bmp, ThumbSourceLabelV188.FromLocalPath(path));   // v1.8.8
                         if (bmp != null)
                         {
                             string kind = job.SourceKind == ModThumbnailsV161.ThumbKindUnsourcedV17129

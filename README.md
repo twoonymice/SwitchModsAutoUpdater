@@ -9,6 +9,24 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.8
+
+- **Source label in the preview viewer for every thumbnail:** Clicking any thumbnail now shows a short label under the viewable image in the preview viewer, on the same subtle line under the title that 1.8.7 used for owner profile pictures:
+  - Owner/author PFP fallback (GitHub owner, GameBanana submitter, GitLab group/user): "Profile picture of <owner>" (or "Owner profile picture" if the name is unavailable), unchanged from 1.8.7.
+  - Embedded homebrew icon: "Embedded .nro icon".
+  - Mod `preview.*` image: "Mod preview image".
+  - Fighter character render (`chara_0`, `chara_1`, `chara_3`, `chara_4`, `chara_6` and other fighter UI renders): "Smash mod character render".
+  - Stage preview (`stage_2`, `stage_0`, `stage_1`, `stage_3`, stage UI pictures): "Smash mod stage preview".
+  - Other `ui/replace`, `ui/replace_patch` and `ui/layout` artwork (results screens, CSS, banners, arena backgrounds): "Smash mod UI artwork".
+  - Any other local mod image: "Smash mod artwork".
+  - GameBanana preview or media screenshot: "GameBanana preview".
+  - GitHub README image: "GitHub README image".
+  - `og:image` / `twitter:image` on GitLab, Codeberg or other sites: "Site preview image".
+  - Site `apple-touch-icon` fallback: "Site icon".
+  - Placeholder opened in the viewer: "Placeholder".
+- **Gallery tiles unchanged:** "Owner PFP" under the gallery thumbnail tile still appears only for owner-PFP fallbacks, exactly as in 1.8.7.
+- **Cached loads keep their label:** The viewer source label is remembered with the image in the in-memory thumbnail cache and saved in the persistent thumbnail cache metadata (`sourceLabel`). Local cached thumbnails can also derive it from the recorded source file. The thumbnail cache marker is now `v188`, so thumbnails cached by earlier versions refresh once and pick up their exact viewer label.
+
 ## What's new in v1.8.7
 
 - **"Owner PFP" label under avatar thumbnails:** When a thumbnail comes from the 1.8.6 owner/author avatar fallback (GitHub owner, GameBanana submitter, or GitLab group/user), a small, subtle "Owner PFP" caption now appears directly under the thumbnail in the regular gallery, the compact gallery, and the Mod Menu header. It stays hidden for local `.nro` icons, mod `preview.*` / `ui/` artwork, GameBanana previews, GitHub README screenshots, site icons, and placeholders, and it is collapsed for those cards so their layout does not change. The caption also updates when an online thumbnail arrives asynchronously.

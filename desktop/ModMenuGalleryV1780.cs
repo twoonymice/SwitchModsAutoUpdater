@@ -350,7 +350,7 @@ namespace SwitchAutoUpdater
             if (ModThumbnailsV161.TryGetCachedOnlineThumbV17129(url, out onlinePath29))
             {
                 var onlineBmp29 = ModThumbnailsV161.LoadNoLock(onlinePath29);
-                if (onlineBmp29 != null) OwnerPfpLabelV187.RestoreFromSidecar(onlinePath29, onlineBmp29);   // v1.8.7
+                if (onlineBmp29 != null) { OwnerPfpLabelV187.RestoreFromSidecar(onlinePath29, onlineBmp29); ThumbSourceLabelV188.RestoreFromSidecar(onlinePath29, onlineBmp29, ModThumbnailsV161.ThumbKindOnlineV17129); }   // v1.8.7/v1.8.8
                 if (onlineBmp29 != null)
                 {
                     lock (RemoteThumbGateV1784) RemoteThumbCacheV1784[url] = onlineBmp29;
@@ -392,11 +392,15 @@ namespace SwitchAutoUpdater
             {
                 BitmapSource bmp = null;
                 EssentialsLiveDetailsV171 d = null;   // v1.8.6
+                bool artwork188 = false;   // v1.8.8
                 try
                 {
                     d = EssentialsDetailsFetcherV171.Fetch(srcUrl);   // same fetch/cache as details gallery
                     if (d != null && d.PreviewBytes != null && d.PreviewBytes.Length > 0)
+                    {
                         bmp = GbThumbnails.Decode(d.PreviewBytes);
+                        artwork188 = bmp != null;
+                    }
                     if (bmp == null && d != null && d.ImageUrls != null)
                     {
                         foreach (var imgUrl in d.ImageUrls)
@@ -413,19 +417,28 @@ namespace SwitchAutoUpdater
                                 bmp = GbThumbnails.Decode(bytes);
                             }
                             catch { bmp = null; }
-                            if (bmp != null) break;
+                            if (bmp != null) { artwork188 = true; break; }
                         }
                     }
                 }
                 catch { bmp = null; }
                 bool isOwnerPfp187 = false; string ownerName187 = "";   // v1.8.7
+                string layer188 = "";   // v1.8.8
                 if (bmp == null)
                 {
                     // v1.8.6 (Eric): final online layer before the placeholder -- generic host og:image
                     // (artwork) first, then the owner/author avatar (GitHub owner avatar, GameBanana
                     // submitter avatar, GitLab avatar / generic apple-touch-icon).
-                    try { bmp = AvatarThumbFallbackV186.FetchLastLayerThumbV187(srcUrl, d != null ? d.AvatarUrl : "", d != null ? d.Author : "", out isOwnerPfp187, out ownerName187); } catch { bmp = null; }
+                    try { bmp = AvatarThumbFallbackV186.FetchLastLayerThumbV188(srcUrl, d != null ? d.AvatarUrl : "", d != null ? d.Author : "", out isOwnerPfp187, out ownerName187, out layer188); } catch { bmp = null; }
                     if (bmp != null) OwnerPfpLabelV187.Mark(bmp, isOwnerPfp187, ownerName187);   // v1.8.7 provenance
+                }
+                if (bmp != null)
+                {
+                    // v1.8.8: viewer source label for the online thumbnail.
+                    if (artwork188) ThumbSourceLabelV188.Set(bmp, ThumbSourceLabelV188.FromOnlineArtwork(srcUrl));
+                    else if (isOwnerPfp187) ThumbSourceLabelV188.Set(bmp, OwnerPfpLabelV187.ProfileCaption(ownerName187));
+                    else if (layer188 == "site") ThumbSourceLabelV188.Set(bmp, ThumbSourceLabelV188.SitePreviewImage);
+                    else if (layer188 == "icon") ThumbSourceLabelV188.Set(bmp, ThumbSourceLabelV188.SiteIcon);
                 }
                 List<Border> targets;
                 if (bmp != null)

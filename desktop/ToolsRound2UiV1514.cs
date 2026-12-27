@@ -1118,7 +1118,8 @@ namespace SwitchAutoUpdater
                         + "\",\"sourceMtimeUtcTicks\":\"" + mt
                         + "\",\"sourceUrl\":\"" + JsonEscV17129(sourceUrl)
                         + "\",\"scorerVer\":\"" + ThumbProminenceScorerV181.ScorerVersionMarkerV181 + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\""
-                        + OwnerPfpLabelV187.SidecarFragment(bmp) + "}";   // v1.8.7 owner PFP provenance
+                        + OwnerPfpLabelV187.SidecarFragment(bmp)   // v1.8.7 owner PFP provenance
+                        + ThumbSourceLabelV188.SidecarFragment(bmp, kind, sourcePath, sourceUrl) + "}";   // v1.8.8 viewer source label
                     // v1.7.131: sidecar BEFORE the png lands, so a
                     // cache hit always has its kind/fingerprint --
                     // previously the png appeared first and a reader
@@ -1736,6 +1737,7 @@ namespace SwitchAutoUpdater
                 BitmapSource ownBmp185 = ownIcon185.Length > 0 ? LoadNoLock(ownIcon185) : null;
                 if (ownBmp185 != null)
                 {
+                    ThumbSourceLabelV188.Set(ownBmp185, ThumbSourceLabelV188.EmbeddedNroIcon);   // v1.8.8
                     RememberThumbV17130(modDir, modName, ThumbKindOfflineV17129, ownBmp185);
                     var ng185 = new Grid();
                     var nimg185 = new Image { Source = ownBmp185, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -1802,7 +1804,7 @@ namespace SwitchAutoUpdater
                 && TryGetCachedThumbV17129(modDir, modName, sourceKind, out path, out cachedKind29))
             {
                 BitmapSource cachedBmp29 = LoadNoLock(path);
-                if (cachedBmp29 != null) OwnerPfpLabelV187.RestoreFromSidecar(path, cachedBmp29);   // v1.8.7
+                if (cachedBmp29 != null) { OwnerPfpLabelV187.RestoreFromSidecar(path, cachedBmp29); ThumbSourceLabelV188.RestoreFromSidecar(path, cachedBmp29, cachedKind29); }   // v1.8.7/v1.8.8
                 if (cachedBmp29 != null)
                 {
                     RememberThumbV17130(modDir, modName, cachedKind29, cachedBmp29);   // v1.7.130
@@ -1835,7 +1837,7 @@ namespace SwitchAutoUpdater
                 if (!onlineHit30 && TryGetCachedOnlineThumbV17129(sourceUrl, out onlinePath30))
                 {
                     onlineBmp30 = LoadNoLock(onlinePath30);
-                    if (onlineBmp30 != null) OwnerPfpLabelV187.RestoreFromSidecar(onlinePath30, onlineBmp30);   // v1.8.7
+                    if (onlineBmp30 != null) { OwnerPfpLabelV187.RestoreFromSidecar(onlinePath30, onlineBmp30); ThumbSourceLabelV188.RestoreFromSidecar(onlinePath30, onlineBmp30, ThumbKindOnlineV17129); }   // v1.8.7/v1.8.8
                     onlineHit30 = onlineBmp30 != null;
                     if (onlineHit30) RememberOnlineThumbV17130(sourceUrl, onlineBmp30);
                 }
@@ -1870,6 +1872,7 @@ namespace SwitchAutoUpdater
             if (path.Length == 0)
                 path = Resolve(modDir, modName, preferStage, hintName, hintSlot);
             BitmapSource bmp = path.Length > 0 ? LoadNoLock(path) : null;
+            if (bmp != null) ThumbSourceLabelV188.Set(bmp, ThumbSourceLabelV188.FromLocalPath(path));   // v1.8.8
             // v1.7.129: finished thumbnail -> persistent cache, marked
             // offline (sourced) or unsourced, for future sessions.
             if (bmp != null && string.IsNullOrEmpty(hintName))
