@@ -87,8 +87,6 @@ namespace SwitchAutoUpdater
             t.IsBackground = true;
             t.Start();
         }
-    }
-
 
         // v1.8.2: track every open app-update popup so the 30-minute idle
         // check (and startup / auto-update fallbacks) never stack windows.
@@ -221,6 +219,7 @@ namespace SwitchAutoUpdater
             }
             finally { showingUpdatePopupV182 = false; }
         }
+    }
 
     public class AppUpdateAvailableDialogV1757 : Window
     {
