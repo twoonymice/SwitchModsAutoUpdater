@@ -1561,7 +1561,7 @@ namespace SwitchAutoUpdater
                     Directory.CreateDirectory(Path.Combine(modA, "ui", "replace_patch", "stage", "stage_2"));
                     File.WriteAllBytes(Path.Combine(modA, "ui", "replace_patch", "stage", "stage_2", "stage_2_battlefield.nutexb"), nut128);
 
-                    // Stage Mod B: NO ui/ folder at all -- only stage/<name>/normal/model/ with _nor (skip) + _col (pick)
+                    // Stage Mod B: NO ui/ folder at all -- only stage/<name>/normal/model/ textures -> v1.8.3 placeholder (raw model textures rejected)
                     string modB = Path.Combine(tmp, "stage_model_only_mod");
                     string mdlDir = Path.Combine(modB, "stage", "battlefield", "normal", "model", "st_sky");
                     Directory.CreateDirectory(mdlDir);
@@ -1576,9 +1576,9 @@ namespace SwitchAutoUpdater
 
                     bool ok96 = Convert.ToString(boxAReg.Tag).EndsWith(":image")
                         && Convert.ToString(boxACmp.Tag).EndsWith(":image")
-                        && Convert.ToString(boxBReg.Tag).EndsWith(":image")
-                        && Convert.ToString(boxBCmp.Tag).EndsWith(":image");
-                    check("96. stage thumbnail discovery (replace_patch + model diffuse) in regular & compact", ok96,
+                        && Convert.ToString(boxBReg.Tag).EndsWith(":fallback")
+                        && Convert.ToString(boxBCmp.Tag).EndsWith(":fallback");   // v1.8.3: model-only stage -> placeholder, not raw texture
+                    check("96. stage thumbnail discovery (replace_patch image; model-only stage falls back to placeholder) in regular & compact", ok96,
                         "A_reg=" + boxAReg.Tag + " A_cmp=" + boxACmp.Tag + " B_reg=" + boxBReg.Tag + " B_cmp=" + boxBCmp.Tag);
                 }
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache96; }
