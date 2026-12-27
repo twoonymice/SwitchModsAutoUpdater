@@ -974,6 +974,11 @@ namespace SwitchAutoUpdater
                         return false;
                     return true;
                 }
+                // v1.8.1: re-score pre-v181 unsourced/offline thumbnails when the mod folder is present,
+                // while preserving online GameBanana thumbnails untouched.
+                if (!string.IsNullOrEmpty(modDir) && Directory.Exists(modDir)
+                    && SidecarFieldV17129(json, "scorerVer") != ThumbProminenceScorerV181.ScorerVersionMarkerV181)
+                    return false;
                 string src = SidecarFieldV17129(json, "sourcePath");
                 if (src.Length == 0) return true;
                 if (File.Exists(src))
@@ -1113,7 +1118,7 @@ namespace SwitchAutoUpdater
                         + "\",\"sourceLength\":\"" + len
                         + "\",\"sourceMtimeUtcTicks\":\"" + mt
                         + "\",\"sourceUrl\":\"" + JsonEscV17129(sourceUrl)
-                        + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\"}";
+                        + "\",\"scorerVer\":\"" + ThumbProminenceScorerV181.ScorerVersionMarkerV181 + "\",\"storedUtcTicks\":\"" + DateTime.UtcNow.Ticks + "\"}";
                     // v1.7.131: sidecar BEFORE the png lands, so a
                     // cache hit always has its kind/fingerprint --
                     // previously the png appeared first and a reader
@@ -1194,48 +1199,10 @@ namespace SwitchAutoUpdater
             {
                 if (!string.IsNullOrEmpty(modDir) && Directory.Exists(modDir))
                 {
-                    string info = Path.Combine(modDir, "info.toml");
-                    if (File.Exists(info))
-                    {
-                        var m = Regex.Match(File.ReadAllText(info), @"(?m)^\s*preview\s*=\s*[\u0022\u0027]([^\u0022\u0027]+)[\u0022\u0027]");
-                        if (m.Success)
-                        {
-                        string rel = m.Groups[1].Value.Replace('/', '\\');
-                            string p = Path.Combine(modDir, rel);
-                            if (File.Exists(p) && IsImageExt(p) && CanDecodeImage(p)) return p;
-                        }
-                    }
-                    foreach (var n in new[] { "preview.png", "preview.jpg", "preview.jpeg", "preview.bmp", "thumbnail.png", "thumbnail.jpg", "thumbnail.jpeg", "icon.png", "thumb.png", "thumb.jpg", "preview.webp", "thumb.webp" })
-                    {
-                        string p = Path.Combine(modDir, n);
-                        if (File.Exists(p) && CanDecodeImage(p)) return p;
-                    }
-                    var imgs = Directory.GetFiles(modDir).Where(IsImageExt)
-                        .Where(f => !Path.GetFileName(f).Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-                    foreach (var f in imgs) if (CanDecodeImage(f)) return f;
-
-                    // v1.7.136: banner/cover/preview subfolder images
-                    string extraImg = ExpandedThumbDiscoveryV17136.ResolveExtraPreviewImage(modDir, IsImageExt, CanDecodeImage);
-                    if (extraImg.Length > 0) return extraImg;
-
-                    // Local Smash Ultimate .bntx/.nutexb render extraction (cached as PNG in thumb_cache)
-                    string bntxPng = BntxDecoderV166.ResolveLocalBntxAsPng(modDir, preferStage, hintName, hintSlot);
-                    if (bntxPng.Length > 0) return bntxPng;
-                    // v1.7.122/v1.7.136: non-fighter/non-stage artwork under ui/ (.bntx, .nutexb, raster)
-                    if (string.IsNullOrEmpty(hintName))
-                    {
-                        string uiPng = ResolveUiImageV17122(modDir, modName,
-                            ReplacementCategoryCachedV17122(modDir, modName));
-                        if (uiPng.Length > 0) return uiPng;
-                    }
-                    // v1.7.136: stage model diffuse texture fallback (stage/<name>/.../*.nutexb or *.bntx)
-                    if (string.IsNullOrEmpty(hintName) || preferStage)
-                    {
-                        string stageTexPng = ExpandedThumbDiscoveryV17136.ResolveStageModelTexAsPng(modDir, 512);
-                        if (stageTexPng.Length > 0) return stageTexPng;
-                    }
-                    // v1.7.136: Switch homebrew .nro embedded ASET icon extraction
+                    // v1.8.1: unified contextual prominence scoring (Tier 1 preview -> Tier 2 official UI -> Tier 3 stage diffuse, with hard rejections + quality floor).
+                    string scored = ThumbProminenceScorerV181.ResolveBestThumb(modDir, modName, preferStage, hintName, hintSlot, CanDecodeImage);
+                    if (scored.Length > 0) return scored;
+                    // Switch homebrew .nro embedded ASET icon extraction
                     if (string.IsNullOrEmpty(hintName))
                     {
                         string nroPng = NroIconExtractorV17136.ResolveLocalNroIconAsPng(modDir, 256);
@@ -1549,79 +1516,7 @@ namespace SwitchAutoUpdater
 
         static string ResolveUiImageUncachedV17122(string modDir, string category)
         {
-            string full = Path.GetFullPath(modDir).TrimEnd('\\', '/');
-            var keywords = UiKeywordsV17122(category);
-            bool iconCategory = category == "Roster Icons" || category == "Spirits"
-                || category == "Items" || category == "Mii";
-            var scored = new List<KeyValuePair<double, string>>();
-            var stack = new Stack<string>(); stack.Push(full);
-            int scanned = 0;
-            while (stack.Count > 0 && scanned < 8000)
-            {
-                string dir = stack.Pop();
-                string[] files; string[] dirs;
-                try { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); }
-                catch { continue; }
-                foreach (string d in dirs.OrderBy(d => Path.GetFileName(d).Equals("ui",StringComparison.OrdinalIgnoreCase)||d.Replace('\\','/').ToLowerInvariant().Contains("/ui/")?1:0)) stack.Push(d); // ui last pushed = popped first
-                foreach (string f in files)
-                {
-                    if (++scanned > 8000) break;
-                    string ext = (Path.GetExtension(f) ?? "").ToLowerInvariant();
-                    bool isTex = ext == ".bntx" || ext == ".nutexb";
-                    if (!isTex && !IsImageExt(f)) continue;
-                    string rel = f.Substring(full.Length).TrimStart('\\', '/')
-                        .Replace('\\', '/').ToLowerInvariant();
-                    var seg = rel.Split('/');
-                    if (Array.IndexOf(seg, "ui") < 0) continue;   // artwork lives under ui/
-                    string relSlash = "/" + rel;
-                    if (relSlash.Contains("/ui/message/") || relSlash.Contains("/font/")) continue;
-                    int w, h;
-                    bool dims = isTex
-                        ? ExpandedThumbDiscoveryV17136.TryGetAnyTextureDimensions(f, out w, out h)
-                        : TryRasterDimensionsV17122(f, out w, out h);
-                    if (!dims) continue;
-                    int maxDim = Math.Max(w, h);
-                    // Backgrounds/wallpapers are big; require real artwork
-                    // size so tiny UI glyphs never become the thumbnail.
-                    if (maxDim < (iconCategory ? 64 : 128)) continue;
-                    double score = Math.Log10((double)w * h) * 12.0;
-                    string file = Path.GetFileName(rel);
-                    foreach (string kw in keywords)
-                    {
-                        if (file.Contains(kw)) score += 45;
-                        else if (relSlash.Contains("/" + kw + "/") || rel.Contains(kw + "_")) score += 25;
-                    }
-                    if (file.Contains("bg") || file.Contains("background") || file.Contains("wallpaper") || file.Contains("banner")) score += 30;
-                    // Incidental fighter/stage icons lose to the real art,
-                    // unless that is exactly the category being shown.
-                    if (Regex.IsMatch(rel, @"chara_\d+_") && category != "Roster Icons"
-                        && category != "Character Select") score -= 70;
-                    if (Regex.IsMatch(file, @"^stage_\d+_") && category != "Stage Select" && category != "Stage" && category != "Result Screen") score -= 70;
-                    // Real SSBU stage UI: ui/replace[_patch]/stage/stage_N/stage_N_<stage>.bntx|.nutexb, stage_2 is the big picture.
-                    if (relSlash.Contains("/ui/replace/stage/stage_2/") || relSlash.Contains("/ui/replace_patch/stage/stage_2/")) score += 120;
-                    else if (relSlash.Contains("/ui/replace/stage/stage_3/") || relSlash.Contains("/ui/replace_patch/stage/stage_3/")) score += 95;
-                    else if (relSlash.Contains("/ui/replace/stage/stage_1/") || relSlash.Contains("/ui/replace_patch/stage/stage_1/")) score += 80;
-                    else if (relSlash.Contains("/ui/replace/stage/") || relSlash.Contains("/ui/replace_patch/stage/")) score += 40;
-                    if (relSlash.Contains("/ui/layout/")) score += 15;
-                    if (relSlash.Contains("/result/") || file.Contains("result")) score += category=="Result Screen"?120:20;
-                    if (relSlash.Contains("/arena/") || file.Contains("arena")) score += category=="Arena Background"?120:20;
-                    if (file.Contains("icon") && !iconCategory) score -= 25;
-                    scored.Add(new KeyValuePair<double, string>(score, f));
-                }
-            }
-            foreach (var cand in scored.OrderByDescending(c => c.Key).Take(8))
-            {
-                string f = cand.Value;
-                if (ExpandedThumbDiscoveryV17136.IsTextureExt(f))
-                {
-                    // 512px decode: gallery thumb is small, but the picture
-                    // viewer shows this same image -- keep it higher-res.
-                    string png = ExpandedThumbDiscoveryV17136.DecodeAnyTextureToCachedPng(f, 512);
-                    if (png.Length > 0 && LoadNoLock(png) != null) return png;
-                }
-                else if (CanDecodeImage(f) && LoadNoLock(f) != null) return f;
-            }
-            return "";
+            return ThumbProminenceScorerV181.ResolveBestThumb(modDir, "", false, null, null, CanDecodeImage);
         }
 
         // v1.7.109 (Eric): no-source, non-fighter Smash mods show the main

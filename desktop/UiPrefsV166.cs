@@ -129,9 +129,28 @@ namespace SwitchAutoUpdater
         // v1.6.9: last fighter selected in the Fighter Slots (c00-c07+) dropdown; empty = none saved (first fighter).
         public static string LastFighterSlotsFighterV169 { get { return ReadString("last_fighter_slots_fighter", ""); } set { WriteString("last_fighter_slots_fighter", value ?? ""); } }
 
+        static readonly object prefGateV181 = new object();
+        static string cachedPathV181 = null;
+        static string cachedRawV181 = null;
+
         static string ReadRaw()
         {
-            try { return File.Exists(Path_()) ? File.ReadAllText(Path_(), Encoding.UTF8) : "{}"; }
+            try
+            {
+                string p = Path_();
+                lock (prefGateV181)
+                {
+                    if (OverridePathForTest == null && cachedPathV181 == p && cachedRawV181 != null)
+                        return cachedRawV181;
+                }
+                string raw = File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : "{}";
+                lock (prefGateV181)
+                {
+                    cachedPathV181 = p;
+                    cachedRawV181 = raw;
+                }
+                return raw;
+            }
             catch { return "{}"; }
         }
 
@@ -176,27 +195,48 @@ namespace SwitchAutoUpdater
                 string p = Path_();
                 string dir = Path.GetDirectoryName(p);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string raw = File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : "{}";
-                if (string.IsNullOrWhiteSpace(raw) || !raw.TrimStart().StartsWith("{")) raw = "{}";
-                var rx = new Regex("\"" + Regex.Escape(key) + "\"\\s*:\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|true|false|-?\\d+(?:\\.\\d+)?)", RegexOptions.IgnoreCase);
-                string pair = "\"" + key + "\": " + jsonValue;
                 string updated;
-                if (rx.IsMatch(raw))
+                lock (prefGateV181)
                 {
-                    updated = rx.Replace(raw, pair, 1);
+                    string raw = (OverridePathForTest == null && cachedPathV181 == p && cachedRawV181 != null)
+                        ? cachedRawV181
+                        : (File.Exists(p) ? File.ReadAllText(p, Encoding.UTF8) : "{}");
+                    if (string.IsNullOrWhiteSpace(raw) || !raw.TrimStart().StartsWith("{")) raw = "{}";
+                    var rx = new Regex("\"" + Regex.Escape(key) + "\"\\s*:\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|true|false|-?\\d+(?:\\.\\d+)?)", RegexOptions.IgnoreCase);
+                    string pair = "\"" + key + "\": " + jsonValue;
+                    if (rx.IsMatch(raw))
+                    {
+                        updated = rx.Replace(raw, pair, 1);
+                    }
+                    else
+                    {
+                        int close = raw.LastIndexOf('}');
+                        if (close < 0) updated = "{\n  " + pair + "\n}\n";
+                        else
+                        {
+                            string before = raw.Substring(0, close).TrimEnd();
+                            bool empty = before.EndsWith("{");
+                            updated = before + (empty ? "\n  " : ",\n  ") + pair + "\n}\n";
+                        }
+                    }
+                    cachedPathV181 = p;
+                    cachedRawV181 = updated;
+                }
+                if (OverridePathForTest != null)
+                {
+                    File.WriteAllText(p, updated, new UTF8Encoding(false));
                 }
                 else
                 {
-                    int close = raw.LastIndexOf('}');
-                    if (close < 0) updated = "{\n  " + pair + "\n}\n";
-                    else
+                    string pCopy = p, uCopy = updated;
+                    System.Threading.Tasks.Task.Factory.StartNew(() =>
                     {
-                        string before = raw.Substring(0, close).TrimEnd();
-                        bool empty = before.EndsWith("{");
-                        updated = before + (empty ? "\n  " : ",\n  ") + pair + "\n}\n";
-                    }
+                        lock (prefGateV181)
+                        {
+                            try { File.WriteAllText(pCopy, uCopy, new UTF8Encoding(false)); } catch { }
+                        }
+                    });
                 }
-                File.WriteAllText(p, updated, new UTF8Encoding(false));
             }
             catch { }
         }

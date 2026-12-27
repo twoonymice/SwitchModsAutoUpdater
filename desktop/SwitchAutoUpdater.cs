@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -236,8 +236,8 @@ namespace SwitchAutoUpdater
                 || args[0].StartsWith("--test-v17", StringComparison.Ordinal)
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
-                // v1.8.0: route current & workflow self-test flags to the lean SelfTestV180 suite.
-                return SelfTestV180.Run(Path.GetFullPath(args[1]));
+                // v1.8.1: route current & workflow self-test flags to the lean SelfTestV181 suite.
+                return SelfTestV181.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -633,7 +633,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.8.0";
+        public const string AppVersion = "1.8.1";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -4455,6 +4455,16 @@ namespace SwitchAutoUpdater
             ShowModelessV1736(dlg);
         }
 
+        public string SectionFilterForTestV181 { get { return sectionFilter; } }
+        public void ClickFilterPillForTestV181(string f) { SelectFilterPillV181(f); }
+        internal void SelectFilterPillV181(string f)
+        {
+            if (string.IsNullOrEmpty(f)) f = "All";
+            sectionFilter = (f != "All" && sectionFilter == f) ? "All" : f;
+            BuildFilterPills();
+            RefreshGridView();
+        }
+
         void BuildFilterPills()
         {
             filterBar.Children.Clear();
@@ -4474,7 +4484,7 @@ namespace SwitchAutoUpdater
                 if (f == SectionMap.Cosmetic) pill.ToolTip = "ARCropolis mods in /ultimate/mods/: fighter skins, models, textures, UI / portraits and effects.";   // v1.4.14
                 else if (f == SectionMap.Moveset) pill.ToolTip = "ARCropolis mods in /ultimate/mods/: movesets, gameplay mods, overhauls, balance / physics changes.";
                 else if (f == SectionMap.StagesAudio) pill.ToolTip = "ARCropolis mods in /ultimate/mods/: stages, music, sound, voice and audio packs.";
-                pill.MouseLeftButtonUp += (s, e) => { sectionFilter = f; BuildFilterPills(); RefreshGridView(); };
+                pill.MouseLeftButtonUp += (s, e) => SelectFilterPillV181(f);
                 filterBar.Children.Add(pill);
                 filterPills.Add(pill);
             }

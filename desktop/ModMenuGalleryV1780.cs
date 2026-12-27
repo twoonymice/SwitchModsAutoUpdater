@@ -716,6 +716,7 @@ namespace SwitchAutoUpdater
             public bool IsHeader;
             public int Count;                 // header: rows in section
             public bool Collapsed;            // header: category collapsed (shared with details list)
+            public string HeaderSig = "";     // v1.8.1: category header action buttons state
             public Border Element;            // card / header host, null while pending
             public Border Thumb;
             public string Url = "";
@@ -957,17 +958,29 @@ namespace SwitchAutoUpdater
         // switching views or pages is an O(1) Visibility toggle with preserved scroll offsets.
         readonly ScrollViewer[] galleryScrollSlotsV180 = new ScrollViewer[4];
         readonly WrapPanel[] galleryPanelSlotsV180 = new WrapPanel[4];
+        readonly bool[] gallerySlotBuiltV181 = new bool[4];
+        readonly string[] gallerySlotFingerprintV181 = new string[4];
+        readonly List<GalleryEntryV17100>[] gallerySlotEntriesV181 = new List<GalleryEntryV17100>[] {
+            new List<GalleryEntryV17100>(), new List<GalleryEntryV17100>(),
+            new List<GalleryEntryV17100>(), new List<GalleryEntryV17100>()
+        };
         int activeGallerySlotV180 = -1;
         public int GallerySlotCountForTestV180 { get { return galleryScrollSlotsV180.Length; } }
         public int ActiveGallerySlotForTestV180 { get { return activeGallerySlotV180; } }
         public ScrollViewer GetGallerySlotScrollForTestV180(int slot) { return (slot >= 0 && slot < 4) ? galleryScrollSlotsV180[slot] : null; }
         public WrapPanel GetGallerySlotPanelForTestV180(int slot) { return (slot >= 0 && slot < 4) ? galleryPanelSlotsV180[slot] : null; }
+        public int GalleryFastPathHitsForTestV181;
+        public int GalleryFullReconcilesForTestV181;
 
         int ComputeGallerySlotV180()
         {
             return (activePage == AppPage.Smash ? 2 : 0) + (compactMode ? 1 : 0);
         }
 
+        // v1.8.1: already-built inactive slots stay Visibility.Hidden (with IsHitTestVisible=false,
+        // Focusable=false, ZIndex=0) so WPF preserves their measured/arranged layout in the visual tree
+        // and switching back does ZERO Measure/Arrange (~1ms GPU compositing flip). Unbuilt slots stay
+        // Collapsed until first populated so startup stays fast.
         internal void SwitchActiveGallerySlotV180()
         {
             if (galleryScrollSlotsV180[0] == null) return;
@@ -976,11 +989,75 @@ namespace SwitchAutoUpdater
             activeGallerySlotV180 = slot;
             for (int i = 0; i < 4; i++)
             {
-                if (galleryScrollSlotsV180[i] != null)
-                    galleryScrollSlotsV180[i].Visibility = (i == slot) ? Visibility.Visible : Visibility.Collapsed;
+                var sv = galleryScrollSlotsV180[i];
+                if (sv == null) continue;
+                if (i == slot)
+                {
+                    sv.Visibility = Visibility.Visible;
+                    sv.IsHitTestVisible = true;
+                    sv.Focusable = true;
+                    Panel.SetZIndex(sv, 1);
+                }
+                else
+                {
+                    sv.Visibility = gallerySlotBuiltV181[i] ? Visibility.Hidden : Visibility.Collapsed;
+                    sv.IsHitTestVisible = false;
+                    sv.Focusable = false;
+                    Panel.SetZIndex(sv, 0);
+                }
             }
             galleryHostV1780 = galleryScrollSlotsV180[slot];
             galleryPanelV1780 = galleryPanelSlotsV180[slot];
+        }
+
+        string ComputeGallerySlotFingerprintV181(List<ComponentRow> rows)
+        {
+            var sb = new System.Text.StringBuilder(160);
+            sb.Append(activePage == AppPage.Smash ? "S" : "W").Append('|')
+              .Append(compactMode ? "C" : "R").Append('|')
+              .Append(sectionFilter ?? "").Append('|')
+              .Append(searchQuery ?? "").Append('|')
+              .Append(statusFilter ?? "").Append('|')
+              .Append(sortKey.HasValue ? sortKey.Value.ToString() : "").Append('|')
+              .Append(sortFlipped ? "1" : "0").Append('|')
+              .Append(rows.Count).Append('|');
+            if (collapsedCategoriesV1420.Count > 0)
+            {
+                var cols = collapsedCategoriesV1420.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+                for (int ci = 0; ci < cols.Count; ci++) sb.Append(cols[ci]).Append(',');
+            }
+            sb.Append('|');
+            int h = 17;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                unchecked
+                {
+                    h = h * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(r);
+                    h = h * 31 + (r.Status != null ? r.Status.GetHashCode() : 0);
+                    h = h * 31 + (r.Section != null ? r.Section.GetHashCode() : 0);
+                    h = h * 31 + (r.ShowDisableToggle ? 1 : 0);
+                    h = h * 31 + (DisableToggle.IsDisabledRow(r) ? 2 : 0);
+                    h = h * 31 + (r.ShowLinkSource ? 4 : 0);
+                }
+            }
+            sb.Append(h);
+            return sb.ToString();
+        }
+
+        void MarkGallerySlotWarmIfCompleteV181(int slot, string fp)
+        {
+            if (slot < 0 || slot >= 4) return;
+            if (galleryPanelV1780 == null || galleryEntriesV17100.Count == 0) return;
+            for (int i = 0; i < galleryEntriesV17100.Count; i++)
+            {
+                var e = galleryEntriesV17100[i];
+                if (!e.Built) return;
+            }
+            gallerySlotBuiltV181[slot] = true;
+            if (!string.IsNullOrEmpty(fp)) gallerySlotFingerprintV181[slot] = fp;
+            gallerySlotEntriesV181[slot].Clear();
+            gallerySlotEntriesV181[slot].AddRange(galleryEntriesV17100);
         }
 
         internal UIElement BuildGalleryHostV1780()
@@ -995,7 +1072,7 @@ namespace SwitchAutoUpdater
                     Tag = "GalleryHostV1780",
                     Visibility = Visibility.Collapsed
                 };
-                sv.ScrollChanged += (s, e) => ProcessVisibleThumbsV1793();
+                sv.ScrollChanged += (s, e) => ScheduleVisibleThumbsV1793();
                 sv.SizeChanged += (s, e) => ScheduleVisibleThumbsV1793();
                 galleryPanelSlotsV180[i] = wp;
                 galleryScrollSlotsV180[i] = sv;
@@ -1124,6 +1201,44 @@ namespace SwitchAutoUpdater
                 galleryPanelV1780.Children.Add(emptyTxtV1787);
                 return;
             }
+            // v1.8.1: Slot Fingerprint Fast-Path -- if this cached slot is already built
+            // and matches the exact rows/filter/sort/collapse fingerprint, skip Reconcile
+            // and card iteration completely (O(1) visibility flip).
+            int curSlotV181 = activeGallerySlotV180;
+            string slotFpV181 = ComputeGallerySlotFingerprintV181(rows);
+            if (curSlotV181 >= 0 && curSlotV181 < 4
+                && gallerySlotBuiltV181[curSlotV181]
+                && gallerySlotFingerprintV181[curSlotV181] == slotFpV181
+                && galleryPanelV1780.Children.Count > 0
+                && gallerySlotEntriesV181[curSlotV181].Count > 0)
+            {
+                var cachedSlotEntries = gallerySlotEntriesV181[curSlotV181];
+                bool allIntact = true;
+                for (int ci = 0; ci < cachedSlotEntries.Count; ci++)
+                {
+                    if (!cachedSlotEntries[ci].Built) { allIntact = false; break; }
+                }
+                if (allIntact)
+                {
+                    if (galleryEntriesV17100.Count > 0)
+                    {
+                        foreach (var oldE in galleryEntriesV17100) galleryEntryCacheV17100[oldE.Key] = oldE;
+                    }
+                    galleryEntriesV17100.Clear();
+                    galleryEntriesV17100.AddRange(cachedSlotEntries);
+                    galleryShownKeysV17134.Clear();
+                    for (int ci = 0; ci < cachedSlotEntries.Count; ci++)
+                        galleryShownKeysV17134.Add(cachedSlotEntries[ci].Key);
+                    GalleryFastPathHitsForTestV181++;
+                    UpdateGalleryProgressV17134();
+                    ScheduleVisibleThumbsV1793();
+                    ScheduleViewPreloadDeferredV17134();
+                    return;
+                }
+            }
+            GalleryFullReconcilesForTestV181++;
+            if (curSlotV181 >= 0 && curSlotV181 < 4) gallerySlotFingerprintV181[curSlotV181] = slotFpV181;
+
             // Desired sequence: section header (on section change) + cards.
             var desired = new List<GalleryEntryV17100>();
             var keyCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1143,7 +1258,7 @@ namespace SwitchAutoUpdater
                     string hk = "\u00a7" + (lastSection ?? "");
                     int hc; keyCounts.TryGetValue(hk, out hc); keyCounts[hk] = hc + 1;
                     int sectionCount; sectionCountsV17134.TryGetValue(lastSection ?? "", out sectionCount);
-                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + (compactMode ? "compact\u001f" : "full\u001f") + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount, Collapsed = IsCategoryCollapsedV1420(lastSection) });
+                    desired.Add(new GalleryEntryV17100 { Key = GalleryPagePrefixV17110() + (compactMode ? "compact\u001f" : "full\u001f") + hk + "#" + hc, Section = lastSection, IsHeader = true, Count = sectionCount, Collapsed = IsCategoryCollapsedV1420(lastSection), HeaderSig = ComputeGalleryHeaderSigV181(lastSection, rows) });
                 }
                 // v1.7.118 (Eric): gallery categories collapse like details
                 // (same collapsedCategoriesV1420 set, so both views agree).
@@ -1170,12 +1285,12 @@ namespace SwitchAutoUpdater
                     galleryEntryCacheV17100.Remove(d.Key);
                     if (e.IsHeader)
                     {
-                        if (e.Built && (e.Count != d.Count || e.Collapsed != d.Collapsed))
+                        if (e.Built && (e.Count != d.Count || e.Collapsed != d.Collapsed || e.HeaderSig != d.HeaderSig))
                         {
                             galleryPanelV1780.Children.Remove(e.Element);
                             e.Element = null;
                         }
-                        e.Count = d.Count; e.Collapsed = d.Collapsed;
+                        e.Count = d.Count; e.Collapsed = d.Collapsed; e.HeaderSig = d.HeaderSig;
                     }
                     else
                     {
@@ -1241,6 +1356,7 @@ namespace SwitchAutoUpdater
             // One new/changed panel inline (immediate progress), the rest
             // one by one in the background. Already-built panels stay put.
             BuildGalleryChunkV1793(seq);
+            MarkGallerySlotWarmIfCompleteV181(curSlotV181, slotFpV181);
             ScheduleGalleryChunkV1793(seq);
             UpdateGalleryProgressV17134();
             ScheduleViewPreloadDeferredV17134();   // v1.7.134: deferred past first paint
@@ -1621,6 +1737,8 @@ namespace SwitchAutoUpdater
                     var hdrCount = TxtV1780(" (" + e.Count + ")", 13, FrozenBrush2(0xFF, 0xD6, 0xEA, 0xFF), false);
                     hdrCount.Tag = "GallerySectionCountV17111";
                     hdrRow.Children.Add(hdrCount);
+                    string sectionV17118 = e.Section;
+                    AddGalleryCategoryButtonsV181(hdrRow, sectionV17118);
                     e.Element = new Border
                     {
                         Width = 4000, Child = hdrRow, Tag = "GallerySectionV1780",
@@ -1630,8 +1748,12 @@ namespace SwitchAutoUpdater
                         Padding = new Thickness(8, 4, 6, 4), Margin = new Thickness(0, 2, 0, 4),
                         Cursor = Cursors.Hand, ToolTip = "Click to collapse / expand this category"
                     };
-                    string sectionV17118 = e.Section;
-                    e.Element.MouseLeftButtonUp += (s, ev) => { ev.Handled = true; ToggleCategoryV1420(sectionV17118); };
+                    e.Element.MouseLeftButtonUp += (s, ev) =>
+                    {
+                        if (IsInsideButtonV181(ev.OriginalSource as DependencyObject)) return;
+                        ev.Handled = true;
+                        ToggleCategoryV1420(sectionV17118);
+                    };
                     InsertGalleryElementV17100(i, e.Element);
                     continue;
                 }
@@ -1639,7 +1761,168 @@ namespace SwitchAutoUpdater
                 InsertGalleryElementV17100(i, e.Element);
                 built++;
             }
+            MarkGallerySlotWarmIfCompleteV181(activeGallerySlotV180, activeGallerySlotV180 >= 0 && activeGallerySlotV180 < 4 ? gallerySlotFingerprintV181[activeGallerySlotV180] : null);
             ScheduleVisibleThumbsV1793();
+        }
+
+        static bool IsInsideButtonV181(DependencyObject d)
+        {
+            while (d != null)
+            {
+                if (d is Button) return true;
+                d = VisualTreeHelper.GetParent(d);
+            }
+            return false;
+        }
+
+        List<ComponentRow> GallerySectionRowsV181(string section)
+        {
+            var res = new List<ComponentRow>();
+            try
+            {
+                var view = grid != null ? grid.ItemsSource as ICollectionView : null;
+                if (view != null)
+                {
+                    foreach (var o in view)
+                    {
+                        var r = o as ComponentRow;
+                        if (r != null && (r.Section ?? "") == (section ?? "")) res.Add(r);
+                    }
+                }
+                if (res.Count == 0 && allRows != null)
+                {
+                    for (int i = 0; i < allRows.Count; i++)
+                    {
+                        var r = allRows[i];
+                        if (r != null && (r.Section ?? "") == (section ?? "") && RowPassesFilter(r)) res.Add(r);
+                    }
+                }
+            }
+            catch { }
+            return res;
+        }
+
+        string ComputeGalleryHeaderSigV181(string section, List<ComponentRow> viewRows)
+        {
+            int tog = 0, en = 0, dis = 0, load = 0, unl = 0, uninst = 0;
+            var cat = Catalog.Load();
+            for (int i = 0; i < viewRows.Count; i++)
+            {
+                var r = viewRows[i];
+                if (r == null || (r.Section ?? "") != (section ?? "")) continue;
+                if (r.ShowDisableToggle)
+                {
+                    tog++;
+                    if (ArcPresetStateV1426.ToggleBlocked(r)) load++;
+                    if (DisableToggle.IsDisabledRow(r)) dis++; else en++;
+                }
+                if (CategoryBulkLinkV1420.IsUnlinked(r)) unl++;
+                if (IsUninstallableRowV1427(r, cat)) uninst++;
+            }
+            return tog + ":" + en + ":" + dis + ":" + load + ":" + unl + ":" + (uninst > 0 ? 1 : 0);
+        }
+
+        // v1.8.1: adds the exact same 4 Details-view category header action buttons
+        // (Enable All, Disable All, Link Unlinked (N), Uninstall All) onto Regular & Compact
+        // gallery category headers, with click isolation so buttons never collapse the category.
+        void AddGalleryCategoryButtonsV181(StackPanel hdrRow, string section)
+        {
+            var secRows = GallerySectionRowsV181(section);
+            var toggleRows = secRows.Where(r => r != null && r.ShowDisableToggle).ToList();
+            bool loading = toggleRows.Any(r => ArcPresetStateV1426.ToggleBlocked(r));
+            bool anyEnabled = toggleRows.Any(r => !DisableToggle.IsDisabledRow(r));
+            bool anyDisabled = toggleRows.Any(r => DisableToggle.IsDisabledRow(r));
+            var unlinkedRows = secRows.Where(CategoryBulkLinkV1420.IsUnlinked).ToList();
+            var cat = Catalog.Load();
+            bool anyUninstall = secRows.Any(r => IsUninstallableRowV1427(r, cat));
+
+            if (toggleRows.Count > 0)
+            {
+                var enBtn = new Button
+                {
+                    Tag = "CategoryEnableAllV1426", Content = "Enable All", Height = 20,
+                    Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(12, 0, 0, 0),
+                    FontSize = 10.5, FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = FrozenBrush2(0xFF, 0x17, 0x33, 0x2B),
+                    Foreground = FrozenBrush2(0xFF, 0x7F, 0xE0, 0xB8),
+                    BorderBrush = FrozenBrush2(0xFF, 0x2F, 0x6B, 0x57),
+                    BorderThickness = new Thickness(1),
+                    IsEnabled = !loading && anyDisabled,
+                    ToolTip = "Enable every toggleable mod in this category"
+                };
+                enBtn.Click += (s, ev) =>
+                {
+                    ev.Handled = true;
+                    var curRows = GallerySectionRowsV181(section).Where(r => r != null && r.ShowDisableToggle).ToList();
+                    if (curRows.Count > 0) RunCategoryToggleAllV1426(section, curRows, false);
+                };
+                hdrRow.Children.Add(enBtn);
+
+                var disBtn = new Button
+                {
+                    Tag = "CategoryDisableAllV1426", Content = "Disable All", Height = 20,
+                    Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(6, 0, 0, 0),
+                    FontSize = 10.5, FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = FrozenBrush2(0xFF, 0x2A, 0x22, 0x30),
+                    Foreground = FrozenBrush2(0xFF, 0xE3, 0xA3, 0xAE),
+                    BorderBrush = FrozenBrush2(0xFF, 0x5A, 0x3A, 0x44),
+                    BorderThickness = new Thickness(1),
+                    IsEnabled = !loading && anyEnabled,
+                    ToolTip = "Disable every toggleable mod in this category"
+                };
+                disBtn.Click += (s, ev) =>
+                {
+                    ev.Handled = true;
+                    var curRows = GallerySectionRowsV181(section).Where(r => r != null && r.ShowDisableToggle).ToList();
+                    if (curRows.Count > 0) RunCategoryToggleAllV1426(section, curRows, true);
+                };
+                hdrRow.Children.Add(disBtn);
+            }
+
+            if (unlinkedRows.Count > 0)
+            {
+                var linkBtn = new Button
+                {
+                    Tag = "CategoryBulkLinkV1420", Content = "Link Unlinked (" + unlinkedRows.Count + ")", Height = 20,
+                    Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(toggleRows.Count > 0 ? 6 : 12, 0, 0, 0),
+                    FontSize = 11, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center,
+                    Background = FrozenBrush2(0xFF, 0xEA, 0x58, 0x0C), Foreground = Brushes.White,
+                    BorderThickness = new Thickness(0),
+                    ToolTip = "Find the most likely source for every unlinked mod in this category, then review and confirm before linking"
+                };
+                linkBtn.Click += (s, ev) =>
+                {
+                    ev.Handled = true;
+                    var curUnl = GallerySectionRowsV181(section).Where(CategoryBulkLinkV1420.IsUnlinked).ToList();
+                    if (curUnl.Count > 0) StartCategoryBulkLinkV1420(section, curUnl, true);
+                };
+                hdrRow.Children.Add(linkBtn);
+            }
+
+            if (anyUninstall)
+            {
+                var unBtn = new Button
+                {
+                    Tag = "CategoryUninstallAllV1427", Content = "Uninstall All", Height = 20,
+                    Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness((toggleRows.Count > 0 || unlinkedRows.Count > 0) ? 6 : 12, 0, 0, 0),
+                    FontSize = 10.5, FontWeight = FontWeights.Bold, Cursor = Cursors.Hand,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Background = FrozenBrush2(0xFF, 0x7F, 0x1D, 0x1D),
+                    Foreground = FrozenBrush2(0xFF, 0xFF, 0xE4, 0xE6),
+                    BorderBrush = FrozenBrush2(0xFF, 0xEF, 0x44, 0x44),
+                    BorderThickness = new Thickness(1),
+                    ToolTip = "Uninstall every uninstallable mod in this category from the Switch SD card (asks for confirmation first; protected core CFW items are kept)"
+                };
+                unBtn.Click += (s, ev) =>
+                {
+                    ev.Handled = true;
+                    var curRows = GallerySectionRowsV181(section);
+                    if (curRows.Count > 0) RunCategoryUninstallAllV1427(section, curRows);
+                };
+                hdrRow.Children.Add(unBtn);
+            }
         }
 
         void InsertGalleryElementV17100(int entryIndex, Border element)

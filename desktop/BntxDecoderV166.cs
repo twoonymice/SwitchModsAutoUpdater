@@ -767,6 +767,18 @@ namespace SwitchAutoUpdater
             try
             {
                 if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return "";
+                string scored = ThumbProminenceScorerV181.ResolveBestThumb(modDir, "", preferStage, hintName, hintSlot, null);
+                if (scored.Length > 0) return scored;
+                return "";
+            }
+            catch { return ""; }
+        }
+
+        static string ResolveLocalBntxLegacyV180(string modDir, bool preferStage, string hintName, string hintSlot)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return "";
                 var candidates = new List<string>();
                 // v1.8.0: if no explicit hintName, extract stage IDs from ui_stage_db.prcxml when present.
                 string effStageHint = hintName;

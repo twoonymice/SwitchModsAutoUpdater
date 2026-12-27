@@ -39,6 +39,25 @@ namespace SwitchAutoUpdater
             LayoutConsoleScreenBorderV168();
         }
 
+        public void SetHeartbeatTextForTestV181(string text)
+        {
+            if (hbText != null) hbText.Text = text ?? "";
+            UpdateSmashBallFlamesV180();
+        }
+
+        // v1.8.1: flames ONLY play when heartbeat is explicitly confirmed active
+        // ("Smash running" / "active"), never when Unknown, Safe, Inactive, checking, or SD-only.
+        internal static bool IsHeartbeatConfirmedActiveV181(string hb)
+        {
+            if (string.IsNullOrWhiteSpace(hb)) return false;
+            if (hb.IndexOf("unknown", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (hb.IndexOf("safe", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (hb.IndexOf("inactive", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (hb.IndexOf("\u2026", StringComparison.Ordinal) >= 0 || hb.IndexOf("...", StringComparison.Ordinal) >= 0) return false;
+            return hb.IndexOf("Smash running", StringComparison.OrdinalIgnoreCase) >= 0
+                || hb.IndexOf("active", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public void RenderSmashBallFlamesForTestV180(double t)
         {
             RenderSmashBallFlamesV180(t);
@@ -87,6 +106,14 @@ namespace SwitchAutoUpdater
                     IsVisibleChanged += delegate { UpdateSmashBallFlamesV180(); };
                     StateChanged += delegate { UpdateSmashBallFlamesV180(); };
                     Closed += delegate { StopSmashBallFlamesV180(); };
+                    var hbDpd = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock));
+                    if (hbDpd != null && hbText != null)
+                    {
+                        EventHandler onHbTextV181 = (s, e) => UpdateSmashBallFlamesV180();
+                        var hbRefV181 = hbText;
+                        hbDpd.AddValueChanged(hbRefV181, onHbTextV181);
+                        Closed += delegate { try { hbDpd.RemoveValueChanged(hbRefV181, onHbTextV181); } catch { } };
+                    }
                 }
                 LayoutSmashBallFlamesV180();
                 UpdateSmashBallFlamesV180();
@@ -112,18 +139,20 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
-        // Active heartbeat only: connected text, Smash Mods page, window visible.
-        // The hidden 10-click white-glow latch does NOT enable the flames.
+        // Active heartbeat only: connected (non-SD-only) AND heartbeat explicitly confirmed active,
+        // on the Smash Mods page, window visible. Hidden 10-click white-glow latch does NOT enable flames.
         internal bool SmashBallFlamesShouldRunV180()
         {
-            if (smashBallFlamesImageV180 == null || linkText == null) return false;
+            if (smashBallFlamesImageV180 == null || linkText == null || hbText == null) return false;
             if (!IsVisible || WindowState == WindowState.Minimized) return false;
             if (activePage != AppPage.Smash) return false;
             string t = linkText.Text ?? "";
             bool connected = t.IndexOf("connected", StringComparison.OrdinalIgnoreCase) >= 0
                 && t.IndexOf("Not connected", StringComparison.OrdinalIgnoreCase) < 0
-                && t.IndexOf("Checking", StringComparison.OrdinalIgnoreCase) < 0;
-            return connected;
+                && t.IndexOf("Checking", StringComparison.OrdinalIgnoreCase) < 0
+                && t.IndexOf("SD card", StringComparison.OrdinalIgnoreCase) < 0;
+            if (!connected) return false;
+            return IsHeartbeatConfirmedActiveV181(hbText.Text);
         }
 
         internal void UpdateSmashBallFlamesV180()

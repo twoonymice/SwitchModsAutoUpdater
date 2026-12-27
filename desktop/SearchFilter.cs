@@ -420,6 +420,8 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- Compact Mode ----------------
+        Style compactRowStyleV181;
+        Style normalRowStyleV181;
         void SetCompactMode(bool on, bool save)
         {
             compactMode = on;
@@ -429,11 +431,18 @@ namespace SwitchAutoUpdater
                 grid.FontSize = on ? 11.5 : 12.5;
                 if (grid.RowStyle != null)
                 {
-                    var rs = new Style(typeof(DataGridRow), grid.RowStyle.BasedOn ?? (grid.RowStyle.IsSealed ? null : grid.RowStyle));
-                    foreach (var st in grid.RowStyle.Setters) rs.Setters.Add(st);
-                    foreach (var tr in grid.RowStyle.Triggers) rs.Triggers.Add(tr);
-                    rs.Setters.Add(new Setter(Control.FontSizeProperty, on ? 11.5 : 12.5));
-                    grid.RowStyle = rs;
+                    Style targetStyle = on ? compactRowStyleV181 : normalRowStyleV181;
+                    if (targetStyle == null)
+                    {
+                        var rs = new Style(typeof(DataGridRow), grid.RowStyle.BasedOn ?? (grid.RowStyle.IsSealed ? null : grid.RowStyle));
+                        foreach (var st in grid.RowStyle.Setters) rs.Setters.Add(st);
+                        foreach (var tr in grid.RowStyle.Triggers) rs.Triggers.Add(tr);
+                        rs.Setters.Add(new Setter(Control.FontSizeProperty, on ? 11.5 : 12.5));
+                        rs.Seal();
+                        if (on) compactRowStyleV181 = rs; else normalRowStyleV181 = rs;
+                        targetStyle = rs;
+                    }
+                    if (!ReferenceEquals(grid.RowStyle, targetStyle)) grid.RowStyle = targetStyle;
                 }
             }
             if (compactToggle != null)

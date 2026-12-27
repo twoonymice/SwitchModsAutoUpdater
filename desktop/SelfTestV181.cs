@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV180
+    public static class SelfTestV181
     {
         static void W(string root, string rel, string text)
         {
@@ -60,11 +60,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.0.0";
-                    check("1. App version is 1.8.0 (1.8.0.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.1" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.1.0";
+                    check("1. App version is 1.8.1 (1.8.1.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.0 (1.8.0.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.1 (1.8.1.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -115,7 +115,7 @@ namespace SwitchAutoUpdater
                 catch (Exception ex) { check("5. locale audio + camera layout move", false, ex.ToString()); }
 
             }
-            catch (Exception ex) { check("v1.8.0 self-test crashed", false, ex.ToString()); }
+            catch (Exception ex) { check("v1.8.1 self-test crashed", false, ex.ToString()); }
             finally
             {
                 try { Directory.Delete(tmp, true); } catch { }
@@ -363,16 +363,16 @@ namespace SwitchAutoUpdater
             try
             {
                 bool ok25 =
-                    AppUpdatePopupV1757.ShouldShow("v1.8.0", "", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.8.0", "v1.8.0", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("1.8.0", "v1.8.0", true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.8.1", "v1.8.0", true) &&
-                    !AppUpdatePopupV1757.ShouldShow("v1.8.0", "", false) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.8.1", "", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.8.1", "v1.8.1", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("1.8.1", "v1.8.1", true) &&
+                    AppUpdatePopupV1757.ShouldShow("v1.8.2", "v1.8.1", true) &&
+                    !AppUpdatePopupV1757.ShouldShow("v1.8.1", "", false) &&
                     !AppUpdatePopupV1757.ShouldShow("", "", true) &&
                     !AppUpdatePopupV1757.ShouldShow(null, null, true) &&
-                    AppUpdatePopupV1757.ShouldShow("v1.8.0", null, true);
-                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.8.0" };
-                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.8.0",
+                    AppUpdatePopupV1757.ShouldShow("v1.8.1", null, true);
+                var cfg25 = new AppSettings { DismissedAppUpdateTag = "v1.8.1" };
+                check("25. update popup dismissal logic", ok25 && cfg25.DismissedAppUpdateTag == "v1.8.1",
                     "shows when available+not dismissed; hidden for dismissed tag (v-prefix tolerant); newer tag shows again; never when unavailable/empty");
             }
             catch (Exception ex) { check("25. update popup dismissal logic", false, ex.ToString()); }
@@ -823,18 +823,18 @@ namespace SwitchAutoUpdater
                 string recent61 = now61.AddHours(-1).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 string old61 = now61.AddHours(-25).ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                 bool guard61 =
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.0", recent61, "v1.8.0", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.8.0", recent61, "v1.8.0", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", recent61, "v1.8.0", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.0", old61, "v1.8.0", now61) &&
-                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.0", "garbage", "v1.8.0", now61) &&
-                    !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.8.0", now61);
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", recent61, "v1.8.1", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("1.8.1", recent61, "v1.8.1", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.2", recent61, "v1.8.1", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", old61, "v1.8.1", now61) &&
+                    SelfUpdater.AutoUpdateLoopBlockedV1792("v1.8.1", "garbage", "v1.8.1", now61) &&
+                    !SelfUpdater.AutoUpdateLoopBlockedV1792("", recent61, "v1.8.1", now61);
                 bool ver61 =
-                    SelfUpdater.VersionMatchesTagV1792("1.8.0.0", "v1.8.0") &&
-                    SelfUpdater.VersionMatchesTagV1792("1.8.0", "1.8.0") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.8.0") &&
-                    !SelfUpdater.VersionMatchesTagV1792("", "v1.8.0") &&
-                    !SelfUpdater.VersionMatchesTagV1792("1.8.0.0", "");
+                    SelfUpdater.VersionMatchesTagV1792("1.8.1.0", "v1.8.1") &&
+                    SelfUpdater.VersionMatchesTagV1792("1.8.1", "1.8.1") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.7.89.0", "v1.8.1") &&
+                    !SelfUpdater.VersionMatchesTagV1792("", "v1.8.1") &&
+                    !SelfUpdater.VersionMatchesTagV1792("1.8.1.0", "");
                 // swap batch: rename trick + error log + exact PID + retries
                 string bat61 = SelfUpdater.WriteSwapBatch(4242, "C:\\tmp\\staged.exe", "C:\\app\\SwitchModsAutoUpdater.exe", "", "", "C:\\tmp\\stage", true);
                 string batText61 = File.ReadAllText(bat61);
@@ -845,9 +845,9 @@ namespace SwitchAutoUpdater
                 string pref61 = Path.Combine(Path.GetTempPath(), "sua_t61_" + Guid.NewGuid().ToString("N") + ".json");
                 string prevOverride61 = UiPrefsV166.OverridePathForTest;
                 UiPrefsV166.OverridePathForTest = pref61;
-                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.8.0";
+                UiPrefsV166.AutoUpdateAttemptTagV1792 = "v1.8.1";
                 UiPrefsV166.AutoUpdateAttemptUtcV1792 = recent61;
-                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.8.0" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
+                bool prefOk61 = UiPrefsV166.AutoUpdateAttemptTagV1792 == "v1.8.1" && UiPrefsV166.AutoUpdateAttemptUtcV1792 == recent61;
                 UiPrefsV166.OverridePathForTest = prevOverride61;
                 try { File.Delete(pref61); } catch { }
                 check("61. auto-update loop guard + staged version verify + swap hardening", guard61 && ver61 && batch61 && prefOk61,
@@ -1791,7 +1791,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.0")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.1")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -1865,10 +1865,25 @@ namespace SwitchAutoUpdater
                     for (int tap = 0; tap < 10; tap++) win104.RegisterBallTapForTestV17105(3000 + tap * 10);
                 }
 
-                win104.SetLinkTextForTestV180("● Switch — connected (test)");
+                // v1.8.1: Connected + Unknown / Safe / SD-only MUST keep flames Collapsed and timer stopped!
+                win104.SetLinkTextForTestV180("● Switch (Wi-Fi FTP) — connected (test)");
+                win104.ApplyHeartbeatResultV158(true, -1); // "Smash heartbeat: unknown"
+                win104.UpdateLayout();
+                bool unknownOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+                win104.ApplyHeartbeatResultV158(true, 0); // "Smash heartbeat: safe"
+                win104.UpdateLayout();
+                bool safeOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+                win104.SetLinkTextForTestV180("● Switch (SD card) — connected (SD card drive E:)");
+                win104.ApplyHeartbeatResultV158(true, 1);
+                win104.UpdateLayout();
+                bool sdOnlyOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
+
+                // Confirmed active heartbeat over Wi-Fi FTP on Smash Mods page turns flames ON.
+                win104.SetLinkTextForTestV180("● Switch (Wi-Fi FTP) — connected at 192.168.1.50:5000");
+                win104.ApplyHeartbeatResultV158(true, 1); // "Smash heartbeat: Smash running"
                 win104.UpdateLayout();
                 win104.RenderSmashBallFlamesForTestV180(0.8);
-                bool activeOn = flames != null && flames.Visibility == Visibility.Visible && win104.SmashBallFlamesTimerRunningForTestV180;
+                bool activeOn = unknownOff && safeOff && sdOnlyOff && flames != null && flames.Visibility == Visibility.Visible && win104.SmashBallFlamesTimerRunningForTestV180;
 
                 bool fiery = false;
                 int fieryCount = 0, leak = 0;
@@ -1903,7 +1918,8 @@ namespace SwitchAutoUpdater
                 bool switchPageOff = flames != null && flames.Visibility == Visibility.Collapsed && !win104.SmashBallFlamesTimerRunningForTestV180;
 
                 win104.SwitchPageForTest(true);
-                win104.SetLinkTextForTestV180("● Switch — connected (test)");
+                win104.SetLinkTextForTestV180("● Switch (Wi-Fi FTP) — connected at 192.168.1.50:5000");
+                win104.ApplyHeartbeatResultV158(true, 1);
                 win104.UpdateLayout();
                 bool activeAgain = flames != null && flames.Visibility == Visibility.Visible && win104.SmashBallFlamesTimerRunningForTestV180;
                 win104.Hide();
@@ -1920,7 +1936,181 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("104. Smash ball flames animation (4-piece mask + heartbeat-only gating)", false, ex.ToString()); }
 
-            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v180.log"), log.ToArray()); } catch { }
+            // ---- 105. v1.8.1: filter button toggle-to-deselect (Smash & Switch pages) ----
+            try
+            {
+                var win105 = new MainWindow(true);
+                win105.Show();
+                win105.SwitchPageForTest(true);
+                var rows105 = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "StageA", Section = SectionMap.StagesAudio, Category = "Stage", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
+                    new ComponentRow { Component = "SkinA", Section = SectionMap.Cosmetic, Category = "Cosmetic", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" }
+                };
+                win105.SetRowsForTest(rows105);
+                win105.ClickFilterPillForTestV181(SectionMap.StagesAudio);
+                bool sel1 = win105.SectionFilterForTestV181 == SectionMap.StagesAudio && win105.VisibleRowCountForTest == 1;
+                win105.ClickFilterPillForTestV181(SectionMap.StagesAudio); // clicking again deselects -> All
+                bool desel1 = win105.SectionFilterForTestV181 == "All" && win105.VisibleRowCountForTest == 2;
+                win105.ClickFilterPillForTestV181("All"); // clicking All stays All
+                bool allStays = win105.SectionFilterForTestV181 == "All" && win105.VisibleRowCountForTest == 2;
+                bool ok105 = sel1 && desel1 && allStays;
+                check("105. filter button toggle-to-deselect resets to All", ok105,
+                    "sel=" + sel1 + " desel=" + desel1 + " allStays=" + allStays + " filter=" + win105.SectionFilterForTestV181);
+                try { win105.Close(); } catch { }
+            }
+            catch (Exception ex) { check("105. filter button toggle-to-deselect", false, ex.ToString()); }
+
+            // ---- 106. v1.8.1: contextual prominence thumbnail scoring (Stage / Arena / CSS / Font) ----
+            try
+            {
+                string prevCache106 = BntxDecoderV166.CacheDirOverrideForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache106");
+                try
+                {
+                    Func<int, int, byte[]> mkNut = (w106, h106) =>
+                    {
+                        byte[] px = new byte[w106 * h106 * 4];
+                        for (int k = 0; k < px.Length; k += 4) { px[k] = 0x20; px[k + 1] = 0x80; px[k + 2] = 0xE0; px[k + 3] = 0xFF; }
+                        return NutexbDecoderV17136.BuildSyntheticNutexbForTest(w106, h106, NutexbDecoderV17136.FmtRgba8Unorm, px, false, "t");
+                    };
+                    byte[] nut64 = mkNut(64, 64);
+                    byte[] nut128 = mkNut(128, 128);
+                    byte[] nut512x288 = mkNut(512, 288);
+
+                    // Stage: stage_2 must beat random stage/ .nutexb
+                    string stDir = Path.Combine(tmp, "prom_stage_mod");
+                    Directory.CreateDirectory(Path.Combine(stDir, "ui", "replace", "stage", "stage_2"));
+                    Directory.CreateDirectory(Path.Combine(stDir, "stage", "battlefield", "normal", "model"));
+                    File.WriteAllBytes(Path.Combine(stDir, "stage", "battlefield", "normal", "model", "rock_col.nutexb"), nut128);
+                    File.WriteAllBytes(Path.Combine(stDir, "ui", "replace", "stage", "stage_2", "stage_2_battlefield.nutexb"), nut128);
+                    ModThumbArchetypeV181 aSt;
+                    var rSt = ThumbProminenceScorerV181.CollectAndScoreCandidates(stDir, "Battlefield Stage", true, null, null, out aSt);
+                    bool stOk = aSt == ModThumbArchetypeV181.Stage && rSt.Count > 0 && rSt[0].RelativePath.ToLowerInvariant().Contains("stage_2_battlefield");
+
+                    // Arena: wide arena_bg must beat tiny icon/cursor
+                    string arDir = Path.Combine(tmp, "prom_arena_mod");
+                    Directory.CreateDirectory(Path.Combine(arDir, "ui", "replace", "arena"));
+                    File.WriteAllBytes(Path.Combine(arDir, "ui", "replace", "arena", "cursor_arrow.nutexb"), nut64);
+                    File.WriteAllBytes(Path.Combine(arDir, "ui", "replace", "arena", "arena_bg_galaxy.nutexb"), nut512x288);
+                    ModThumbArchetypeV181 aAr;
+                    var rAr = ThumbProminenceScorerV181.CollectAndScoreCandidates(arDir, "Galaxy Arena BG", false, null, null, out aAr);
+                    bool arOk = aAr == ModThumbArchetypeV181.ArenaBg && rAr.Count == 1 && rAr[0].RelativePath.ToLowerInvariant().Contains("arena_bg_galaxy");
+
+                    // CSS / Roster: large chara_select_bg must beat tiny button/cursor
+                    string cssDir = Path.Combine(tmp, "prom_css_mod");
+                    Directory.CreateDirectory(Path.Combine(cssDir, "ui", "layout", "patch", "chara_select"));
+                    File.WriteAllBytes(Path.Combine(cssDir, "ui", "layout", "patch", "chara_select", "btn_select.nutexb"), nut64);
+                    File.WriteAllBytes(Path.Combine(cssDir, "ui", "layout", "patch", "chara_select", "icon_small.nutexb"), nut64);
+                    File.WriteAllBytes(Path.Combine(cssDir, "ui", "layout", "patch", "chara_select", "chara_select_bg.nutexb"), nut512x288);
+                    ModThumbArchetypeV181 aCss;
+                    var rCss = ThumbProminenceScorerV181.CollectAndScoreCandidates(cssDir, "Ultimate CSS Roster", false, null, null, out aCss);
+                    bool cssOk = aCss == ModThumbArchetypeV181.CssOrRoster && rCss.Count > 0 && rCss[0].RelativePath.ToLowerInvariant().Contains("chara_select_bg");
+
+                    // Font: raw ui/font/ glyph sheet rejected cleanly (returns "" for placeholder)
+                    string fnDir = Path.Combine(tmp, "prom_font_mod");
+                    Directory.CreateDirectory(Path.Combine(fnDir, "ui", "font"));
+                    File.WriteAllBytes(Path.Combine(fnDir, "ui", "font", "font_atlas.nutexb"), nut512x288);
+                    string fnRes = ThumbProminenceScorerV181.ResolveBestThumb(fnDir, "Custom Font Pack", false, null, null, null);
+                    bool fontRejectOk = fnRes == "";
+
+                    bool ok106 = stOk && arOk && cssOk && fontRejectOk;
+                    check("106. contextual prominence thumbnail scoring (Stage/Arena/CSS/Font)", ok106,
+                        "stage=" + stOk + " arena=" + arOk + " css=" + cssOk + " fontReject=" + fontRejectOk);
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache106; }
+            }
+            catch (Exception ex) { check("106. contextual prominence thumbnail scoring", false, ex.ToString()); }
+
+            // ---- 107. v1.8.1: instant slot switch fast-path + Visibility.Hidden warm layout ----
+            try
+            {
+                var win107 = new MainWindow(true);
+                win107.Show();
+                win107.SwitchPageForTest(true);
+                win107.SetGalleryModeForTestV1780(true);
+                win107.SetCompactModeForTest(false);
+                var rows107 = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "Mod107A", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod107A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" },
+                    new ComponentRow { Component = "Mod107B", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod107B", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok" }
+                };
+                win107.SetRowsForTest(rows107);
+                win107.PumpGalleryForTestV1793();
+                win107.UpdateLayout();
+                // Switch to Compact (slot 3), pump it warm too
+                win107.SetCompactModeForTest(true);
+                win107.PumpGalleryForTestV1793();
+                win107.UpdateLayout();
+                // Slot 2 (Smash Regular) is built & inactive -> must be Visibility.Hidden, IsHitTestVisible=false
+                var slot2Sv = win107.GetGallerySlotScrollForTestV180(2);
+                bool hiddenWarm = slot2Sv != null && slot2Sv.Visibility == Visibility.Hidden && !slot2Sv.IsHitTestVisible;
+                // Switch back to Regular (slot 2) -> must hit fast-path with 0 new reconciles!
+                int hitsBefore = win107.GalleryFastPathHitsForTestV181;
+                int recBefore = win107.GalleryFullReconcilesForTestV181;
+                win107.SetCompactModeForTest(false);
+                bool fastHit = win107.GalleryFastPathHitsForTestV181 > hitsBefore
+                    && win107.GalleryFullReconcilesForTestV181 == recBefore
+                    && slot2Sv != null && slot2Sv.Visibility == Visibility.Visible && slot2Sv.IsHitTestVisible;
+                bool ok107 = hiddenWarm && fastHit;
+                check("107. instant slot switch fast-path + Visibility.Hidden warm layout", ok107,
+                    "hiddenWarm=" + hiddenWarm + " fastHit=" + fastHit + " hits=" + win107.GalleryFastPathHitsForTestV181);
+                try { win107.Close(); } catch { }
+            }
+            catch (Exception ex) { check("107. instant slot switch fast-path", false, ex.ToString()); }
+
+            // ---- 108. v1.8.1: gallery category header action buttons (Regular & Compact) + no-collapse click ----
+            try
+            {
+                var win108 = new MainWindow(true);
+                win108.Show();
+                win108.SwitchPageForTest(true);
+                win108.SetGalleryModeForTestV1780(true);
+                var rows108 = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "Mod108A", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod108A", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", ShowDisableToggle = true, ShowLinkSource = true },
+                    new ComponentRow { Component = "Mod108B", Section = SectionMap.Cosmetic, Category = "Cosmetic", IsCosmeticMod = true, ModFolder = "Mod108B", Installed = "1.0", Latest = "1.0", Status = "Disabled", StatusKind = "disabled", ShowDisableToggle = true }
+                };
+                win108.SetRowsForTest(rows108);
+                win108.SetCompactModeForTest(false);
+                win108.PumpGalleryForTestV1793();
+                win108.UpdateLayout();
+                var regHdr = win108.GalleryHeadersForTestV17118.FirstOrDefault();
+                var regBtns = regHdr != null ? FindAllV180<Button>(regHdr).Select(b => Convert.ToString(b.Tag)).ToList() : new List<string>();
+                bool regHasBtns = regBtns.Contains("CategoryEnableAllV1426")
+                    && regBtns.Contains("CategoryDisableAllV1426")
+                    && regBtns.Contains("CategoryBulkLinkV1420")
+                    && regBtns.Contains("CategoryUninstallAllV1427");
+
+                // Compact view must also render the same category header buttons
+                win108.SetCompactModeForTest(true);
+                win108.PumpGalleryForTestV1793();
+                win108.UpdateLayout();
+                var cmpHdr = win108.GalleryHeadersForTestV17118.FirstOrDefault();
+                var cmpBtns = cmpHdr != null ? FindAllV180<Button>(cmpHdr).Select(b => Convert.ToString(b.Tag)).ToList() : new List<string>();
+                bool cmpHasBtns = cmpBtns.Contains("CategoryEnableAllV1426")
+                    && cmpBtns.Contains("CategoryDisableAllV1426")
+                    && cmpBtns.Contains("CategoryBulkLinkV1420")
+                    && cmpBtns.Contains("CategoryUninstallAllV1427");
+
+                // Clicking MouseLeftButtonUp originating on a button inside the header must NOT collapse the category
+                var disBtn108 = cmpHdr != null ? FindAllV180<Button>(cmpHdr).FirstOrDefault(b => Convert.ToString(b.Tag) == "CategoryDisableAllV1426") : null;
+                bool wasCollapsed = win108.IsCategoryCollapsedV1420(SectionMap.Cosmetic);
+                if (disBtn108 != null)
+                {
+                    var ev = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = disBtn108 };
+                    disBtn108.RaiseEvent(ev);
+                }
+                bool notCollapsedAfterBtn = !wasCollapsed && !win108.IsCategoryCollapsedV1420(SectionMap.Cosmetic);
+
+                bool ok108 = regHasBtns && cmpHasBtns && notCollapsedAfterBtn;
+                check("108. gallery category header buttons (Regular & Compact) + no-collapse click", ok108,
+                    "reg=" + regHasBtns + " cmp=" + cmpHasBtns + " noCollapse=" + notCollapsedAfterBtn + " tags=" + string.Join(",", regBtns.ToArray()));
+                try { win108.Close(); } catch { }
+            }
+            catch (Exception ex) { check("108. gallery category header buttons", false, ex.ToString()); }
+
+            try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
         }

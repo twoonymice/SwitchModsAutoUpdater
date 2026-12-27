@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.1
+
+- **Filter button toggle-to-deselect:** Clicking the currently selected category filter pill (such as **Stages & Audio**, **Cosmetic Mods**, or **Moveset & Gameplay**) on either the Smash Mods or Switch Mods page now deselects it and resets the filter back to **All** immediately.
+- **Smash ball flames strictly gated to active heartbeat:** Fixed a bug where the Smash ball flames animation could play while the Smash heartbeat readout showed **unknown** or **safe**; the animation now runs only when the Smash heartbeat is explicitly confirmed active on the visible Smash Mods page.
+- **Contextual prominence thumbnail scoring:** Replaced blind first-match texture selection with a unified tiered prominence scorer (`ThumbProminenceScorerV181`) for both Regular and Compact gallery views. Automatically infers mod archetype (Stage, Arena Background, CSS / Roster, Font, Title / Menu UI, Fighter), rejects technical maps (`_nor`, `_prm`, `_msk`, etc.), tiny UI widgets/cursors, and raw font glyph atlases, and ranks official UI replacements (`stage_2`, `arena_bg`, large `chara_select` backdrops) above incidental textures — automatically re-scoring pre-`v1.8.1` unsourced/offline thumbnails while keeping online GameBanana thumbnails cached.
+- **Truly instant page switching & compact toggling:** Added a slot-fingerprint fast path that skips gallery reconciliation on unchanged switches, keeps already-built inactive cached gallery slots warm with `Visibility.Hidden` (eliminating WPF's full `Measure`/`Arrange` stall on `Collapsed -> Visible`), defers `ScrollChanged` thumbnail sweeps off the click frame, caches compact `DataGridRow` styles, and moves `ui_prefs.json` disk writes off the UI thread.
+- **Category header action buttons in Gallery views:** Added the same **Enable All**, **Disable All**, **Link Unlinked (N)**, and **Uninstall All** action buttons from the Details view onto collapsible category headers in both Regular and Compact gallery views, with click isolation so clicking a button never collapses the category.
+
 ## What's new in v1.8.0
 
 - **Instant 0ms gallery view and page switching:** Replaced the single shared gallery `WrapPanel` with 4 cached `ScrollViewer` + `WrapPanel` containers (Switch/Smash × Regular/Compact) toggled via `Visibility`, preserving scroll position and eliminating visual-tree rebuild stalls.

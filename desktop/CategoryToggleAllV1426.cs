@@ -189,6 +189,7 @@ namespace SwitchAutoUpdater
                     catch { }
                     BuildFilterPills(); UpdateSummary();
                     QueueCategoryRefreshV1420();
+                    if (galleryModeV1780) RefreshGalleryV1780();
                     CategoryToggleAllDoneForTestV1426 = true;
                 }));
             });

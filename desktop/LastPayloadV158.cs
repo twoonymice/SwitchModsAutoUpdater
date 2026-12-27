@@ -216,6 +216,7 @@ namespace SwitchAutoUpdater
             else if (r < 0) { hbText.Text = "Smash heartbeat: unknown"; hbText.ToolTip = "Smash heartbeat unavailable"; hbText.Foreground = Amber; }
             else if (r == 1) { hbText.Text = "Smash heartbeat: Smash running"; hbText.ToolTip = "Smash is running — plugin push paused"; hbText.Foreground = Red; }
             else { hbText.Text = "Smash heartbeat: safe"; hbText.ToolTip = "Home Menu — safe to push"; hbText.Foreground = Green; }
+            UpdateSmashBallFlamesV180();
         }
     }
 }
