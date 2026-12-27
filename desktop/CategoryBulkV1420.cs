@@ -465,7 +465,7 @@ namespace SwitchAutoUpdater
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnCategoryUninstallAllClickV1427));   // v1.4.27
             grid.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnCategoryHeaderMouseUpV1420));
             grid.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((s, e) => QueueCategoryRefreshV1420()));
-            grid.LayoutUpdated += (s, e) => QueueCategoryRefreshV1420();
+            grid.LayoutUpdated += (s, e) => { if (tableHostV1780 != null && tableHostV1780.Visibility == Visibility.Collapsed) return; QueueCategoryRefreshV1420(); };   // v1.8.9: not while the gallery hides the table
         }
 
         // LayoutUpdated fires often; coalesce into one deferred refresh.
@@ -637,7 +637,7 @@ namespace SwitchAutoUpdater
             var un = FindChildrenV1420<Button>(gi).FirstOrDefault(b => Equals(b.Tag, "CategoryUninstallAllV1427"));
             if (un != null)
             {
-                var cat = Catalog.Load();
+                var cat = SourceLinkSnapshotV189.CatalogEntries();   // v1.8.9: no per-layout disk read
                 bool anyUn = GroupRowsV1420(gi.DataContext as CollectionViewGroup).Any(r => IsUninstallableRowV1427(r, cat));
                 var uvis = anyUn ? Visibility.Visible : Visibility.Collapsed;
                 if (un.Visibility != uvis) un.Visibility = uvis;

@@ -788,6 +788,10 @@ namespace SwitchAutoUpdater
         readonly Dictionary<string, GalleryEntryV17100> galleryEntryCacheV17100 =
             new Dictionary<string, GalleryEntryV17100>(StringComparer.OrdinalIgnoreCase);
         bool galleryChunkScheduledV17100;
+        public int GalleryChunksRunForTestV189, GalleryChunksCancelledForTestV189, GalleryChunkLargestForTestV189;
+        public Action GalleryChunkHookForTestV189;
+        public int GalleryRefreshSeqForTestV189 { get { return galleryRefreshSeqV1780; } }
+        public bool GalleryChunkScheduledForTestV189 { get { return galleryChunkScheduledV17100; } }
         public int GalleryPendingForTestV1793
         {
             get { return galleryEntriesV17100.Count(e => !e.IsHeader && !e.Built); }
@@ -1248,6 +1252,7 @@ namespace SwitchAutoUpdater
                 if (expectedV17118 > 0 && galleryEntriesV17100.Any(e => e.Built && !e.IsHeader))
                 {
                     ScheduleGalleryRefreshV1789();
+                    ScheduleGalleryChunkV1793(seq);   // v1.8.9: keep the retained panels building
                     return;
                 }
                 // v1.7.87: distinct empty texts. Disconnected / connected-empty
@@ -1431,7 +1436,7 @@ namespace SwitchAutoUpdater
             // one by one in the background. Already-built panels stay put.
             BuildGalleryChunkV1793(seq);
             MarkGallerySlotWarmIfCompleteV181(curSlotV181, slotFpV181);
-            ScheduleGalleryChunkV1793(seq);
+            ScheduleGalleryChunkV1793(galleryRefreshSeqV1780);
             UpdateGalleryProgressV17134();
             ScheduleViewPreloadDeferredV17134();   // v1.7.134: deferred past first paint
         }
@@ -1766,13 +1771,18 @@ namespace SwitchAutoUpdater
                 // a long visible trickle; a batch lays out once.
                 Dispatcher.BeginInvoke(GalleryChunkPriorityV189, new Action(() =>   // v1.8.9: below Input and Render
                 {
-                    if (seq != galleryRefreshSeqV1780) return;   // superseded by a newer page/filter/compact build
+                    if (seq != galleryRefreshSeqV1780) { GalleryChunksCancelledForTestV189++; return; }   // superseded by a newer page/filter/compact build
                     galleryChunkScheduledV17100 = false;
                     if (!galleryModeV1780) { UpdateGalleryProgressV17134(); return; }
+                    int pendingBefore189 = GalleryPendingForTestV1793;
                     BuildGalleryChunkBatchV17134(seq);
+                    GalleryChunksRunForTestV189++;
+                    int built189 = pendingBefore189 - GalleryPendingForTestV1793;
+                    if (seq == galleryRefreshSeqV1780 && built189 > GalleryChunkLargestForTestV189) GalleryChunkLargestForTestV189 = built189;
                     UpdateGalleryProgressV17134();
-                    ScheduleGalleryChunkV1793(seq);
+                    ScheduleGalleryChunkV1793(galleryRefreshSeqV1780);
                     ScheduleVisibleThumbsV1793();
+                    if (GalleryChunkHookForTestV189 != null) GalleryChunkHookForTestV189();
                 }));
             }
             catch { galleryChunkScheduledV17100 = false; }

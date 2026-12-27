@@ -2942,6 +2942,7 @@ namespace SwitchAutoUpdater
                     ScrollActivityV189.Clear();
                     win119 = new MainWindow(true); win119.Show(); win119.UpdateLayout();
                     win119.SwitchPageForTest(true);
+                    win119.SetCompactModeForTest(false);
                     win119.SetGalleryModeForTestV1780(false);
                     var rows119 = new List<ComponentRow>();
                     rows119.Add(new ComponentRow { Component = "Mod119", Installed = "1.0", Latest = "1.0", Status = "Up to date", StatusKind = "ok", Category = "Cosmetic Mod", IsCosmeticMod = true, ModFolder = "Mod119", SwitchPath = "ultimate/mods/Mod119" });
@@ -2988,15 +2989,30 @@ namespace SwitchAutoUpdater
                     win119.SetRowsForTest(rows119b);
                     win119.RefreshGalleryForTestV17118();
                     int before119 = win119.GalleryCardCountForTestV1780;
+                    bool armed119 = win119.GalleryChunkScheduledForTestV189 && win119.GalleryPendingForTestV1793 > MainWindow.GalleryChunkMaxV17134;
+                    int seq119 = win119.GalleryRefreshSeqForTestV189;
+                    int runs119 = win119.GalleryChunksRunForTestV189;
+                    win119.GalleryChunkLargestForTestV189 = 0;
                     var f119 = new DispatcherFrame();
-                    Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => f119.Continue = false));
+                    bool inputBeforeChunk119 = false;
+                    win119.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => inputBeforeChunk119 = win119.GalleryChunksRunForTestV189 == runs119));
+                    win119.GalleryChunkHookForTestV189 = () => f119.Continue = false;
+                    var guard119 = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(10) };
+                    guard119.Tick += delegate { guard119.Stop(); f119.Continue = false; };
+                    guard119.Start();
                     Dispatcher.PushFrame(f119);
-                    int slice119 = win119.GalleryCardCountForTestV1780 - before119;
-                    bool chunk119 = slice119 >= 1 && slice119 <= MainWindow.GalleryChunkMaxV17134 && win119.GalleryPendingForTestV1793 > 0;
+                    guard119.Stop();
+                    win119.GalleryChunkHookForTestV189 = null;
+                    int slice119 = win119.GalleryChunkLargestForTestV189;
+                    int refreshes119 = win119.GalleryRefreshSeqForTestV189 - seq119;
+                    bool chunk119 = armed119 && inputBeforeChunk119 && win119.GalleryChunksRunForTestV189 == runs119 + 1
+                        && slice119 >= 1 && slice119 <= MainWindow.GalleryChunkMaxV17134 && win119.GalleryPendingForTestV1793 > 0;
                     // Switching compact cancels the old chain and the new one still finishes.
+                    int cancelled119 = win119.GalleryChunksCancelledForTestV189;
                     win119.SetCompactModeForTest(true);
+                    pump119();
                     for (int i = 0; i < 400 && win119.GalleryPendingForTestV1793 > 0; i++) pump119();
-                    bool cancel119 = win119.GalleryPendingForTestV1793 == 0 && win119.GalleryCardsForTestV17110.Length == 60
+                    bool cancel119 = win119.GalleryChunksCancelledForTestV189 > cancelled119 && win119.GalleryPendingForTestV1793 == 0 && win119.GalleryCardsForTestV17110.Length == 60
                         && win119.GalleryCardsForTestV17110.All(c => c.Width == 254);
 
                     // Source-link lookups reuse one parsed snapshot.
@@ -3010,7 +3026,7 @@ namespace SwitchAutoUpdater
                     bool ok119 = deferred119 && landed119 && worker119 && batch119 && chunk119 && cancel119 && snap119;
                     check("119. gallery build offloads disk work to BelowNormal workers, Background-priority chunks and batched thumbnail swaps", ok119,
                         "deferred=" + deferred119 + " landed=" + landed119 + " worker=" + worker119 + " batch=" + batch119 + " slices=" + q119.SlicesRun
-                        + " chunk=" + slice119 + " cancel=" + cancel119 + " snapshotReads=" + reads119);
+                        + " chunk=" + slice119 + " armed=" + armed119 + " inline=" + before119 + " refreshes=" + refreshes119 + " cancel=" + cancel119 + " snapshotReads=" + reads119);
                 }
                 finally
                 {
