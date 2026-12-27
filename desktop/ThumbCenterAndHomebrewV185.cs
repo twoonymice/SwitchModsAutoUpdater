@@ -193,7 +193,14 @@ namespace SwitchAutoUpdater
                 if (w <= 0) w = img.ActualWidth;
                 if (h <= 0) h = img.ActualHeight;
                 Point s = ShiftFor(w, h, src.Width, src.Height);
+                // A WPF Image clips its UniformToFill drawing to its own layout slot, so a
+                // RenderTransform would slide the clipped drawing and leave an empty strip.
+                // Paint the centered crop with an ImageBrush on a sibling Border instead and
+                // hide the (still present, source-carrying) Image.
+                PaintCenteredBrush(img, src, w, h, s.X != 0 || s.Y != 0);
                 var tt = img.RenderTransform as TranslateTransform;
+                if (tt != null) img.RenderTransform = Transform.Identity;
+                return;
                 if (s.X == 0 && s.Y == 0)
                 {
                     if (tt != null) img.RenderTransform = Transform.Identity;
@@ -210,10 +217,88 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
+
+        public const string BrushTagV185 = "ThumbCenterBrushV185";
+
+        static void PaintCenteredBrush(Image img, BitmapSource src, double w, double h, bool cropped)
+        {
+            var panel = VisualTreeHelper.GetParent(img) as Panel;
+            if (panel == null) return;
+            Border layer = null;
+            foreach (var ch in panel.Children)
+            {
+                var b = ch as Border;
+                if (b != null && Convert.ToString(b.Tag) == BrushTagV185 && ReferenceEquals(b.DataContext, img)) { layer = b; break; }
+            }
+            if (!cropped)
+            {
+                if (layer != null) layer.Visibility = Visibility.Collapsed;
+                img.Opacity = 1;
+                return;
+            }
+            if (layer == null)
+            {
+                layer = new Border
+                {
+                    Tag = BrushTagV185,
+                    DataContext = img,
+                    IsHitTestVisible = false,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                int idx = panel.Children.IndexOf(img);
+                panel.Children.Insert(idx < 0 ? 0 : idx, layer);
+            }
+            var brush = layer.Background as ImageBrush;
+            if (brush == null || !ReferenceEquals(brush.ImageSource, src))
+            {
+                brush = new ImageBrush(src)
+                {
+                    Stretch = Stretch.UniformToFill,
+                    AlignmentX = AlignmentX.Center,
+                    AlignmentY = AlignmentY.Center
+                };
+                layer.Background = brush;
+            }
+            if (w > 0 && h > 0) { layer.Width = w; layer.Height = h; }
+            layer.Visibility = Visibility.Visible;
+            img.Opacity = 0;
+        }
+
+        // True when the centered ImageBrush layer is painting this image's crop.
+        public static bool CenteredBrushActiveV185(Image img)
+        {
+            var panel = img != null ? VisualTreeHelper.GetParent(img) as Panel : null;
+            if (panel == null) return false;
+            foreach (var ch in panel.Children)
+            {
+                var b = ch as Border;
+                if (b != null && Convert.ToString(b.Tag) == BrushTagV185 && ReferenceEquals(b.DataContext, img) && b.Visibility == Visibility.Visible)
+                {
+                    var ib = b.Background as ImageBrush;
+                    return ib != null && ib.AlignmentX == AlignmentX.Center && ib.AlignmentY == AlignmentY.Center && ib.Stretch == Stretch.UniformToFill;
+                }
+            }
+            return false;
+        }
+
         public static Point CurrentShift(Image img)
         {
-            var tt = img != null ? img.RenderTransform as TranslateTransform : null;
-            return tt != null ? new Point(tt.X, tt.Y) : new Point(0, 0);
+            try
+            {
+                var src = img != null ? img.Source as BitmapSource : null;
+                if (src == null) return new Point(0, 0);
+                double w = !double.IsNaN(img.Width) && img.Width > 0 ? img.Width : 0;
+                double h = !double.IsNaN(img.Height) && img.Height > 0 ? img.Height : 0;
+                var slot = VisualTreeHelper.GetParent(img) as FrameworkElement;
+                if (slot != null)
+                {
+                    if (w <= 0) w = slot.ActualWidth;
+                    if (h <= 0) h = slot.ActualHeight;
+                }
+                return ShiftFor(w, h, src.Width, src.Height);
+            }
+            catch { return new Point(0, 0); }
         }
     }
 }

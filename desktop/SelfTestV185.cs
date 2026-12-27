@@ -2428,7 +2428,7 @@ namespace SwitchAutoUpdater
                     box113.UpdateLayout();
                     if (im113 != null) ThumbCenterCropV185.ApplyShift(im113);
                     Point sh = ThumbCenterCropV185.CurrentShift(im113);
-                    boxOk = im113 != null && sh.X < -1;
+                    boxOk = im113 != null && sh.X < -1 && ThumbCenterCropV185.CenteredBrushActiveV185(im113);
                     var bgB = box113.Background as SolidColorBrush;
                     slotOk = bgB != null && bgB.Color.A == 0;
 
@@ -2462,7 +2462,7 @@ namespace SwitchAutoUpdater
                     ph113.Arrange(new Rect(0, 0, 200, 200));
                     ph113.UpdateLayout();
                     if (im2 != null) ThumbCenterCropV185.ApplyShift(im2);
-                    swapOk = im2 != null && ThumbCenterCropV185.CurrentShift(im2).X < -1;
+                    swapOk = im2 != null && ThumbCenterCropV185.CurrentShift(im2).X < -1 && ThumbCenterCropV185.CenteredBrushActiveV185(im2);
                 }
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache113; }
                 bool ok113 = wideOk && tallOk && lbOk && sqOk && boxOk && renderOk && swapOk && slotOk;
