@@ -2596,7 +2596,8 @@ namespace SwitchAutoUpdater
                     bool gbParseOk = gbHd == "https://images.gamebanana.com/img/av/hd.png" && gbLow == "https://images.gamebanana.com/img/av/low.png" && gbNone == "";
                     requested116.Clear();
                     var gbBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://gamebanana.com/mods/123", gbLow);
-                    bool gbFetchOk = gbBmp != null && requested116.Count == 1 && requested116[0] == gbLow;
+                    bool gbFetchOk = gbBmp != null && requested116.Contains(gbLow)
+                        && requested116.TrueForAll(delegate(string u) { return u == gbLow || u == "https://gamebanana.com/apiv11/Mod/123/ProfilePage"; });   // v1.8.7: may also read the submitter name
                     // GameBanana with no known avatar and no network profile -> null (placeholder), never a GitHub-style guess.
                     requested116.Clear();
                     var gbMiss = AvatarThumbFallbackV186.FetchLastLayerThumb("https://gamebanana.com/mods/124", "");
