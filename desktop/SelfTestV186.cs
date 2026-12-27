@@ -2580,7 +2580,7 @@ namespace SwitchAutoUpdater
                 {
                     // GitHub: owner avatar URL, no API call.
                     string ghAv = AvatarThumbFallbackV186.GitHubOwnerAvatarUrl("https://github.com/proferabg/EdiZon-Overlay");
-                    bool ghUrlOk = ghAv == "https://github.com/proferabg/EdiZon-Overlay".Replace("/EdiZon-Overlay", "") + "/proferabg.png?size=256";
+                    bool ghUrlOk = ghAv == "https://github.com/proferabg.png?size=256";
                     requested116.Clear();
                     var ghBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://github.com/proferabg/EdiZon-Overlay", "");
                     bool ghFetchOk = ghBmp != null && requested116.Count == 1 && requested116[0] == "https://github.com/proferabg.png?size=256";
