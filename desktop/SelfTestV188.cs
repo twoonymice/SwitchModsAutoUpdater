@@ -2811,7 +2811,7 @@ namespace SwitchAutoUpdater
                     // Local preview.* mod: live resolve, then memory and disk cache hits.
                     string prevMod = Path.Combine(tmp, "mod118_preview");
                     Directory.CreateDirectory(prevMod);
-                    using (var bprev = new System.Drawing.Bitmap(64, 40))
+                    using (var bprev = new System.Drawing.Bitmap(128, 96))
                     {
                         using (var g = System.Drawing.Graphics.FromImage(bprev)) g.Clear(System.Drawing.Color.FromArgb(0x30, 0xA0, 0x60));
                         bprev.Save(Path.Combine(prevMod, "preview.png"), System.Drawing.Imaging.ImageFormat.Png);

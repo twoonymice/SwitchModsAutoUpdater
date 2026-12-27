@@ -158,7 +158,6 @@ namespace SwitchAutoUpdater
             if (dlg == null || thumb == null) return;
             try
             {
-                string owner;
                 // v1.8.8: every thumbnail shows its short source label in the viewer (owner PFP keeps "Profile picture of <owner>").
                 dlg.SetOwnerPfpCaptionV187(ThumbSourceLabelV188.ViewerLabel(thumb));
             }
