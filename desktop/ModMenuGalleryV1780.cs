@@ -788,10 +788,9 @@ namespace SwitchAutoUpdater
         readonly Dictionary<string, GalleryEntryV17100> galleryEntryCacheV17100 =
             new Dictionary<string, GalleryEntryV17100>(StringComparer.OrdinalIgnoreCase);
         bool galleryChunkScheduledV17100;
-        public int GalleryChunksRunForTestV189, GalleryChunksCancelledForTestV189, GalleryChunkLargestForTestV189;
-        public Action GalleryChunkHookForTestV189;
-        public int GalleryRefreshSeqForTestV189 { get { return galleryRefreshSeqV1780; } }
-        public bool GalleryChunkScheduledForTestV189 { get { return galleryChunkScheduledV17100; } }
+        internal int GalleryChunksRunForTestV189, GalleryChunksCancelledForTestV189, GalleryChunkLargestForTestV189;
+        internal Action GalleryChunkHookForTestV189;
+        internal bool GalleryChunkScheduledForTestV189 { get { return galleryChunkScheduledV17100; } }
         public int GalleryPendingForTestV1793
         {
             get { return galleryEntriesV17100.Count(e => !e.IsHeader && !e.Built); }
@@ -1316,7 +1315,14 @@ namespace SwitchAutoUpdater
                 }
             }
             GalleryFullReconcilesForTestV181++;
-            if (curSlotV181 >= 0 && curSlotV181 < 4) gallerySlotFingerprintV181[curSlotV181] = slotFpV181;
+            if (curSlotV181 >= 0 && curSlotV181 < 4)
+            {
+                // v1.8.9: the slot is only warm again once this rebuild finishes; otherwise a second
+                // refresh mid-build took the fast path back to the previous rows and stalled the build.
+                gallerySlotBuiltV181[curSlotV181] = false;
+                gallerySlotEntriesV181[curSlotV181].Clear();
+                gallerySlotFingerprintV181[curSlotV181] = slotFpV181;
+            }
 
             // Desired sequence: section header (on section change) + cards.
             var desired = new List<GalleryEntryV17100>();
