@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV183
+    public static class SelfTestV184
     {
         static void W(string root, string rel, string text)
         {
@@ -60,11 +60,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.3.0";
-                    check("1. App version is 1.8.3 (1.8.3.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.4" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.4.0";
+                    check("1. App version is 1.8.4 (1.8.4.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.3 (1.8.3.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.4 (1.8.4.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1791,7 +1791,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.3")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.4")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2223,6 +2223,95 @@ namespace SwitchAutoUpdater
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache110; }
             }
             catch (Exception ex) { check("110. stage/results mods reject raw stage model textures", false, ex.ToString()); }
+
+            // ---- 111. v1.8.4: non-square (16:9) thumbnails have a transparent square slot (no blue letterbox bars) ----
+            try
+            {
+                string prevCache111 = BntxDecoderV166.CacheDirOverrideForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache111");
+                try
+                {
+                    Func<Brush, bool> clear111 = delegate(Brush b)
+                    {
+                        if (b == null) return true;
+                        var sb = b as SolidColorBrush;
+                        return sb != null && sb.Color.A == 0;
+                    };
+                    Func<Border, bool> slotClear111 = delegate(Border bx)
+                    {
+                        return bx != null && clear111(bx.Background) && clear111(bx.BorderBrush);
+                    };
+                    Func<Border, Image> imgOf111 = delegate(Border bx)
+                    {
+                        var gg = bx != null ? bx.Child as Grid : null;
+                        if (gg == null) return null;
+                        foreach (var ch in gg.Children) { var im = ch as Image; if (im != null && im.Source != null) return im; }
+                        return null;
+                    };
+
+                    string wide111 = Path.Combine(tmp, "Wide Preview Mod 111");
+                    Directory.CreateDirectory(wide111);
+                    using (var bw = new System.Drawing.Bitmap(640, 360))
+                    {
+                        using (var gw = System.Drawing.Graphics.FromImage(bw)) gw.Clear(System.Drawing.Color.Orange);
+                        bw.Save(Path.Combine(wide111, "preview.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+
+                    // Direct resolve, regular (104) and compact (72) gallery cards, then the gallery adapt step.
+                    var reg111 = ModThumbnailsV161.MakeBoxV17130(wide111, "Wide Preview Mod 111", 104, 104, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    var cmp111 = ModThumbnailsV161.MakeBoxV17130(wide111, "Wide Preview Mod 111", 72, 72, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    reg111.MinHeight = 104; cmp111.MinHeight = 72;
+                    MainWindow.AdaptThumbBoxV17107(reg111, ModThumbnailsV161.ExtractImageSource(reg111) as BitmapSource);
+                    MainWindow.AdaptThumbBoxV17107(cmp111, ModThumbnailsV161.ExtractImageSource(cmp111) as BitmapSource);
+                    bool directOk = Convert.ToString(reg111.Tag).EndsWith(":image") && Convert.ToString(cmp111.Tag).EndsWith(":image")
+                        && slotClear111(reg111) && slotClear111(cmp111);
+                    bool squareOk = reg111.Width == 104 && reg111.Height == 104 && cmp111.Width == 72 && cmp111.Height == 72;
+                    var ri111 = imgOf111(reg111);
+                    bool letterboxOk = ri111 != null && Math.Abs(ri111.Width - 104) < 0.01 && Math.Abs(ri111.Height - 104 * 9.0 / 16.0) < 0.01;
+
+                    // Memory-cache hit (page/view switch) path.
+                    var mem111 = ModThumbnailsV161.MakeBoxV17130(wide111, "Wide Preview Mod 111", 104, 104, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    bool memOk = Convert.ToString(mem111.Tag).EndsWith(":image") && slotClear111(mem111);
+
+                    // Mod Menu header (96) path.
+                    var menu111 = ModThumbnailsV161.MakeBoxV17130(wide111, "Wide Preview Mod 111", 96, 96, "\u2605", "ModMenuThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    menu111.MinHeight = 96;
+                    MainWindow.AdaptThumbBoxV17107(menu111, ModThumbnailsV161.ExtractImageSource(menu111) as BitmapSource);
+                    bool menuOk = slotClear111(menu111) && menu111.Width == 96 && menu111.Height == 96;
+
+                    // Placeholder -> async/online image swap via SetThumbImageV1784 clears the placeholder chrome.
+                    string none111 = Path.Combine(tmp, "No Preview Mod 111");
+                    Directory.CreateDirectory(none111);
+                    var ph111 = ModThumbnailsV161.MakeBoxV17130(none111, "No Preview Mod 111", 104, 104, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    bool placeholderStyled = Convert.ToString(ph111.Tag).EndsWith(":fallback") && !clear111(ph111.Background) && !clear111(ph111.BorderBrush);
+                    var phBg111 = ph111.Background;
+                    var wideBmp111 = ModThumbnailsV161.ExtractImageSource(reg111) as BitmapSource;
+                    MainWindow.SetThumbImageV1784(ph111, wideBmp111);
+                    bool swapOk = Convert.ToString(ph111.Tag).EndsWith(":image") && slotClear111(ph111);
+
+                    // Placeholder that stays a placeholder keeps its styled background/border after adapt (adapt is a no-op without an image).
+                    var ph2_111 = ModThumbnailsV161.MakeBoxV17130(none111, "No Preview Mod 111", 72, 72, "\u2605", "GalleryThumbV1780", true, true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "");
+                    MainWindow.AdaptThumbBoxV17107(ph2_111, null);
+                    bool placeholderKept = Convert.ToString(ph2_111.Tag).EndsWith(":fallback") && !clear111(ph2_111.Background) && !clear111(ph2_111.BorderBrush)
+                        && object.ReferenceEquals(ph2_111.Background, phBg111);
+
+                    // Hover eye overlay hugs the letterboxed 16:9 image instead of darkening the transparent bars.
+                    ModThumbnailsV161.AttachPreview(reg111, null, "Wide Preview Mod 111");
+                    reg111.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+                    Border ov111 = null;
+                    var rg111 = reg111.Child as Grid;
+                    if (rg111 != null) foreach (var ch in rg111.Children) { var b = ch as Border; if (b != null && Convert.ToString(b.Tag) == "ModThumbPreviewHoverV170") ov111 = b; }
+                    bool hoverOk = ov111 != null && ov111.Visibility == Visibility.Visible && ri111 != null
+                        && Math.Abs(ov111.Width - ri111.Width) < 0.01 && Math.Abs(ov111.Height - ri111.Height) < 0.01;
+
+                    bool ok111 = directOk && squareOk && letterboxOk && memOk && menuOk && placeholderStyled && swapOk && placeholderKept && hoverOk;
+                    check("111. 16:9 thumbnails use a transparent square slot (no blue letterbox bars); placeholders keep their style", ok111,
+                        "direct=" + directOk + " squareSlot=" + squareOk + " letterboxed=" + letterboxOk + " memCache=" + memOk + " modMenu=" + menuOk
+                        + " placeholderStyled=" + placeholderStyled + " asyncSwap=" + swapOk + " placeholderKept=" + placeholderKept + " hoverFitsImage=" + hoverOk);
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache111; }
+            }
+            catch (Exception ex) { check("111. 16:9 thumbnails use a transparent square slot (no blue letterbox bars)", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

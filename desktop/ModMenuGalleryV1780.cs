@@ -272,6 +272,7 @@ namespace SwitchAutoUpdater
         internal static void AdaptThumbBoxV17107(Border thumb, BitmapSource bmp)
         {
             if (thumb == null || bmp == null || bmp.PixelHeight <= 0) return;
+            ModThumbnailsV161.ApplyImageSlotChromeV184(thumb);   // v1.8.4: transparent slot behind letterboxed wide images
             double box = thumb.MinHeight > 0 ? thumb.MinHeight : thumb.Height;
             if (double.IsNaN(box) || box <= 0) box = 104;
             thumb.Width = box; thumb.Height = box;   // boundary stays square

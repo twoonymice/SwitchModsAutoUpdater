@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.4
+
+- **No more blue bars around non-square thumbnails:** Gallery cards (Regular 104 and Compact 72) and the Mod Menu header (96) letterbox 16:9 and other wide images inside a fixed square slot, and that slot was painted with a blue gradient plus a blue-gray border, which showed as blue bars above and below the picture. Whenever a real thumbnail is shown (direct load, memory-cache hit, disk-cache hit, online cache, or a background/online image swapped in later), the square slot's background and border are now transparent, so the bars are invisible. The slot keeps its fixed square size, so card alignment and instant page switching are unchanged. Placeholder tiles (Smash ball, replacement, hammer) keep their normal styled background and border, and the hover preview eye overlay now hugs the letterboxed image instead of darkening the empty bars.
+
 ## What's new in v1.8.3
 
 - **Gallery thumbnails no longer show raw stage textures:** Stage and results-screen mods that ship only 3D model textures (for example Vaporwave Results 2, Night Results screen, Dark Final Destination, and Ice Blue Yoshi's Island, whose files live under `stage/<name>/.../model/*.nutexb`) were picking one of those UV-mapped color textures as the thumbnail. Those raw `stage/` model, skydome, and effect textures are no longer thumbnail candidates. The gallery now uses the mod's own preview image (`preview.*`, `info.toml` preview) or its official UI stage picture (`stage_2`, `stage_0`, and similar) when one exists, as with Sakura Smashville; otherwise it shows the linked GameBanana preview, or the clean placeholder when the mod is not linked.

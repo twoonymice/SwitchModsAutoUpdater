@@ -782,15 +782,8 @@ namespace SwitchAutoUpdater
         // v1.7.136: tracks cache keys confirmed persisted on disk this session so
         // memory-cache hits during page/view switching never re-stat disk JSON/PNG.
         static readonly HashSet<string> persistedThumbKeysV17136 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        static readonly Brush ThumbImgBgFrozenV17136 = MakeFrozenThumbGradV17136();
         static readonly Brush ThumbFallbackBgFrozenV17136 = MakeFrozenSolidV17136(0x2A, 0x2E, 0x36);
         static readonly Brush ThumbBorderFrozenV17136 = MakeFrozenSolidV17136(0x3A, 0x41, 0x55);
-        static Brush MakeFrozenThumbGradV17136()
-        {
-            var b = new LinearGradientBrush(Color.FromRgb(0x1B, 0x2A, 0x4A), Color.FromRgb(0x3B, 0x5B, 0xDB), 45.0);
-            b.Freeze();
-            return b;
-        }
         static Brush MakeFrozenSolidV17136(byte r, byte g, byte b)
         {
             var br = new SolidColorBrush(Color.FromRgb(r, g, b));
@@ -1283,8 +1276,8 @@ namespace SwitchAutoUpdater
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                Background = bmp != null ? ThumbImgBgFrozenV17136 : ThumbFallbackBgFrozenV17136,
-                BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
+                Background = bmp != null ? Brushes.Transparent : ThumbFallbackBgFrozenV17136,   // v1.8.4: real image -> transparent slot; placeholder keeps its style
+                BorderBrush = bmp != null ? Brushes.Transparent : ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                 Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
                 ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1755,8 +1748,8 @@ namespace SwitchAutoUpdater
                 var mbox30 = new Border
                 {
                     Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                    Background = ThumbImgBgFrozenV17136,
-                    BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
+                    Background = Brushes.Transparent,   // v1.8.4: no blue letterbox bars around non-square images
+                    BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1),
                     Child = mg30, Tag = tag + ":image", DataContext = memKind30,
                     ToolTip = "Mod thumbnail (" + memKind30 + " cache)",
                     Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1776,8 +1769,8 @@ namespace SwitchAutoUpdater
                     var cbox29 = new Border
                     {
                         Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                        Background = ThumbImgBgFrozenV17136,
-                        BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
+                        Background = Brushes.Transparent,   // v1.8.4: no blue letterbox bars around non-square images
+                        BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1),
                         Child = cg29, Tag = tag + ":image", DataContext = cachedKind29,
                         ToolTip = "Mod thumbnail (" + cachedKind29 + " cache)",
                         Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1809,8 +1802,8 @@ namespace SwitchAutoUpdater
                     var obox30 = new Border
                     {
                         Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                        Background = ThumbImgBgFrozenV17136,
-                        BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
+                        Background = Brushes.Transparent,   // v1.8.4: no blue letterbox bars around non-square images
+                        BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1),
                         Child = og30, Tag = tag + ":image", DataContext = ThumbKindOnlineV17129,
                         ToolTip = "Mod thumbnail (online cache)",
                         Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1846,8 +1839,8 @@ namespace SwitchAutoUpdater
             var box = new Border
             {
                 Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true,
-                Background = bmp != null ? ThumbImgBgFrozenV17136 : ThumbFallbackBgFrozenV17136,
-                BorderBrush = ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
+                Background = bmp != null ? Brushes.Transparent : ThumbFallbackBgFrozenV17136,   // v1.8.4: real image -> transparent slot; placeholder keeps its style
+                BorderBrush = bmp != null ? Brushes.Transparent : ThumbBorderFrozenV17136, BorderThickness = new Thickness(1),
                 Child = g, Tag = tag + (bmp != null ? ":image" : ":fallback"),
                 ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail",
                 Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
@@ -1921,6 +1914,48 @@ namespace SwitchAutoUpdater
             return null;
         }
 
+        // v1.8.4 (Eric): image thumbnail slots keep their fixed square size but paint
+        // no background/border, so 16:9 (or portrait) art never shows blue bars.
+        // Placeholders keep their styled background/border.
+        public static void ApplyImageSlotChromeV184(Border box)
+        {
+            if (box == null) return;
+            box.Background = Brushes.Transparent;
+            box.BorderBrush = Brushes.Transparent;
+        }
+
+        // v1.8.4: when the image inside the square slot is letterboxed (explicit
+        // Width/Height set by AdaptThumbBoxV17107), size the hover eye overlay to
+        // that image so it does not darken the transparent bars around it.
+        static void FitHoverOverlayV184(Border box, Border overlay)
+        {
+            if (box == null || overlay == null) return;
+            Image img = null;
+            var g = box.Child as Grid;
+            if (g != null)
+            {
+                foreach (var child in g.Children)
+                {
+                    var im = child as Image;
+                    if (im != null && im.Source != null) { img = im; break; }
+                }
+            }
+            if (img != null && !double.IsNaN(img.Width) && !double.IsNaN(img.Height) && img.Width > 0 && img.Height > 0)
+            {
+                overlay.Width = img.Width;
+                overlay.Height = img.Height;
+                overlay.HorizontalAlignment = HorizontalAlignment.Center;
+                overlay.VerticalAlignment = VerticalAlignment.Center;
+            }
+            else
+            {
+                overlay.Width = double.NaN;
+                overlay.Height = double.NaN;
+                overlay.HorizontalAlignment = HorizontalAlignment.Stretch;
+                overlay.VerticalAlignment = VerticalAlignment.Stretch;
+            }
+        }
+
         public static void AttachPreview(Border box, Window owner, string caption, Func<ImageSource> getSource = null, Func<string> getCaption = null, Action customOpen = null)
         {
             if (box == null) return;
@@ -1962,7 +1997,11 @@ namespace SwitchAutoUpdater
 
             box.MouseEnter += (s, e) =>
             {
-                if (hoverOverlay != null && resolveSrc() != null) hoverOverlay.Visibility = Visibility.Visible;
+                if (hoverOverlay != null && resolveSrc() != null)
+                {
+                    FitHoverOverlayV184(box, hoverOverlay);   // v1.8.4: hug the letterboxed image, not the transparent square slot
+                    hoverOverlay.Visibility = Visibility.Visible;
+                }
             };
             box.MouseLeave += (s, e) =>
             {
