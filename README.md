@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.6
+
+- **Owner/author avatars as the final thumbnail fallback:** Linked items whose source has no usable artwork (for example EdiZon Overlay, an `.ovl` with no embedded `.nro` icon and a GitHub README that only has a downloads badge) no longer drop straight to the generic placeholder. After every higher-priority image has been tried, the gallery now uses the source owner's or author's avatar: the GitHub repository owner's avatar (`https://github.com/<owner>.png?size=256`, which needs no GitHub API call), or the GameBanana submitter's avatar (`_sHdAvatarUrl`, otherwise `_sAvatarUrl`). For other linked hosts, the page's `og:image` is treated as artwork, and the GitLab group/user avatar or the site's `apple-touch-icon` is the last layer before the placeholder.
+- **Priority is unchanged above that layer:** A local `.nro` icon, a mod's own `preview.*` or `ui/` artwork, and real GameBanana preview images or GitHub README screenshots always win over an avatar. The avatar is only used when the online thumbnail would otherwise be the placeholder, and it is not added to the details picture gallery.
+- **Refresh:** The thumbnail scorer marker is now `v186`. Failed online lookups were never cached, so previously blank linked items retry on the next gallery load and pick up the avatar fallback.
+
 ## What's new in v1.8.5
 
 - **Atmosphère-bundled homebrew thumbnails:** Daybreak, Haze, and Reboot to Payload (and other Switch-page homebrew rows that map to a specific `.nro`) now show that app's own embedded `.nro` icon (`switch/daybreak.nro`, `switch/haze.nro`, `switch/reboot_to_payload.nro`, or `switch/<name>/<name>.nro`) instead of the shared Atmosphère banner. Loose `.nro` paths are now resolved on the local SD card, and the app icon is preferred over any cached or online parent-repo banner. The thumbnail scorer marker is now `v185`, so older cached thumbnails are re-scored.

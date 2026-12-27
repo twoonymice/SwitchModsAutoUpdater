@@ -121,6 +121,7 @@ namespace SwitchAutoUpdater
         public string PreviewUrl = "";
         public List<string> ImageUrls = new List<string>();   // v1.7.63: gallery images (GB preview media / GitHub README)
         public byte[] PreviewBytes;
+        public string AvatarUrl = "";   // v1.8.6: owner/author avatar, final thumbnail fallback only (never a gallery image)
         public string Note = "";
         public bool Ok;
     }
@@ -191,7 +192,9 @@ namespace SwitchAutoUpdater
                     else
                     {
                         string model = m.Groups[1].Value.ToLowerInvariant() == "wips" ? "Wip" : m.Groups[1].Value.ToLowerInvariant() == "sounds" ? "Sound" : "Mod";
-                        var p = GameBananaClient.ParseProfilePageJson(Get("https://gamebanana.com/apiv11/" + model + "/" + m.Groups[2].Value + "/ProfilePage"), m.Groups[2].Value);
+                        string gbJson186 = Get("https://gamebanana.com/apiv11/" + model + "/" + m.Groups[2].Value + "/ProfilePage");
+                        var p = GameBananaClient.ParseProfilePageJson(gbJson186, m.Groups[2].Value);
+                        d.AvatarUrl = AvatarThumbFallbackV186.GameBananaSubmitterAvatar(gbJson186);   // v1.8.6 last-layer fallback
                         if (p == null) d.Note = "GameBanana returned no details. The built-in summary is shown instead.";
                         else
                         {
@@ -213,6 +216,7 @@ namespace SwitchAutoUpdater
                     else
                     {
                         string repo = m.Groups[1].Value + "/" + m.Groups[2].Value.Replace(".git", "");
+                        d.AvatarUrl = AvatarThumbFallbackV186.GitHubOwnerAvatarUrl(url);   // v1.8.6 last-layer fallback (no API call)
                         string metaErr = "";
                         try
                         {

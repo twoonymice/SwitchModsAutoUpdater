@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV185
+    public static class SelfTestV186
     {
         static void W(string root, string rel, string text)
         {
@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.5" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.5.0";
-                    check("1. App version is 1.8.5 (1.8.5.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.6" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.6.0";
+                    check("1. App version is 1.8.6 (1.8.6.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.5 (1.8.5.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.6 (1.8.6.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.5")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.6")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2214,7 +2214,7 @@ namespace SwitchAutoUpdater
                     string sakRes2 = ThumbProminenceScorerV181.ResolveBestThumb(sak110, "Sakura Smashville", true, null, null, null);
                     bool sakStage2Decoded = sakRes2.Length > 0 && File.Exists(sakRes2);
 
-                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v185";
+                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v186";
                     bool ok110 = rawRejected && sakPreviewOk && sakStage2Ok && noTier3 && sakStage2Decoded && markerOk;
                     check("110. stage/results mods reject raw stage model textures (Vaporwave/Night Results, Dark FD, Ice Blue Yoshi's Island, Sakura Smashville)", ok110,
                         "vaporwave=" + (vapRes == "") + " night=" + (nightRes == "") + " darkFD=" + (dfdRes == "") + " iceBlue=" + (iceRes == "")
@@ -2367,7 +2367,7 @@ namespace SwitchAutoUpdater
                         return src.PixelWidth == src.PixelHeight && src.PixelWidth <= 256;
                     };
                     bool iconOk = ownIcon112(dBox) && ownIcon112(hBox) && ownIcon112(rBox);
-                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v185";
+                    bool marker185 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v186";
 
                     string smashDir112 = Path.Combine(sd112, "ultimate", "mods", "Cool Skin");
                     Directory.CreateDirectory(smashDir112);
@@ -2548,6 +2548,81 @@ namespace SwitchAutoUpdater
                     + " switchPulse=" + switchOn + " anim=" + animOk + " smashStopped=" + smashOff + " switchResumed=" + switchBack);
             }
             catch (Exception ex) { check("115. cyber blue lines pulse", false, ex.ToString()); }
+
+
+            // ---- 116. v1.8.6: owner/author avatar is the final online thumbnail fallback ----
+            try
+            {
+                byte[] png116;
+                using (var bmp116 = new System.Drawing.Bitmap(48, 48))
+                using (var ms116 = new MemoryStream())
+                {
+                    using (var g116 = System.Drawing.Graphics.FromImage(bmp116)) g116.Clear(System.Drawing.Color.FromArgb(0x40, 0x90, 0xE0));
+                    bmp116.Save(ms116, System.Drawing.Imaging.ImageFormat.Png);
+                    png116 = ms116.ToArray();
+                }
+                var requested116 = new List<string>();
+                var prevHook116 = AvatarThumbFallbackV186.HttpHookForTest;
+                AvatarThumbFallbackV186.HttpHookForTest = delegate(string u)
+                {
+                    requested116.Add(u);
+                    if (u.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) && u.Contains(".png?size=256")) return png116;
+                    if (u.StartsWith("https://images.gamebanana.com/img/av/", StringComparison.OrdinalIgnoreCase)) return png116;
+                    if (u.Contains("gitlab.com/api/v4/groups/")) return Encoding.UTF8.GetBytes("{\"avatar_url\":\"https://gitlab.com/uploads/group/avatar.png\"}");
+                    if (u == "https://gitlab.com/uploads/group/avatar.png") return png116;
+                    if (u == "https://example.org/tool") return Encoding.UTF8.GetBytes("<html><head><link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"/touch.png\"></head></html>");
+                    if (u == "https://example.org/touch.png") return png116;
+                    if (u == "https://example.org/art") return Encoding.UTF8.GetBytes("<html><head><meta property=\"og:image\" content=\"https://example.org/og.png\"><link rel=\"apple-touch-icon\" href=\"/touch.png\"></head></html>");
+                    if (u == "https://example.org/og.png") return png116;
+                    return null;
+                };
+                try
+                {
+                    // GitHub: owner avatar URL, no API call.
+                    string ghAv = AvatarThumbFallbackV186.GitHubOwnerAvatarUrl("https://github.com/proferabg/EdiZon-Overlay");
+                    bool ghUrlOk = ghAv == "https://github.com/proferabg/EdiZon-Overlay".Replace("/EdiZon-Overlay", "") + "/proferabg.png?size=256";
+                    requested116.Clear();
+                    var ghBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://github.com/proferabg/EdiZon-Overlay", "");
+                    bool ghFetchOk = ghBmp != null && requested116.Count == 1 && requested116[0] == "https://github.com/proferabg.png?size=256";
+
+                    // GameBanana: submitter avatar, HD preferred, parsed from ProfilePage JSON.
+                    string gbJson = "{\"_sName\":\"X\",\"_aSubmitter\":{\"_sName\":\"AB\",\"_sAvatarUrl\":\"https:\\/\\/images.gamebanana.com\\/img\\/av\\/low.png\",\"_sHdAvatarUrl\":\"https:\\/\\/images.gamebanana.com\\/img\\/av\\/hd.png\"}}";
+                    string gbHd = AvatarThumbFallbackV186.GameBananaSubmitterAvatar(gbJson);
+                    string gbLow = AvatarThumbFallbackV186.GameBananaSubmitterAvatar("{\"_aSubmitter\":{\"_sAvatarUrl\":\"https://images.gamebanana.com/img/av/low.png\"}}");
+                    string gbNone = AvatarThumbFallbackV186.GameBananaSubmitterAvatar("{\"_aSubmitter\":{\"_sAvatarUrl\":\"\"}}");
+                    bool gbParseOk = gbHd == "https://images.gamebanana.com/img/av/hd.png" && gbLow == "https://images.gamebanana.com/img/av/low.png" && gbNone == "";
+                    requested116.Clear();
+                    var gbBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://gamebanana.com/mods/123", gbLow);
+                    bool gbFetchOk = gbBmp != null && requested116.Count == 1 && requested116[0] == gbLow;
+                    // GameBanana with no known avatar and no network profile -> null (placeholder), never a GitHub-style guess.
+                    requested116.Clear();
+                    var gbMiss = AvatarThumbFallbackV186.FetchLastLayerThumb("https://gamebanana.com/mods/124", "");
+                    bool gbMissOk = gbMiss == null;
+
+                    // Other hosts: og:image artwork beats the icon; icon is the last layer.
+                    requested116.Clear();
+                    var artBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://example.org/art", "");
+                    bool artOk = artBmp != null && requested116.Contains("https://example.org/og.png") && !requested116.Contains("https://example.org/touch.png");
+                    requested116.Clear();
+                    var iconBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://example.org/tool", "");
+                    bool iconOk = iconBmp != null && requested116.Contains("https://example.org/touch.png");
+                    requested116.Clear();
+                    var glBmp = AvatarThumbFallbackV186.FetchLastLayerThumb("https://gitlab.com/grp/proj", "");
+                    bool glOk = glBmp != null && requested116.Contains("https://gitlab.com/uploads/group/avatar.png");
+
+                    // Priority: a thumbnail box that already shows a local image is never replaced by the online fetch.
+                    var localBox = new Border { Tag = "GalleryThumbV1780:image" };
+                    bool localWins = !MainWindow.EnsureRemoteThumbV1784(localBox, "https://github.com/proferabg/EdiZon-Overlay");
+                    bool marker186 = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v186";
+
+                    bool ok116 = ghUrlOk && ghFetchOk && gbParseOk && gbFetchOk && gbMissOk && artOk && iconOk && glOk && localWins && marker186;
+                    check("116. owner/author avatar final thumbnail fallback (GitHub owner, GameBanana submitter, GitLab/generic) below artwork and local images", ok116,
+                        "ghUrl=" + ghUrlOk + " ghFetch=" + ghFetchOk + " gbParse=" + gbParseOk + " gbFetch=" + gbFetchOk + " gbMiss=" + gbMissOk
+                        + " genericOgArt=" + artOk + " genericIcon=" + iconOk + " gitlab=" + glOk + " localImageKept=" + localWins + " marker=" + ThumbProminenceScorerV181.ScorerVersionMarkerV181);
+                }
+                finally { AvatarThumbFallbackV186.HttpHookForTest = prevHook116; }
+            }
+            catch (Exception ex) { check("116. owner/author avatar final thumbnail fallback", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

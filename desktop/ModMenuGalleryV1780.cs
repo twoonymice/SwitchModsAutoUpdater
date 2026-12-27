@@ -386,9 +386,10 @@ namespace SwitchAutoUpdater
             EnqueueGalleryFetchV1793(() =>
             {
                 BitmapSource bmp = null;
+                EssentialsLiveDetailsV171 d = null;   // v1.8.6
                 try
                 {
-                    var d = EssentialsDetailsFetcherV171.Fetch(srcUrl);   // same fetch/cache as details gallery
+                    d = EssentialsDetailsFetcherV171.Fetch(srcUrl);   // same fetch/cache as details gallery
                     if (d != null && d.PreviewBytes != null && d.PreviewBytes.Length > 0)
                         bmp = GbThumbnails.Decode(d.PreviewBytes);
                     if (bmp == null && d != null && d.ImageUrls != null)
@@ -412,6 +413,13 @@ namespace SwitchAutoUpdater
                     }
                 }
                 catch { bmp = null; }
+                if (bmp == null)
+                {
+                    // v1.8.6 (Eric): final online layer before the placeholder -- generic host og:image
+                    // (artwork) first, then the owner/author avatar (GitHub owner avatar, GameBanana
+                    // submitter avatar, GitLab avatar / generic apple-touch-icon).
+                    try { bmp = AvatarThumbFallbackV186.FetchLastLayerThumb(srcUrl, d != null ? d.AvatarUrl : ""); } catch { bmp = null; }
+                }
                 List<Border> targets;
                 if (bmp != null)
                 {
