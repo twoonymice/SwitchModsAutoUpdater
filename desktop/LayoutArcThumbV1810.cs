@@ -378,7 +378,8 @@ namespace SwitchAutoUpdater
 
         static bool SizeOk(BntxTextureInfo t, int minSide)
         {
-            if (t.Width < minSide || t.Height < minSide) return false;
+            // minSide applies to the long side; the short side only needs 64px (arena/CSS hero textures are 16:9).
+            if (Math.Max(t.Width, t.Height) < minSide || Math.Min(t.Width, t.Height) < Math.Min(64, minSide)) return false;
             if (t.Width > 4096 || t.Height > 4096) return false;
             double aspect = (double)Math.Max(t.Width, t.Height) / Math.Max(1, Math.Min(t.Width, t.Height));
             return aspect <= 6.0;
@@ -447,7 +448,7 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                if (bmp == null || bmp.Width < minSide || bmp.Height < minSide) return false;
+                if (bmp == null || Math.Max(bmp.Width, bmp.Height) < minSide || Math.Min(bmp.Width, bmp.Height) < Math.Min(32, minSide)) return false;
                 int stepX = Math.Max(1, bmp.Width / 48), stepY = Math.Max(1, bmp.Height / 48);
                 int total = 0, opaque = 0;
                 double sum = 0, sumSq = 0;

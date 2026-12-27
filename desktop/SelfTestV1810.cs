@@ -2682,7 +2682,7 @@ namespace SwitchAutoUpdater
                     ModThumbnailsV161.QueueStoreCachedOnlineThumbV17129(ghUrl, gh);
                     string side = ModThumbnailsV161.ThumbCachePathV17129(ModThumbnailsV161.ThumbKindOnlineV17129, ModThumbnailsV161.OnlineThumbKeyV17129(ghUrl)) + ".json";
                     string sideJson = File.Exists(side) ? File.ReadAllText(side) : "";
-                    bool sideOk = sideJson.Contains("\"ownerPfp\":\"1\"") && sideJson.Contains("\"ownerName\":\"proferabg\"") && sideJson.Contains("\"scorerVer\":\"v188\"");
+                    bool sideOk = sideJson.Contains("\"ownerPfp\":\"1\"") && sideJson.Contains("\"ownerName\":\"proferabg\"") && sideJson.Contains("\"scorerVer\":\"v1810\"");
                     BitmapSource mem;
                     string oMem;
                     bool memOk = ModThumbnailsV161.TryGetMemOnlineThumbV17130(ghUrl, out mem) && OwnerPfpLabelV187.TryGet(mem, out oMem) && oMem == "proferabg";
@@ -2706,7 +2706,7 @@ namespace SwitchAutoUpdater
                     string oldUrl = "https://github.com/proferabg/OldCached117";
                     ModThumbnailsV161.StoreCachedOnlineThumbV17129(oldUrl, gh);
                     string oldPng = ModThumbnailsV161.ThumbCachePathV17129(ModThumbnailsV161.ThumbKindOnlineV17129, ModThumbnailsV161.OnlineThumbKeyV17129(oldUrl));
-                    File.WriteAllText(oldPng + ".json", File.ReadAllText(oldPng + ".json").Replace("\"scorerVer\":\"v188\"", "\"scorerVer\":\"v186\""));
+                    File.WriteAllText(oldPng + ".json", File.ReadAllText(oldPng + ".json").Replace("\"scorerVer\":\"v1810\"", "\"scorerVer\":\"v186\""));
                     string oldHit;
                     bool staleDropped = !ModThumbnailsV161.TryGetCachedOnlineThumbV17129(oldUrl, out oldHit);
 
