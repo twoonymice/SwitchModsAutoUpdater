@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.3.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -236,8 +236,8 @@ namespace SwitchAutoUpdater
                 || args[0].StartsWith("--test-v17", StringComparison.Ordinal)
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
-                // v1.8.2: route current & workflow self-test flags to the lean SelfTestV182 suite.
-                return SelfTestV182.Run(Path.GetFullPath(args[1]));
+                // v1.8.2: route current & workflow self-test flags to the lean SelfTestV183 suite.
+                return SelfTestV183.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -633,7 +633,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.8.2";
+        public const string AppVersion = "1.8.3";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();

@@ -17,7 +17,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV182
+    public static class SelfTestV183
     {
         static void W(string root, string rel, string text)
         {
@@ -60,11 +60,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.2" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.2.0";
-                    check("1. App version is 1.8.2 (1.8.2.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.8.3" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.3.0";
+                    check("1. App version is 1.8.3 (1.8.3.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.2 (1.8.2.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.8.3 (1.8.3.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1791,7 +1791,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.2")
+                        cleanContent = allTxt.Contains("AppVersion: 1.8.3")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2140,6 +2140,89 @@ namespace SwitchAutoUpdater
                 try { owner109.Close(); } catch { }
             }
             catch (Exception ex) { check("109. 30-minute update pop-up dedupe & auto-dismiss previous", false, ex.ToString()); }
+
+            // ---- 110. v1.8.3: stage / results-screen mods never use raw stage model textures ----
+            try
+            {
+                string prevCache110 = BntxDecoderV166.CacheDirOverrideForTest;
+                BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache110");
+                try
+                {
+                    Func<int, int, byte[]> mkNut110 = (w110, h110) =>
+                    {
+                        byte[] px = new byte[w110 * h110 * 4];
+                        for (int k = 0; k < px.Length; k += 4) { px[k] = 0xC0; px[k + 1] = 0x40; px[k + 2] = 0xE0; px[k + 3] = 0xFF; }
+                        return NutexbDecoderV17136.BuildSyntheticNutexbForTest(w110, h110, NutexbDecoderV17136.FmtRgba8Unorm, px, false, "t");
+                    };
+                    byte[] sky110 = mkNut110(1024, 512);
+                    byte[] col110 = mkNut110(512, 512);
+                    byte[] ui110 = mkNut110(456, 256);
+                    Action<string, byte[]> put110 = (path110, data110) =>
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(path110));
+                        File.WriteAllBytes(path110, data110);
+                    };
+
+                    // Vaporwave Results 2 / Night Results screen: only stage/resultstage model + skydome textures.
+                    string vap110 = Path.Combine(tmp, "Vaporwave Results 2");
+                    put110(Path.Combine(vap110, "stage", "resultstage", "normal", "model", "resultstage_skydome_set", "result_sky01_col.nutexb"), sky110);
+                    put110(Path.Combine(vap110, "stage", "resultstage", "normal", "model", "resultstage_set", "result_grass01_col.nutexb"), col110);
+                    put110(Path.Combine(vap110, "stage", "resultstage", "normal", "model", "resultstage_set", "result_logo_col.nutexb"), col110);
+                    string night110 = Path.Combine(tmp, "Night Results screen");
+                    put110(Path.Combine(night110, "stage", "resultstage", "normal", "model", "resultstage_skydome_set", "result_sky01_col.nutexb"), sky110);
+                    put110(Path.Combine(night110, "stage", "resultstage", "normal", "model", "resultstage_skydome_set", "result_ukishima02_col.nutexb"), col110);
+                    put110(Path.Combine(night110, "stage", "resultstage", "normal", "render", "lensflare", "lensflare_0", "flare_col.nutexb"), col110);
+
+                    // Dark Final Destination / Ice Blue Yoshi's Island: only stage/<codename>/.../model textures.
+                    string dfd110 = Path.Combine(tmp, "Dark Final Destination");
+                    put110(Path.Combine(dfd110, "stage", "end", "normal", "model", "floating_plate_set", "ring_floating_plate_all_col.nutexb"), col110);
+                    put110(Path.Combine(dfd110, "stage", "end", "normal", "model", "landscape_change_darkspace_main_set", "end_light_cloud05_col.nutexb"), col110);
+                    string ice110 = Path.Combine(tmp, "Ice Blue Yoshi's Island");
+                    put110(Path.Combine(ice110, "stage", "yoshi_yoster", "normal", "model", "chikei03_set", "grdyorstergroundf01_col.nutexb"), col110);
+                    put110(Path.Combine(ice110, "stage", "yoshi_yoster", "normal", "model", "stc_sky_set", "grdyorsterpolea02_col.nutexb"), col110);
+
+                    string vapRes = ThumbProminenceScorerV181.ResolveBestThumb(vap110, "Vaporwave Results 2", false, null, null, null);
+                    string nightRes = ThumbProminenceScorerV181.ResolveBestThumb(night110, "Night Results screen", false, null, null, null);
+                    string dfdRes = ThumbProminenceScorerV181.ResolveBestThumb(dfd110, "Dark Final Destination", true, null, null, null);
+                    string iceRes = ThumbProminenceScorerV181.ResolveBestThumb(ice110, "Ice Blue Yoshi's Island", true, null, null, null);
+                    string vapGal = ModThumbnailsV161.Resolve(vap110, "Vaporwave Results 2");
+                    string iceGal = ModThumbnailsV161.Resolve(ice110, "Ice Blue Yoshi's Island");
+                    bool rawRejected = vapRes == "" && nightRes == "" && dfdRes == "" && iceRes == "" && vapGal == "" && iceGal == "";
+
+                    // Sakura Smashville (Sakuraville): preview.png wins over stage_2 and model textures.
+                    string sak110 = Path.Combine(tmp, "Sakura Smashville");
+                    Directory.CreateDirectory(sak110);
+                    string sakPrev = Path.Combine(sak110, "preview.png");
+                    using (var bmpS = new System.Drawing.Bitmap(640, 360))
+                    {
+                        using (var gS = System.Drawing.Graphics.FromImage(bmpS)) gS.Clear(System.Drawing.Color.Pink);
+                        bmpS.Save(sakPrev, System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    put110(Path.Combine(sak110, "ui", "replace", "stage", "stage_2", "stage_2_animal_village.nutexb"), ui110);
+                    put110(Path.Combine(sak110, "stage", "animal_village", "normal", "model", "stc_bg_set", "animal_village_natureall01_col.nutexb"), col110);
+                    string sakRes = ThumbProminenceScorerV181.ResolveBestThumb(sak110, "Sakura Smashville", true, null, null, null);
+                    bool sakPreviewOk = string.Equals(sakRes, sakPrev, StringComparison.OrdinalIgnoreCase);
+
+                    // Same stage without preview.png: official ui stage_2 picture wins, model texture never used.
+                    File.Delete(sakPrev);
+                    ModThumbArchetypeV181 aSak;
+                    var rSak = ThumbProminenceScorerV181.CollectAndScoreCandidates(sak110, "Sakura Smashville", true, null, null, out aSak);
+                    bool sakStage2Ok = rSak.Count > 0 && rSak[0].RelativePath.ToLowerInvariant().Contains("stage_2_animal_village");
+                    bool noTier3 = true;
+                    for (int i = 0; i < rSak.Count; i++) if (rSak[i].Tier == 3) noTier3 = false;
+                    string sakRes2 = ThumbProminenceScorerV181.ResolveBestThumb(sak110, "Sakura Smashville", true, null, null, null);
+                    bool sakStage2Decoded = sakRes2.Length > 0 && File.Exists(sakRes2);
+
+                    bool markerOk = ThumbProminenceScorerV181.ScorerVersionMarkerV181 == "v183";
+                    bool ok110 = rawRejected && sakPreviewOk && sakStage2Ok && noTier3 && sakStage2Decoded && markerOk;
+                    check("110. stage/results mods reject raw stage model textures (Vaporwave/Night Results, Dark FD, Ice Blue Yoshi's Island, Sakura Smashville)", ok110,
+                        "vaporwave=" + (vapRes == "") + " night=" + (nightRes == "") + " darkFD=" + (dfdRes == "") + " iceBlue=" + (iceRes == "")
+                        + " gallery=" + (vapGal == "" && iceGal == "") + " sakuraPreview=" + sakPreviewOk + " sakuraStage2=" + sakStage2Ok
+                        + " noTier3=" + noTier3 + " stage2Decoded=" + sakStage2Decoded + " marker=" + ThumbProminenceScorerV181.ScorerVersionMarkerV181);
+                }
+                finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache110; }
+            }
+            catch (Exception ex) { check("110. stage/results mods reject raw stage model textures", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

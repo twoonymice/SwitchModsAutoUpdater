@@ -38,7 +38,7 @@ namespace SwitchAutoUpdater
     public static class ThumbProminenceScorerV181
     {
         public const double MinQualityScoreV181 = 250.0;
-        public const string ScorerVersionMarkerV181 = "v181";
+        public const string ScorerVersionMarkerV181 = "v183";
 
         static readonly string[] TechnicalMapSuffixes = {
             "_nor", "_nrm", "_normal", "_prm", "_emi", "_emissive", "_met", "_metal",
@@ -59,16 +59,6 @@ namespace SwitchAutoUpdater
 
         static readonly string[] PreviewSubdirs = {
             "preview", "previews", "screenshots", "screenshot", "thumb", "thumbs", "images", "media"
-        };
-
-        static readonly string[] StageHeroCues = {
-            "_col", "_dif", "_albedo", "_base", "bg", "sky", "backdrop", "stage",
-            "main", "emblem", "logo", "banner", "screen", "monitor"
-        };
-
-        static readonly string[] StagePropPenalties = {
-            "prop", "misc", "decal", "tile", "detail", "effect", "light",
-            "water", "tree", "grass", "rock", "leaf"
         };
 
         static readonly string[] RasterExts = { ".png", ".jpg", ".jpeg", ".bmp", ".webp" };
@@ -481,35 +471,12 @@ namespace SwitchAutoUpdater
                 }
                 else if (forcedTier == 3)
                 {
-                    // Stage model diffuse fallback ONLY for Stage mods
-                    if (arch != ModThumbArchetypeV181.Stage) return;
-                    if (hasDims)
-                    {
-                        if (Math.Min(w, h) < 128) return;
-                        double aspect = Math.Max(w, h) / (double)Math.Min(w, h);
-                        if (aspect > 4.0) return;
-                    }
-                    bool hasHeroCue = false;
-                    double cueBonus = 0.0;
-                    for (int ci = 0; ci < StageHeroCues.Length; ci++)
-                    {
-                        string cue = StageHeroCues[ci];
-                        if (stem.Contains(cue) || relSlash.Contains("/" + cue.TrimStart('_') + "/"))
-                        {
-                            hasHeroCue = true;
-                            cueBonus += (cue == "_col" || cue == "_dif" || cue == "_albedo" || cue == "_base") ? 90.0 : 55.0;
-                        }
-                    }
-                    if (!hasHeroCue) return;
-
-                    double penalty = 0.0;
-                    for (int pi = 0; pi < StagePropPenalties.Length; pi++)
-                    {
-                        if (ContainsWord(stem, StagePropPenalties[pi])) penalty += 140.0;
-                    }
-                    score = 200.0 + Math.Min(cueBonus, 180.0) - penalty;
-                    if (hasDims) score += Math.Log((double)w * h, 2.0) * 6.0;
-                    reason = "tier3_stage_diffuse";
+                    // v1.8.3: raw stage model / skydome / effect textures under stage/ are UV-mapped
+                    // 3D assets, never the prominent picture of a stage or results-screen mod.
+                    // They are no longer thumbnail candidates: when a stage/results mod ships no
+                    // preview.* and no ui/ stage picture (stage_2, stage_0, ...), the thumbnail is
+                    // left empty so the linked GameBanana preview (or the clean placeholder) shows.
+                    return;
                 }
 
                 if (double.IsNegativeInfinity(score)) return;

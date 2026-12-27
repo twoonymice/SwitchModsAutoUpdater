@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.8.3
+
+- **Gallery thumbnails no longer show raw stage textures:** Stage and results-screen mods that ship only 3D model textures (for example Vaporwave Results 2, Night Results screen, Dark Final Destination, and Ice Blue Yoshi's Island, whose files live under `stage/<name>/.../model/*.nutexb`) were picking one of those UV-mapped color textures as the thumbnail. Those raw `stage/` model, skydome, and effect textures are no longer thumbnail candidates. The gallery now uses the mod's own preview image (`preview.*`, `info.toml` preview) or its official UI stage picture (`stage_2`, `stage_0`, and similar) when one exists, as with Sakura Smashville; otherwise it shows the linked GameBanana preview, or the clean placeholder when the mod is not linked.
+- **Old cached thumbnails refresh automatically:** The thumbnail scorer version is now `v183`, so previously cached offline/unsourced thumbnails are re-scored on the next gallery load instead of keeping the old raw-texture picture.
+
 ## What's new in v1.8.2
 
 - **One update pop-up at a time:** The 30-minute idle app-update check no longer stacks a new "App Update Available" window on every tick. If the same version is already showing, later checks leave that single pop-up alone. If a newer version appears while an older update pop-up is open, the older pop-up is closed automatically and only the latest one stays open. Closing it this way does not mark the old version as dismissed. Startup and auto-update fallback pop-ups use the same single-window rule.
