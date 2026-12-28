@@ -464,13 +464,11 @@ namespace SwitchAutoUpdater
             if (choices.Count == 0) choices = new List<ArcWorkspaceChoice>(ArcPresetReader.LastChoices ?? new List<ArcWorkspaceChoice>());
             if (cur != null && !string.IsNullOrEmpty(cur.Dir) && !choices.Any(c => c != null && c.Dir == cur.Dir)) choices.Add(cur);
             var dirs = choices.Where(c => c != null && !string.IsNullOrEmpty(c.Dir)).GroupBy(c => c.Dir)
-                .OrderBy(g => g.Min(c => c.ProfileRank <= 0 ? 99 : c.ProfileRank)).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+                .OrderBy(g => g.Min(c => c.UserNumberV202 <= 0 ? 999 : c.UserNumberV202)).ThenBy(g => UserNamesV202.UidKeyV202(g.Key), StringComparer.OrdinalIgnoreCase).ToList();   // v2.0.2: User 1, User 2, ... order
             foreach (var g in dirs)
             {
                 var first = g.OrderBy(c => c.IsActiveWorkspace ? 0 : 1).First();
                 int rank = g.Min(c => c.ProfileRank <= 0 ? 99 : c.ProfileRank);
-                string tail = first.UidTail ?? "";
-                if (tail.Length == 0) { string uid = g.Key.Substring(g.Key.LastIndexOf('/') + 1); tail = uid.Length > 4 ? uid.Substring(uid.Length - 4) : uid; }
                 List<string> names;
                 if (fs != null) names = ArcWorkspaceCreatorV1429.ExistingWorkspaceNames(fs, g.Key);
                 else names = g.Select(c => c.Workspace).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
@@ -479,7 +477,8 @@ namespace SwitchAutoUpdater
                 string copyWs;
                 if (isCur && !string.IsNullOrEmpty(cur.Workspace)) copyWs = cur.Workspace;
                 else { var act = g.FirstOrDefault(c => c.IsActiveWorkspace) ?? first; copyWs = act.Workspace; }
-                string label = "Profile " + rank + " (…" + tail + ") · " + wsCount + " workspace" + (wsCount == 1 ? "" : "s")
+                string who = UserNamesV202.UserLabelForV202(g.Key, g);   // v2.0.2: nickname or "User N"
+                string label = who + " · " + wsCount + " workspace" + (wsCount == 1 ? "" : "s")
                     + (rank == 1 && dirs.Count > 1 ? " (Latest)" : "") + (isCur ? " (current)" : "");
                 res.Add(new ArcNewWorkspaceDialogV1429.ProfileOptionV1437 { Dir = g.Key, Label = label, CopyWorkspace = copyWs ?? "", ExistingNames = names });
             }
@@ -561,7 +560,7 @@ namespace SwitchAutoUpdater
                 if (created == null)
                 {
                     var proto = (ArcPresetReader.LastChoices ?? new List<ArcWorkspaceChoice>()).FirstOrDefault(c => c != null && c.Dir == res.Dir);
-                    created = new ArcWorkspaceChoice { Dir = res.Dir, Workspace = res.Name, PresetFile = res.PresetFile, HasPresetFile = true, ProfileRank = proto != null ? proto.ProfileRank : 1, UidTail = proto != null ? proto.UidTail : "" };
+                    created = new ArcWorkspaceChoice { Dir = res.Dir, Workspace = res.Name, PresetFile = res.PresetFile, HasPresetFile = true, ProfileRank = proto != null ? proto.ProfileRank : 1, UidTail = proto != null ? proto.UidTail : "", UserNumberV202 = proto != null ? proto.UserNumberV202 : 0, NicknameV202 = proto != null ? proto.NicknameV202 : "", UserLabelV202 = proto != null ? proto.UserLabelV202 : "" };
                     ArcPresetReader.LastChoices.Add(created);
                 }
                 created.Hashes = new HashSet<ulong>(res.Tokens.Select(ArcWorkspaceCreatorV1429.TokVal));

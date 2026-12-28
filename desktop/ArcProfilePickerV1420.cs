@@ -115,7 +115,7 @@ namespace SwitchAutoUpdater
             try
             {
                 arcProfileBoxV1420.Items.Clear();
-                foreach (var c in choices.OrderBy(c => c.ProfileRank).ThenBy(c => c.IsActiveWorkspace ? 0 : 1).ThenBy(c => c.Workspace, StringComparer.OrdinalIgnoreCase))
+                foreach (var c in choices.OrderBy(c => c.UserNumberV202 <= 0 ? 999 : c.UserNumberV202).ThenBy(c => UserNamesV202.UidKeyV202(c.Dir), StringComparer.OrdinalIgnoreCase).ThenBy(c => c.IsActiveWorkspace ? 0 : 1).ThenBy(c => c.Workspace, StringComparer.OrdinalIgnoreCase))   // v2.0.2: User 1, User 2, ... order
                     arcProfileBoxV1420.Items.Add(c);
                 // v1.4.24: always select something when choices exist (saved choice if still present, else the
                 // newest profile's active workspace), so the closed dropdown is never blank.

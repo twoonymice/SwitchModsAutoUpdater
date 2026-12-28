@@ -218,7 +218,7 @@ namespace SwitchAutoUpdater
         {
             profilesV190 = ProfileStoreV190.Load(!ProfileTestModeV190 || ProfileStoreV190.PathOverrideForTest != null);
             profileRowV190 = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
-            profileLabelV190 = new TextBlock { Text = "Active Profile:", Foreground = UtilityPanelV189.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            profileLabelV190 = new TextBlock { Text = "Mod Profile:", Foreground = UtilityPanelV189.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             profileBoxV190 = new ComboBox
             {
                 Width = 130, Height = 24, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center,
@@ -380,7 +380,8 @@ namespace SwitchAutoUpdater
             {
                 var sp = p.SmashPlugins;
                 string ws = p.WorkspaceName;
-                profilePageTextV190.Text = (ws.Length > 0 ? "ARCropolis: " + ws + " · " : "") + sp.Count(i => i.Enabled) + "/" + sp.Count + " plugins · " + p.CosmeticMods.Count(i => i.Enabled) + "/" + p.CosmeticMods.Count + " mods on";
+                // v2.0.2: the ARCropolis workspace status is no longer repeated here (the ARCropolis dropdown in the utility bar shows it).
+                profilePageTextV190.Text = sp.Count(i => i.Enabled) + "/" + sp.Count + " plugins · " + p.CosmeticMods.Count(i => i.Enabled) + "/" + p.CosmeticMods.Count + " mods on";
                 profilePageTextV190.ToolTip = p.Name + " profile (Smash)\nARCropolis workspace: " + (ws.Length > 0 ? p.ArcWorkspaceLabel : "none")
                     + "\nPlugins on: " + Names(sp, true) + "\nPlugins off: " + Names(sp, false)
                     + "\nCosmetic mods on: " + p.CosmeticMods.Count(i => i.Enabled) + " of " + p.CosmeticMods.Count;

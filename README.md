@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.0.2
+
+- **Mod Profile:** the profile panel under the main action buttons is now labeled **Mod Profile** instead of **Active Profile**, so it is clearly separate from your Switch user profiles and ARCropolis user profiles.
+- **Cleaner Mod Profile panel:** on the Smash Mods page, the panel no longer repeats the ARCropolis workspace (for example "ARCropolis: Default"). It now shows only the plugin and cosmetic mod counts, and stays compact next to the purple **Emulator Mode** button. The ARCropolis dropdown and its controls stay in the dark ARCropolis utility bar below.
+- **Switch nicknames in the ARCropolis dropdown:** the ARCropolis profile / workspace dropdown used to show "Profile 1 (…tail)". It now reads the optional `ultimate/autoupdater/user_names.json` file from the active target (Switch SD card, Wi-Fi FTP or the emulator's virtual SD card). The file maps each ARCropolis user folder to that Switch user's nickname. ARCropolis names these folders with decimal user ID numbers, so a key is the exact folder pair "<uid_part1>/<uid_part2>", for example `"1234567890123456789/42": "MoonySB"` (matched case-insensitively, ignoring extra spaces and slash style). A mapped profile shows its real nickname, for example **MoonySB / Default**.
+- **User 1, User 2 fallback:** an ARCropolis user profile without a nickname in `user_names.json` is shown as **User 1**, **User 2**, and so on. The numbers follow the UID folder order, so **User 1** stays the same even when files are modified. The dropdown lists them in that order, and the **+ New Workspace** profile list uses the same names. Older cached "Profile N" labels are rewritten to the new names.
+
 ## What's new in v2.0.1
 
 - **Mode toggle moved:** the **Emulator Mode** / **Hardware Mode** button now sits directly to the right of the **Active Profile** panel, under the main action buttons, instead of in the header status area under **Update App**. It stays grouped with the profile controls and fits cleanly at 1366x768 @ 125% DPI in both modes.

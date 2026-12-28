@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.0.1" && typeof(Program).Assembly.GetName().Version.ToString() == "2.0.1.0";
-                    check("1. App version is 2.0.1 (2.0.1.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.0.2" && typeof(Program).Assembly.GetName().Version.ToString() == "2.0.2.0";
+                    check("1. App version is 2.0.2 (2.0.2.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.0.1 (2.0.1.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.0.2 (2.0.2.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.0.1")
+                        cleanContent = allTxt.Contains("AppVersion: 2.0.2")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -3371,7 +3371,7 @@ namespace SwitchAutoUpdater
                     var modeRowV201 = win123.ProfileModeRowForTestV201;   // v2.0.1: profile panel + mode toggle share one row
                     bool placed = panel != null && col != null && push != null && modeRowV201 != null && col.Children.Contains(modeRowV201) && modeRowV201.Children.Contains(panel) && col.Children.IndexOf(modeRowV201) > col.Children.IndexOf(push)
                         && panel.TransformToAncestor(col).Transform(new Point(0, 0)).Y >= push.TransformToAncestor(col).Transform(new Point(0, push.ActualHeight)).Y - 0.5;
-                    bool labels = win123.ProfileLabelForTestV190.Text == "Active Profile:" && Convert.ToString(win123.NewProfileButtonForTestV190.Content) == "New Profile"
+                    bool labels = win123.ProfileLabelForTestV190.Text == "Mod Profile:" && Convert.ToString(win123.NewProfileButtonForTestV190.Content) == "New Profile"
                         && (box.SelectedItem as string) == "Main" && box.Items.Count == 1 && win123.ProfilesForTestV190.ActiveName == "Main"
                         && win123.ManageProfileButtonForTestV190.Visibility == Visibility.Collapsed;
                     var bg = panel.Background as SolidColorBrush; var edge = panel.BorderBrush as SolidColorBrush;
@@ -3397,7 +3397,7 @@ namespace SwitchAutoUpdater
                         fit = fit && ok;
                         fitInfo += (smash ? " smash=" : " switch=") + ok + "(" + (int)panel.ActualWidth + "/" + (int)col.ActualWidth + ")";
                     }
-                    check("123. Active Profile control sits under the main action buttons, defaults to Main and fits 1366x768 @ 125%", placed && labels && dark && fit,
+                    check("123. Mod Profile control sits under the main action buttons, defaults to Main and fits 1366x768 @ 125%", placed && labels && dark && fit,
                         "placed=" + placed + " labels=" + labels + " dark=" + dark + " fit=" + fit + fitInfo);
                 }
                 finally { if (win123 != null) win123.Close(); ProfileStoreV190.PathOverrideForTest = null; }
@@ -3572,7 +3572,7 @@ namespace SwitchAutoUpdater
 
                     var arcSel = w.ArcProfileBoxForTest.SelectedItem as ArcWorkspaceChoice;
                     string smashInd = w.ProfilePageTextForTestV190.Text;
-                    bool smashOk = arcSel != null && arcSel.Key == kComp && smashInd.Contains("ARCropolis: Comp") && smashInd.Contains("1/2 plugins") && smashInd.Contains("1/2 mods on")
+                    bool smashOk = arcSel != null && arcSel.Key == kComp && !smashInd.Contains("ARCropolis") && smashInd.StartsWith("1/2 plugins") && smashInd.Contains("1/2 plugins") && smashInd.Contains("1/2 mods on")
                         && Convert.ToString(w.ArcProfileBoxForTest.ToolTip).Contains("Tournament profile");
                     w.SwitchPageForTest(false);
                     PumpV190();
@@ -3585,13 +3585,13 @@ namespace SwitchAutoUpdater
                     w.SwitchPageForTest(true);
                     PumpV190();
                     var arcMain = w.ArcProfileBoxForTest.SelectedItem as ArcWorkspaceChoice;
-                    bool smashMain = arcMain != null && arcMain.Key == kDef && w.ProfilePageTextForTestV190.Text.Contains("ARCropolis: Default");
+                    bool smashMain = arcMain != null && arcMain.Key == kDef && !w.ProfilePageTextForTestV190.Text.Contains("ARCropolis") && w.ProfilePageTextForTestV190.Text.Contains("plugins");
                     MainWindow.ProfileNameHookForTestV190 = d => { d.NameBox.Text = "Locals"; return d.TryAccept() ? d.Result : null; };
                     w.RenameProfileV190("Tournament");
                     bool renamed = store.Get("Locals") != null && store.Get("Tournament") == null;
                     w.DeleteProfileV190("Locals");
                     bool deleted = store.Profiles.Count == 1 && w.ManageProfileButtonForTestV190.Visibility == Visibility.Collapsed;
-                    check("126. Smash page shows the profile's ARCropolis workspace and Switch page shows its plugin set", smashOk && switchOk && switchMain && smashMain && renamed && deleted,
+                    check("126. Smash page Mod Profile panel shows plugin/mod counts without the redundant ARCropolis workspace text, and Switch page shows its plugin set", smashOk && switchOk && switchMain && smashMain && renamed && deleted,
                         "smash=" + smashOk + " [" + smashInd + "] switch=" + switchOk + " [" + swInd + "] switchMain=" + switchMain + " smashMain=" + smashMain + " rename=" + renamed + " delete=" + deleted);
                 }
                 catch (Exception ex) { check("124-126. multi-profile", false, ex.ToString()); }
@@ -3892,6 +3892,98 @@ namespace SwitchAutoUpdater
                 {
                     MainWindow.ToolRootOverrideForTestV1514 = prevRoot130;
                     if (w130 != null) try { w130.Close(); } catch { }
+                }
+            }
+
+            // ---- 138. v2.0.2: Mod Profile header, no redundant ARCropolis text, user_names.json nicknames + User N fallback ----
+            {
+                var prevChoices138 = ArcPresetReader.LastChoices;
+                var prevSel138 = ArcPresetReader.SelectedChoiceKey;
+                MainWindow w138 = null;
+                try
+                {
+                    string sd138 = Path.Combine(tmp, "sd138");
+                    string uA = "ultimate/arcropolis/config/1234567890123456789/42";   // decimal u64 UID folder pair (ARCropolis naming)
+                    string uB = "ultimate/arcropolis/config/2345678901234567890/7";
+                    string uC = "ultimate/arcropolis/config/9876543210987654321/1";
+                    foreach (var u in new[] { uA, uB, uC })
+                    {
+                        W(sd138, u + "/workspace", "Default");
+                        W(sd138, u + "/workspace_list", "{\"Default\":\"presets\",\"Comp\":\"Comp\"}");
+                        W(sd138, u + "/presets", "[]");
+                        W(sd138, u + "/Comp", "[]");
+                    }
+                    // Make the UID-last folder the most recently modified: numbering must still follow UID folder order.
+                    File.SetLastWriteTimeUtc(Path.Combine(sd138, uC.Replace('/', '\\'), "presets"), DateTime.UtcNow.AddDays(2));
+                    File.SetLastWriteTimeUtc(Path.Combine(sd138, uA.Replace('/', '\\'), "presets"), DateTime.UtcNow.AddDays(-2));
+                    var fs138 = new LocalSdFs(sd138);
+
+                    // No user_names.json: User 1, User 2, User 3 by UID folder order.
+                    var noNames = ArcPresetReader.ListChoices(fs138);
+                    Func<List<ArcWorkspaceChoice>, string, string> lab = (l, d) => { var c = l.FirstOrDefault(x => x.Dir == d && x.Workspace == "Default"); return c == null ? "none" : c.Label; };
+                    bool fallback = lab(noNames, uA).StartsWith("User 1 / Default") && lab(noNames, uB).StartsWith("User 2 / Default") && lab(noNames, uC).StartsWith("User 3 / Default")
+                        && !noNames.Any(c => c.Label.Contains("Profile ") || c.DisplayLabelV1424.Contains("Profile "));
+
+                    // user_names.json: keys matched case-insensitively; unmapped UIDs keep their User N.
+                    W(sd138, "ultimate/autoupdater/user_names.json", "{\r\n  \" 2345678901234567890/7 \": \"MoonySB\",\r\n  \"SD:/Ultimate/ARCropolis/Config/9876543210987654321/1\": \"Alt \\\"Nick\\\"\"\r\n}\r\n");
+                    var named = ArcPresetReader.ListChoices(fs138);
+                    bool mapped = lab(named, uA).StartsWith("User 1 / Default") && lab(named, uB) == "MoonySB / Default (active)"
+                        && lab(named, uC).StartsWith("Alt \"Nick\" / Default") && named.Where(c => c.Dir == uB).All(c => c.NicknameV202 == "MoonySB");
+                    bool stable = named.Where(c => c.Dir == uA).All(c => c.UserNumberV202 == 1) && named.Where(c => c.Dir == uB).All(c => c.UserNumberV202 == 2)
+                        && named.Where(c => c.Dir == uC).All(c => c.UserNumberV202 == 3);
+
+                    // Removing the file falls back to User N again.
+                    File.Delete(Path.Combine(sd138, "ultimate", "autoupdater", "user_names.json"));
+                    var again = ArcPresetReader.ListChoices(fs138);
+                    bool reverted = lab(again, uB).StartsWith("User 2 / Default");
+                    W(sd138, "ultimate/autoupdater/user_names.json", "{\"2345678901234567890/7\": \"MoonySB\"}");
+                    ArcPresetReader.ListChoices(fs138);
+
+                    // Old cached "Profile N" labels are rewritten to the new naming on load.
+                    string prefs138 = ArcProfileChoicesCacheV1422.Path_;
+                    string prefsBackup = File.Exists(prefs138) ? File.ReadAllText(prefs138) : null;
+                    bool cacheOk;
+                    try
+                    {
+                        File.WriteAllText(prefs138, "{\r\n  \"arc_profile_choices\": [{\"k\":\"" + uB + "|Default\",\"l\":\"Profile 1 (…2222) · Default (active)\"},{\"k\":\"" + uA + "|Default\",\"l\":\"Profile 2 (…1111) · Default (active)\"}]\r\n}\r\n");
+                        UserNamesV202.SetForTestV202(null);
+                        var cached = ArcProfileChoicesCacheV1422.Load();
+                        cacheOk = cached.Count == 2 && cached.All(c => !c.DisplayLabelV1424.Contains("Profile "))
+                            && cached.First(c => c.Dir == uA).DisplayLabelV1424.StartsWith("User 1 /") && cached.First(c => c.Dir == uB).DisplayLabelV1424.StartsWith("User 2 /");
+                    }
+                    finally
+                    {
+                        if (prefsBackup != null) File.WriteAllText(prefs138, prefsBackup); else if (File.Exists(prefs138)) File.Delete(prefs138);
+                    }
+
+                    // UI: dropdown lists User 1, MoonySB, User 3 in that order; header says Mod Profile.
+                    ArcPresetReader.RememberChoicesV1422(fs138, ArcPresetReader.ListChoices(fs138));
+                    ArcPresetReader.SelectedChoiceKey = null;
+                    w138 = new MainWindow(true);
+                    w138.Show();
+                    ArcPresetReader.RememberChoicesV1422(fs138, ArcPresetReader.ListChoices(fs138));
+                    w138.SwitchPageForTest(true);
+                    w138.RefreshArcProfileChoicesV1420();
+                    w138.UpdateLayout();
+                    var items = w138.ArcProfileBoxForTest.Items.OfType<ArcWorkspaceChoice>().Select(c => c.DisplayLabelV1424).ToList();
+                    string joined = string.Join(" | ", items.ToArray());
+                    var order = items.Select(s => s.Split(new[] { " / " }, StringSplitOptions.None)[0]).Distinct().ToList();
+                    bool uiOrder = order.Count == 3 && order[0] == "User 1" && order[1] == "MoonySB" && order[2] == "User 3";
+                    bool header = w138.ProfileLabelForTestV190.Text == "Mod Profile:" && !w138.ProfilePageTextForTestV190.Text.Contains("ARCropolis");
+
+                    check("138. Mod Profile header, user_names.json UID-to-nickname match (case-insensitive) and stable User 1 / User 2 fallback by UID folder order",
+                        fallback && mapped && stable && reverted && cacheOk && uiOrder && header,
+                        "fallback=" + fallback + " [" + lab(noNames, uA) + "; " + lab(noNames, uB) + "; " + lab(noNames, uC) + "] mapped=" + mapped + " [" + lab(named, uA) + "; " + lab(named, uB) + "; " + lab(named, uC) + "] stable=" + stable
+                        + " reverted=" + reverted + " cache=" + cacheOk + " ui=" + uiOrder + " [" + joined + "] header=" + header + " [" + w138.ProfilePageTextForTestV190.Text + "]");
+                }
+                catch (Exception ex) { check("138. nickname sync", false, ex.ToString()); }
+                finally
+                {
+                    if (w138 != null) try { w138.Close(); } catch { }
+                    ArcPresetReader.LastChoices = prevChoices138;
+                    ArcPresetReader.SelectedChoiceKey = prevSel138;
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    UserNamesV202.SetForTestV202(null);
                 }
             }
 

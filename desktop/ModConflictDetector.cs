@@ -425,6 +425,8 @@ namespace SwitchAutoUpdater
             // Profile numbering: newest profile first.
             var order = res.GroupBy(c => c.Dir).OrderByDescending(g => g.Max(c => c.Modified)).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key).ToList();
             foreach (var c in res) c.ProfileRank = order.IndexOf(c.Dir) + 1;
+            UserNamesV202.LoadFromV202(fs);   // v2.0.2: optional ultimate/autoupdater/user_names.json
+            UserNamesV202.ApplyV202(res);
             return res;
         }
 
@@ -497,11 +499,16 @@ namespace SwitchAutoUpdater
         {
             get
             {
-                return "Profile " + ProfileRank + " (…" + UidTail + ") · " + Workspace + (IsActiveWorkspace ? " (active)" : "");
+                // v2.0.2: real Switch nickname when user_names.json maps this UID, otherwise "User N" (UID folder order).
+                string who = !string.IsNullOrEmpty(UserLabelV202) ? UserLabelV202 : "User " + (UserNumberV202 > 0 ? UserNumberV202 : 1);
+                return who + " / " + Workspace + (IsActiveWorkspace ? " (active)" : "");
             }
         }
         public string CachedLabelV1422 = null;   // v1.4.22: label restored from the local cache
         public bool FromCacheV1422 = false;
+        public int UserNumberV202 = 0;          // v2.0.2: deterministic number by UID folder order
+        public string NicknameV202 = "";        // v2.0.2: real Switch nickname from user_names.json ("" if none)
+        public string UserLabelV202 = "";       // v2.0.2: nickname, else "User N"
         public bool IsLatestDefaultV1424 = false;   // v1.4.24: newest profile's active workspace shown as the automatic default
         // v1.4.24: label shown in the ARCropolis dropdown (adds "(Latest)" on the automatic newest-profile default).
         public string DisplayLabelV1424

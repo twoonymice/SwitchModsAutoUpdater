@@ -86,6 +86,8 @@ namespace SwitchAutoUpdater
                 }
             }
             catch { }
+            UserNamesV202.ApplyV202(res);   // v2.0.2: "User N" by UID folder order (nicknames arrive with the live read)
+            foreach (var c in res) c.CachedLabelV1422 = c.Label;   // v2.0.2: never show old cached "Profile N (…tail)" labels
             return res;
         }
     }
