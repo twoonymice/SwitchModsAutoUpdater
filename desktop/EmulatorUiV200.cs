@@ -133,6 +133,7 @@ namespace SwitchAutoUpdater
                     EnterEmulatorModeV200(found[0]);
                     if (EmulatorModeV200.On) { AppendLog("Emulator Mode: the saved emulator folder was not found, so " + found[0].Name + " was detected and opened instead."); return "emulator-redetected"; }
                 }
+                if (emuUiAppliedV200) RestoreHardwareUiV200();
                 AppendLog("Started in Hardware Mode: Emulator Mode was last used, but the saved emulator folder" + (raw != null ? " (" + raw.SdRoot + ")" : "") + " no longer exists.");
                 return "hardware-fallback";
             }
