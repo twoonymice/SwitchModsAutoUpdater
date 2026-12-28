@@ -1276,6 +1276,7 @@ namespace SwitchAutoUpdater
         {
             string msg = "Could not open Details" + (string.IsNullOrEmpty(name) ? "" : " for " + name) + ".\n\n" + (ex == null ? "Unknown error." : ex.Message)
                 + "\n\nIf this keeps happening, use the browser icon next to the name to open its source page instead.";
+            if (Program.SelfTestRunV1422) { try { File.AppendAllText(Path.Combine(Program.BaseDir ?? ".", "selftest_details_error.log"), msg + "\r\n"); } catch { } return; }   // v2.1.13: never block a self-test on a modal
             try { MessageBox.Show(origin, msg, "Details", MessageBoxButton.OK, MessageBoxImage.Warning); }
             catch { try { MessageBox.Show(msg, "Details", MessageBoxButton.OK, MessageBoxImage.Warning); } catch { } }
         }

@@ -4103,6 +4103,19 @@ namespace SwitchAutoUpdater
                 var prevSrc140 = MainWindow.ToggleSourceHookForTest;
                 MainWindow w140 = null;
                 ConflictDetectorDialog dlg140 = null;
+                string prog140 = Path.Combine(outDir, "selftest_v172.log");
+                Action<string> mark140 = m => { try { File.AppendAllText(prog140, "PROGRESS 140 " + m + "\r\n"); } catch { } };
+                var done140 = new bool[1];
+                var watch140 = new Thread(() =>
+                {
+                    for (int i = 0; i < 90 && !done140[0]; i++) Thread.Sleep(1000);
+                    if (done140[0]) return;
+                    mark140("WATCHDOG timeout; windows: " + WindowListForTest140());
+                    try { File.AppendAllLines(prog140, log.ToArray()); } catch { }
+                    Environment.Exit(3);
+                });
+                watch140.IsBackground = true;
+                watch140.Start();
                 try
                 {
                     string root = Path.Combine(tmp, "c140");
@@ -4128,6 +4141,7 @@ namespace SwitchAutoUpdater
                     var rows140 = new List<ComponentRow> { ra, rb, rc, rd };
                     w140.SetPageRowsForTestV1425(true, rows140);
                     ModConflictDetector.ApplyToRows(rows140, scan140);
+                    mark140("rows applied A=" + ra.ConflictCount + " B=" + rb.ConflictCount + " D=" + rd.ConflictCount + " clickA=" + ra.IsConflictClickable);
                     PumpV190();
                     w140.SetGalleryModeForTestV1780(true);
                     w140.RefreshGalleryForTestV17118();
@@ -4153,6 +4167,7 @@ namespace SwitchAutoUpdater
                     string lb = bb != null ? Convert.ToString(bb.Content) : "(none)";
                     bool dNone = bd == null;
                     bool counts = ra.ConflictCount == 2 && rb.ConflictCount == 1 && rd.ConflictCount == 0;
+                    mark140("rendered A=" + la + " B=" + lb + " Dnone=" + dNone);
                     bool renderOk = counts && la == "Conflicts (2)" && lb == "Conflicts (1)" && dNone
                         && ba.IsEnabled && ba.Visibility == Visibility.Visible;
 
@@ -4161,7 +4176,9 @@ namespace SwitchAutoUpdater
                     bool opened = false, focused = false;
                     if (ba != null)
                     {
+                        mark140("clicking");
                         ba.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        mark140("clicked");
                         for (int i = 0; i < 80 && listed.IndexOf("Conflicts with:", StringComparison.Ordinal) < 0; i++)
                         {
                             PumpV190();
@@ -4172,6 +4189,7 @@ namespace SwitchAutoUpdater
                                 listed = string.Join(" | ", FindAllV180<TextBlock>(dlg140).Select(t => t.Text ?? "").Where(t => t.StartsWith("Conflicts with:", StringComparison.Ordinal)).ToArray());
                         }
                         opened = dlg140 != null;
+                        mark140("after wait opened=" + opened + " listed=" + listed);
                         focused = listed.StartsWith("Conflicts with: ", StringComparison.Ordinal)
                             && listed.IndexOf("ModB", StringComparison.Ordinal) >= 0 && listed.IndexOf("ModC", StringComparison.Ordinal) >= 0;
                     }
@@ -4195,8 +4213,11 @@ namespace SwitchAutoUpdater
                 catch (Exception ex) { check("140. gallery Conflicts (N) button", false, ex.ToString()); }
                 finally
                 {
+                    mark140("finally");
                     if (dlg140 != null) try { dlg140.Close(); } catch { }
                     if (w140 != null) try { w140.Close(); } catch { }
+                    done140[0] = true;
+                    mark140("finally done");
                     Program.BaseDir = prevBase140;
                     MainWindow.ToggleSourceHookForTest = prevSrc140;
                     ModConflictDetector.Cache.Clear();
@@ -4225,6 +4246,17 @@ namespace SwitchAutoUpdater
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
         }
+        static string WindowListForTest140()
+        {
+            try
+            {
+                var names = new List<string>();
+                foreach (Window w in Application.Current.Windows) names.Add(w.GetType().Name + ":" + w.Title);
+                return string.Join(", ", names.ToArray());
+            }
+            catch (Exception ex) { return "err " + ex.Message; }
+        }
+
         static byte[] RgbaV190(int w, int h, int seed)
         {
             var px = new byte[w * h * 4];
