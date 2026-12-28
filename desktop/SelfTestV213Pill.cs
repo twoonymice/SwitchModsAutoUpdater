@@ -119,6 +119,7 @@ namespace SwitchAutoUpdater
 
                         Point s1 = OriginV213(win.SearchBarForTestV213, win);
                         Point l1 = OriginV213(win.ListHostForTestV213, win);
+                        double lh1V213 = win.ListHostForTestV213.ActualHeight, gh1V213 = win.ModGridForTestV213.ActualHeight;
                         bool noShift = SamePosV213(s0, s1) && SamePosV213(l0, l1)
                             && Math.Abs(sh0 - win.SearchBarForTestV213.ActualHeight) < 0.5
                             && Math.Abs(lh0 - win.ListHostForTestV213.ActualHeight) < 0.5
@@ -145,6 +146,9 @@ namespace SwitchAutoUpdater
                         noShift = noShift && SamePosV213(s0, s2) && SamePosV213(l0, l2)
                             && Math.Abs(lh0 - win.ListHostForTestV213.ActualHeight) < 0.5;
 
+                        notes += " SHIFT " + tag + " s0=" + s0 + " s1=" + s1 + " s2=" + s2 + " l0=" + l0 + " l1=" + l1 + " l2=" + l2
+                            + " sh=" + sh0 + "/" + win.SearchBarForTestV213.ActualHeight + " lh=" + lh0 + "/" + lh1V213 + "/" + win.ListHostForTestV213.ActualHeight
+                            + " gh=" + gh0 + "/" + gh1V213 + "/" + win.ModGridForTestV213.ActualHeight;
                         if (noShift && modeOk) shiftOk++;
                         if (pos1 && pos2 && pos3) posOk++;
                         if (det && panels && deep) detOk++;
