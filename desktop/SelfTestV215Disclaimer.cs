@@ -39,6 +39,10 @@ namespace SwitchAutoUpdater
             var rr = right.RenderTransform as RotateTransform;
             if (lr == null || Math.Abs(lr.Angle + 18) > 0.01 || rr == null || Math.Abs(rr.Angle - 16) > 0.01) return false;
             if (Math.Abs(left.Opacity - 0.65) > 0.01 || Math.Abs(right.Opacity - 0.75) > 0.01 || Math.Abs(front.Opacity - 1.0) > 0.01) return false;
+            // v2.1.9: wide 20x16 canvas in a 19x15 Viewbox, and the front photo card fills most of that height.
+            if (Math.Abs(canvas.Width - 20) > 0.01 || Math.Abs(canvas.Height - 16) > 0.01) return false;
+            if (Math.Abs(vb.Width - 19) > 0.01 || Math.Abs(vb.Height - 15) > 0.01) return false;
+            if (front.Data.Bounds.Height < 11.5 || front.Data.Bounds.Width < 10.5) return false;
             return front.RenderTransform == null || front.RenderTransform.Value.IsIdentity;
         }
 

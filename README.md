@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.9
+
+- **Switch Album / Replays: larger fanned photo-stack icon.** The Option A 3-card photo fan on the **Switch Album / Replays** button was drawn with too much empty space inside its 16x16 canvas, so it appeared only about 6.5 px tall. It now fills a wide 20x16 canvas shown in a 19x15 frame: a bold left back card tilted -18 degrees, a bold right back card tilted +16 degrees, and a larger upright front photo with a white frame, mountain peaks and a sun dot. The icon is nearly twice as tall, the 3 px left nudge is kept, button opacity is unchanged, and the button stays the same height as Row 2. It appears on the Hardware Mode Switch Mods and Smash Mods pages and in Emulator Mode.
+
 ## What's new in v2.1.8
 
 - **Switch Album / Replays: fanned photo-stack icon.** The white camera icon on the **Switch Album / Replays** button is replaced by a white 3-card photo fan (Option A): a left back card tilted -18 degrees (white at 65% opacity), a right back card tilted +16 degrees (white at 75% opacity), and an upright front photo card with a pure white frame, mountain peaks and a sun dot. It is drawn as WPF vector geometry, keeps the 3 px left nudge from 2.1.7, and appears on the Hardware Mode Switch Mods and Smash Mods pages and in Emulator Mode. Button opacity is unchanged.

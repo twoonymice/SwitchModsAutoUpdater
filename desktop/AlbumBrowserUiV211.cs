@@ -69,33 +69,38 @@ namespace SwitchAutoUpdater
 
         static System.Windows.Shapes.Path MakeAlbumFanCardV218(Geometry g, double opacity, string tag)
         {
-            return new System.Windows.Shapes.Path { Data = g, Fill = Brushes.White, Opacity = opacity, Width = 16, Height = 16, Stretch = Stretch.None, SnapsToDevicePixels = true, Tag = tag };
+            // v2.1.9: path slot matches the wide 20x16 canvas so the larger fan is not clipped.
+            return new System.Windows.Shapes.Path { Data = g, Fill = Brushes.White, Opacity = opacity, Width = 20, Height = 16, Stretch = Stretch.None, SnapsToDevicePixels = true, Tag = tag };
         }
 
-        static FrameworkElement MakeAlbumCameraIconV215(double size)
+        static FrameworkElement MakeAlbumCameraIconV215()
         {
-            var canvas = new Canvas { Width = 16, Height = 16, SnapsToDevicePixels = true, Tag = "AlbumPhotoFanCanvasV218" };
+            // v2.1.9 (Eric): the 2.1.8 fan only spanned y = 4.3..11.8 of a 16x16 canvas inside a 14x14 Viewbox,
+            // so it drew about 6.5 px tall. The fan now fills a 20x16 canvas, shown in a 19x15 Viewbox.
+            // Height 15 stays within the text line, so the Switch Album / Replays button keeps the Row 2 height.
+            var canvas = new Canvas { Width = 20, Height = 16, SnapsToDevicePixels = true, Tag = "AlbumPhotoFanCanvasV218" };
 
-            // Left tilted back card, peeking out on the left.
-            var left = MakeAlbumFanCardV218(new RectangleGeometry(new Rect(2.0, 5.0, 2.0, 6.8), 0.3, 0.3), 0.65, "AlbumPhotoFanLeftV218");
-            left.RenderTransform = new RotateTransform(-18, 3.0, 11.8);
+            // Left tilted back card (-18 deg), bold rectangle peeking out on the left (x 1.4..5.4, y 2.2..13.8).
+            var left = MakeAlbumFanCardV218(new RectangleGeometry(new Rect(1.4, 2.2, 4.0, 11.6), 0.45, 0.45), 0.65, "AlbumPhotoFanLeftV218");
+            left.RenderTransform = new RotateTransform(-18, 3.4, 13.8);
             canvas.Children.Add(left);
 
-            // Right tilted back card, peeking out on the right.
-            var right = MakeAlbumFanCardV218(new RectangleGeometry(new Rect(12.0, 5.0, 2.0, 6.8), 0.3, 0.3), 0.75, "AlbumPhotoFanRightV218");
-            right.RenderTransform = new RotateTransform(16, 13.0, 11.8);
+            // Right tilted back card (+16 deg), bold rectangle peeking out on the right (x 14.6..18.6, y 2.2..13.8).
+            var right = MakeAlbumFanCardV218(new RectangleGeometry(new Rect(14.6, 2.2, 4.0, 11.6), 0.45, 0.45), 0.75, "AlbumPhotoFanRightV218");
+            right.RenderTransform = new RotateTransform(16, 16.6, 13.8);
             canvas.Children.Add(right);
 
-            // Upright front photo card: white frame (outer rect minus inner photo window) + mountain peaks + sun dot.
-            var outer = new RectangleGeometry(new Rect(3.9, 4.3, 8.2, 7.5), 0.35, 0.35);
-            var inner = new RectangleGeometry(new Rect(4.7, 5.2, 6.6, 5.7));
+            // Upright front photo card: pure-white frame x 4.4..15.6, y 1.8..14.2, about 1.4 units thick,
+            // with bold mountain peaks and a sun dot inside the photo window.
+            var outer = new RectangleGeometry(new Rect(4.4, 1.8, 11.2, 12.4), 0.55, 0.55);
+            var inner = new RectangleGeometry(new Rect(5.8, 3.2, 8.4, 9.6));
             Geometry front = new CombinedGeometry(GeometryCombineMode.Exclude, outer, inner);
-            front = new CombinedGeometry(GeometryCombineMode.Union, front, Geometry.Parse("M4.7,10.9 L6.6,7.7 L7.6,9.0 L8.9,7.1 L11.3,10.9 Z"));
-            front = new CombinedGeometry(GeometryCombineMode.Union, front, new EllipseGeometry(new Point(9.75, 6.5), 0.68, 0.68));
+            front = new CombinedGeometry(GeometryCombineMode.Union, front, Geometry.Parse("M5.8,12.8 L8.4,8.2 L9.7,10.0 L11.5,7.4 L14.2,12.8 Z"));
+            front = new CombinedGeometry(GeometryCombineMode.Union, front, new EllipseGeometry(new Point(12.3, 5.3), 1.15, 1.15));
             front.Freeze();
             canvas.Children.Add(MakeAlbumFanCardV218(front, 1.0, "AlbumPhotoFanFrontV218"));
 
-            return new Viewbox { Width = size, Height = size, Child = canvas, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true, Tag = "AlbumPhotoFanIconV218" };
+            return new Viewbox { Width = 19, Height = 15, Child = canvas, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true, Tag = "AlbumPhotoFanIconV218" };
         }
 
         void AddAlbumCameraIconV215(Button b)
@@ -103,8 +108,8 @@ namespace SwitchAutoUpdater
             if (b == null) return;
             string label = b.Content as string;
             if (label == null) label = AlbumBrowserV211.ButtonLabel;
-            albumCameraIconV215 = MakeAlbumCameraIconV215(14);
-            albumCameraIconV215.Margin = new Thickness(-3, 0, 9, 0);   // v2.1.7 (Eric): nudge icon left so it looks centered (kept in v2.1.8)
+            albumCameraIconV215 = MakeAlbumCameraIconV215();
+            albumCameraIconV215.Margin = new Thickness(-3, 0, 8, 0);   // v2.1.7 (Eric): nudge icon left so it looks centered; v2.1.9 right gap 8 keeps spacing before the label crisp
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Tag = "AlbumButtonContentV215" };
             sp.Children.Add(albumCameraIconV215);
             sp.Children.Add(new TextBlock { Text = label, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Tag = "AlbumButtonLabelV215" });
