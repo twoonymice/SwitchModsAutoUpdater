@@ -725,7 +725,7 @@ namespace SwitchAutoUpdater
         readonly Dictionary<string, KeyValuePair<string, DateTime>> galleryModDirCacheV17134 =
             new Dictionary<string, KeyValuePair<string, DateTime>>(StringComparer.OrdinalIgnoreCase);
         public bool GalleryProgressVisibleForTestV17134
-        { get { return galleryProgressWrapV17134 != null && galleryProgressWrapV17134.Visibility == Visibility.Visible; } }
+        { get { return galleryProgressWrapV17134 != null && galleryPanelProgressOnV213; } }   // v2.1.3: logical panel-loading state (shown in the pill)
         public double GalleryProgressValueForTestV17134
         { get { return galleryProgressBarV17134 != null ? galleryProgressBarV17134.Value : -1; } }
         // Time-sliced panel building: first panel inline (switch is
@@ -745,13 +745,15 @@ namespace SwitchAutoUpdater
             foreach (var e in galleryEntriesV17100)
                 if (!e.IsHeader) { total++; if (e.Built) built++; }
             bool show = galleryModeV1780 && total > 0 && built < total;
-            galleryProgressWrapV17134.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            galleryPanelProgressOnV213 = show;   // v2.1.3: logical state; the green bar itself is never shown
+            galleryProgressWrapV17134.Visibility = Visibility.Collapsed;   // v2.1.3: replaced by the bottom-right progress pill
             if (show)
             {
                 galleryProgressBarV17134.Maximum = total;
                 galleryProgressBarV17134.Value = built;
                 galleryProgressTextV17134.Text = "Loading panels " + built + " / " + total;
             }
+            SyncProgressPillV213();   // v2.1.3
         }
         UIElement tableHostV1780;
         int galleryRefreshSeqV1780;

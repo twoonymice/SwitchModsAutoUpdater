@@ -141,6 +141,7 @@ namespace SwitchAutoUpdater
             {
                 scanProgress.IsIndeterminate = false; scanProgress.Maximum = 100; scanProgress.Value = pct;
                 if (progressCounter != null) progressCounter.Text = "Loading " + PageNameV165(bgPageV165) + "… " + pct + "%";
+                SyncProgressPillV213();   // v2.1.3
             }
         }
 

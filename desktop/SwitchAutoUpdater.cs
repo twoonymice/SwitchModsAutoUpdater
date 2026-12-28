@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.2.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.3.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.2";
+        public const string AppVersion = "2.1.3";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -2170,10 +2170,10 @@ namespace SwitchAutoUpdater
             BuildProgressStrip();
             // v1.3.7: dock the progress strip on top; without this WPF defaulted to Dock.Left and squeezed the table sideways while loading.
             DockPanel.SetDock(progressStrip, Dock.Top);
-            root.Children.Add(progressStrip);
+            // v2.1.3: progress strip kept off the layout (state holder only); mirrored into the bottom-right progress pill.
             BuildDeepScanStripV1423();
             DockPanel.SetDock(deepScanStrip, Dock.Top);
-            root.Children.Add(deepScanStrip);
+            // v2.1.3: Deep Scan strip kept off the layout (state holder only); mirrored into the bottom-right progress pill.
             // v1.3.12: search / status filter bar + Compact toggle, docked above the table.
             var sb12 = BuildSearchBar();
             RebuildStatusFilterItemsV1419();   // v1.4.19
@@ -2188,6 +2188,7 @@ namespace SwitchAutoUpdater
             var listHostV1780 = new Grid();   // v1.7.81: single DockPanel fill child for table + gallery
             listHostV1780.Children.Add(tableHostV1780);
             listHostV1780.Children.Add(BuildGalleryHostV1780());
+            BuildProgressPillV213(listHostV1780);   // v2.1.3: unified bottom-right progress pill overlay
             root.Children.Add(listHostV1780);
             SetGalleryModeV1780(initialListViewV17111 == "gallery", false);   // v1.5.2: disconnected / null state overlay for both pages
 
@@ -2756,6 +2757,7 @@ namespace SwitchAutoUpdater
             ApplyBusyButtonStatesV1435();   // v1.4.35: only gray out the buttons that actually conflict with the current scan / write
             UpdateSleepGuardV159();   // v1.5.9
             UpdateFixArchiveButtonV159();
+            SyncProgressPillV213();   // v2.1.3: installs / updates / syncs show in the bottom-right pill
         }
 
         // v1.7.73: app version badge green when up to date, orange when an
@@ -3437,6 +3439,7 @@ namespace SwitchAutoUpdater
         {
             if (deepScanCts != null) { try { deepScanCts.Cancel(); } catch { } }
             if (deepScanStrip != null) deepScanStrip.Visibility = Visibility.Collapsed;
+            SyncProgressPillV213();   // v2.1.3
             AppendLog("Deep Scan cancelled.");
         }
 
@@ -3455,6 +3458,7 @@ namespace SwitchAutoUpdater
                 deepScanProgress.Value = 0;
                 deepScanStrip.Visibility = Visibility.Visible;
             }
+            SyncProgressPillV213();   // v2.1.3
             AppendLog("Started background Deep Scan for " + row.Component + " (" + (isGameBanana ? "GameBanana" : "GitHub") + ")…");
             string mode = scanModeOverride;
 
@@ -3474,6 +3478,7 @@ namespace SwitchAutoUpdater
                     deepScanProgress.IsIndeterminate = total <= 0;
                     if (total > 0) { deepScanProgress.Maximum = total; deepScanProgress.Value = Math.Min(done, total); }
                     deepScanStatus.Text = "Deep Scan (" + row.Component + "): " + msg;
+                    SyncProgressPillV213();   // v2.1.3
                 }));
 
                 object resultObj = null;
@@ -3484,6 +3489,7 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (deepScanStrip != null) deepScanStrip.Visibility = Visibility.Collapsed;
+                    SyncProgressPillV213();   // v2.1.3
                     if (cancelled || token.IsCancellationRequested) return;
                     AppendLog("Deep Scan finished for " + row.Component + ".");
                     if (DeepScanCompleteHookForTest != null) { DeepScanCompleteHookForTest(row, isGameBanana, resultObj); return; }
@@ -3526,7 +3532,7 @@ namespace SwitchAutoUpdater
             dp.Children.Add(scanProgress);
             progressStrip = new Border { Background = GlassPanel, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 6), Child = dp, Visibility = Visibility.Collapsed };
             elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            elapsedTimer.Tick += (s, e) => { if (progressElapsed != null) progressElapsed.Text = scanWatch.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s"; };
+            elapsedTimer.Tick += (s, e) => { if (progressElapsed != null) progressElapsed.Text = scanWatch.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s"; SyncProgressPillV213(); };   // v2.1.3
         }
 
         void StartProgress(AppPage page)
@@ -3542,6 +3548,7 @@ namespace SwitchAutoUpdater
             progressStrip.Visibility = Visibility.Visible;
             if (cancelScanBtnV1425 != null) { cancelScanBtnV1425.IsEnabled = true; cancelScanBtnV1425.Visibility = Visibility.Visible; }   // v1.4.25
             elapsedTimer.Start();
+            SyncProgressPillV213();   // v2.1.3
         }
 
         void SetProgressTotal(int total)
@@ -3552,6 +3559,7 @@ namespace SwitchAutoUpdater
             scanProgress.Value = 0;
             progPhase = "local";
             UpdateProgressText();
+            SyncProgressPillV213();   // v2.1.3
         }
 
         void UpdateProgressText()
@@ -3567,6 +3575,7 @@ namespace SwitchAutoUpdater
                 progressCounter.Text = "Loaded " + progDone + " / " + progTotal + " — checking GitHub / GameBanana…";
                 scanProgress.Value = progTotal + progDone;
             }
+            SyncProgressPillV213();   // v2.1.3
         }
 
         void StopProgress(string doneNote)
@@ -3582,6 +3591,7 @@ namespace SwitchAutoUpdater
                 busyText.Foreground = Green;
                 SyncHeaderStatusTipV1437();   // v1.4.37
             }
+            SyncProgressPillV213();   // v2.1.3
         }
 
         // v1.7.135 (Eric): progress bar for loading a page in any
@@ -3603,6 +3613,7 @@ namespace SwitchAutoUpdater
             scanProgress.Value = 0;
             if (cancelScanBtnV1425 != null) cancelScanBtnV1425.Visibility = Visibility.Collapsed;
             progressStrip.Visibility = Visibility.Visible;
+            SyncProgressPillV213();   // v2.1.3
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
             {
                 // Hide once painted unless a scan took the strip over
@@ -3610,7 +3621,10 @@ namespace SwitchAutoUpdater
                 // progress continues in its own overlay bar.
                 if (seq == pageProgressSeqV17135 && !scanLoading && !busy
                     && progressCounter.Text.StartsWith("Loading "))
+                {
                     progressStrip.Visibility = Visibility.Collapsed;
+                    SyncProgressPillV213();   // v2.1.3
+                }
             }));
         }
 

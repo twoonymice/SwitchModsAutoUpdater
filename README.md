@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.3
+
+- **One progress indicator:** the progress bar that appeared between **Utilities** and the search bar, the Deep Scan strip, and the green **Loading panels** bar in Gallery view are replaced by a single semi-transparent progress pill. The search bar and mod list no longer move down when mods load, install, update or scan.
+- **Bottom-right floating pill:** the pill floats over the bottom-right corner of the mod list, just left of the vertical scrollbar, on both pages (Switch Mods and Smash Mods) in Hardware Mode and Emulator Mode, in List, Details and Gallery views. It shows one line of status text, the percentage for counted work, or a sliding pulse when the progress cannot be counted, plus a slim progress track. A **Cancel** button appears while a scan, update check or Deep Scan can be stopped.
+- **Everything reports there:** mod list loading, page loading, background preload, Gallery panel loading, Deep Scan, and installs, updates and other write operations. The pill stays in place when the window is resized and hides when nothing is running.
+
 ## What's new in v2.1.2
 
 - **Switch Album / Replays in Emulator Mode:** the **Switch Album / Replays** button now stays visible and enabled on both pages (Switch Mods and Smash Mods) in Emulator Mode as well as Hardware Mode.

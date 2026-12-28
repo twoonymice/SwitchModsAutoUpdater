@@ -194,6 +194,7 @@ namespace SwitchAutoUpdater
             {
                 if (busyText != null) { busyText.Text = "⏳ " + (why ?? "Installing") + "…"; }
                 ApplyBusyButtonStatesV1435();
+                SyncProgressPillV213();   // v2.1.3
             });
         }
 
@@ -206,6 +207,7 @@ namespace SwitchAutoUpdater
             {
                 if (!externalWriteV1435 && !busy && busyText != null && busyText.Text.StartsWith("⏳", StringComparison.Ordinal)) busyText.Text = "";
                 ApplyBusyButtonStatesV1435();
+                SyncProgressPillV213();   // v2.1.3
                 QueueProfileSyncV190();   // v1.9.0
             });
         }
