@@ -9,7 +9,9 @@ namespace SwitchAutoUpdater
 {
     public static partial class SelfTestV200
     {
-        // v2.1.5: white vector camera icon is the first child of the album button content, followed by the "Switch Album / Replays" label.
+        // v2.1.8: white vector 3-card photo fan icon (Option A) is the first child of the album button content, followed by the
+        // "Switch Album / Replays" label. Checks the left back card (-18 deg, 65% white), right back card (+16 deg, 75% white),
+        // upright pure-white front photo card, and the retained 3 px left nudge.
         static bool AlbumCameraIconOkV215(MainWindow win)
         {
             var b = win.AlbumButtonForTestV211;
@@ -19,9 +21,25 @@ namespace SwitchAutoUpdater
             var vb = sp.Children[0] as Viewbox;
             var tb = sp.Children[1] as TextBlock;
             if (vb == null || tb == null || tb.Text != "Switch Album / Replays") return false;
-            var path = vb.Child as System.Windows.Shapes.Path;
-            var fill = path != null ? path.Fill as SolidColorBrush : null;
-            return path != null && path.Data != null && fill != null && fill.Color == Colors.White && vb.Visibility == Visibility.Visible;
+            if (!"AlbumPhotoFanIconV218".Equals(vb.Tag) || vb.Visibility != Visibility.Visible) return false;
+            if (Math.Abs(vb.Margin.Left + 3) > 0.01) return false;
+            var canvas = vb.Child as Canvas;
+            if (canvas == null || canvas.Children.Count != 3) return false;
+            var left = canvas.Children[0] as System.Windows.Shapes.Path;
+            var right = canvas.Children[1] as System.Windows.Shapes.Path;
+            var front = canvas.Children[2] as System.Windows.Shapes.Path;
+            if (left == null || right == null || front == null) return false;
+            if (!"AlbumPhotoFanLeftV218".Equals(left.Tag) || !"AlbumPhotoFanRightV218".Equals(right.Tag) || !"AlbumPhotoFanFrontV218".Equals(front.Tag)) return false;
+            foreach (var p in new[] { left, right, front })
+            {
+                var fill = p.Fill as SolidColorBrush;
+                if (p.Data == null || fill == null || fill.Color != Colors.White) return false;
+            }
+            var lr = left.RenderTransform as RotateTransform;
+            var rr = right.RenderTransform as RotateTransform;
+            if (lr == null || Math.Abs(lr.Angle + 18) > 0.01 || rr == null || Math.Abs(rr.Angle - 16) > 0.01) return false;
+            if (Math.Abs(left.Opacity - 0.65) > 0.01 || Math.Abs(right.Opacity - 0.75) > 0.01 || Math.Abs(front.Opacity - 1.0) > 0.01) return false;
+            return front.RenderTransform == null || front.RenderTransform.Value.IsIdentity;
         }
 
         static void RunDisclaimerTestsV215(Action<string, bool, string> check)
@@ -79,7 +97,20 @@ namespace SwitchAutoUpdater
                     win.SwitchPageForTest(false);
                 }
                 if (EmulatorModeV200.On) win.EnterHardwareModeV200();
-                notes += " cameraOk=" + camOk;
+                notes += " photoFanOk=" + camOk;
+                // v2.1.8: tiny assertion - the fanned-photo icon is on the Switch Album / Replays button in both Hardware and Emulator Mode.
+                bool fanHw = false, fanEmu = false;
+                win.EnterHardwareModeV200(); win.UpdateLayout();
+                fanHw = AlbumCameraIconOkV215(win) && ReferenceEquals(win.AlbumCameraIconForTestV215, ((StackPanel)win.AlbumButtonForTestV211.Content).Children[0]);
+                string sd218 = Path.Combine(tmp, "sdmc218");
+                string mods218 = Path.Combine(sd218, "ultimate", "mods");
+                Directory.CreateDirectory(mods218);
+                win.EnterEmulatorModeV200(new EmulatorTargetV200 { Name = "Eden", Family = "yuzu", SdRoot = sd218, ModsRoot = mods218, DataRoot = tmp });
+                win.UpdateLayout();
+                fanEmu = EmulatorModeV200.On && AlbumCameraIconOkV215(win);
+                win.EnterHardwareModeV200(); win.UpdateLayout();
+                check("v2.1.8 icon: Switch Album / Replays shows the white 3-card photo fan icon (Hardware + Emulator)",
+                    fanHw && fanEmu, "hw=" + fanHw + " emu=" + fanEmu);
                 check("v2.1.5 disclaimer: non-affiliation disclaimer shown softly at the bottom of the Credits dialog (Hardware/Emulator)",
                     okCount == 2 && camOk, "ok=" + okCount + notes);
             }

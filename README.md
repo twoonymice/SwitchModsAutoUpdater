@@ -9,6 +9,10 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.8
+
+- **Switch Album / Replays: fanned photo-stack icon.** The white camera icon on the **Switch Album / Replays** button is replaced by a white 3-card photo fan (Option A): a left back card tilted -18 degrees (white at 65% opacity), a right back card tilted +16 degrees (white at 75% opacity), and an upright front photo card with a pure white frame, mountain peaks and a sun dot. It is drawn as WPF vector geometry, keeps the 3 px left nudge from 2.1.7, and appears on the Hardware Mode Switch Mods and Smash Mods pages and in Emulator Mode. Button opacity is unchanged.
+
 ## What's new in v2.1.7
 
 - **Stage Mod Manager and Sounds Mod Manager: selection-gated actions.** Every item-specific button (**Preview Image** / **Play / Stop**, **Open File Location**, **Enable / Disable**, **Uninstall**, **Revert**, **More**, and the older Swap / Edit Title / Info buttons) starts grayed out until you select a stage, music or sound-effect mod, and grays out again when the selection is cleared or a filter leaves nothing selected. **Revert** stays grayed out when there is no backup or previous version, **Open Source Page** when no source is linked, and **Open File Location** when there is no local path.
