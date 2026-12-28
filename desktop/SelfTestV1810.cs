@@ -3199,11 +3199,13 @@ namespace SwitchAutoUpdater
                     logoTex.Add(tex121("title_front_us_01m^s", 144, 176, 2, rgbaFmt));
                     string logoMod = mkArc121("P5 Title Screen", "ui/layout/menu/title/title/layout.arc", logoTex);
                     string logoRes = ModThumbnailsV161.Resolve(logoMod, "P5 Title Screen");
+                    string logoDims = "";
                     bool logoOk = logoRes.Length > 0 && ThumbSourceLabelV188.FromLocalPath(logoRes) == LayoutArcThumbV1810.LabelTitle;
-                    if (logoOk)
+                    if (logoRes.Length > 0)
                     {
                         var lb = ModThumbnailsV161.LoadNoLock(logoRes);
-                        logoOk = lb != null && lb.PixelHeight == 256 && lb.PixelWidth < 256;
+                        logoDims = lb == null ? "unloadable" : lb.PixelWidth + "x" + lb.PixelHeight;
+                        logoOk = logoOk && lb != null && lb.PixelHeight == 256 && lb.PixelWidth < 256;
                     }
 
                     // CSS / menu background under prebuilt; packaging root.
@@ -3290,7 +3292,7 @@ namespace SwitchAutoUpdater
                         && priorityOk && persistOk && marker121 && decryptOk && fontOk && zeroSkipOk && resultsExcluded;
                     check("121. unsourced UI layout.arc (SARC + multi-texture BNTX) and .bfotf font specimen thumbnails with viewer labels", ok121,
                         "sarc=" + sarcOk + " list=" + listOk + " idx2=" + idxOk + " yaz0Skip=" + compressedSkipped + " arena=" + arenaOk + "/" + arenaSizeOk
-                        + " title=" + titleOk + " logoFallback=" + logoOk + " css=" + cssOk + " loading=" + loadOk + " previewPriority=" + priorityOk
+                        + " title=" + titleOk + " logoFallback=" + logoOk + " logoDims=" + logoDims + " logoLabel=" + ThumbSourceLabelV188.FromLocalPath(logoRes) + " css=" + cssOk + " loading=" + loadOk + " previewPriority=" + priorityOk
                         + " labelPersisted=" + persistOk + " marker=" + marker121 + " decrypt=" + decryptOk + " font=" + fontOk + " zeroByteSkip=" + zeroSkipOk
                         + " resultsExcluded=" + resultsExcluded + " " + fontDetail + " arenaLabel=" + arenaLabel);
                 }
