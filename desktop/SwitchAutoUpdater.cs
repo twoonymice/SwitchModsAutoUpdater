@@ -1308,8 +1308,9 @@ namespace SwitchAutoUpdater
         // v1.7.52: modeless show with focus-existing dedupe by type+title.
         void ShowModelessV1736(Window w)
         {
-            foreach (Window open in Application.Current.Windows)
-                if (open != w && open.GetType() == w.GetType() && open.Title == w.Title && open.IsVisible) { open.Activate(); return; }
+            if (Application.Current != null)   // v2.1.13: self-tests run without an Application; still show the window
+                foreach (Window open in Application.Current.Windows)
+                    if (open != w && open.GetType() == w.GetType() && open.Title == w.Title && open.IsVisible) { open.Activate(); return; }
             w.Show();
         }
 
