@@ -20,20 +20,28 @@ namespace SwitchAutoUpdater
         Border listControlsRowV214;
         bool utilitiesMinimizedV214;
 
-        // v2.1.4: move the ARCropolis group, Smash Tools and Emulator tools to right after Check for Updates, so that
-        // Install from Link is followed directly by Browse Mods, Switch Album / Replays and Ping Switch Wi-Fi.
+        // v2.1.5 (Eric): primary actions come first on Row 1, then the tool groups, then Ping Switch Wi-Fi:
+        // Check -> Install from File/Folder -> Install (Mod) from Link -> Browse Mods -> Switch Album / Replays
+        // -> ARCropolis group -> Smash Tools -> Emulator Tools -> Ping Switch Wi-Fi. Collapsed buttons of the other page
+        // keep their slots, so the visible order holds on Switch Mods and Smash Mods in Hardware Mode and Emulator Mode.
         void ReorderToolbarGroupsV214(WrapPanel bar)
         {
-            if (bar == null || checkBtn == null) return;
+            if (bar == null || albumBtnV211 == null) return;
             var groups = new FrameworkElement[] { arcGroupPanelV189, smashToolsPanelV190, emuToolsPanelV200 };
-            int at = bar.Children.IndexOf(checkBtn) + 1;
+            int at = bar.Children.IndexOf(albumBtnV211) + 1;
             foreach (FrameworkElement g in groups)
             {
                 if (g == null || !bar.Children.Contains(g)) continue;
                 bar.Children.Remove(g);
+                at = bar.Children.IndexOf(albumBtnV211) + 1;
+                // keep groups in order: insert after the album button and after any group already placed
+                foreach (FrameworkElement prev in groups)
+                {
+                    if (prev == g) break;
+                    if (prev != null && bar.Children.Contains(prev) && bar.Children.IndexOf(prev) + 1 > at) at = bar.Children.IndexOf(prev) + 1;
+                }
                 if (at > bar.Children.Count) at = bar.Children.Count;
                 bar.Children.Insert(at, g);
-                at++;
             }
         }
 

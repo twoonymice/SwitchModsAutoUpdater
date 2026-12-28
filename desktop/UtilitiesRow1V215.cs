@@ -30,7 +30,8 @@ namespace SwitchAutoUpdater
             if (b != null)
             {
                 b.Height = double.NaN;   // size to content like the Row 2 buttons instead of a fixed 26
-                SlimPaddingV215(b);
+                // 2px vertical padding + the group's 1px outer border above and below = the Row 2 button height.
+                b.Padding = new Thickness(b.Padding.Left, 2, b.Padding.Right, 2);
                 return;
             }
             var cb = e as ComboBox;
@@ -55,6 +56,11 @@ namespace SwitchAutoUpdater
         {
             foreach (Button b in new Button[] { installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428 })
                 SlimPaddingV215(b);
+            // Row 1 buttons with a 1px border (Install from File/Folder, Browse Mods, Switch Album / Replays) use 2px vertical
+            // padding so their outer height equals the borderless Row 2 buttons (3px padding).
+            foreach (Button b in new Button[] { installFromFileSmashBtnV1428, installFromFileSwitchBtnV1428, popularSmashBtn, popularSwitchBtn, albumBtnV211 })
+                if (b != null && b.BorderThickness.Top >= 1)
+                    b.Padding = new Thickness(b.Padding.Left, 2, b.Padding.Right, 2);
             SlimGroupPanelV215(arcGroupPanelV189);
             SlimGroupPanelV215(smashToolsPanelV190);
             SlimGroupPanelV215(emuToolsPanelV200);

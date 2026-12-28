@@ -860,6 +860,7 @@ namespace SwitchAutoUpdater
             if (activePage == AppPage.Smash)
                 foreach (UIElement c in arcGroupRowV189.Children) if (c.Visibility == Visibility.Visible) { any = true; break; }
             arcGroupPanelV189.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            ApplyArcGroupVisibilityV215();   // v2.1.5 (Eric): Check Conflicts / Sync Metadata visibility + standalone Check Conflicts
         }
     }
 }

@@ -1,0 +1,75 @@
+// v2.1.5: lean self-test for Check Conflicts / Sync Metadata visibility and the standalone Check Conflicts button.
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public static partial class SelfTestV200
+    {
+        static void RunArcGroupVisibilityTestsV215(Action<string, bool, string> check)
+        {
+            MainWindow win = null;
+            string notes215 = "";
+            try
+            {
+                win = new MainWindow(true);
+                win.Show();
+                win.UpdateLayout();
+                if (EmulatorModeV200.On) win.EnterHardwareModeV200();
+                var arc = win.ArcGroupPanelForTestV189;
+                var cc = win.CheckConflictsButtonForTestV1510;
+                var sm = win.SyncMetadataBtnForTestV1430;
+
+                win.SwitchPageForTest(true);
+                win.SetArcDetectedForTestV215(false);
+                win.UpdateLayout();
+                bool loneVisible = cc.Visibility == Visibility.Visible && sm.Visibility == Visibility.Collapsed && arc.Visibility == Visibility.Visible;
+                bool loneStandalone = win.ArcGroupStandaloneForTestV215 && arc.BorderThickness.Left == 0 && arc.Background == Brushes.Transparent;
+
+                win.SetArcDetectedForTestV215(true);
+                win.UpdateLayout();
+                bool grouped = cc.Visibility == Visibility.Visible && sm.Visibility == Visibility.Visible
+                    && !win.ArcGroupStandaloneForTestV215 && arc.BorderThickness.Left == 1;
+                double groupH = arc.ActualHeight;
+                var scan = win.ScanButtonForTestV1435;
+                bool groupSlim = scan != null && groupH <= scan.ActualHeight + 0.5;
+
+                win.SwitchPageForTest(false);
+                win.UpdateLayout();
+                bool switchHidden = cc.Visibility == Visibility.Collapsed || win.ArcGroupPanelForTestV189.Visibility == Visibility.Collapsed;
+
+                // v2.1.5 (Eric): Row 1 order: Check -> Install from File/Folder -> Install from Link -> Browse Mods -> Switch Album / Replays -> ARCropolis group -> Smash Tools -> Ping Switch Wi-Fi.
+                var bar = win.ToolbarBarForTest;
+                win.SwitchPageForTest(true);
+                win.UpdateLayout();
+                int iCheck = bar.Children.IndexOf(win.CheckButtonForTestV1435);
+                int iFile = bar.Children.IndexOf(win.InstallFromFileSmashButtonForTestV1435);
+                int iLink = bar.Children.IndexOf(win.InstallModFromLinkButtonForTestV1435);
+                int iBrowse = bar.Children.IndexOf(win.PopularSmashButtonForTest);
+                int iAlbum = bar.Children.IndexOf(win.AlbumButtonForTestV211);
+                int iArc = bar.Children.IndexOf(arc);
+                int iTools = bar.Children.IndexOf(win.SmashToolsPanelForTestV190);
+                int iPing = bar.Children.IndexOf(win.PingSwitchButtonForTestV214);
+                bool order = iCheck >= 0 && iCheck < iFile && iFile < iLink && iLink < iBrowse && iBrowse < iAlbum && iAlbum < iArc && iArc < iTools && iTools < iPing;
+                win.SwitchPageForTest(false);
+                win.UpdateLayout();
+                int sCheck = bar.Children.IndexOf(win.CheckButtonForTestV1435);
+                int sFile = bar.Children.IndexOf(win.InstallFromFileSwitchButtonForTestV1435);
+                int sLink = bar.Children.IndexOf(win.InstallFromLinkSwitchButtonForTestV1435);
+                int sBrowse = bar.Children.IndexOf(win.PopularSwitchButtonForTest);
+                int sAlbum = bar.Children.IndexOf(win.AlbumButtonForTestV211);
+                int sPing = bar.Children.IndexOf(win.PingSwitchButtonForTestV214);
+                bool switchOrder = sCheck < sFile && sFile < sLink && sLink < sBrowse && sBrowse < sAlbum && sAlbum < sPing;
+                notes215 = " order=" + order + " switchOrder=" + switchOrder + " idx=" + iCheck + "," + iFile + "," + iLink + "," + iBrowse + "," + iAlbum + "," + iArc + "," + iTools + "," + iPing;
+                win.SetArcDetectedForTestV215(null);
+                check("v2.1.5 ARCropolis group: Sync Metadata hidden without ARCropolis, lone Check Conflicts loses the group box, grouped when both show, group as slim as Row 2",
+                    loneVisible && loneStandalone && grouped && groupSlim && switchHidden && order && switchOrder,
+                    "loneVisible=" + loneVisible + " standalone=" + loneStandalone + " grouped=" + grouped + " groupH=" + groupH.ToString("0.##") + " scanH=" + (scan == null ? -1 : scan.ActualHeight).ToString("0.##") + " switchHidden=" + switchHidden + notes215);
+            }
+            catch (Exception ex) { check("v2.1.5 ARCropolis group visibility", false, ex.ToString()); }
+            finally { if (win != null) { try { win.Close(); } catch { } } }
+        }
+    }
+}

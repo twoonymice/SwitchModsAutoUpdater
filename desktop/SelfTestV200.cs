@@ -3073,6 +3073,7 @@ namespace SwitchAutoUpdater
                 var row120 = win120.ArcGroupRowForTestV189;
                 bool arcHidden120 = arc120 != null && arc120.Visibility == Visibility.Collapsed;
                 win120.SwitchPageForTest(true);
+                win120.SetArcDetectedForTestV215(true);   // v2.1.5: Sync Metadata shows when ARCropolis is detected
                 var label120 = win120.ArcProfileLabelForTestV189;
                 var combo120 = win120.ArcProfileBoxForTest;
                 var nw120 = win120.NewWorkspaceButtonForTestV1429;
@@ -4006,6 +4007,7 @@ namespace SwitchAutoUpdater
             RunPageSwitchStyleTestsV214(check);   // v2.1.4
             RunDisclaimerTestsV215(check);   // v2.1.5 non-affiliation disclaimer in the Credits dialog
             RunUtilitiesRow1TestsV215(check);   // v2.1.5 Row 1 of Utilities as compact as Row 2
+            RunArcGroupVisibilityTestsV215(check);   // v2.1.5 Check Conflicts / Sync Metadata visibility
 
             RunEmulatorTestsV200(check);
 

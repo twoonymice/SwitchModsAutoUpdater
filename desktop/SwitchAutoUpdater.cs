@@ -4670,6 +4670,7 @@ namespace SwitchAutoUpdater
             BuildFilterPills();
             RefreshGridView();
             UpdateDisconnectedListUiV152();
+            ApplyArcGroupVisibilityV215();   // v2.1.5: re-evaluate Check Conflicts / Sync Metadata after rows change
             ScheduleViewPreloadDeferredV17134();   // v1.7.134: deferred past row paint
         }
 
