@@ -576,6 +576,13 @@ namespace SwitchAutoUpdater
             path = smashPlaceholder ? ResolveUiImageV17122(modDir, modName, "") : "";
             if (string.IsNullOrEmpty(path)) path = Resolve(modDir, modName, false, null, null);
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
+            // v2.1.16 (Eric): stage mod with no local preview and no source link -> same vanilla stage artwork fallback
+            // the Stage Mod Manager uses (shared resolver). Mods with a source link wait for the GameBanana / source image first.
+            if (bmp == null && smashPlaceholder && string.IsNullOrEmpty(sourceUrl))
+            {
+                var stageFb = ThumbFallbackV217.MainListStageFallbackV2116(modDir);
+                if (stageFb != null && stageFb.Image != null) { kind = ThumbKindStageFallbackV2116; return stageFb.Image; }
+            }
             if (bmp == null) return null;
             ThumbSourceLabelV188.Set(bmp, ThumbSourceLabelV188.FromLocalPath(path));
             kind = sourceKind == ThumbKindUnsourcedV17129 ? ThumbKindUnsourcedV17129 : ThumbKindOfflineV17129;
@@ -678,6 +685,48 @@ namespace SwitchAutoUpdater
                 || (r.CatalogId ?? "").StartsWith("hb-", StringComparison.OrdinalIgnoreCase);
         }
 
+        readonly Dictionary<Border, string> stageFallbackDirsV2116 = new Dictionary<Border, string>();
+        internal void RememberStageFallbackDirV2116(Border thumb, string modDir)
+        {
+            if (thumb == null || string.IsNullOrEmpty(modDir)) return;
+            lock (stageFallbackDirsV2116)
+            {
+                if (stageFallbackDirsV2116.Count > 3000) stageFallbackDirsV2116.Clear();
+                stageFallbackDirsV2116[thumb] = modDir;
+            }
+        }
+
+        // v2.1.16 (Eric): main mod list stage fallback (Gallery cards + compact Gallery), applied only while the card still
+        // shows the placeholder, so a mod preview / GameBanana image always wins. Resolution runs off the UI thread.
+        internal void QueueMainListStageFallbackV2116(Border thumb, string modDir, string modName)
+        {
+            if (thumb == null) return;
+            if (!Convert.ToString(thumb.Tag).EndsWith(":fallback", StringComparison.Ordinal)) return;
+            string dir0 = modDir ?? "";
+            if (dir0.Length == 0) lock (stageFallbackDirsV2116) stageFallbackDirsV2116.TryGetValue(thumb, out dir0);
+            dir0 = dir0 ?? "";
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                BitmapSource img = null;
+                try
+                {
+                    if (dir0.Length == 0 || !Directory.Exists(dir0)) return;
+                    var t = ThumbFallbackV217.MainListStageFallbackV2116(dir0);
+                    if (t != null) img = t.Image;
+                }
+                catch { img = null; }
+                if (img == null) return;
+                var bmp = img;
+                ThumbSwapBatcherV189.Post(thumb.Dispatcher, delegate
+                {
+                    if (!Convert.ToString(thumb.Tag).EndsWith(":fallback", StringComparison.Ordinal)) return;
+                    SetThumbImageV1784(thumb, bmp);
+                    thumb.DataContext = ModThumbnailsV161.ThumbKindStageFallbackV2116;
+                    thumb.ToolTip = "Vanilla stage artwork (no mod preview) - click for gallery";
+                });
+            });
+        }
+
         readonly Dictionary<Border, string> loadingThumbsV189 = new Dictionary<Border, string>();
         public int GalleryThumbsLoadingForTestV189 { get { return loadingThumbsV189.Count; } }
 
@@ -691,6 +740,7 @@ namespace SwitchAutoUpdater
             bool needsLoad;
             var thumb = ModThumbnailsV161.MakeGalleryBoxV189(modDir, r.Component, compact ? 72 : 104, "GalleryThumbV1780", smash,
                 kind, url, MayBeNroRowV189(r, modDir, smash), out needsLoad);
+            if (smash) RememberStageFallbackDirV2116(thumb, modDir);   // v2.1.16
             string root = ToolSdRootNoIoV189();
             if (!needsLoad)
             {
@@ -711,10 +761,16 @@ namespace SwitchAutoUpdater
                 if (!done.KnownDir) galleryModDirCacheV17134[key] = new KeyValuePair<string, DateTime>(done.Dir ?? "", DateTime.UtcNow);
                 if (entry != null && ReferenceEquals(entry.Thumb, thumb)) entry.ModDir = done.Dir ?? "";
                 foreach (var pt in pendingThumbsV1793) if (ReferenceEquals(pt.Thumb, thumb)) pt.ModDir = done.Dir ?? "";
+                RememberStageFallbackDirV2116(thumb, done.Dir);   // v2.1.16
                 if (done.Result != null && Convert.ToString(thumb.Tag).EndsWith(":fallback", StringComparison.Ordinal))
                 {
                     SetThumbImageV1784(thumb, done.Result);
                     thumb.DataContext = done.ResultKind;
+                    if (done.ResultKind == ModThumbnailsV161.ThumbKindStageFallbackV2116) thumb.ToolTip = "Vanilla stage artwork (no mod preview) - click for gallery";
+                }
+                else if (done.Result == null && smash && url.Length == 0 && Convert.ToString(thumb.Tag).EndsWith(":fallback", StringComparison.Ordinal))
+                {
+                    QueueMainListStageFallbackV2116(thumb, done.Dir, "");   // v2.1.16: earlier miss cached before the stage fallback existed
                 }
                 else if (pendingThumbSetV17134.Contains(thumb)) ScheduleVisibleThumbsV1793();
             }, urgent);

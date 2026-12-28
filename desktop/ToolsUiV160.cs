@@ -275,7 +275,7 @@ namespace SwitchAutoUpdater
             {
                 if (list.SelectedIndex < 0 || list.SelectedIndex >= shown.Count) return;
                 var it = shown[list.SelectedIndex];
-                SdWriteGuardV162("Toggling stage mod", () => { status.Text = WorkspaceStateV217.Toggle(root, it.ModPath, it.ModName, it.Enabled, null); });
+                SdWriteGuardV162("Toggling stage mod", () => { status.Text = WorkspaceStateV217.ToggleWithConflictWarningV2116(win, root, it.ModPath, it.ModName, it.Enabled, null); });
                 refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Swap Stage Folder…", () =>
@@ -303,7 +303,7 @@ namespace SwitchAutoUpdater
                 {
                     var it = stageOfV216(list.SelectedItem as ListBoxItem);
                     if (it == null) { status.Text = "Select a stage mod first."; return; }
-                    SdWriteGuardV162("Toggling stage mod", () => { status.Text = WorkspaceStateV217.Toggle(root, it.ModPath, it.ModName, it.Enabled, null); });
+                    SdWriteGuardV162("Toggling stage mod", () => { status.Text = WorkspaceStateV217.ToggleWithConflictWarningV2116(win, root, it.ModPath, it.ModName, it.Enabled, null); });
                     refresh();
                 },
                 () =>

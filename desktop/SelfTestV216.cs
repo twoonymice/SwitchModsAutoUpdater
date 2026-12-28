@@ -101,6 +101,32 @@ namespace SwitchAutoUpdater
                     }
                     catch (Exception ex2) { v2111d = ex2.ToString(); }
                     check("v2.1.11 album: vector Play/Pause + speaker mute + Previous/Rewind/Forward/Next controls, playlist ends disabled, Details has 7 fitted columns", v2111, v2111d);
+                    // v2.1.16: Details view video rows show the center Play badge; screenshots and saves do not.
+                    bool playOk = false; string playD = "";
+                    try
+                    {
+                        browser.SetAlbumViewV216(false, false);
+                        browser.UpdateLayout();
+                        PumpV216(400);
+                        browser.UpdateLayout();
+                        int vids = 0, pics = 0, vidBadged = 0, picBadged = 0;
+                        foreach (var row in FindAllV180<DataGridRow>(browser.GridForTest))
+                        {
+                            var it = row.Item as AlbumEntryV211;
+                            if (it == null) continue;
+                            Border pb = null;
+                            foreach (var b in FindAllV180<Border>(row)) if (Convert.ToString(b.Tag) == "AlbumRowPlayV2116") { pb = b; break; }
+                            bool shown = pb != null && pb.Visibility == Visibility.Visible;
+                            if (it.IsVideo) { vids++; if (shown) vidBadged++; }
+                            else { pics++; if (shown) picBadged++; }
+                        }
+                        playOk = vids >= 1 && vidBadged == vids && picBadged == 0;
+                        playD = "videos=" + vids + " badged=" + vidBadged + " nonVideo=" + pics + " nonVideoBadged=" + picBadged;
+                        browser.SetAlbumViewV216(true, false);
+                    }
+                    catch (Exception ex3) { playD = ex3.ToString(); }
+                    check("v2.1.16 album: Details view video clip / replay rows show the centered Play badge (dark circle + white triangle); screenshots and saves do not",
+                        playOk, playD);
                     check("v2.1.6 album: defaults to Gallery, toggles to Details and back, persists the view, video player builds and disposes cleanly",
                         defGallery && details && back && persisted && built && disposed && fmt,
                         "default=" + defGallery + " details=" + details + " back=" + back + " persisted=" + persisted + " built=" + built + " disposed=" + disposed + " fmt=" + fmt

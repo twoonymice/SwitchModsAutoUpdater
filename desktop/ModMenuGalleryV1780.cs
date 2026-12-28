@@ -489,6 +489,13 @@ namespace SwitchAutoUpdater
                     RemoteThumbWaitersV1784.TryGetValue(srcUrl, out targets);
                     RemoteThumbWaitersV1784.Remove(srcUrl);
                 }
+                if (bmp == null && targets != null)
+                {
+                    // v2.1.16 (Eric): no GameBanana / source image either -> stage mods fall back to the same vanilla stage
+                    // artwork the Stage Mod Manager uses (only while the card still shows the placeholder).
+                    foreach (var t in targets) QueueMainListStageFallbackV2116(t, "", fetchModName30);
+                    return;
+                }
                 if (bmp == null || targets == null) return;
                 foreach (var t in targets) PostThumbSwapV189(t, bmp);   // v1.8.9: coalesced Background-priority swaps
             }, stillValid, true);
@@ -573,7 +580,12 @@ namespace SwitchAutoUpdater
             // v1.7.108: header thumbnail click = picture viewer, attached
             // once up front so it works before/without fetched details.
             thumb.MouseLeftButtonUp += (s, e) => { e.Handled = true; OpenThumbGalleryV17108(win, title, thumb, url); };
-            EnsureRemoteThumbV1784(thumb, url);   // v1.7.84: same source images as the gallery below
+            if (slot != null || activePage == AppPage.Smash) RememberStageFallbackDirV2116(thumb, modDir);   // v2.1.16
+            if (!EnsureRemoteThumbV1784(thumb, url) && url.Length == 0 && (slot != null || activePage == AppPage.Smash))
+            {
+                // v2.1.16 (Eric): mod menu / Details header thumbnail of a stage mod with no preview and no source image.
+                QueueMainListStageFallbackV2116(thumb, modDir, title);
+            }
             var desc = TxtV1780(url.Length > 0 ? "Loading details from source…" : "No source linked for this mod yet.", 12.5, Fg, false);
             desc.Tag = "ModMenuDescriptionV1780";
             details.Children.Add(desc);

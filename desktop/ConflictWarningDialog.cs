@@ -33,20 +33,38 @@ namespace SwitchAutoUpdater
 
         public ConflictWarningDecision Decision { get; private set; }
 
-        static readonly Brush Bg      = new SolidColorBrush(Color.FromRgb(0x14, 0x17, 0x1F));
-        static readonly Brush Panel   = new SolidColorBrush(Color.FromRgb(0x1D, 0x22, 0x2E));
-        static readonly Brush Panel2  = new SolidColorBrush(Color.FromRgb(0x27, 0x2D, 0x3C));
-        static readonly Brush Fg      = new SolidColorBrush(Color.FromRgb(0xEC, 0xEF, 0xF4));
-        static readonly Brush Muted   = new SolidColorBrush(Color.FromRgb(0x9A, 0xA1, 0xB2));
-        static readonly Brush Amber   = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
-        static readonly Brush Accent  = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF));
-        static readonly Brush Green   = new SolidColorBrush(Color.FromRgb(0x1F, 0x7A, 0x4C));
+        // v2.1.16: frozen. The pre-Enable check reads DecisionHookForTest on the toggle's background thread, which runs this
+        // type's static initializer there; unfrozen brushes created on that thread threw
+        // "Cannot use a DependencyObject that belongs to a different thread than its parent Freezable" when the dialog
+        // was then built on the UI thread ("Could not change <mod>: ...").
+        static readonly Brush Bg      = Frozen(0x14, 0x17, 0x1F);
+        static readonly Brush Panel   = Frozen(0x1D, 0x22, 0x2E);
+        static readonly Brush Panel2  = Frozen(0x27, 0x2D, 0x3C);
+        static readonly Brush Fg      = Frozen(0xEC, 0xEF, 0xF4);
+        static readonly Brush Muted   = Frozen(0x9A, 0xA1, 0xB2);
+        static readonly Brush Amber   = Frozen(0xFB, 0xBF, 0x24);
+        static readonly Brush Accent  = Frozen(0x4C, 0x8D, 0xFF);
+        static readonly Brush Green   = Frozen(0x1F, 0x7A, 0x4C);
+        static readonly Brush DetailBg = Frozen(0x0E, 0x10, 0x14);
+        static readonly Brush DetailFg = Frozen(0xFD, 0xE6, 0x8A);
+
+        static Brush Frozen(byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromRgb(r, g, b));
+            br.Freeze();
+            return br;
+        }
+
+        public static bool StaticBrushesFrozenForTestV2116
+        {
+            get { return Bg.IsFrozen && Panel.IsFrozen && Panel2.IsFrozen && Fg.IsFrozen && Muted.IsFrozen && Amber.IsFrozen && Accent.IsFrozen && Green.IsFrozen; }
+        }
 
         public ConflictWarningDialog(Window owner, ConflictWarningContext ctx)
         {
             Decision = ConflictWarningDecision.Cancel;
             string verb = ctx.IsInstall ? "Install" : "Enable";
-            Title = "Mod Conflict Warning — " + ctx.ModName;
+            Title = (ctx.IsInstall ? "Mod Conflict Warning" : "Conflict warning") + " — " + ctx.ModName;   // v2.1.16
             Width = 600;
             SizeToContent = SizeToContent.Height;
             MaxHeight = 640;
@@ -60,7 +78,7 @@ namespace SwitchAutoUpdater
 
             root.Children.Add(new TextBlock
             {
-                Text = "Mod Conflict Warning",
+                Text = ctx.IsInstall ? "Mod Conflict Warning" : "Conflict warning",
                 FontSize = 18,
                 FontWeight = FontWeights.Bold,
                 Foreground = Amber,
@@ -79,38 +97,51 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(0, 0, 0, 10)
             });
 
-            var sb = new StringBuilder();
+            // v2.1.16 (Eric): pre-Enable warning lists the conflicting enabled mods with their shared file count;
+            // the individual shared files are collapsed behind an optional "Show files" toggle.
+            var listPanel = new StackPanel { Tag = "ConflictWarningListV2116" };
+            var filesPanel = new StackPanel { Tag = "ConflictWarningFilesV2116", Visibility = ctx.IsInstall ? Visibility.Visible : Visibility.Collapsed };
             if (ctx.ConflictsByMod != null)
             {
                 foreach (var kv in ctx.ConflictsByMod.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    sb.AppendLine("[CONFLICTS WITH] " + kv.Key + " (" + kv.Value.Count + " file(s)):");
-                    foreach (var f in kv.Value)
-                        sb.AppendLine("  - " + f);
-                    sb.AppendLine();
+                    var files = kv.Value ?? new List<string>();
+                    listPanel.Children.Add(new TextBlock
+                    {
+                        Text = kv.Key + "   (" + files.Count + " shared file" + (files.Count == 1 ? "" : "s") + ")",
+                        Foreground = DetailFg, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 2),
+                        Tag = "ConflictWarningModV2116"
+                    });
+                    var sb = new StringBuilder();
+                    sb.AppendLine(kv.Key + ":");
+                    foreach (var f in files) sb.AppendLine("  - " + f);
+                    filesPanel.Children.Add(new TextBlock { Text = sb.ToString().TrimEnd(), Foreground = DetailFg, FontFamily = new FontFamily("Consolas"), FontSize = 11.5, Margin = new Thickness(8, 0, 0, 6), TextWrapping = TextWrapping.Wrap });
                 }
             }
-
-            var detailBox = new TextBox
+            var listBox = new Border { Background = DetailBg, CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6, 10, 6), Child = listPanel };
+            root.Children.Add(listBox);
+            var showFiles = new Button
             {
-                IsReadOnly = true,
-                Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)),
-                Foreground = new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A)),
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 11.5,
-                BorderThickness = new Thickness(0),
-                Height = 200,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Padding = new Thickness(8),
-                Text = sb.ToString().TrimEnd(),
-                Margin = new Thickness(0, 0, 0, 14)
+                Content = ctx.IsInstall ? "Hide files" : "Show files",
+                Background = Panel2, Foreground = Accent, BorderThickness = new Thickness(0), Padding = new Thickness(10, 4, 10, 4),
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Cursor = System.Windows.Input.Cursors.Hand,
+                Tag = "ConflictWarningShowFilesV2116"
             };
-            root.Children.Add(detailBox);
+            showFiles.Click += delegate
+            {
+                bool show = filesPanel.Visibility != Visibility.Visible;
+                filesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                showFiles.Content = show ? "Hide files" : "Show files";
+            };
+            root.Children.Add(showFiles);
+            var filesScroll = new ScrollViewer { Content = filesPanel, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 0) };
+            root.Children.Add(filesScroll);
+            root.Children.Add(new Border { Height = 12 });
+
 
             var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
 
-            var btnSwap = MakeBtn(verb + " & Disable Conflicting Mod(s)", Green, Brushes.White, () =>
+            var btnSwap = MakeBtn(ctx.IsInstall ? verb + " & Disable Conflicting Mod(s)" : "Disable conflicting mod(s) & enable this one", Green, Brushes.White, () =>
             {
                 Decision = ConflictWarningDecision.DisableConflictingAndProceed;
                 DialogResult = true;
@@ -118,7 +149,7 @@ namespace SwitchAutoUpdater
             });
             btnSwap.ToolTip = "Moves the conflicting enabled mod(s) to ultimate/disabled_mods/ and proceeds.";
 
-            var btnAnyway = MakeBtn(verb + " Anyway", Panel2, Amber, () =>
+            var btnAnyway = MakeBtn(ctx.IsInstall ? verb + " Anyway" : "Enable anyway", Panel2, Amber, () =>
             {
                 Decision = ConflictWarningDecision.ProceedAnyway;
                 DialogResult = true;
@@ -165,6 +196,46 @@ namespace SwitchAutoUpdater
             var dlg = new ConflictWarningDialog(owner, ctx);
             dlg.ShowDialog();
             return dlg.Decision;
+        }
+    }
+
+    // v2.1.16 (Eric): Stage Mod Manager and Sounds Mod Manager (Music + Sound Effects) toggle through
+    // WorkspaceStateV217.Toggle, not the main list toggle. This pre-Enable check gives them the same Conflict warning popup.
+    public static class ManagerConflictEnableV2116
+    {
+        public static int PromptsForTest = 0;
+        public static ConflictWarningContext LastContextForTest = null;
+
+        // Returns true when the enable should proceed. disableOthers lists conflicting enabled mods to disable first.
+        public static bool ConfirmEnable(Window owner, string root, string modPath, string modName, List<string> disableOthers)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(modName) || !Directory.Exists(root)) return true;
+                var fs = new LocalSdFs(root);
+                string folder = modName;
+                try
+                {
+                    string parent = Path.GetFileName(Path.GetDirectoryName((modPath ?? "").TrimEnd('\\', '/')) ?? "");
+                    if (string.Equals(parent, "disabled_mods", StringComparison.OrdinalIgnoreCase)) folder = Path.GetFileName(modPath.TrimEnd('\\', '/'));
+                }
+                catch { }
+                string rel = "ultimate/mods/" + folder;
+                if (!Directory.Exists(Path.Combine(root, "ultimate", "mods", folder)) && Directory.Exists(Path.Combine(root, "ultimate", "disabled_mods", folder)))
+                    rel = "ultimate/disabled_mods/" + folder;
+                var files = ModConflictDetector.ScanSingleMod(fs, rel, CancellationToken.None);
+                var check = ModConflictDetector.CheckIncomingAgainstEnabled(folder, files, fs, false, null, CancellationToken.None);
+                if (check == null || check.Cancelled || !check.HasConflicts) return true;
+                var ctx = new ConflictWarningContext { ModName = folder, IsInstall = false, ConflictsByMod = check.ConflictsByMod, AllOverlappingFiles = check.AllOverlappingFiles };
+                PromptsForTest++;
+                LastContextForTest = ctx;
+                var decision = ConflictWarningDialog.Prompt(owner, ctx);
+                if (decision == ConflictWarningDecision.Cancel) return false;
+                if (decision == ConflictWarningDecision.DisableConflictingAndProceed && disableOthers != null)
+                    disableOthers.AddRange(check.ConflictsByMod.Keys);
+                return true;
+            }
+            catch { return true; }
         }
     }
 

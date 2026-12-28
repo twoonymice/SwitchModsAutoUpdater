@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.15.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.15.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.16.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.16.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.15";
+        public const string AppVersion = "2.1.16";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -4388,6 +4388,17 @@ namespace SwitchAutoUpdater
             catch { return false; }
         }
 
+        // v2.1.16: visible error when an Enable / Disable toggle fails (never only a subtle status line).
+        public static Action<string> ToggleFailureHookForTestV2116 = null;
+        public int ToggleFailuresShownForTestV2116 = 0;
+        void ShowToggleFailureV2116(string msg)
+        {
+            ToggleFailuresShownForTestV2116++;
+            if (ToggleFailureHookForTestV2116 != null) { ToggleFailureHookForTestV2116(msg); return; }
+            if (isTestMode || Program.SelfTestRunV1422) return;   // never a modal dialog in CI
+            try { MessageBox.Show(this, msg, "Could not change mod", MessageBoxButton.OK, MessageBoxImage.Warning); } catch { }
+        }
+
         void ToggleRowEnabled(ComponentRow row)
         {
             if (row == null || !DisableToggle.CanToggle(row)) return;
@@ -4606,8 +4617,11 @@ namespace SwitchAutoUpdater
                     }
                     else
                     {
-                        AppendLog(res.Message);
-                        if (busyText != null) { busyText.Text = res.Message; busyText.Foreground = res.Refused ? Accent : new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)); }
+                        string failMsg = res != null ? res.Message : "Could not change " + row.Component + ": unknown error.";
+                        AppendLog(failMsg);
+                        if (busyText != null) { busyText.Text = failMsg; busyText.Foreground = (res != null && res.Refused) ? Accent : new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B)); }
+                        // v2.1.16 (Eric): a failed Enable / Disable is never silent - show a visible error dialog.
+                        ShowToggleFailureV2116(failMsg);
                     }
                 }));
             });

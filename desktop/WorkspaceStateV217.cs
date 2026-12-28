@@ -98,6 +98,26 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { return "Could not toggle " + modName + " in the ARCropolis workspace: " + ex.Message; }
         }
 
+        // v2.1.16 (Eric): Stage / Sounds Mod Manager Enable goes through the same Conflict warning as the main mod list.
+        // Disabling is unchanged. Returns the status message.
+        public static string ToggleWithConflictWarningV2116(System.Windows.Window owner, string root, string modPath, string modName, bool currentlyEnabled, string choiceKey)
+        {
+            if (currentlyEnabled) return Toggle(root, modPath, modName, currentlyEnabled, choiceKey);
+            var disableOthers = new List<string>();
+            if (!ManagerConflictEnableV2116.ConfirmEnable(owner, root, modPath, modName, disableOthers))
+                return "Enable of " + modName + " cancelled - nothing was changed.";
+            var msgs = new List<string>();
+            foreach (string other in disableOthers)
+            {
+                if (string.Equals(other, modName, StringComparison.OrdinalIgnoreCase)) continue;
+                string otherPath = Path.Combine(root ?? "", "ultimate", "mods", other);
+                msgs.Add(Toggle(root, otherPath, other, true, choiceKey));
+            }
+            string m = Toggle(root, modPath, modName, currentlyEnabled, choiceKey);
+            if (msgs.Count > 0) m = m + " Disabled conflicting mod(s): " + string.Join(", ", disableOthers.ToArray()) + ".";
+            return m;
+        }
+
         static ulong Tok(string t) { ulong v; return ulong.TryParse(t, out v) ? (v & 0xFFFFFFFFFFul) : 0; }
     }
 }

@@ -249,7 +249,7 @@ namespace SwitchAutoUpdater
                 {
                     var t = trackOfV216(list.SelectedItem as ListBoxItem);
                     if (t == null) { status.Text = "Select a track first."; return; }
-                    SdWriteGuardV162("Toggling music mod", () => { status.Text = WorkspaceStateV217.Toggle(root, t.ModPath, t.ModName, t.Enabled, null); });
+                    SdWriteGuardV162("Toggling music mod", () => { status.Text = WorkspaceStateV217.ToggleWithConflictWarningV2116(win, root, t.ModPath, t.ModName, t.Enabled, null); });
                     preTracksV162 = null;
                     refresh();
                 },
@@ -846,6 +846,7 @@ namespace SwitchAutoUpdater
         public const string ThumbKindOfflineV17129 = "offline";
         public const string ThumbKindUnsourcedV17129 = "unsourced";
         public const string ThumbKindOnlineV17129 = "online";
+        public const string ThumbKindStageFallbackV2116 = "stage-fallback";   // v2.1.16: vanilla stage artwork fallback in the main mod list
         static readonly object thumbCacheGateV17129 = new object();
         // v1.7.136: tracks cache keys confirmed persisted on disk this session so
         // memory-cache hits during page/view switching never re-stat disk JSON/PNG.

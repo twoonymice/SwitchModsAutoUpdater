@@ -120,6 +120,32 @@ namespace SwitchAutoUpdater
             badge.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             badge.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             f.AppendChild(badge);
+            // v2.1.16 (Eric): Details view video rows get the same center Play badge as the Gallery cards
+            // (dark translucent circle, white outline, white triangle) so clips / replays are clearly not screenshots.
+            var play = new FrameworkElementFactory(typeof(Border));
+            play.SetValue(FrameworkElement.WidthProperty, 18.0);
+            play.SetValue(FrameworkElement.HeightProperty, 18.0);
+            play.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+            var playBg = new SolidColorBrush(Color.FromArgb(0xC0, 0x10, 0x14, 0x20)); playBg.Freeze();
+            play.SetValue(Border.BackgroundProperty, playBg);
+            play.SetValue(Border.BorderBrushProperty, Brushes.White);
+            play.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            play.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            play.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            play.SetValue(UIElement.IsHitTestVisibleProperty, false);
+            play.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            play.SetValue(FrameworkElement.TagProperty, "AlbumRowPlayV2116");
+            var tri = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+            tri.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 2,1 L 12,7 L 2,13 Z"));
+            tri.SetValue(System.Windows.Shapes.Shape.FillProperty, Brushes.White);
+            tri.SetValue(FrameworkElement.WidthProperty, 7.0);
+            tri.SetValue(FrameworkElement.HeightProperty, 7.0);
+            tri.SetValue(System.Windows.Shapes.Shape.StretchProperty, Stretch.Uniform);
+            tri.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            tri.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            tri.SetValue(FrameworkElement.MarginProperty, new Thickness(1, 0, 0, 0));
+            play.AppendChild(tri);
+            f.AppendChild(play);
             var tpl = new DataTemplate();
             tpl.VisualTree = f;
             var col = new DataGridTemplateColumn { Header = "", CellTemplate = tpl, Width = 56, MinWidth = 56, MaxWidth = 56, IsReadOnly = true, CanUserSort = false };   // v2.1.11: Thumb ~56 px
@@ -162,6 +188,8 @@ namespace SwitchAutoUpdater
             var img = FindTaggedV216<Image>(row, "AlbumRowThumbV216");
             var badge = FindTaggedV216<TextBlock>(row, "AlbumRowBadgeV216");
             if (img == null || badge == null) return;
+            var playBadge = FindTaggedV216<Border>(row, "AlbumRowPlayV2116");   // v2.1.16
+            if (playBadge != null) playBadge.Visibility = it.IsVideo ? Visibility.Visible : Visibility.Collapsed;
             if (it.IsPicture)
             {
                 badge.Text = "";

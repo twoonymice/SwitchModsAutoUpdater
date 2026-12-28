@@ -85,7 +85,7 @@ namespace SwitchAutoUpdater
                 {
                     var e = sfxOf(list.SelectedItem as ListBoxItem);
                     if (e == null) { status.Text = "Select a sound effect mod first."; return; }
-                    SdWriteGuardV162("Toggling sound effect mod", () => { status.Text = WorkspaceStateV217.Toggle(root, e.ModPath, e.ModName, e.Enabled, null); });
+                    SdWriteGuardV162("Toggling sound effect mod", () => { status.Text = WorkspaceStateV217.ToggleWithConflictWarningV2116(win, root, e.ModPath, e.ModName, e.Enabled, null); });
                     refresh();
                 },
                 () =>

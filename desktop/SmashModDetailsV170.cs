@@ -346,6 +346,18 @@ namespace SwitchAutoUpdater
                 }
             }
 
+            // v2.1.16 (Eric): stage mod with no preview and no GameBanana image -> same vanilla stage artwork fallback
+            // the Stage Mod Manager uses (shared resolver).
+            if (data.ThumbnailBitmap == null)
+            {
+                var stageFb = ThumbFallbackV217.MainListStageFallbackV2116(data.ModDir);
+                if (stageFb != null && stageFb.Image != null)
+                {
+                    data.ThumbnailBitmap = stageFb.Image;
+                    data.ThumbnailSourceLabel = "Vanilla stage artwork (no mod preview)";
+                }
+            }
+
             // 3. Final description fallback message when neither ARCropolis nor GameBanana provided one.
             if (string.IsNullOrWhiteSpace(data.Description))
             {
@@ -752,6 +764,27 @@ namespace SwitchAutoUpdater
             ApplyDataToUi();
 
             // Start async remote fallback if needed (with visible loading progress bar)
+            if (!data.NeedsRemoteFallback && data.ThumbnailBitmap == null && !string.IsNullOrEmpty(data.ModDir))
+            {
+                // v2.1.16: no source to fetch; still try the shared stage artwork fallback off the UI thread.
+                var dispS = Dispatcher;
+                Task.Run(() =>
+                {
+                    var stageFb = ThumbFallbackV217.MainListStageFallbackV2116(data.ModDir);
+                    if (stageFb == null || stageFb.Image == null) return;
+                    try
+                    {
+                        dispS.BeginInvoke(new Action(() =>
+                        {
+                            if (data.ThumbnailBitmap != null) return;
+                            data.ThumbnailBitmap = stageFb.Image;
+                            data.ThumbnailSourceLabel = "Vanilla stage artwork (no mod preview)";
+                            ApplyDataToUi();
+                        }));
+                    }
+                    catch { }
+                });
+            }
             if (data.NeedsRemoteFallback)
             {
                 loadingPanel.Visibility = Visibility.Visible;

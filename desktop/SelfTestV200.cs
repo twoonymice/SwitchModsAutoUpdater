@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.15" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.15.0";
-                    check("1. App version is 2.1.15 (2.1.15.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.16" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.16.0";
+                    check("1. App version is 2.1.16 (2.1.16.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.15 (2.1.15.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.16 (2.1.16.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.15")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.16")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4548,6 +4548,156 @@ namespace SwitchAutoUpdater
                     ManagerConflictCountsV2115.ScanHookForTest = prevHook144;
                     ArcPresetReader.LastChoices = prevChoices144;   // opening the conflict detector must not leak ARCropolis choices into later tests
                     ManagerConflictCountsV2115.Clear();
+                }
+            }
+
+            // ---- 145. v2.1.16: main mod list stage thumbnail fallback (shared Stage Mod Manager resolver) ----
+            {
+                var prevHook145 = ThumbFallbackV217.BaseStageHookForTest;
+                try
+                {
+                    ThumbFallbackV217.ClearForTest();
+                    ThumbFallbackV217.BaseStageHookForTest = delegate(string st) { return PngV190(160, 90, 7); };
+                    string m145 = Path.Combine(tmp, "m145");
+                    string punch = Path.Combine(m145, "CBB Ring (Punchout)");
+                    string dark = Path.Combine(m145, "Dark Final Destination");
+                    string yoshi = Path.Combine(m145, "Ice Blue Yoshi's Island (Melee)");
+                    string fighter = Path.Combine(m145, "Some Fighter Skin");
+                    Directory.CreateDirectory(Path.Combine(punch, "stage", "punchoutsb"));
+                    Directory.CreateDirectory(Path.Combine(dark, "stage", "end"));
+                    Directory.CreateDirectory(Path.Combine(yoshi, "stage", "yoshi_yoster"));
+                    Directory.CreateDirectory(Path.Combine(fighter, "fighter", "mario"));
+                    bool ids = ThumbFallbackV217.MainListStageIdV2116(punch) == "punchoutsb"
+                        && ThumbFallbackV217.MainListStageIdV2116(dark) == "end"
+                        && ThumbFallbackV217.MainListStageIdV2116(yoshi) == "yoshi_yoster"
+                        && ThumbFallbackV217.MainListStageIdV2116(fighter) == "";
+                    var tp = ThumbFallbackV217.MainListStageFallbackV2116(punch);
+                    var td = ThumbFallbackV217.MainListStageFallbackV2116(dark);
+                    var ty = ThumbFallbackV217.MainListStageFallbackV2116(yoshi);
+                    var tf = ThumbFallbackV217.MainListStageFallbackV2116(fighter);
+                    bool resolved = tp != null && tp.Image != null && td != null && td.Image != null && ty != null && ty.Image != null && tf == null;
+                    string k1, k2;
+                    var g1 = ModThumbnailsV161.LoadGalleryThumbV189(punch, "CBB Ring (Punchout) 145", true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "", out k1);
+                    var g2 = ModThumbnailsV161.LoadGalleryThumbV189(fighter, "Some Fighter Skin 145", true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "", out k2);
+                    bool gallery = g1 != null && k1 == ModThumbnailsV161.ThumbKindStageFallbackV2116 && g2 == null;
+                    // A mod's own preview still wins over the stage fallback.
+                    string punchPrev = Path.Combine(m145, "Punch Preview");
+                    Directory.CreateDirectory(Path.Combine(punchPrev, "stage", "punchoutsb"));
+                    BinV190(punchPrev, "preview.png", PngV190(200, 120, 3));
+                    string k3;
+                    var g3 = ModThumbnailsV161.LoadGalleryThumbV189(punchPrev, "Punch Preview 145", true, ModThumbnailsV161.ThumbKindUnsourcedV17129, "", out k3);
+                    bool previewWins = g3 != null && k3 != ModThumbnailsV161.ThumbKindStageFallbackV2116;
+                    bool ok145 = ids && resolved && gallery && previewWins;
+                    check("145. Main mod list stage mods without a preview fall back to the Stage Mod Manager vanilla stage artwork (punchoutsb, end, yoshi_yoster); non-stage mods keep the placeholder and a mod's own preview still wins",
+                        ok145, "ids=" + ids + " resolved=" + resolved + " gallery=" + gallery + " k1=" + k1 + " k2=" + k2 + " previewWins=" + previewWins + " k3=" + k3);
+                }
+                catch (Exception ex) { check("145. main mod list stage thumbnail fallback", false, ex.ToString()); }
+                finally { ThumbFallbackV217.BaseStageHookForTest = prevHook145; ThumbFallbackV217.ClearForTest(); }
+            }
+
+            // ---- 146. v2.1.16: enabling a conflicting mod shows the Conflict warning instead of a cross-thread error ----
+            {
+                string prevBase146 = Program.BaseDir;
+                var prevSrc146 = MainWindow.ToggleSourceHookForTest;
+                var prevHook146 = ConflictWarningDialog.DecisionHookForTest;
+                bool prevArc146 = ArcPresetToggleV1422.Enabled;
+                MainWindow w146 = null;
+                try
+                {
+                    string root = Path.Combine(tmp, "c146");
+                    string sd = Path.Combine(root, "sd");
+                    string app = Path.Combine(root, "app");
+                    Directory.CreateDirectory(app);
+                    Program.BaseDir = app;
+                    ArcPresetToggleV1422.Enabled = false;
+                    // Force the dialog type to initialize on a background thread, as the toggle thread does.
+                    var initThread = new Thread(delegate() { var ignore = ConflictWarningDialog.DecisionHookForTest; });
+                    initThread.Start();
+                    initThread.Join();
+                    bool frozen = ConflictWarningDialog.StaticBrushesFrozenForTestV2116;
+                    bool dialogOk = true;
+                    try
+                    {
+                        var ctxT = new ConflictWarningContext { ModName = "Brawl Final Destination", IsInstall = false };
+                        ctxT.ConflictsByMod["Dark Final Destination"] = new List<string> { "stage/end/model/a.numdlb" };
+                        var dlgT = new ConflictWarningDialog(null, ctxT);
+                        dialogOk = dlgT.Title.StartsWith("Conflict warning", StringComparison.Ordinal);
+                        dlgT.Close();
+                    }
+                    catch (Exception dex) { dialogOk = false; frozen = false; Console.WriteLine(dex.Message); }
+
+                    Func<string, bool> disabledDir = n => Directory.Exists(Path.Combine(sd, "ultimate", "disabled_mods", n));
+                    Func<string, bool> enabledDir = n => Directory.Exists(Path.Combine(sd, "ultimate", "mods", n));
+                    Action reset = delegate
+                    {
+                        try { if (Directory.Exists(Path.Combine(sd, "ultimate"))) Directory.Delete(Path.Combine(sd, "ultimate"), true); } catch { }
+                        W(sd, "ultimate/mods/Dark Final Destination/stage/end/model/shared.numdlb", "dark");
+                        W(sd, "ultimate/disabled_mods/Brawl Final Destination/stage/end/model/shared.numdlb", "brawl");
+                        W(sd, "ultimate/disabled_mods/Lonely Stage/stage/battlefield/model/only.numdlb", "lonely");
+                        ModConflictDetector.Cache.Clear();
+                    };
+                    var fs146 = new LocalSdFs(sd);
+                    MainWindow.ToggleSourceHookForTest = () => fs146;
+                    w146 = new MainWindow(true);
+                    w146.Show();
+                    Func<string, bool, ComponentRow> mk = (n, dis) => new ComponentRow { Component = n, ModFolder = n, Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = (dis ? "ultimate/disabled_mods/" : "ultimate/mods/") + n, OnSwitch = "yes", Installed = "Installed", Status = dis ? "Disabled" : "Installed", StatusKind = "ok", IsDisabled = dis };
+
+                    Func<ConflictWarningDecision, ComponentRow[], bool> run = (choice, rows) =>
+                    {
+                        ConflictWarningDialog.DecisionHookForTest = delegate(ConflictWarningContext c) { return choice; };
+                        w146.SetPageRowsForTestV1425(true, rows.ToList());
+                        PumpV190();
+                        int before = w146.SingleRowToggleRefreshesForTest;
+                        w146.ToggleRowForTest(rows[0]);
+                        for (int i = 0; i < 200 && w146.SingleRowToggleRefreshesForTest == before; i++) { PumpV190(); Thread.Sleep(25); }
+                        PumpV190();
+                        return true;
+                    };
+
+                    // Cancel
+                    reset();
+                    var brawl = mk("Brawl Final Destination", true);
+                    run(ConflictWarningDecision.Cancel, new[] { brawl, mk("Dark Final Destination", false) });
+                    Thread.Sleep(300); PumpV190();
+                    bool cancelOk = disabledDir("Brawl Final Destination") && enabledDir("Dark Final Destination");
+
+                    // Enable anyway
+                    reset();
+                    brawl = mk("Brawl Final Destination", true);
+                    run(ConflictWarningDecision.ProceedAnyway, new[] { brawl, mk("Dark Final Destination", false) });
+                    bool anywayOk = enabledDir("Brawl Final Destination") && enabledDir("Dark Final Destination");
+
+                    // Disable conflicting & enable this one
+                    reset();
+                    brawl = mk("Brawl Final Destination", true);
+                    run(ConflictWarningDecision.DisableConflictingAndProceed, new[] { brawl, mk("Dark Final Destination", false) });
+                    bool swapOk = enabledDir("Brawl Final Destination") && disabledDir("Dark Final Destination");
+
+                    // No conflict: enables silently without prompting.
+                    reset();
+                    int prompts = 0;
+                    ConflictWarningDialog.DecisionHookForTest = delegate(ConflictWarningContext c) { prompts++; return ConflictWarningDecision.Cancel; };
+                    var lonely = mk("Lonely Stage", true);
+                    w146.SetPageRowsForTestV1425(true, new List<ComponentRow> { lonely });
+                    PumpV190();
+                    w146.ToggleRowForTest(lonely);
+                    for (int i = 0; i < 200 && !enabledDir("Lonely Stage"); i++) { PumpV190(); Thread.Sleep(25); }
+                    bool silentOk = enabledDir("Lonely Stage") && prompts == 0;
+
+                    bool noFail = w146.ToggleFailuresShownForTestV2116 == 0;
+                    bool ok146 = frozen && dialogOk && cancelOk && anywayOk && swapOk && silentOk && noFail;
+                    check("146. Enabling a mod that conflicts with an enabled mod no longer throws the cross-thread Freezable error; the Conflict warning offers Enable anyway, Disable conflicting mod(s) & enable this one, and Cancel, each completing correctly; no conflict enables silently",
+                        ok146, "frozen=" + frozen + " dialog=" + dialogOk + " cancel=" + cancelOk + " anyway=" + anywayOk + " swap=" + swapOk + " silent=" + silentOk + " prompts=" + prompts + " noFail=" + noFail);
+                }
+                catch (Exception ex) { check("146. conflict-aware enable", false, ex.ToString()); }
+                finally
+                {
+                    if (w146 != null) try { w146.Close(); } catch { }
+                    Program.BaseDir = prevBase146;
+                    MainWindow.ToggleSourceHookForTest = prevSrc146;
+                    ConflictWarningDialog.DecisionHookForTest = prevHook146;
+                    ArcPresetToggleV1422.Enabled = prevArc146;
+                    ModConflictDetector.Cache.Clear();
                 }
             }
 

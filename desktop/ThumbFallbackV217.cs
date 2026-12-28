@@ -596,6 +596,82 @@ namespace SwitchAutoUpdater
         }
     }
 
+    public static partial class ThumbFallbackV217
+    {
+        // v2.1.16 (Eric): main mod list (Gallery cards, compact Gallery, mod menu / Mod Details header thumbnail) stage fallback.
+        // Stage mods such as CBB Ring (Punchout) (punchoutsb), Dark / Brawl Final Destination (end) and Ice Blue Yoshi's Island
+        // (yoshi_yoster) showed the generic Smash Ball placeholder in the main list although the Stage Mod Manager resolved them.
+        // This calls the SAME shared resolver the Stage Mod Manager uses (VanillaStageV217: 2.1.10 aliases incl. the .jpg fallback,
+        // 2.1.15 underscore-stripped ids, neutral drawn Results Stage card). Only used when the mod has no preview / GameBanana image.
+        public static List<string> StageFoldersOfModV2116(string modDir)
+        {
+            var stages = new List<string>();
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return stages;
+                foreach (string root in ExpandedThumbDiscoveryV17136.EnumerateModRoots(modDir))
+                {
+                    string st = Path.Combine(root, "stage");
+                    if (!Directory.Exists(st)) continue;
+                    foreach (string d in Directory.GetDirectories(st))
+                    {
+                        string n = Path.GetFileName(d);
+                        if (n.EndsWith(".__swap_tmp__", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!stages.Contains(n, StringComparer.OrdinalIgnoreCase)) stages.Add(n);
+                    }
+                }
+                if (stages.Count == 0)
+                {
+                    // Stage-select icon only (ui/replace/stage/stage_N/stage_N_<id>.bntx), no stage/ folder.
+                    foreach (string root in ExpandedThumbDiscoveryV17136.EnumerateModRoots(modDir))
+                        foreach (string rep in new[] { "replace", "replace_patch" })
+                        {
+                            string sd = Path.Combine(root, "ui", rep, "stage");
+                            if (!Directory.Exists(sd)) continue;
+                            foreach (string f in Directory.GetFiles(sd, "*", SearchOption.AllDirectories))
+                            {
+                                int tier;
+                                string id = StageThumbnailsV190.StageIdOfFile(f, out tier);
+                                if (id.Length > 0 && !stages.Contains(id, StringComparer.OrdinalIgnoreCase)) stages.Add(id);
+                            }
+                        }
+                }
+            }
+            catch { }
+            stages.Sort(StringComparer.OrdinalIgnoreCase);
+            return stages;
+        }
+
+        // Stage codename the main-list fallback uses for a mod, or "" when the mod is not a stage mod
+        // (or is a multi-stage pack, whose own cover / preview is the right picture).
+        public static string MainListStageIdV2116(string modDir)
+        {
+            var stages = StageFoldersOfModV2116(modDir);
+            if (stages.Count == 0) return "";
+            var real = stages.Where(s => !s.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (real.Count == 0) return stages[0];          // results-screen-only mod -> neutral Results Stage card
+            if (real.Count > 1) return "";                  // multi-stage pack
+            return real[0];
+        }
+
+        public static StageThumbV190 MainListStageFallbackV2116(string modDir)
+        {
+            try
+            {
+                string id = MainListStageIdV2116(modDir);
+                if (id.Length == 0) return null;
+                var t = VanillaStageV217(id);
+                if (t == null)
+                {
+                    var card = NeutralStageCardV2115(id);
+                    if (card != null) t = new StageThumbV190 { Image = card, SourcePath = "vanilla-card:" + id, Label = "Base Stage" };
+                }
+                return t;
+            }
+            catch { return null; }
+        }
+    }
+
     public static partial class StageThumbnailsV190
     {
         // Scoped (this stage's own) picture only: never a mod-wide preview.
