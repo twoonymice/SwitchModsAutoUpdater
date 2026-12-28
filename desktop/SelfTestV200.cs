@@ -4005,6 +4005,7 @@ namespace SwitchAutoUpdater
             RunUtilitiesLayoutTestsV214(check);   // v2.1.4
             RunPageSwitchStyleTestsV214(check);   // v2.1.4
             RunDisclaimerTestsV215(check);   // v2.1.5 non-affiliation disclaimer in the Credits dialog
+            RunUtilitiesRow1TestsV215(check);   // v2.1.5 Row 1 of Utilities as compact as Row 2
 
             RunEmulatorTestsV200(check);
 

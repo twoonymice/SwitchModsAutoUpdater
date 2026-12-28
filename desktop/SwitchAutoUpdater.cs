@@ -1957,6 +1957,7 @@ namespace SwitchAutoUpdater
             BuildFilterPills();
             ApplyToolbarRowGapV1424();   // v1.4.24
             ReorderToolbarGroupsV214(bar);   // v2.1.4: ARCropolis group, Smash Tools, Emulator tools right after Check
+            CompactUtilitiesRow1V215();   // v2.1.5 (Eric): Row 1 of Utilities as compact as Row 2
             InitProfileWorkspaceV190();   // v1.9.0
 
             // Live log (bottom): collapsed by default in v1.2.1; slim toggle bar shows the latest log line.
