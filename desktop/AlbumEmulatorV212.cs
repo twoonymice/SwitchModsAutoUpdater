@@ -89,7 +89,7 @@ namespace SwitchAutoUpdater
             string json = ReadAllTextSafe(Path.Combine(data, "Config.json"));
             if (json.Length > 0)
             {
-                foreach (Match m in Regex.Matches(json, "(?i)\"screenshot[a-z_]*\"\s*:\s*\"([^\"]+)\""))
+                foreach (Match m in Regex.Matches(json, @"(?i)""screenshot[a-z_]*""\s*:\s*""([^""]+)"""))
                     res.Add(m.Groups[1].Value.Replace("\\\\", "\\"));
             }
             return res;

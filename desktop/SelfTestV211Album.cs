@@ -265,6 +265,5 @@ namespace SwitchAutoUpdater
                 try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { }
             }
         }
-        }
     }
 }
