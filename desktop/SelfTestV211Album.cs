@@ -92,7 +92,7 @@ namespace SwitchAutoUpdater
                     var deadline = DateTime.UtcNow.AddSeconds(10);
                     while (browser.AllForTest.Count == 0 && DateTime.UtcNow < deadline) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(delegate { }, System.Windows.Threading.DispatcherPriority.Background); System.Threading.Thread.Sleep(20); }
                     bool scanned = browser.AllForTest.Count == 6;
-                    bool cols = browser.GridForTest.Columns.Count == 6 && Convert.ToString(browser.GridForTest.Columns[2].Header).Contains("▼");
+                    bool cols = browser.GridForTest.Columns.Count == 7 bool cols = browser.GridForTest.Columns.Count == 6 &&bool cols = browser.GridForTest.Columns.Count == 6 &&   // v2.1.11: Thumb + Name, Date, Type, Size, Source, Location Convert.ToString(browser.GridForTest.Columns[2].Header).Contains("▼");
                     var rows = browser.GridForTest.ItemsSource as List<AlbumEntryV211>;
                     bool newestFirst = rows != null && rows.Count == 2 && rows[0].Kind == AlbumKindV211.Screenshot;
                     check("Album 3. Switch Album / Replays button on both Hardware pages and browser window (tabs, Date Taken newest first)", switchPage && smashPage && scanned && cols && newestFirst,
