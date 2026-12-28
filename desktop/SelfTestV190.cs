@@ -3653,10 +3653,293 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("127. Browse Mods rename", false, ex.ToString()); }
 
+            // ---- 128. v1.9.0: per-stage thumbnails in the Smash Stage Mod Manager ----
+            {
+                var prevCache128 = BntxDecoderV166.CacheDirOverrideForTest;
+                string prevRoot128 = MainWindow.ToolRootOverrideForTestV1514;
+                bool prevNet128 = StageFullViewV171.DisableNetworkForTest, prevModal128 = ImageLightbox.NonModalForTest;
+                MainWindow w128 = null;
+                try
+                {
+                    BntxDecoderV166.CacheDirOverrideForTest = Path.Combine(tmp, "thumb_cache128");
+                    StageFullViewV171.DisableNetworkForTest = true;
+                    ImageLightbox.NonModalForTest = true;
+                    StageThumbnailsV190.ClearAllForTest();
+                    StageFullViewV171.ClearCachesForTest();
+                    string sd128 = Path.Combine(tmp, "sd128");
+                    string pack = Path.Combine(sd128, "ultimate", "mods", "Smash Wave V2");
+                    foreach (string st in new[] { "battlefield", "battlefield_s", "end", "poke_kalos", "yoshi_story", "animal_village" })
+                        BinV190(pack, "stage/" + st + "/normal/model/bg_set/bg_col.nutexb", NutV190(128, 128, 1));
+                    BinV190(pack, "preview.png", PngV190(320, 180, 9));
+                    BinV190(pack, "ui/replace/chara/chara_1/chara_1_bayonetta_00.bntx", BntxV190(256, 256, 8));
+                    BinV190(pack, "ui/replace/stage/stage_2/stage_2_battlefield.bntx", BntxV190(128, 72, 2));
+                    BinV190(pack, "ui/replace/stage/stage_0/stage_0_battlefield.bntx", BntxV190(64, 64, 2));
+                    BinV190(pack, "ui/replace_patch/stage/stage_3/stage_3_battlefields.nutexb", NutV190(128, 128, 3));
+                    BinV190(pack, "ui/replace/stage/stage_4/stage_4_end.bntx", BntxV190(160, 90, 4));
+                    BinV190(pack, "previews/poke_kalos.png", PngV190(200, 112, 5));
+                    BinV190(pack, "stage/yoshi_story/preview.png", PngV190(180, 100, 6));
+                    Func<string, string, string> src128 = (dir, st) =>
+                    {
+                        var r = StageThumbnailsV190.ResolveLocal(dir, Path.GetFileName(dir), st);
+                        return r == null ? "" : r.SourcePath.Substring(dir.Length).Replace('\\', '/').TrimStart('/');
+                    };
+                    string bf = src128(pack, "battlefield"), bfs = src128(pack, "battlefield_s"), fd = src128(pack, "end"),
+                        ka = src128(pack, "poke_kalos"), ys = src128(pack, "yoshi_story"), av = src128(pack, "animal_village");
+                    bool perStage = bf.EndsWith("stage_2_battlefield.bntx") && bfs.EndsWith("stage_3_battlefields.nutexb") && fd.EndsWith("stage_4_end.bntx")
+                        && ka == "previews/poke_kalos.png" && ys == "stage/yoshi_story/preview.png" && av == "";
+
+                    // Single-stage mods: raw model textures and character renders stay excluded; layout.arc is a fallback.
+                    string raw = Path.Combine(sd128, "ultimate", "mods", "RawStage");
+                    BinV190(raw, "stage/end/normal/model/sky_set/sky_col.nutexb", NutV190(128, 128, 2));
+                    BinV190(raw, "ui/replace/chara/chara_1/chara_1_mario_00.bntx", BntxV190(256, 256, 3));
+                    string rawSrc = src128(raw, "end");
+                    string lay = Path.Combine(sd128, "ultimate", "mods", "LayoutStage");
+                    BinV190(lay, "stage/end/normal/model/sky_set/sky_col.nutexb", NutV190(128, 128, 2));
+                    var tex128 = new List<LayoutArcThumbV1810.TestTexture> { new LayoutArcThumbV1810.TestTexture { Name = "online_buddy_bg_00^u", Width = 256, Height = 144, Format = 0x0B01, Linear = RgbaV190(256, 144, 2) } };
+                    var sarc128 = new List<KeyValuePair<string, byte[]>> { new KeyValuePair<string, byte[]>("timg/__Combined.bntx", LayoutArcThumbV1810.BuildMultiBntxForTest(tex128)) };
+                    BinV190(lay, "ui/layout/menu/online_buddy/online_buddy/layout.arc", LayoutArcThumbV1810.BuildSarcForTest(sarc128));
+                    var layThumb = StageThumbnailsV190.ResolveLocal(lay, "LayoutStage", "end");
+                    bool layOk = layThumb != null && layThumb.Label == LayoutArcThumbV1810.LabelArena;
+                    string gh = Path.Combine(sd128, "ultimate", "mods", "GitStage");
+                    BinV190(gh, "stage/end/normal/model/sky_set/sky_col.nutexb", NutV190(128, 128, 2));
+                    W(gh, "info.toml", "url = \"https://github.com/example/gitstage\"");
+
+                    var fetched = new List<string>();
+                    byte[] onlinePng = PngV190(256, 144, 7);
+                    StageThumbnailsV190.OnlineHookForTest = u => { lock (fetched) fetched.Add(u); return onlinePng; };
+                    MainWindow.ToolRootOverrideForTestV1514 = sd128;
+                    w128 = new MainWindow(true);
+                    w128.Show();
+                    w128.SetPageRowsForTestV17128(true, new List<ComponentRow> {
+                        new ComponentRow { Component = "Smash Wave V2", IsCosmeticMod = true, ModFolder = "Smash Wave V2", GameBananaId = "38789" } });
+                    var dlg128 = w128.BuildStageManagerDialogV160();
+                    w128.StageRefreshForTestV190();
+                    var boxes = StageBoxesV190(dlg128);
+                    bool asyncOk = boxes.Count == 9 && boxes.Values.All(b => Convert.ToString(b.Tag) == "StageModThumbV161:fallback");
+                    bool idle = StageThumbnailsV190.WaitIdleForTest(20000);
+                    for (int i = 0; i < 50 && ThumbSwapBatcherV189.For(Dispatcher.CurrentDispatcher).Pending > 0; i++) PumpV190();
+                    PumpV190();
+                    asyncOk = asyncOk && idle && StageThumbnailsV190.LastWorkerThreadForTest != Thread.CurrentThread.ManagedThreadId;
+                    Func<string, StageThumbV190> shown128 = k => boxes.ContainsKey(k) ? StageThumbnailsV190.Shown(boxes[k]) : null;
+                    var tBf = shown128("Smash Wave V2|battlefield");
+                    var tBfs = shown128("Smash Wave V2|battlefield_s");
+                    var tAv = shown128("Smash Wave V2|animal_village");
+                    var tGh = shown128("GitStage|end");
+                    var tRaw = shown128("RawStage|end");
+                    bool uiOk = tBf != null && tBf.SourcePath.EndsWith("stage_2_battlefield.bntx") && tBfs != null && tBfs.SourcePath.EndsWith("stage_3_battlefields.nutexb")
+                        && ThumbSourceLabelV188.ViewerLabel(boxes["Smash Wave V2|battlefield"]) == ThumbSourceLabelV188.StagePreview
+                        && ThumbSourceLabelV188.ViewerLabel(boxes["Smash Wave V2|battlefield_s"]) == ThumbSourceLabelV188.StagePreview
+                        && ((Grid)boxes["Smash Wave V2|battlefield"].Child).Children.OfType<Border>().Any(o => Convert.ToString(o.Tag) == "ModThumbPreviewHoverV170");
+                    bool onlineOk = tAv != null && tAv.Online && tAv.Label == ThumbSourceLabelV188.GameBananaPreview
+                        && tGh != null && tGh.Online && tGh.Label == ThumbSourceLabelV188.GitHubReadmeImage && tRaw == null;
+                    bool viewerOk = false;
+                    if (tBf != null)
+                    {
+                        var vb = boxes["Smash Wave V2|battlefield"];
+                        var view = StageFullViewV171.OpenStageFullView(vb, null, "bf", pack, "Smash Wave V2", "battlefield", ModThumbnailsV161.ExtractImageSource(vb));
+                        var lv = StageFullViewV171.LastLocalForTest;
+                        viewerOk = lv != null && lv.Source.Contains("battlefield.bntx") && !StageFullViewV171.LastFetchStartedForTest
+                            && view.OwnerPfpCaptionForTestV187 == ThumbSourceLabelV188.StagePreview;
+                        view.Close();
+                    }
+                    dlg128.Close();
+                    check("128. Stage Mod Manager shows each stage slot's own thumbnail with background decoding, labels and online fallbacks",
+                        perStage && rawSrc == "" && layOk && asyncOk && uiOk && onlineOk && viewerOk,
+                        "bf=" + bf + " bfs=" + bfs + " fd=" + fd + " ka=" + ka + " ys=" + ys + " av=" + av + " raw=" + rawSrc + " layout=" + layOk
+                        + " async=" + asyncOk + " boxes=" + boxes.Count + " ui=" + uiOk + " online=" + onlineOk + " viewer=" + viewerOk
+                        + " fetched=" + string.Join(",", fetched.ToArray()));
+                }
+                catch (Exception ex) { check("128. stage thumbnails", false, ex.ToString()); }
+                finally
+                {
+                    StageThumbnailsV190.WaitIdleForTest(5000);
+                    StageThumbnailsV190.OnlineHookForTest = null;
+                    StageThumbnailsV190.ClearAllForTest();
+                    StageFullViewV171.ClearCachesForTest();
+                    StageFullViewV171.DisableNetworkForTest = prevNet128;
+                    ImageLightbox.NonModalForTest = prevModal128;
+                    MainWindow.ToolRootOverrideForTestV1514 = prevRoot128;
+                    BntxDecoderV166.CacheDirOverrideForTest = prevCache128;
+                    if (w128 != null) try { w128.Close(); } catch { }
+                }
+            }
+
+            // ---- 129. v1.9.0: Smash Music Tracks lists disabled music mods too ----
+            {
+                string prevRoot129 = MainWindow.ToolRootOverrideForTestV1514, prevSel129 = ArcPresetReader.SelectedChoiceKey;
+                var prevChoices129 = ArcPresetReader.LastChoices;
+                MainWindow w129 = null;
+                try
+                {
+                    string sd129 = Path.Combine(tmp, "sd129");
+                    string cfg = "ultimate/arcropolis/config/111/222";
+                    W(sd129, "ultimate/mods/MusicOn/stream;/sound/bgm/bgm_a01_battlefield.nus3audio", "x");
+                    W(sd129, "ultimate/mods/MusicOff/stream;/sound/bgm/bgm_a01_battlefield.nus3audio", "x");
+                    W(sd129, "ultimate/disabled_mods/MusicParked/sound/bgm/bgm_custom129.nus3audio", "x");
+                    W(sd129, cfg + "/workspace", "Default");
+                    W(sd129, cfg + "/workspace_list", "{\"Default\":\"presets\",\"Empty\":\"Empty\"}");
+                    W(sd129, cfg + "/presets", "[" + ArcPresetReader.Hash40("sd:/ultimate/mods/MusicOn") + "]");
+                    W(sd129, cfg + "/Empty", "[]");
+                    ArcPresetCacheV1426.ClearForTest();
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    var all129 = MusicManagerV1514.ScanAllV190(sd129, cfg + "|Default");
+                    bool scanOk = all129.Count == 3 && all129[0].ModName == "MusicOn" && all129[0].Enabled && !all129[0].InConflict
+                        && all129.Count(x => !x.Enabled) == 2 && all129.Where(x => !x.Enabled).All(x => !x.Winner && !x.InConflict)
+                        && MusicManagerV1514.Scan(sd129, cfg + "|Default").Count == 1;
+                    MainWindow.ToolRootOverrideForTestV1514 = sd129;
+                    w129 = new MainWindow(true);
+                    w129.Show();
+                    ArcPresetReader.SelectedChoiceKey = cfg + "|Empty";
+                    var dlg129 = w129.BuildMusicDialogV1514();
+                    w129.MusicRefreshForTestV190();
+                    var list129 = LogicalTreeV190(dlg129).OfType<ListBox>().First();
+                    var rows129 = list129.Items.OfType<ListBoxItem>().ToList();
+                    bool uiOk = rows129.Count == 3 && rows129.All(li =>
+                    {
+                        var tr = li.Tag as BgmTrackV1514;
+                        var row = li.Content as DockPanel;
+                        if (tr == null || row == null || tr.Enabled) return false;
+                        var badge = row.Children.OfType<Border>().FirstOrDefault(b => Convert.ToString(b.Tag) == "MusicTrackDisabledBadgeV190");
+                        var thumb = row.Children.OfType<Border>().FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("MusicTrackThumbV170"));
+                        var txt = row.Children.OfType<TextBlock>().FirstOrDefault();
+                        return badge != null && ((TextBlock)badge.Child).Text == "Disabled" && thumb != null && thumb.Opacity < 1 && txt != null && ReferenceEquals(txt.Foreground, Brushes.Gray);
+                    });
+                    ArcPresetReader.SelectedChoiceKey = cfg + "|Default";
+                    w129.MusicRefreshForTestV190();
+                    var on129 = list129.Items.OfType<ListBoxItem>().FirstOrDefault(li => ((BgmTrackV1514)li.Tag).ModName == "MusicOn");
+                    bool switchOk = on129 != null && ((BgmTrackV1514)on129.Tag).Enabled
+                        && !((DockPanel)on129.Content).Children.OfType<Border>().Any(b => Convert.ToString(b.Tag) == "MusicTrackDisabledBadgeV190");
+                    dlg129.Close();
+                    check("129. Smash Music Tracks shows disabled music mods dimmed with a Disabled badge", scanOk && uiOk && switchOk,
+                        "scan=" + scanOk + " count=" + all129.Count + " rows=" + rows129.Count + " ui=" + uiOk + " switch=" + switchOk);
+                }
+                catch (Exception ex) { check("129. music tracks", false, ex.ToString()); }
+                finally
+                {
+                    if (w129 != null) try { w129.Close(); } catch { }
+                    MainWindow.ToolRootOverrideForTestV1514 = prevRoot129;
+                    ArcPresetReader.LastChoices = prevChoices129;
+                    ArcPresetReader.SelectedChoiceKey = prevSel129;
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    ArcPresetCacheV1426.ReloadForTest();
+                    ModConflictDetector.Cache.Clear();
+                }
+            }
+
+            // ---- 130. v1.9.0: Smash page utility bar breakout buttons ----
+            {
+                string prevRoot130 = MainWindow.ToolRootOverrideForTestV1514;
+                MainWindow w130 = null;
+                try
+                {
+                    w130 = new MainWindow(true);
+                    w130.Width = 1366 / 1.25; w130.Height = 768 / 1.25;
+                    w130.Show(); w130.UpdateLayout();
+                    var panel = w130.SmashToolsPanelForTestV190;
+                    var bar = w130.ToolbarBarForTest;
+                    bool hidden = panel != null && panel.Visibility == Visibility.Collapsed && bar.Children.Contains(panel);
+                    w130.SwitchPageForTest(true);
+                    w130.UpdateLayout();
+                    var btns = w130.SmashToolButtonsForTestV190;
+                    string labels = string.Join("|", btns.Select(b => Convert.ToString(b.Content)).ToArray());
+                    bool labelsOk = labels == "Fighter Slots (c00–c07+)|Stage Mod Manager|Smash Music Tracks|Wi-Fi Safe Mode";
+                    var nw = w130.NewWorkspaceButtonForTestV1429;
+                    bool styleOk = ReferenceEquals(panel.Background, UtilityPanelV189.Back) && ReferenceEquals(panel.BorderBrush, UtilityPanelV189.Edge)
+                        && btns.All(b => ReferenceEquals(b.Background, nw.Background) && ReferenceEquals(b.Foreground, nw.Foreground));
+                    var row = w130.SmashToolsRowForTestV190;
+                    var pr = panel.TransformToAncestor(bar).TransformBounds(new Rect(0, 0, panel.ActualWidth, panel.ActualHeight));
+                    bool fit = panel.Visibility == Visibility.Visible && panel.ActualWidth > 0 && pr.Left >= -0.5 && pr.Right <= bar.ActualWidth + 0.5
+                        && row.Children.OfType<FrameworkElement>().All(c =>
+                        {
+                            var r = c.TransformToAncestor(row).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight));
+                            return c.ActualWidth > 0 && r.Right <= row.ActualWidth + 0.5 && r.Bottom <= row.ActualHeight + 0.5;
+                        });
+                    // A narrow bar wraps the buttons onto more rows instead of clipping.
+                    row.Measure(new Size(260, double.PositiveInfinity));
+                    bool wraps = row.DesiredSize.Width <= 260.5 && row.DesiredSize.Height > 40;
+                    row.InvalidateMeasure();
+                    w130.UpdateLayout();
+
+                    MainWindow.ToolRootOverrideForTestV1514 = "";
+                    w130.LastToolDialogForTestV1514 = null;
+                    btns[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    bool noSd = w130.LastToolDialogForTestV1514 == null && w130.LastSmashToolNoticeForTestV190.Contains("SD card");
+                    string sd130 = Path.Combine(tmp, "sd130");
+                    Directory.CreateDirectory(Path.Combine(sd130, "ultimate", "mods"));
+                    MainWindow.ToolRootOverrideForTestV1514 = sd130;
+                    var titles = new List<string>();
+                    foreach (var b in btns)
+                    {
+                        w130.LastToolDialogForTestV1514 = null;
+                        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        var d = w130.LastToolDialogForTestV1514;
+                        titles.Add(d == null ? "none" : d.Title);
+                        if (d != null) d.Close();
+                    }
+                    bool opens = string.Join("|", titles.ToArray()) == "Fighter Slots (c00–c07+)|Smash Stage Mod Manager|Smash Music Tracks|Wi-Fi Safe Mode";
+                    w130.SwitchPageForTest(false);
+                    bool back = panel.Visibility == Visibility.Collapsed;
+                    check("130. Smash tool buttons sit on the Smash page utility bar only and wrap at 1366x768 @ 125%",
+                        hidden && labelsOk && styleOk && fit && wraps && noSd && opens && back,
+                        "hidden=" + hidden + " labels=" + labels + " style=" + styleOk + " fit=" + fit + " wraps=" + wraps + " noSd=" + noSd
+                        + " opens=" + string.Join("|", titles.ToArray()) + " back=" + back);
+                }
+                catch (Exception ex) { check("130. Smash tool buttons", false, ex.ToString()); }
+                finally
+                {
+                    MainWindow.ToolRootOverrideForTestV1514 = prevRoot130;
+                    if (w130 != null) try { w130.Close(); } catch { }
+                }
+            }
+
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
+        }
+        static byte[] RgbaV190(int w, int h, int seed)
+        {
+            var px = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int o = (y * w + x) * 4;
+                    bool band = ((x / 16) + (y / 16) + seed) % 3 == 0;
+                    px[o] = (byte)((x * 255) / Math.Max(1, w - 1));
+                    px[o + 1] = (byte)(band ? 220 : (y * 255) / Math.Max(1, h - 1));
+                    px[o + 2] = (byte)(20 + seed * 20);
+                    px[o + 3] = 255;
+                }
+            return px;
+        }
+        static byte[] BntxV190(int w, int h, int seed) { return BntxDecoderV166.BuildSyntheticBntxForTest(w, h, BntxDecoderV166.FmtRgba8Unorm, RgbaV190(w, h, seed), 0, 1); }
+        static byte[] NutV190(int w, int h, int seed) { return NutexbDecoderV17136.BuildSyntheticNutexbForTest(w, h, NutexbDecoderV17136.FmtRgba8Unorm, RgbaV190(w, h, seed), false, "tex"); }
+        static byte[] PngV190(int w, int h, int seed)
+        {
+            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, RgbaV190(w, h, seed), w * 4);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using (var ms = new MemoryStream()) { enc.Save(ms); return ms.ToArray(); }
+        }
+        static void BinV190(string root, string rel, byte[] data)
+        {
+            string p = Path.Combine(root, rel.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(p));
+            File.WriteAllBytes(p, data);
+        }
+        static Dictionary<string, Border> StageBoxesV190(Window dlg)
+        {
+            var d = new Dictionary<string, Border>();
+            var list = LogicalTreeV190(dlg).OfType<ListBox>().First();
+            foreach (var li in list.Items.OfType<ListBoxItem>())
+            {
+                var e = li.Tag as StageModEntryV160;
+                var row = li.Content as DockPanel;
+                if (e == null || row == null) continue;
+                var b = row.Children.OfType<Border>().FirstOrDefault(x => Convert.ToString(x.Tag).StartsWith("StageModThumbV161"));
+                if (b != null) d[e.ModName + "|" + e.StageFolder] = b;
+            }
+            return d;
         }
         static void PumpV190()
         {

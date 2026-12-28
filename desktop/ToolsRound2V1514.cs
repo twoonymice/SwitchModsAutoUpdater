@@ -204,6 +204,7 @@ namespace SwitchAutoUpdater
     {
         public string ModName = "", ModPath = "", TrackId = "", FilePath = "", RelInMod = "";
         public bool HasBank, Winner, InConflict;
+        public bool Enabled = true;   // v1.9.0: false when the mod is off in the current ARCropolis workspace
         public string SongName = "", Series = "", Stage = "", TitleOverride = "";
         public string Display() { return (TitleOverride.Length > 0 ? TitleOverride : (SongName.Length > 0 ? SongName : TrackId)) + "  [" + TrackId + "]  — " + ModName + (Winner ? "  (wins load order)" : "") + (InConflict && !Winner ? "  (overridden)" : ""); }
     }
@@ -246,10 +247,45 @@ namespace SwitchAutoUpdater
             return BgmCatalogV1514.Normalize(Path.GetFileName(file));
         }
 
+        // v1.9.0: every installed music mod, with tracks of mods that are off in the workspace marked disabled.
+        public static List<BgmTrackV1514> ScanAllV190(string root, string choiceKey = null)
+        {
+            var list = Scan(root, choiceKey);
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return list;
+            var enabled = new HashSet<string>(EnabledModDirs(root, choiceKey), StringComparer.OrdinalIgnoreCase);
+            var off = new List<string>();
+            foreach (string sub in new[] { "mods", "disabled_mods" })
+            {
+                string dir = Path.Combine(root, "ultimate", sub);
+                if (!Directory.Exists(dir)) continue;
+                foreach (string d in Directory.GetDirectories(dir))
+                {
+                    string n = Path.GetFileName(d);
+                    if (string.IsNullOrEmpty(n) || n.StartsWith(".", StringComparison.Ordinal)) continue;
+                    if (!enabled.Contains(d)) off.Add(d);
+                }
+            }
+            foreach (var t in ScanDirsV190(off)) { t.Enabled = false; list.Add(t); }
+            return list.OrderBy(t => t.Enabled ? 0 : 1).ThenBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         public static List<BgmTrackV1514> Scan(string root, string choiceKey = null)
         {
+            var list = ScanDirsV190(EnabledModDirs(root, choiceKey));
+            // load order: ARCropolis loads mods alphabetically by folder name; later mods override earlier ones.
+            foreach (var g in list.GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
+            {
+                var ordered = g.OrderBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
+                if (ordered.Select(t => t.ModName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+                    foreach (var t in ordered) t.InConflict = true;
+                ordered[ordered.Count - 1].Winner = true;
+            }
+            return list.OrderBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        static List<BgmTrackV1514> ScanDirsV190(List<string> mods)
+        {
             var list = new List<BgmTrackV1514>();
-            var mods = EnabledModDirs(root, choiceKey);
             foreach (var mod in mods)
             {
                 foreach (var rel in BgmDirs)
@@ -270,15 +306,7 @@ namespace SwitchAutoUpdater
                     }
                 }
             }
-            // load order: ARCropolis loads mods alphabetically by folder name; later mods override earlier ones.
-            foreach (var g in list.GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
-            {
-                var ordered = g.OrderBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
-                if (ordered.Select(t => t.ModName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
-                    foreach (var t in ordered) t.InConflict = true;
-                ordered[ordered.Count - 1].Winner = true;
-            }
-            return list.OrderBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
+            return list;
         }
 
         public static List<string> Conflicts(List<BgmTrackV1514> tracks)

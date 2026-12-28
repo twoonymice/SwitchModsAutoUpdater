@@ -18,6 +18,11 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
   - **Manage** lets you rename or delete your own profiles. The Main profile is protected.
   - The Smash page shows the ARCropolis workspace tied to the active profile, and the Switch page shows that profile's plugin set.
 - **Browse Mods:** the Popular Mods button and browser are now called **Browse Mods** everywhere in the app.
+- **Per-stage thumbnails in Stage Mod Manager:** each stage slot now shows that stage's own picture, even inside a multi-stage mod pack such as Smash Wave V2. The app matches `stage_2_<stage>`, `stage_3_<stage>` and `stage_4_<stage>` in `ui/replace/stage/` and `ui/replace_patch/stage/`, plus preview images named for or kept with that stage, instead of reusing one mod-wide character render for every stage.
+  - It uses the same thumbnail pipeline as the rest of the app: BNTX and NUTEXB decoding, `layout.arc` artwork, and the linked GameBanana or GitHub preview when a stage has no local art. Raw `stage/.../model/*.nutexb` textures and character renders are never used.
+  - Thumbnails load in the background, and the preview viewer shows where each picture came from.
+- **All music mods in Smash Music Tracks:** every installed music mod is listed, including mods that are turned off in the current ARCropolis workspace. Those tracks are dimmed and marked **Disabled**, so a workspace with mods turned off no longer looks empty.
+- **Smash tool buttons:** **Fighter Slots (c00–c07+)**, **Stage Mod Manager**, **Smash Music Tracks** and **Wi-Fi Safe Mode** now have their own buttons on the Smash page utility bar. They only appear on the Smash page and wrap neatly on smaller screens.
 
 ## What's new in v1.8.10
 

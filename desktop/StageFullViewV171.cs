@@ -49,6 +49,8 @@ namespace SwitchAutoUpdater
         public static int GbFetchCountForTest;
         public static bool DisableNetworkForTest;
 
+        public static void ClearLocalCacheV190() { lock (Gate) LocalCache.Clear(); }
+
         public static void ClearCachesForTest() { lock (Gate) { LocalCache.Clear(); GbCache.Clear(); } GbFetchCountForTest = 0; }
 
         static bool IsImageExt(string p)
@@ -84,6 +86,26 @@ namespace SwitchAutoUpdater
             catch { return null; }
         }
 
+        static BitmapSource DecodeAnyV190(string path)
+        {
+            string e = (Path.GetExtension(path ?? "") ?? "").ToLowerInvariant();
+            if (e == ".bntx") return DecodeBntxFull(path);
+            if (e != ".nutexb") return LoadFileFull(path);
+            try
+            {
+                using (var bmp = NutexbDecoderV17136.DecodeFile(path))
+                {
+                    if (bmp == null) return null;
+                    using (var ms = new MemoryStream())
+                    {
+                        bmp.Save(ms, ImageFormat.Png);
+                        return ImageLightbox.DecodeFull(ms.ToArray());
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
         static int TierOf(string bntxPath)
         {
             var m = Regex.Match(bntxPath.Replace('/', '\\'), @"\\stage_(\d)\\", RegexOptions.IgnoreCase);
@@ -97,6 +119,13 @@ namespace SwitchAutoUpdater
             try
             {
                 if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return res;
+                // v1.9.0: this stage slot's own artwork wins; a pack never shows one mod-wide picture for every stage.
+                foreach (var f in StageThumbnailsV190.ScopedCandidates(modDir, stageFolder).Take(6))
+                {
+                    var sb = DecodeAnyV190(f);
+                    if (sb != null) res.Add(new StageFullImageV171 { Image = sb, Source = f, Kind = "bntx:stage_" + TierOf(f) });
+                }
+                if (res.Count > 0 || StageThumbnailsV190.IsMultiStage(modDir)) return res;
                 var previewFiles = new List<string>();
                 string info = Path.Combine(modDir, "info.toml");
                 if (File.Exists(info))
@@ -120,23 +149,18 @@ namespace SwitchAutoUpdater
                 }
                 foreach (var f in previewFiles.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
+                    if (!StageThumbnailsV190.AllowedModWide(modDir, f)) continue;
                     var b = LoadFileFull(f);
                     if (b != null) res.Add(new StageFullImageV171 { Image = b, Source = f, Kind = "preview" });
                 }
 
-                string sf = (stageFolder ?? "").Trim().ToLowerInvariant();
-                foreach (var rootRel in new[] { @"ui\replace\stage", @"ui\replace_patch\stage" })
+                if (res.Count == 0)
                 {
-                    string root = Path.Combine(modDir, rootRel);
-                    if (!Directory.Exists(root)) continue;
-                    string[] files;
-                    try { files = Directory.GetFiles(root, "*.bntx", SearchOption.AllDirectories); } catch { continue; }
-                    var matching = files.Where(f => sf.Length == 0 || Path.GetFileNameWithoutExtension(f).ToLowerInvariant().Contains(sf)).ToList();
-                    if (matching.Count == 0) matching = files.ToList();
-                    foreach (var f in matching.OrderByDescending(TierOf))
+                    var local = StageThumbnailsV190.ResolveLocal(modDir, Path.GetFileName(modDir.TrimEnd('\\', '/')), stageFolder);
+                    if (local != null)
                     {
-                        var b = DecodeBntxFull(f);
-                        if (b != null) res.Add(new StageFullImageV171 { Image = b, Source = f, Kind = "bntx:stage_" + TierOf(f) });
+                        var lb = DecodeAnyV190(local.SourcePath);
+                        if (lb != null) res.Add(new StageFullImageV171 { Image = lb, Source = local.SourcePath, Kind = "preview" });
                     }
                 }
             }
@@ -222,6 +246,20 @@ namespace SwitchAutoUpdater
             {
                 GbFetchCountForTest++;
                 string id = ReadInfoTomlGbId(modDir);
+                if (id.Length == 0)
+                {
+                    string linked190 = StageThumbnailsV190.SourceUrlFor(modDir, modName, "");
+                    var lm = Regex.Match(linked190, @"gamebanana\.com/mods/(\d+)", RegexOptions.IgnoreCase);
+                    if (lm.Success) id = lm.Groups[1].Value;
+                    else if (AvatarThumbFallbackV186.IsGitHub(linked190))
+                    {
+                        var det = Program.SelfTestRunV1422 && EssentialsDetailsFetcherV171.HttpHookForTest == null ? null : EssentialsDetailsFetcherV171.Fetch(linked190);
+                        var gbmp = det != null && det.PreviewBytes != null && det.PreviewBytes.Length > 0 ? ImageLightbox.DecodeFull(det.PreviewBytes) : null;
+                        if (gbmp != null) result = new StageFullImageV171 { Image = gbmp, Source = linked190, Kind = "github" };
+                        lock (Gate) GbCache[key] = result;
+                        return result;
+                    }
+                }
                 if (id.Length == 0 && !string.IsNullOrWhiteSpace(modName))
                 {
                     string surl = "https://gamebanana.com/apiv11/Util/Search/Results?_sModelName=Mod&_idGameRow=" + GameBananaClient.SsbuGameId
@@ -275,13 +313,25 @@ namespace SwitchAutoUpdater
         // Opens the expanded view for a stage thumbnail.
         public static ImageLightboxDialog OpenStageFullView(Border thumb, Window owner, string caption, string modDir, string modName, string stageFolder, ImageSource thumbSource)
         {
-            var local = BestLocal(modDir, stageFolder);
+            var shown190 = StageThumbnailsV190.Shown(thumb);
+            var local = shown190 != null && shown190.Online ? null : BestLocal(modDir, stageFolder);
             ImageSource initial = local != null && local.Image != null ? (ImageSource)local.Image : thumbSource;
             var dlg = ImageLightbox.Show(owner ?? Window.GetWindow(thumb), caption ?? "", "", initial);
             dlg.Tag = "StageFullViewV171:" + (local != null ? local.Kind + ":" + local.Width + "x" + local.Height : "thumbnail");
+            // v1.9.0: viewer source label, like every other thumbnail.
+            string label190 = "";
+            if (local != null)
+            {
+                label190 = shown190 != null && string.Equals(shown190.SourcePath, local.Source, StringComparison.OrdinalIgnoreCase)
+                    ? shown190.Label : ThumbSourceLabelV188.FromLocalPath(local.Source);
+                if (local.Kind.StartsWith("bntx:", StringComparison.Ordinal)) label190 = ThumbSourceLabelV188.StagePreview;
+            }
+            else label190 = ThumbSourceLabelV188.ViewerLabel(thumb);
+            dlg.SetOwnerPfpCaptionV187(label190);
             LastLocalForTest = local;
             LastFetchStartedForTest = false;
             if (!ShouldFetchGameBanana(local)) return dlg;   // local >= 480p equivalent: skip GameBanana
+            if (local != null && StageThumbnailsV190.IsMultiStage(modDir)) return dlg;   // keep this stage's own art
             LastFetchStartedForTest = true;
             var disp = dlg.Dispatcher;
             long localPx = local != null ? local.Pixels : 0;
@@ -294,7 +344,7 @@ namespace SwitchAutoUpdater
                 if (gb.Pixels <= localPx) return;
                 Action swap = () =>
                 {
-                    try { if (dlg.IsVisible) { dlg.SetImageV171(gb.Image); dlg.Tag = "StageFullViewV171:gamebanana:" + gb.Width + "x" + gb.Height; } } catch { }
+                    try { if (dlg.IsVisible) { dlg.SetImageV171(gb.Image); dlg.Tag = "StageFullViewV171:gamebanana:" + gb.Width + "x" + gb.Height; dlg.SetOwnerPfpCaptionV187(gb.Kind == "github" ? ThumbSourceLabelV188.GitHubReadmeImage : ThumbSourceLabelV188.GameBananaPreview); } } catch { }
                 };
                 try
                 {

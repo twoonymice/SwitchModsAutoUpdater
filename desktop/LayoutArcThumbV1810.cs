@@ -152,6 +152,12 @@ namespace SwitchAutoUpdater
             return "";
         }
 
+        // v1.9.0: one layout archive scoped to a single stage slot.
+        public static string ResolveArchiveV190(string arcPath)
+        {
+            return ResolveOneArchive(arcPath, LayoutKind.Other, LabelLayout);
+        }
+
         static string ResolveOneArchive(string arcPath, LayoutKind kind, string label)
         {
             try

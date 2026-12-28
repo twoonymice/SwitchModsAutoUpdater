@@ -1885,6 +1885,7 @@ namespace SwitchAutoUpdater
             checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
             checkConflictsBtn.Visibility = Visibility.Collapsed;
             SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
+            bar.Children.Add(BuildSmashToolsPanelV190());   // v1.9.0: direct Smash tool buttons (Smash page only)
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
@@ -3712,6 +3713,7 @@ namespace SwitchAutoUpdater
             if (installFromFileSmashBtnV1428 != null) installFromFileSmashBtnV1428.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;   // v1.4.28
             if (installModFromLinkBtn != null) installModFromLinkBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
             if (checkConflictsBtn != null) checkConflictsBtn.Visibility = isSmash ? Visibility.Visible : Visibility.Collapsed;
+            SyncSmashToolsPanelV190();   // v1.9.0
             UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
             UpdateSyncMetadataButtonVisibilityV1430();   // v1.4.30
             if (isSmash) { HydrateArcProfilesFromCacheV1422(); if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("page switch"); }   // v1.4.22

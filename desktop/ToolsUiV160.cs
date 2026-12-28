@@ -223,8 +223,12 @@ namespace SwitchAutoUpdater
             string root = ToolRootOrWarnV1514(status);
             var shown = new List<StageModEntryV160>();
             List<StageModEntryV160> preStageV162 = null;
+            var stageUrlsV190 = StageSourceUrlsV190();
+            int stageGenV190 = 0;
+            win.Closed += (s, e) => stageGenV190++;
             Action<List<StageModEntryV160>> renderStages = all =>
             {
+                int genV190 = ++stageGenV190;
                 list.Items.Clear(); shown.Clear();
                 if (root.Length == 0) return;
                 string f = (filter.Text ?? "").Trim();
@@ -236,7 +240,10 @@ namespace SwitchAutoUpdater
                     shown.Add(it);
                     // v1.6.1: stage mod thumbnail (shared resolver, no SD file locks) next to the row text.
                     var rowPanel = new DockPanel { Tag = "StageModRowV161" };
-                    var thumb = ModThumbnailsV161.MakeBox(it.ModPath, it.ModName, 48, 28, "▦", "StageModThumbV161", true, it.StageFolder, null, true);
+                    // v1.9.0: this stage slot's own picture, decoded in the background.
+                    string urlV190;
+                    stageUrlsV190.TryGetValue(it.ModName ?? "", out urlV190);
+                    var thumb = StageThumbnailsV190.MakeBox(it.ModPath, it.ModName, it.StageFolder, urlV190 ?? "", () => genV190 == stageGenV190);
                     StageFullViewV171.AttachStageFullView(thumb, win, it.Display(), it.ModPath, it.ModName, it.StageFolder);   // v1.7.1: expanded view loads highest-res local image + GameBanana fallback
                     if (!it.Enabled) thumb.Opacity = 0.55;
                     DockPanel.SetDock(thumb, Dock.Left); rowPanel.Children.Add(thumb);
@@ -283,7 +290,8 @@ namespace SwitchAutoUpdater
                 RunToolWorkAsyncV162(win, () => StageModManagerV160.Scan(root), all => { preStageV162 = all; refresh(); win.Tag = "ToolLoadV162:ready"; },
                     ex => { status.Text = "Could not load stage mods: " + ex.Message; win.Tag = "ToolLoadV162:ready"; });
             };
-            btns.Children.Add(ToolBtnV1514("Refresh", () => { if (root.Length > 0) startStageLoadV162(); }));
+            StageRefreshForTestV190 = refresh;
+            btns.Children.Add(ToolBtnV1514("Refresh", () => { StageThumbnailsV190.ClearCache(); StageFullViewV171.ClearLocalCacheV190(); if (root.Length > 0) startStageLoadV162(); }));
             // v1.6.2: open instantly; load stage mods on a background thread after the window is rendered.
             if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", startStageLoadV162);
             else win.Tag = "ToolLoadV162:ready";

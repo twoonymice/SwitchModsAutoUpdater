@@ -70,7 +70,7 @@ namespace SwitchAutoUpdater
                 list.Items.Clear();
                 if (root.Length == 0) return;
                 var preM = preTracksV162; preTracksV162 = null;
-                tracks = preM != null ? (List<BgmTrackV1514>)preM[0] : MusicManagerV1514.Scan(root);
+                tracks = preM != null ? (List<BgmTrackV1514>)preM[0] : MusicManagerV1514.ScanAllV190(root);
                 if (series.Items.Count == 0) { series.Items.Add("All series"); foreach (var sname in tracks.Select(t => t.Series).Distinct().OrderBy(x => x)) series.Items.Add(sname); series.SelectedIndex = 0; }
                 string f = (filter.Text ?? "").Trim();
                 string ser = series.SelectedIndex > 0 ? Convert.ToString(series.SelectedItem) : "";
@@ -86,19 +86,29 @@ namespace SwitchAutoUpdater
                     ModThumbnailsV161.AttachPreview(thumb, win, t.Display());
                     DockPanel.SetDock(thumb, Dock.Left);
                     rowPanel.Children.Add(thumb);
-                    var txt = ToolTextV1514(t.Display() + "   " + t.Series, 12.5, Brushes.White);
+                    if (!t.Enabled)
+                    {
+                        // v1.9.0: disabled tracks stay listed, dimmed like disabled stage mods.
+                        thumb.Opacity = 0.55;
+                        var badge = MakeDisabledBadgeV190();
+                        DockPanel.SetDock(badge, Dock.Left);
+                        rowPanel.Children.Add(badge);
+                    }
+                    var txt = ToolTextV1514(t.Display() + "   " + t.Series, 12.5, t.Enabled ? Brushes.White : Brushes.Gray);
                     txt.VerticalAlignment = VerticalAlignment.Center;
                     rowPanel.Children.Add(txt);
                     list.Items.Add(new ListBoxItem { Content = rowPanel, Tag = t, Foreground = Brushes.White });
                 }
                 var c = preM != null ? (List<string>)preM[1] : MusicManagerV1514.Conflicts(tracks).Concat(MusicManagerV1514.BinaryCollisions(root)).ToList();
                 notes.Text = c.Count > 0 ? string.Join("\n", c) : "No music conflicts detected.";
-                status.Text = tracks.Count + " music track file(s) in enabled mods. Catalog: " + BgmCatalogV1514.All().Count + " vanilla tracks.";
+                int offV190 = tracks.Count(t => !t.Enabled);
+                status.Text = tracks.Count + " music track file(s): " + (tracks.Count - offV190) + " enabled, " + offV190 + " disabled. Catalog: " + BgmCatalogV1514.All().Count + " vanilla tracks.";
             };
             Func<BgmTrackV1514> sel = () => { var li = list.SelectedItem as ListBoxItem; return li != null ? li.Tag as BgmTrackV1514 : null; };
             ComboBox arcMusicComboV166;
             top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => { preTracksV162 = null; series.Items.Clear(); refresh(); }, out arcMusicComboV166));
             filter.TextChanged += (s, e) => refresh(); series.SelectionChanged += (s, e) => refresh(); onlyConf.Click += (s, e) => refresh();
+            MusicRefreshForTestV190 = refresh;
             btns.Children.Add(ToolBtnV1514("Refresh", refresh));
             btns.Children.Add(ToolBtnV1514("Swap Slot…", () =>
             {
@@ -210,7 +220,7 @@ namespace SwitchAutoUpdater
                     status.Text = "Loading…";
                     RunToolWorkAsyncV162(win, () =>
                     {
-                        var tr = MusicManagerV1514.Scan(root);
+                        var tr = MusicManagerV1514.ScanAllV190(root);
                         var cf = MusicManagerV1514.Conflicts(tr).Concat(MusicManagerV1514.BinaryCollisions(root)).ToList();
                         return new object[] { tr, cf };
                     }, res =>
