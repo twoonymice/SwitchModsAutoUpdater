@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.12
+
+- **Gallery view follows ARCropolis profile / workspace switches.** In the main Smash Mods list, switching the ARCropolis profile or workspace updated the enabled highlight and disabled gray of each mod in Details view, but Gallery view kept showing the previous profile's state: mods that were enabled before stayed highlighted, and mods that became enabled stayed gray. Gallery cards are reused between refreshes, and an ARCropolis profile/workspace switch updated the mod rows without asking the Gallery view to repaint them. The Gallery view now re-reads the active profile's enabled mods right after the switch and repaints every card whose enabled state changed (highlighted when enabled, grayed with the **(disabled)** label when disabled), while unchanged cards and their thumbnails stay in place. The Gallery fast path also refuses to reuse a cached card whose painted enabled state no longer matches its mod.
+- This fix applies in Hardware Mode (SD card, USB Bridge, MTP, Wi-Fi FTP) and in Emulator Mode.
+
 ## What's new in v2.1.11
 
 - **Switch Album / Replays: video player controls.** The text **Play** / **Pause** button is now a vector sideways-triangle Play icon that switches to a two-bar Pause icon, and the text **Mute** / **Unmute** button is now a vector speaker icon (sound waves when unmuted, an X when muted). Next to Play / Pause there are vector **Previous video**, **Rewind 5 seconds**, **Fast-forward 5 seconds** and **Next video** buttons; Previous / Next move through the videos of the current Album or Replays list and are disabled at the ends. The scrub slider, time display and volume slider stay. Keyboard: Space play/pause, M mute, Left / Right seek 5 seconds, PageUp / PageDown previous / next video.

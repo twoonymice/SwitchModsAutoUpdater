@@ -1308,6 +1308,11 @@ namespace SwitchAutoUpdater
                 for (int ci = 0; ci < cachedSlotEntries.Count; ci++)
                 {
                     if (!cachedSlotEntries[ci].Built) { allIntact = false; break; }
+                    // v2.1.12: a cached card painted for a different enabled/disabled state (e.g. the
+                    // previous ARCropolis profile) must not be shown as-is by the fast path.
+                    var ceV2112 = cachedSlotEntries[ci];
+                    if (!ceV2112.IsHeader && ceV2112.Row != null && ceV2112.Sig != GalleryCardSigV17119(ceV2112.Row, ceV2112.Compact, ceV2112.Smash))
+                    { allIntact = false; break; }
                 }
                 if (allIntact)
                 {

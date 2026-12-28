@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.11" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.11.0";
-                    check("1. App version is 2.1.11 (2.1.11.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.12" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.12.0";
+                    check("1. App version is 2.1.12 (2.1.12.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.11 (2.1.11.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.12 (2.1.12.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.11")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.12")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -3994,6 +3994,106 @@ namespace SwitchAutoUpdater
                     ArcPresetReader.SelectedChoiceKey = prevSel138;
                     ArcPresetReader.InvalidateFreshChoicesV1422();
                     UserNamesV202.SetForTestV202(null);
+                }
+            }
+
+            // ---- 139. v2.1.12: main mod list Gallery view follows ARCropolis profile/workspace switches ----
+            {
+                string prevBase139 = Program.BaseDir;
+                var prevChoices139 = ArcPresetReader.LastChoices;
+                string prevSel139 = ArcPresetReader.SelectedChoiceKey;
+                bool prevArc139 = ArcPresetToggleV1422.Enabled;
+                var prevSrc139 = MainWindow.ToggleSourceHookForTest;
+                MainWindow w139 = null;
+                try
+                {
+                    string root = Path.Combine(tmp, "p139");
+                    string sd = Path.Combine(root, "sd");
+                    string app = Path.Combine(root, "app");
+                    Directory.CreateDirectory(app);
+                    Program.BaseDir = app;
+                    ArcPresetToggleV1422.Enabled = true;
+                    ProfileStoreV190.PathOverrideForTest = Path.Combine(app, "profiles.json");
+                    ModConflictDetector.Cache.Clear();
+                    ArcPresetCacheV1426.ClearForTest();
+                    ArcPresetReader.SelectedChoiceKey = null;
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    string cfg = "ultimate/arcropolis/config/111/222";
+                    Func<string, string> H = f => ArcPresetReader.Hash40("sd:/ultimate/mods/" + f).ToString();
+                    W(sd, "ultimate/mods/ModA/info.toml", "");
+                    W(sd, "ultimate/mods/ModB/info.toml", "");
+                    W(sd, "ultimate/mods/ModBoth/info.toml", "");
+                    W(sd, cfg + "/workspace", "Default");
+                    W(sd, cfg + "/workspace_list", "{\"Default\":\"presets\",\"Comp\":\"Comp\"}");
+                    W(sd, cfg + "/presets", "[" + H("ModA") + "," + H("ModBoth") + "]");
+                    W(sd, cfg + "/Comp", "[" + H("ModB") + "," + H("ModBoth") + "]");
+                    var fs = new LocalSdFs(sd);
+                    string kDef = cfg + "|Default", kComp = cfg + "|Comp";
+                    MainWindow.ToggleSourceHookForTest = () => fs;
+
+                    w139 = new MainWindow(true);
+                    w139.Show();
+                    ArcPresetReader.RememberChoicesV1422(fs, ArcPresetReader.ListChoices(fs));
+                    ArcPresetReader.SelectedChoiceKey = kDef;
+                    var ma = new ComponentRow { Component = "ModA", ModFolder = "ModA", Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/ModA", OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    var mb = new ComponentRow { Component = "ModB", ModFolder = "ModB", Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/ModB", OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    var mc = new ComponentRow { Component = "ModBoth", ModFolder = "ModBoth", Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/ModBoth", OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    w139.SetPageRowsForTestV1425(true, new List<ComponentRow> { ma, mb, mc });
+                    w139.SelectArcProfileV1426(kDef, true);
+                    PumpV190();
+                    w139.SetGalleryModeForTestV1780(true);
+                    w139.PumpGalleryForTestV1793(); w139.UpdateLayout();
+
+                    Func<ComponentRow, string> cardState = row =>
+                    {
+                        foreach (var card in w139.GalleryCardsForTestV17110)
+                        {
+                            var texts = FindAllV180<TextBlock>(card).Select(t => t.Text ?? "").ToList();
+                            bool mine = texts.Any(t => t == row.Component || t == row.Component + "  (disabled)");
+                            if (!mine) continue;
+                            var info = FindAllV180<DockPanel>(card).FirstOrDefault(d => Convert.ToString(d.Tag) == "GalleryCardInfoV1780");
+                            bool grey = info != null && info.Opacity < 0.6;
+                            bool label = texts.Any(t => t == row.Component + "  (disabled)");
+                            if (grey && label) return "gray";
+                            if (!grey && !label && info != null && info.Opacity > 0.9) return "highlighted";
+                            return "mixed(grey=" + grey + ",label=" + label + ")";
+                        }
+                        return "missing";
+                    };
+                    string a1 = cardState(ma), b1 = cardState(mb), c1 = cardState(mc);
+                    bool rowsA = !ma.IsDisabledState && mb.IsDisabledState && !mc.IsDisabledState;
+
+                    w139.SelectArcProfileV1426(kComp, true);
+                    PumpV190();
+                    w139.PumpGalleryForTestV1793(); w139.UpdateLayout();
+                    string a2 = cardState(ma), b2 = cardState(mb), c2 = cardState(mc);
+                    bool rowsB = ma.IsDisabledState && !mb.IsDisabledState && !mc.IsDisabledState;
+
+                    w139.SelectArcProfileV1426(kDef, true);
+                    PumpV190();
+                    w139.PumpGalleryForTestV1793(); w139.UpdateLayout();
+                    string a3 = cardState(ma), b3 = cardState(mb), c3 = cardState(mc);
+
+                    bool ok = rowsA && rowsB
+                        && a1 == "highlighted" && b1 == "gray" && c1 == "highlighted"
+                        && a2 == "gray" && b2 == "highlighted" && c2 == "highlighted"
+                        && a3 == "highlighted" && b3 == "gray" && c3 == "highlighted";
+                    check("139. Gallery view re-applies enabled highlight / disabled grey when switching ARCropolis profiles with overlapping enabled mods",
+                        ok, "Default: A=" + a1 + " B=" + b1 + " Both=" + c1 + " rowsOk=" + rowsA
+                        + " | Comp: A=" + a2 + " B=" + b2 + " Both=" + c2 + " rowsOk=" + rowsB
+                        + " | back to Default: A=" + a3 + " B=" + b3 + " Both=" + c3);
+                }
+                catch (Exception ex) { check("139. gallery ARCropolis profile switch", false, ex.ToString()); }
+                finally
+                {
+                    if (w139 != null) try { w139.Close(); } catch { }
+                    Program.BaseDir = prevBase139;
+                    MainWindow.ToggleSourceHookForTest = prevSrc139;
+                    ArcPresetToggleV1422.Enabled = prevArc139;
+                    ArcPresetReader.LastChoices = prevChoices139;
+                    ArcPresetReader.SelectedChoiceKey = prevSel139;
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    ProfileStoreV190.PathOverrideForTest = null;
                 }
             }
 

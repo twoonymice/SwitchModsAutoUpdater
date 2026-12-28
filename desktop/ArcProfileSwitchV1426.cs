@@ -45,6 +45,12 @@ namespace SwitchAutoUpdater
         {
             foreach (var r in smashRows.Concat(allRows).Distinct()) if (r != null) r.RaiseArcToggleV1426();
             try { QueueCategoryRefreshV1420(); } catch { }
+            // v2.1.12: Details view repaints from the IsDisabledState binding, but the main mod list
+            // Gallery view paints each card once and reuses it, so an ARCropolis profile/workspace
+            // switch left cards showing the previous profile's enabled highlight / disabled grey.
+            // Re-run the gallery reconcile now that the active profile's enabled set is applied;
+            // cards whose enabled state changed rebuild (thumbnails repaint from cache), others stay.
+            try { if (galleryModeV1780) RefreshGalleryV1780(); } catch { }
         }
 
         void SetArcStatusV1426(string text)
