@@ -20,7 +20,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class ThumbFallbackV217
+    public static partial class ThumbFallbackV217
     {
         public static Func<string, string> SearchHookForTest;      // mod name -> source URL
         public static Func<string, byte[]> BaseStageHookForTest;   // stage codename -> image bytes
