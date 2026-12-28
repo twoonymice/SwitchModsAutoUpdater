@@ -175,9 +175,10 @@ namespace SwitchAutoUpdater
             switch (id ?? "")
             {
                 case "punchoutsb": return "Boxing Ring";
-                case "poke_kalos": return "Kalos Pokémon League";
-                case "yoshi_yoster": return "Yoshi's Island (SSBM)";
-                case "fox_lylatcruise": return "Lylat Cruise";
+                case "poke_kalos": case "pokekalos": return "Kalos Pokémon League";
+                // v2.1.15: NormalizeId strips underscores, so match the normalized ids too.
+                case "yoshi_yoster": case "yoshiyoster": return "Yoshi's Island (SSBM)";
+                case "fox_lylatcruise": case "foxlylatcruise": return "Lylat Cruise";
                 case "75m": return "75m";
                 default: return "";
             }
@@ -348,9 +349,9 @@ namespace SwitchAutoUpdater
             {
                 case "training":
                 case "shamfight": return "https://ssb.wiki.gallery/images/1/14/Training_stage.jpg";
-                case "yoshi_yoster": return "https://ssb.wiki.gallery/images/9/9a/SSBU-Yoshi%27s_Island_%28SSBM%29.png";
-                case "fox_lylatcruise":
-                case "fox_lylat":
+                case "yoshi_yoster": case "yoshiyoster": return "https://ssb.wiki.gallery/images/9/9a/SSBU-Yoshi%27s_Island_%28SSBM%29.png";
+                case "fox_lylatcruise": case "foxlylatcruise":
+                case "fox_lylat": case "foxlylat":
                 case "lylatcruise":
                 case "lylat_cruise": return "https://ssb.wiki.gallery/images/5/5f/SSBU-Lylat_Cruise.jpg";
                 default: return "";
