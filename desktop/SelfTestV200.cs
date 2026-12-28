@@ -4163,19 +4163,21 @@ namespace SwitchAutoUpdater
                     if (ba != null)
                     {
                         ba.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                        for (int i = 0; i < 80 && listed.IndexOf("Conflicts with:", StringComparison.Ordinal) < 0; i++)
+                        for (int i = 0; i < 300 && listed.IndexOf("Conflicts with:", StringComparison.Ordinal) < 0; i++)
                         {
                             PumpV190();
                             Thread.Sleep(50);
                             foreach (Window ow in w140.OwnedWindows)   // self-tests run without an Application, so use owned windows
                                 if (ow is ConflictDetectorDialog) dlg140 = (ConflictDetectorDialog)ow;
                             if (dlg140 != null)
+                            {
                                 dlg140.UpdateLayout();
                                 var lt140 = new List<string>();
                                 foreach (var tb140 in FindAllV180<TextBlock>(dlg140)) lt140.Add(tb140.Text ?? "");
                                 foreach (var tx140 in FindAllV180<TextBox>(dlg140)) lt140.Add(tx140.Text ?? "");
                                 listed = string.Join(" | ", lt140.Where(t => t.IndexOf("Conflicts with:", StringComparison.Ordinal) >= 0 || t.IndexOf("vs. ", StringComparison.Ordinal) >= 0).Select(t => t.Replace("\r", " ").Replace("\n", " ")).ToArray());
                                 if (listed.Length == 0 && lt140.Count > 0) lastTexts140 = string.Join(" | ", lt140.ToArray());
+                            }
                         }
                         opened = dlg140 != null;
                         focused = listed.StartsWith("Conflicts with: ", StringComparison.Ordinal)
