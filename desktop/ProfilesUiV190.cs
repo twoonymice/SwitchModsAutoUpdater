@@ -341,11 +341,25 @@ namespace SwitchAutoUpdater
             UpdateProfileIndicatorV190();
         }
 
+        DispatcherTimer profileSyncTimerV190;
         void QueueProfileSyncV190()
         {
             if (profilesV190 == null || profileSyncQueuedV190 || profileSwitchingV190) return;
+            if (ProfileTestModeV190 && ProfileStoreV190.PathOverrideForTest == null) return;
             profileSyncQueuedV190 = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { profileSyncQueuedV190 = false; SyncActiveProfileV190(); }));
+            if (profileSyncTimerV190 == null)
+            {
+                profileSyncTimerV190 = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(ProfileTestModeV190 ? 1 : 400) };
+                profileSyncTimerV190.Tick += (s, e) => { profileSyncTimerV190.Stop(); profileSyncQueuedV190 = false; SyncActiveProfileV190(); };
+                Closed += (s, e) => { if (profileSyncQueuedV190) { profileSyncTimerV190.Stop(); profileSyncQueuedV190 = false; SyncActiveProfileV190(); } };
+            }
+            profileSyncTimerV190.Start();
+        }
+        public void FlushProfileSyncForTestV190()
+        {
+            if (profileSyncTimerV190 != null) profileSyncTimerV190.Stop();
+            profileSyncQueuedV190 = false;
+            SyncActiveProfileV190();
         }
 
         static string Names(IEnumerable<ProfileItemV190> items, bool enabled)

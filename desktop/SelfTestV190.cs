@@ -3022,7 +3022,7 @@ namespace SwitchAutoUpdater
 
                     bool ok119 = deferred119 && landed119 && worker119 && batch119 && chunk119 && cancel119 && snap119;
                     check("119. gallery build offloads disk work to BelowNormal workers, Background-priority chunks and batched thumbnail swaps", ok119,
-                        "deferred=" + deferred119 + " landed=" + landed119 + " worker=" + worker119 + " batch=" + batch119 + " slices=" + q119.SlicesRun
+                        "deferred=" + deferred119 + " landed=" + landed119 + " worker=" + worker119 + " batch=" + batch119 + " ran=" + ran119 + " inputFirst=" + inputFirst119 + " slices=" + q119.SlicesRun
                         + " chunk=" + slice119 + " armed=" + armed119 + " cancel=" + cancel119 + " snapshotReads=" + reads119);
                 }
                 finally
@@ -3458,7 +3458,7 @@ namespace SwitchAutoUpdater
                     w.SetPageRowsForTestV17128(false, new List<ComponentRow> { core, sys, ovl });
                     w.SetPageRowsForTestV1425(true, new List<ComponentRow> { pa, pb, ma, mb });
                     w.SelectArcProfileV1426(kDef, true);
-                    PumpV190();
+                    PumpV190(); w.FlushProfileSyncForTestV190();
                     var store = w.ProfilesForTestV190;
                     var main = store.Active;
                     bool captured = main.Name == "Main" && main.ArcWorkspace == kDef && main.Plugins.Count == 4 && main.CosmeticMods.Count == 2
@@ -3504,6 +3504,7 @@ namespace SwitchAutoUpdater
                     flip(pa); flip(pb); flip(ovl);
                     w.SelectArcProfileV1426(kComp, true);
                     PumpV190();
+                    for (int i = 0; i < 100 && store.Active.ArcWorkspace != kComp; i++) { Thread.Sleep(10); PumpV190(); }
                     bool wsSync = store.Active.ArcWorkspace == kComp && store.Active.Find("ultimate/mods/ModB").Enabled;
                     var tA = ArcPresetToggleV1422.Run(ma, fs, target, null);
                     ma.ArcDisabledByPresetV1422 = true; ArcPresetToggleV1422.MarkDisabledKeepInfoV1424(ma);
