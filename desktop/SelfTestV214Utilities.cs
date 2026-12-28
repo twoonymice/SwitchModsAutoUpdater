@@ -99,6 +99,11 @@ namespace SwitchAutoUpdater
                             && win.FilterBarForTestV214.ActualWidth > 0 && row.Height > 0;
 
                         // (c) minimize / expand
+                        Rect hb = RectInV214(win.HideUtilitiesButtonForTestV214, win);
+                        Rect us = RectInV214(win.UtilitiesShellForTestV214, win);
+                        bool hideTopRight = win.HideUtilitiesButtonForTestV214.Visibility == Visibility.Visible && hb.Width > 0
+                            && hb.Top <= us.Top + 2 && hb.Right >= us.Right - 2 && hb.Right <= us.Right + 0.5;
+                        notes += " hideTopRight=" + hideTopRight + " hide=" + hb.Top.ToString("0.#") + "/" + hb.Right.ToString("0.#") + " shell=" + us.Top.ToString("0.#") + "/" + us.Right.ToString("0.#");
                         double shellExpanded = win.UtilitiesShellForTestV214.ActualHeight;
                         double listExpanded = list.Height;
                         win.HideUtilitiesButtonForTestV214.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -126,7 +131,7 @@ namespace SwitchAutoUpdater
                             && NearV214(win.ListHostForTestV213.ActualHeight, listExpanded);
                         bool savedExp = !UiPrefsV166.UtilitiesMinimizedV214;
                         if (inRow && placed && rowStaysVisible && modeOk) rowOk++;
-                        if (minimized && expanded && savedMin && savedExp && modeOk) minOk++;
+                        if (minimized && expanded && savedMin && savedExp && modeOk && hideTopRight) minOk++;
                         if (mode == 0 && !smash)
                         {
                             freedExpanded = shellExpanded;

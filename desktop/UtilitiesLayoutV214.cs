@@ -20,6 +20,23 @@ namespace SwitchAutoUpdater
         Border listControlsRowV214;
         bool utilitiesMinimizedV214;
 
+        // v2.1.4: move the ARCropolis group, Smash Tools and Emulator tools to right after Check for Updates, so that
+        // Install from Link is followed directly by Browse Mods, Switch Album / Replays and Ping Switch Wi-Fi.
+        void ReorderToolbarGroupsV214(WrapPanel bar)
+        {
+            if (bar == null || checkBtn == null) return;
+            var groups = new FrameworkElement[] { arcGroupPanelV189, smashToolsPanelV190, emuToolsPanelV200 };
+            int at = bar.Children.IndexOf(checkBtn) + 1;
+            foreach (FrameworkElement g in groups)
+            {
+                if (g == null || !bar.Children.Contains(g)) continue;
+                bar.Children.Remove(g);
+                if (at > bar.Children.Count) at = bar.Children.Count;
+                bar.Children.Insert(at, g);
+                at++;
+            }
+        }
+
         Button MakeUtilitiesToggleV214(string text, string tip)
         {
             var b = new Button

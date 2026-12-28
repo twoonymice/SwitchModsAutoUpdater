@@ -1867,11 +1867,6 @@ namespace SwitchAutoUpdater
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };   // v2.1.4: tighter bottom margin (was 6)
             checkBtn = MakeButton("Check for Updates", true, (s, e) => { OnManualRefreshV165(); RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch); });   // v1.6.5
             bar.Children.Add(checkBtn);
-            // v2.1.4 (Eric): ARCropolis group, Smash Tools and Emulator tools sit right after Check, so the flow is
-            // ... -> Install from Link -> Browse Mods -> Switch Album / Replays -> Ping Switch Wi-Fi on both pages and modes.
-            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
-            bar.Children.Add(BuildSmashToolsPanelV190());   // v1.9.0: direct Smash tool buttons (Smash page only)
-            bar.Children.Add(BuildEmulatorToolsPanelV200());   // v2.0.0: Emulator Mode tools
             // v1.7.73: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
             // (each button collapsed on the other page, so the visible one is always right after Check).
             // v2.1.4 (Eric): Browse Mods moved to right after Install from Link and right before Switch Album / Replays.
@@ -1895,6 +1890,11 @@ namespace SwitchAutoUpdater
             checkConflictsBtn = MakeButton("Check Conflicts", false, (s, e) => OpenConflictDetector(null));
             checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
             checkConflictsBtn.Visibility = Visibility.Collapsed;
+            // v2.1.4 (Eric): ARCropolis group, Smash Tools and Emulator tools sit right after Check, so the flow is
+            // ... -> Install from Link -> Browse Mods -> Switch Album / Replays -> Ping Switch Wi-Fi on both pages and modes.
+            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
+            bar.Children.Add(BuildSmashToolsPanelV190());   // v1.9.0: direct Smash tool buttons (Smash page only)
+            bar.Children.Add(BuildEmulatorToolsPanelV200());   // v2.0.0: Emulator Mode tools
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
@@ -1955,6 +1955,7 @@ namespace SwitchAutoUpdater
             filterBar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             BuildFilterPills();
             ApplyToolbarRowGapV1424();   // v1.4.24
+            ReorderToolbarGroupsV214(bar);   // v2.1.4: ARCropolis group, Smash Tools, Emulator tools right after Check
             InitProfileWorkspaceV190();   // v1.9.0
 
             // Live log (bottom): collapsed by default in v1.2.1; slim toggle bar shows the latest log line.
