@@ -114,6 +114,7 @@ namespace SwitchAutoUpdater
             }
         }
 
+        public Button PingSwitchButtonForTestV214 { get { return pingSwitchBtnV200; } }
         public Border UtilitiesShellForTestV214 { get { return utilitiesShellV214; } }
         public FrameworkElement UtilitiesExpandedForTestV214 { get { return utilitiesExpandedV214; } }
         public Button HideUtilitiesButtonForTestV214 { get { return hideUtilitiesBtnV214; } }

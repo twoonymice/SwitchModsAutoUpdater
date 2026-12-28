@@ -176,11 +176,14 @@ namespace SwitchAutoUpdater
                     int linkSmashIdx214 = barT == null ? -1 : barT.Children.IndexOf(win.InstallModFromLinkButtonForTestV1435);
                     int linkSwitchIdx214 = barT == null ? -1 : barT.Children.IndexOf(win.InstallFromLinkSwitchButtonForTestV1435);
                     int albumIdx214 = barT == null ? -1 : barT.Children.IndexOf(win.AlbumButtonForTestV211);
-                    bool order214 = linkSmashIdx214 >= 0 && popSmashIdx == linkSmashIdx214 + 1 && popSwitchIdx == popSmashIdx + 1
-                        && albumIdx214 == popSwitchIdx + 1 && linkSwitchIdx214 >= 0 && linkSwitchIdx214 < popSmashIdx;
+                    // Collapsed buttons of the other page sit between them in the child list, so compare child order, not adjacency.
+                    bool order214 = linkSmashIdx214 >= 0 && linkSwitchIdx214 >= 0 && albumIdx214 >= 0
+                        && linkSmashIdx214 < popSmashIdx && linkSwitchIdx214 < popSmashIdx
+                        && popSmashIdx < popSwitchIdx && popSwitchIdx < albumIdx214
+                        && albumIdx214 < barT.Children.IndexOf(win.PingSwitchButtonForTestV214);
                     check("7d. Browse Mods right after Install from Link and right before Switch Album / Replays (v2.1.4 order)",
                         order214,
-                        "popSmashIdx=" + popSmashIdx + " popSwitchIdx=" + popSwitchIdx);
+                        "popSmashIdx=" + popSmashIdx + " popSwitchIdx=" + popSwitchIdx + " linkSmash=" + linkSmashIdx214 + " linkSwitch=" + linkSwitchIdx214 + " album=" + albumIdx214);
                 }
                 catch (Exception ex) { check("7a/b. header structure", false, ex.ToString()); }
                 var dlg = win.BuildFighterSlotsDialogV1514();

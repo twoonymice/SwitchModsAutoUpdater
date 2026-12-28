@@ -182,7 +182,7 @@ namespace SwitchAutoUpdater
                 if (!Directory.Exists(wt)) return "worktree failed " + log;
                 log += GitV214(wt, "checkout -q --orphan ci-screenshots-v214");
                 log += GitV214(wt, "rm -rfq --cached .");
-                foreach (string f in Directory.GetFiles(wt)) { try { File.Delete(f); } catch { } }
+                foreach (string f in Directory.GetFiles(wt)) { if (Path.GetFileName(f) == ".git") continue; try { File.Delete(f); } catch { } }   // keep the worktree's .git link
                 foreach (string d in Directory.GetDirectories(wt)) { try { Directory.Delete(d, true); } catch { } }
                 foreach (string f in Directory.GetFiles(shotDir, "*.png")) File.Copy(f, Path.Combine(wt, Path.GetFileName(f)), true);
                 File.WriteAllText(Path.Combine(wt, "SOURCE_COMMIT.txt"), sha + "\n");
