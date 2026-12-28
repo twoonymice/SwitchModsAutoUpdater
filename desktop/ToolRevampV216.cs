@@ -99,7 +99,6 @@ namespace SwitchAutoUpdater
         readonly Action refresh;
         readonly Action toggle;
         readonly Action preview;
-        readonly Action<ListBoxItem> openLocation;
         readonly Func<ListBoxItem, string> pathOf;
         readonly Func<ListBoxItem, Border> thumbFactory;
 

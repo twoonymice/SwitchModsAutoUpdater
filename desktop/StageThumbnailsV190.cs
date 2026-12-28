@@ -283,7 +283,7 @@ namespace SwitchAutoUpdater
             int n = 0;
             foreach (string st in ix.Stages)
                 if (!st.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase)) n++;
-            return n == 0 ? ix.Stages.Count : n;
+            return n == 0 && ix.Stages.Count > 0 ? 1 : n;   // results-screen-only mods are single-stage
         }
 
         public static bool IsMultiStageKeyV216(string modDir)
