@@ -464,7 +464,6 @@ namespace SwitchAutoUpdater
                         "hwSaved=" + hwSaved + " emuSaved=" + emuSaved + " freshHw=" + freshHw + " restore=" + r1 + "/" + restoredEmu + " hwAgain=" + hwAgain + " staysHw=" + r2 + "/" + staysHw + " detected=" + detected + " fallback=" + r3 + "/" + fallback);
                 }
                 catch (Exception ex) { check("136. remembered mode", false, ex.ToString()); }
-            }
                 // ---- 137. v2.0.1: Smash Ball flames follow the emulator running status / ticking smash_heartbeat.txt ----
                 try
                 {
@@ -506,6 +505,7 @@ namespace SwitchAutoUpdater
                         "flames=" + (fl != null) + " closedOff=" + closedOff + " runningOn=" + runningOn + " closedAgainOff=" + closedAgainOff + " firstReadOff=" + firstReadOff + " tickingOn=" + tickingOn + " goneOff=" + goneOff + " runningAgain=" + runningAgain + " hwOff=" + hwOff);
                 }
                 catch (Exception ex) { check("137. emulator flames", false, ex.ToString()); }
+            }
             catch (Exception ex) { check("131-135. Emulator Mode", false, ex.ToString()); }
             finally
             {
