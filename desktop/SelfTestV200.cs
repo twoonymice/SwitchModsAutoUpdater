@@ -3989,7 +3989,8 @@ namespace SwitchAutoUpdater
 
             RunUsbTestsV210(check);
 
-            RunAlbumTestsV211(check);   // v2.1.2
+            RunAlbumTestsV211(check);   // v2.1.1
+            RunAlbumEmulatorTestsV212(check);   // v2.1.2
 
             RunEmulatorTestsV200(check);
 
