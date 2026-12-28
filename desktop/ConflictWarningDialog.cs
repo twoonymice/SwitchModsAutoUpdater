@@ -1,6 +1,7 @@
 // v1.4.16: Pre-Enable & Pre-Install Mod Conflict Warning dialog + non-blocking scan progress dialog.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;

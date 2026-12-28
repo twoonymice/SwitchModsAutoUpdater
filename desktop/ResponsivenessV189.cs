@@ -685,25 +685,21 @@ namespace SwitchAutoUpdater
                 || (r.CatalogId ?? "").StartsWith("hb-", StringComparison.OrdinalIgnoreCase);
         }
 
-        readonly Dictionary<Border, string> stageFallbackDirsV2116 = new Dictionary<Border, string>();
+        static readonly DependencyProperty StageFallbackDirV2116 = DependencyProperty.RegisterAttached("StageFallbackDirV2116", typeof(string), typeof(MainWindow), new PropertyMetadata(""));
         internal void RememberStageFallbackDirV2116(Border thumb, string modDir)
         {
             if (thumb == null || string.IsNullOrEmpty(modDir)) return;
-            lock (stageFallbackDirsV2116)
-            {
-                if (stageFallbackDirsV2116.Count > 3000) stageFallbackDirsV2116.Clear();
-                stageFallbackDirsV2116[thumb] = modDir;
-            }
+            thumb.SetValue(StageFallbackDirV2116, modDir);
         }
 
         // v2.1.16 (Eric): main mod list stage fallback (Gallery cards + compact Gallery), applied only while the card still
         // shows the placeholder, so a mod preview / GameBanana image always wins. Resolution runs off the UI thread.
-        internal void QueueMainListStageFallbackV2116(Border thumb, string modDir, string modName)
+        internal static void QueueMainListStageFallbackV2116(Border thumb, string modDir, string modName)
         {
             if (thumb == null) return;
             if (!Convert.ToString(thumb.Tag).EndsWith(":fallback", StringComparison.Ordinal)) return;
             string dir0 = modDir ?? "";
-            if (dir0.Length == 0) lock (stageFallbackDirsV2116) stageFallbackDirsV2116.TryGetValue(thumb, out dir0);
+            if (dir0.Length == 0) dir0 = Convert.ToString(thumb.GetValue(StageFallbackDirV2116)) ?? "";
             dir0 = dir0 ?? "";
             ThreadPool.QueueUserWorkItem(delegate
             {
