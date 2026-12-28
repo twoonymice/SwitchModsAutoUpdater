@@ -50,7 +50,8 @@ namespace SwitchAutoUpdater
             var filter = new TextBox { Width = 220, Margin = new Thickness(0, 0, 8, 4), ToolTip = "Filter by song, series, track ID or mod" };
             var series = new ComboBox { Width = 180, Margin = new Thickness(0, 0, 8, 4) };
             var onlyConf = new CheckBox { Content = "Conflicts only", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
-            top.Children.Add(ToolTextV1514("Filter:")); top.Children.Add(filter); top.Children.Add(series); top.Children.Add(onlyConf);
+            var filterLabelV2110 = ToolTextV1514("Filter:"); filterLabelV2110.Margin = new Thickness(0, 2, 10, 2);   // v2.1.10 (Eric): clear gap between "Filter:" and the filter box
+            top.Children.Add(filterLabelV2110); top.Children.Add(filter); top.Children.Add(series); top.Children.Add(onlyConf);
             DockPanel.SetDock(top, Dock.Top); body.Children.Add(top);
             var status = ToolTextV1514(""); DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
             var notes = ToolTextV1514("", 12, new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24))); DockPanel.SetDock(notes, Dock.Bottom); body.Children.Add(notes);

@@ -85,7 +85,8 @@ namespace SwitchAutoUpdater
     {
         Border searchBar;
         TextBox searchBox;
-        TextBlock searchPlaceholder, searchClear, filterCountText;
+        TextBlock searchPlaceholder, filterCountText;
+        Border searchClear;   // v2.1.10: hosts a centered vector X
         ComboBox statusFilterBox;
         Border compactToggle;
         TextBlock compactToggleText;
@@ -190,7 +191,20 @@ namespace SwitchAutoUpdater
                 VerticalAlignment = VerticalAlignment.Center
             };
             searchPlaceholder = new TextBlock { Text = "Search mods, status, compatibility…", Foreground = Muted, FontSize = 12.5, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-            searchClear = new TextBlock { Text = "×", Foreground = Muted, FontSize = 16, Margin = new Thickness(0, 0, 8, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, ToolTip = "Clear search (Esc)" };
+            // v2.1.10 (Eric): the Segoe UI "×" glyph sits low in its line box, so draw a crisp vector X centered in the search box.
+            var clearX = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 0,0 L 8,8 M 8,0 L 0,8"), Stroke = Muted, StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Width = 9, Height = 9, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false, SnapsToDevicePixels = true
+            };
+            searchClear = new Border
+            {
+                Width = 20, Height = 22, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 3, 0),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, ToolTip = "Clear search (Esc)", Child = clearX, Tag = "SearchClearV2110"
+            };
             searchClear.MouseLeftButtonUp += (s, e) => { ClearSearchText(); searchBox.Focus(); };
             searchBox.TextChanged += (s, e) =>
             {

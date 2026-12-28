@@ -41,7 +41,8 @@ namespace SwitchAutoUpdater
             var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             var filter = new TextBox { Width = 220, Margin = new Thickness(0, 0, 8, 4), ToolTip = "Filter by mod, fighter or category" };
             var onlyConf = new CheckBox { Content = "Conflicts only", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
-            top.Children.Add(ToolTextV1514("Filter:")); top.Children.Add(filter); top.Children.Add(onlyConf);
+            var filterLabelV2110 = ToolTextV1514("Filter:"); filterLabelV2110.Margin = new Thickness(0, 2, 10, 2);   // v2.1.10 (Eric): clear gap between "Filter:" and the filter box
+            top.Children.Add(filterLabelV2110); top.Children.Add(filter); top.Children.Add(onlyConf);
             DockPanel.SetDock(top, Dock.Top); body.Children.Add(top);
             var status = ToolTextV1514(""); DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
             var btns = new WrapPanel(); DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
@@ -61,6 +62,7 @@ namespace SwitchAutoUpdater
                     var row = new DockPanel { Tag = "SfxRowV217" };
                     var thumb = SfxScannerV217.MakeThumb(e, 40, 28);
                     if (!e.Enabled) thumb.Opacity = 0.55;
+                    AttachSfxRowPreviewV2110(thumb, win, e);   // v2.1.10 (Eric): click the Details-view thumbnail to open the preview
                     DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
                     var txt = ToolTextV1514(e.ModName + "   " + e.Subtitle, 12.5, e.Enabled ? Brushes.White : Brushes.Gray);
                     txt.VerticalAlignment = VerticalAlignment.Center;

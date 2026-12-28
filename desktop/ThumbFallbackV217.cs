@@ -137,10 +137,39 @@ namespace SwitchAutoUpdater
 
         public static string WikiFileTitle(string stageFolder)
         {
+            var titles = WikiFileTitlesV2110(stageFolder);
+            return titles.Count > 0 ? titles[0] : "";
+        }
+
+        // v2.1.10 (Eric): vanilla stage renders for codenames the stage catalog does not name
+        // (resultstage, punchoutsb, poke_kalos, yoshi_yoster, ...) and SmashWiki files stored as .jpg.
+        public static List<string> WikiFileTitlesV2110(string stageFolder)
+        {
+            var titles = new List<string>();
+            string id = "";
+            try { id = StageThumbnailsV190.NormalizeId(stageFolder ?? ""); } catch { id = (stageFolder ?? "").Trim().ToLowerInvariant(); }
+            if (id.StartsWith("resultstage", StringComparison.Ordinal)) { titles.Add("File:UltimateResults.jpg"); return titles; }
             string disp = "";
             try { disp = StageModManagerV160.Lookup(stageFolder).DisplayName ?? ""; } catch { }
-            if (disp.Length == 0 || string.Equals(disp, stageFolder, StringComparison.OrdinalIgnoreCase)) return "";
-            return "File:SSBU-" + disp + ".png";
+            if (disp.Length == 0 || string.Equals(disp, stageFolder, StringComparison.OrdinalIgnoreCase))
+                disp = VanillaDisplayAliasV2110(id);
+            if (disp.Length == 0) return titles;
+            titles.Add("File:SSBU-" + disp + ".png");
+            titles.Add("File:SSBU-" + disp + ".jpg");
+            return titles;
+        }
+
+        static string VanillaDisplayAliasV2110(string id)
+        {
+            switch (id ?? "")
+            {
+                case "punchoutsb": return "Boxing Ring";
+                case "poke_kalos": return "Kalos Pokémon League";
+                case "yoshi_yoster": return "Yoshi's Island (SSBM)";
+                case "fox_lylatcruise": return "Lylat Cruise";
+                case "75m": return "75m";
+                default: return "";
+            }
         }
 
         static BitmapSource OfficialStageImage(string stageFolder)
@@ -160,13 +189,13 @@ namespace SwitchAutoUpdater
                     else if (NetworkAllowed)
                     {
                         Interlocked.Increment(ref BaseFetchesForTest);
-                        string title = WikiFileTitle(stageFolder);
-                        if (title.Length > 0)
+                        foreach (string title in WikiFileTitlesV2110(stageFolder))
                         {
                             string api = "https://www.ssbwiki.com/api.php?action=query&titles=" + Uri.EscapeDataString(title) + "&prop=imageinfo&iiprop=url&format=json";
                             byte[] jb = AvatarThumbFallbackV186.GetBytes(api);
                             string img = jb != null ? ImageUrlFromApi(System.Text.Encoding.UTF8.GetString(jb)) : "";
                             if (img.Length > 0) bytes = AvatarThumbFallbackV186.GetBytes(img);
+                            if (bytes != null && bytes.Length > 0) break;
                         }
                     }
                 }

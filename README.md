@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.10
+
+- **Stages & Audio classification.** Stage mods that also ship `ui/replace/stage` pictures (subtype "Stage / UI"), such as **Brawl Final Destination**, were listed under **Cosmetic Mods**, while **Dark Final Destination** (stage files only) was under **Stages & Audio**. A mod with its own `stage/` folder is now classified as **Stages & Audio** unless it also contains fighter or param (moveset) files, and music-only packs (`stream;` / `sound/bgm`) without fighter files are classified as **Stages & Audio** too. Stage-internal motion/param files no longer count as moveset files.
+- **Stage Mod Manager + Sounds Mod Manager: click a thumbnail to preview.** Clicking a mod thumbnail in Gallery view, and in Details view, opens the full-size preview viewer (stage mods use the stage full-view loader, like the main Smash Mods gallery). Clicking the rest of the card or row still just selects it. Works for the Music and Sound Effects tabs in Hardware Mode and Emulator Mode.
+- **Stage thumbnails.** Results-screen mods (`resultstage`, e.g. **Night Result Screen** and **Vaporwave Results 2**), **CBB Ring (Punchout)**, **Dark Final Destination**, and other stages whose SmashWiki picture is a `.jpg` or whose codename is missing from the stage catalog now fall back to the official stage render instead of a text placeholder.
+- **Filter: spacing.** Added a clear gap between the **Filter:** label and the filter text box in Stage Mod Manager and Sounds Mod Manager (Music and Sound Effects tabs).
+- **Search clear button.** The clear **x** in the mod-list search bar is now a crisp vector X centered vertically with the typed text.
+- **Minimize / Show Utilities.** **Hide Utilities** gets a darker gray backing, and the collapsed **Show Utilities** bar shows a dark-gray rounded pill directly behind its label so it stays readable over the Smash Ball.
+- **ARCropolis alignment check.** Stage Mod Manager and Sounds Mod Manager read the same selected ARCropolis profile/workspace as the main Smash Mods list (User 1 / Default on the current setup) and only count conflicts between mods enabled in that workspace. The conflicts shown there are real overlaps between enabled mods.
+
 ## What's new in v2.1.9
 
 - **Switch Album / Replays: larger fanned photo-stack icon.** The Option A 3-card photo fan on the **Switch Album / Replays** button was drawn with too much empty space inside its 16x16 canvas, so it appeared only about 6.5 px tall. It now fills a wide 20x16 canvas shown in a 19x15 frame: a bold left back card tilted -18 degrees, a bold right back card tilted +16 degrees, and a larger upright front photo with a white frame, mountain peaks and a sun dot. The icon is nearly twice as tall, the 3 px left nudge is kept, button opacity is unchanged, and the button stays the same height as Row 2. It appears on the Hardware Mode Switch Mods and Smash Mods pages and in Emulator Mode.

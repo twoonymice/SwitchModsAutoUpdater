@@ -344,6 +344,7 @@ namespace SwitchAutoUpdater
                 thumb.Width = double.NaN; thumb.Height = double.NaN; thumb.Margin = new Thickness(0); thumb.HorizontalAlignment = HorizontalAlignment.Stretch; thumb.VerticalAlignment = VerticalAlignment.Stretch;
                 thumb.Clip = null;
                 ig.Children.Add(thumb);
+                AttachThumbPreviewV2110(thumb, li);   // v2.1.10 (Eric): click the gallery thumbnail to open the full-size preview
             }
             else if (Music)
             {

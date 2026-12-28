@@ -213,7 +213,8 @@ namespace SwitchAutoUpdater
             var filter = new TextBox { Width = 220, Margin = new Thickness(0, 0, 8, 4), ToolTip = "Filter by stage name, internal folder, or mod" };
             var legalOnly = new CheckBox { Content = "Tournament Legal only", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 4) };
             var confOnly = new CheckBox { Content = "Conflicts only", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
-            top.Children.Add(ToolTextV1514("Filter:")); top.Children.Add(filter); top.Children.Add(legalOnly); top.Children.Add(confOnly);
+            var filterLabelV2110 = ToolTextV1514("Filter:"); filterLabelV2110.Margin = new Thickness(0, 2, 10, 2);   // v2.1.10 (Eric): clear gap between "Filter:" and the filter box
+            top.Children.Add(filterLabelV2110); top.Children.Add(filter); top.Children.Add(legalOnly); top.Children.Add(confOnly);
             DockPanel.SetDock(top, Dock.Top); body.Children.Add(top);
 
             var status = ToolTextV1514(""); DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);

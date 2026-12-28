@@ -50,7 +50,7 @@ namespace SwitchAutoUpdater
             var b = new Button
             {
                 Content = text, Padding = new Thickness(10, 1, 10, 1), Margin = new Thickness(0),
-                Foreground = Muted, Background = FrozenBrush(110, 0x25, 0x29, 0x33), BorderThickness = new Thickness(0),
+                Foreground = Muted, Background = FrozenBrush(235, 0x12, 0x15, 0x1C), BorderThickness = new Thickness(0),   // v2.1.10 (Eric): darker gray backing for contrast over the Smash Ball
                 Cursor = System.Windows.Input.Cursors.Hand, FontSize = 11.5, FontWeight = FontWeights.SemiBold,
                 ToolTip = tip, Focusable = false
             };
@@ -74,6 +74,14 @@ namespace SwitchAutoUpdater
             showUtilitiesBtnV214 = MakeUtilitiesToggleV214("▼ Show Utilities", "Show the Utilities section again.");
             showUtilitiesBtnV214.Tag = "ShowUtilitiesV214";
             showUtilitiesBtnV214.HorizontalAlignment = HorizontalAlignment.Stretch;
+            // v2.1.10 (Eric): the full-width collapsed bar stays transparent; a dark-gray rounded pill sits directly behind the "Show Utilities" label.
+            showUtilitiesBtnV214.Background = Brushes.Transparent;
+            showUtilitiesBtnV214.Content = new Border
+            {
+                Tag = "ShowUtilitiesPillV2110", Background = FrozenBrush(235, 0x12, 0x15, 0x1C), CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(10, 1, 10, 1), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = "▼ Show Utilities", Foreground = Fg, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }
+            };
             showUtilitiesBtnV214.HorizontalContentAlignment = HorizontalAlignment.Center;
             showUtilitiesBtnV214.Height = 20;
             showUtilitiesBtnV214.Margin = new Thickness(0, 0, 0, 3);
