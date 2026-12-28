@@ -418,7 +418,6 @@ namespace SwitchAutoUpdater
                         "patches=" + patchOk + " shaderPaths=" + shaderPaths + " shader=" + shaderOk + " preview=" + preview + " toEmu=" + toEmu + " reset=" + reset + " toSwitch=" + back + " guard=" + guard);
                 }
                 catch (Exception ex) { check("135. emulator tools", false, ex.ToString()); }
-            }
                 // ---- 136. v2.0.1: last selected mode is remembered across restarts ----
                 try
                 {
@@ -465,6 +464,7 @@ namespace SwitchAutoUpdater
                         "hwSaved=" + hwSaved + " emuSaved=" + emuSaved + " freshHw=" + freshHw + " restore=" + r1 + "/" + restoredEmu + " hwAgain=" + hwAgain + " staysHw=" + r2 + "/" + staysHw + " detected=" + detected + " fallback=" + r3 + "/" + fallback);
                 }
                 catch (Exception ex) { check("136. remembered mode", false, ex.ToString()); }
+            }
             catch (Exception ex) { check("131-135. Emulator Mode", false, ex.ToString()); }
             finally
             {
