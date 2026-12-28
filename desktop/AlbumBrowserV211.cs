@@ -24,11 +24,12 @@ namespace SwitchAutoUpdater
         public string SaveTool = "";      // "JKSV" or "Checkpoint"
         public string GameHash = "";
         public bool IsSmashMedia;         // album file whose game hash is Super Smash Bros. Ultimate
+        public string SourceLabel = "";   // v2.1.2: Emulator Mode Location/Source label (empty in Hardware Mode)
 
         public bool IsAlbumTab { get { return Kind == AlbumKindV211.Screenshot || Kind == AlbumKindV211.Clip; } }
         public bool IsReplayTab { get { return Kind == AlbumKindV211.SmashReplayVideo || Kind == AlbumKindV211.DumpedSave; } }
-        public bool IsPicture { get { string e = AlbumBrowserV211.Ext(Name); return e == ".jpg" || e == ".jpeg"; } }
-        public bool IsVideo { get { return AlbumBrowserV211.Ext(Name) == ".mp4"; } }
+        public bool IsPicture { get { return AlbumBrowserV211.IsPictureExt(AlbumBrowserV211.Ext(Name)); } }
+        public bool IsVideo { get { return AlbumBrowserV211.IsVideoExt(AlbumBrowserV211.Ext(Name)); } }
 
         public string TypeLabel
         {
@@ -39,7 +40,7 @@ namespace SwitchAutoUpdater
                     case AlbumKindV211.Screenshot: return IsSmashMedia ? "Screenshot (Smash Ultimate)" : "Screenshot";
                     case AlbumKindV211.Clip: return IsSmashMedia ? "Video clip (Smash Ultimate)" : "Video clip";
                     case AlbumKindV211.SmashReplayVideo: return "Smash replay video";
-                    default: return "Dumped save (" + SaveTool + ")";
+                    default: return SaveTool == AlbumBrowserV211.EmulatorSaveTool ? "Smash save (emulator NAND)" : "Dumped save (" + SaveTool + ")";
                 }
             }
         }
@@ -50,7 +51,7 @@ namespace SwitchAutoUpdater
         {
             get
             {
-                string s = "/" + Folder;
+                string s = SourceLabel.Length > 0 ? SourceLabel + "  /" + Folder : "/" + Folder;
                 if (User.Length > 0) s += "  [" + User + "]";
                 return s;
             }
@@ -67,9 +68,24 @@ namespace SwitchAutoUpdater
         public const string SmashHash = "E1F771E4C7CE52C71C46A13AB61716EC";
         public const string ButtonLabel = "Switch Album / Replays";
         public const string WindowTitle = "Switch Album & Replays";
+        public const string EmulatorSaveTool = "Emulator";
+        public const string SourceEmulatorScreenshots = "Emulator Screenshots";
+        public const string SourceVirtualSdAlbum = "Virtual SD Album";
+        public const string SourceVirtualSdExtra = "Virtual SD Extra";
+        public const string SourceEmulatorSave = "Emulator NAND Save";
+        public const string SourceVirtualSdBackup = "Virtual SD Backup";
+        public const string EmulatorInfoNote =
+            "Emulator Mode: Switch Album lists the emulator's own screenshots folder (Emulator Screenshots: .png / .jpg captures, plus any recorded .mp4 / .mkv / .webm) " +
+            "and the virtual SD card's /Nintendo/Album/ (.jpg / .mp4). Smash Replays lists converted replay videos from the virtual SD /Nintendo/Album/Extra/ folder, " +
+            "the emulator's local NAND Smash Ultimate save data (Yuzu / Citron / Eden / Sudachi: nand/user/save/0000000000000000/<user>/01006A800016E000; " +
+            "Ryujinx: bis/user/save/<save id>) and JKSV / Checkpoint Smash backups on the virtual SD card. Everything is read-only.";
         public const string InfoNote =
             "Switch Album screenshots / clips and converted Smash replay videos (/Nintendo/Album/Extra/) are stored together on the SD card and shared across all Switch profiles. " +
             "Raw Smash replay data lives in the console's internal memory (NAND) per Switch user, unless it was backed up to the SD card with JKSV or Checkpoint.";
+
+        // v2.1.2: emulators save screenshots as .png (also .bmp); captures may be .mkv / .webm.
+        public static bool IsPictureExt(string e) { return e == ".jpg" || e == ".jpeg" || e == ".png" || e == ".bmp"; }
+        public static bool IsVideoExt(string e) { return e == ".mp4" || e == ".mkv" || e == ".webm"; }
 
         public static string Ext(string name)
         {
@@ -113,8 +129,26 @@ namespace SwitchAutoUpdater
             var p = Parts(rel);
             if (p.Length < 2) return false;
             string ext = Ext(p[p.Length - 1]);
-            bool pic = ext == ".jpg" || ext == ".jpeg";
-            bool vid = ext == ".mp4";
+            bool pic = IsPictureExt(ext);   // v2.1.2: .jpg / .jpeg / .png / .bmp
+            bool vid = IsVideoExt(ext);     // v2.1.2: .mp4 / .mkv / .webm
+            if (StartsWithParts(p, new[] { EmulatorAlbumFsV212.ScreenshotsPrefix }))
+            {
+                // v2.1.2: emu-screenshots/<n>/<file>
+                if (p.Length < 3) return false;
+                if (IsPictureExt(ext)) { kind = AlbumKindV211.Screenshot; return true; }
+                if (IsVideoExt(ext)) { kind = AlbumKindV211.Clip; return true; }
+                return false;
+            }
+            if (StartsWithParts(p, new[] { EmulatorAlbumFsV212.SavesPrefix }))
+            {
+                // v2.1.2: emu-saves/<n>/<file>; skip Ryujinx save metadata files.
+                if (p.Length < 3) return false;
+                string leaf = p[p.Length - 1];
+                if (leaf.StartsWith("ExtraData", StringComparison.OrdinalIgnoreCase)) return false;
+                kind = AlbumKindV211.DumpedSave;
+                tool = EmulatorSaveTool;
+                return true;
+            }
             if (StartsWithParts(p, new[] { "Nintendo", "Album", "Extra" }))
             {
                 if (p.Length < 5 || !(pic || vid)) return false;
@@ -192,6 +226,8 @@ namespace SwitchAutoUpdater
 
         public static string ConnectionLabel(ISwitchFs fs, string kind)
         {
+            var emu = fs as EmulatorAlbumFsV212;
+            if (emu != null) return emu.ConnectionLabel;
             if (fs is UsbBridgeFsV210) return "USB Bridge";
             if (fs is MtpFsV210) return "MTP";
             if (fs is FtpFs) return "Wi-Fi FTP";
@@ -201,6 +237,16 @@ namespace SwitchAutoUpdater
             if (kind == "ftp") return "Wi-Fi FTP";
             if (kind == "sd") return "SD Card";
             return "Not connected";
+        }
+
+        // v2.1.2: Location/Source label for Emulator Mode entries.
+        public static string EmulatorSourceLabel(EmulatorAlbumFsV212 emu, string rel, AlbumKindV211 kind, string tool)
+        {
+            string m = emu != null ? emu.LabelFor(rel) : "";
+            if (m.Length > 0) return m;
+            if (kind == AlbumKindV211.SmashReplayVideo) return SourceVirtualSdExtra;
+            if (kind == AlbumKindV211.DumpedSave) return SourceVirtualSdBackup + " (" + tool + ")";
+            return SourceVirtualSdAlbum;
         }
 
         static void Walk(ISwitchFs fs, string dir, int depth, List<AlbumEntryV211> outList, Action<string> progress)
@@ -223,6 +269,12 @@ namespace SwitchAutoUpdater
                 it.Taken = taken;
                 it.GameHash = hash;
                 it.IsSmashMedia = string.Equals(hash, SmashHash, StringComparison.OrdinalIgnoreCase) || kind == AlbumKindV211.SmashReplayVideo || kind == AlbumKindV211.DumpedSave;
+                var emu = fs as EmulatorAlbumFsV212;
+                if (emu != null)
+                {
+                    it.SourceLabel = EmulatorSourceLabel(emu, rel, kind, tool);
+                    if (tool == EmulatorSaveTool) it.User = emu.UserFor(rel);
+                }
                 outList.Add(it);
                 if (progress != null && outList.Count % 25 == 0) progress("Found " + outList.Count + " item(s)…");
             }
@@ -232,7 +284,10 @@ namespace SwitchAutoUpdater
         {
             var res = new List<AlbumEntryV211>();
             if (fs == null) return res;
-            foreach (var root in new[] { AlbumRoot, JksvRoot, CheckpointRoot })
+            var emu = fs as EmulatorAlbumFsV212;
+            var roots = new List<string> { AlbumRoot, JksvRoot, CheckpointRoot };
+            if (emu != null) { roots.Add(EmulatorAlbumFsV212.ScreenshotsPrefix); roots.Add(EmulatorAlbumFsV212.SavesPrefix); }
+            foreach (var root in roots)
             {
                 bool exists = false;
                 try { exists = fs.Exists(root); } catch { }
@@ -266,7 +321,7 @@ namespace SwitchAutoUpdater
             foreach (var term in q.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 bool hit = Contains(it.Name, term) || Contains(it.Folder, term) || Contains(it.User, term) || Contains(it.DateText, term)
-                    || Contains(it.TypeLabel, term) || Contains(it.SaveTool, term);
+                    || Contains(it.TypeLabel, term) || Contains(it.SaveTool, term) || Contains(it.SourceLabel, term);
                 if (!hit) return false;
             }
             return true;
@@ -339,11 +394,10 @@ namespace SwitchAutoUpdater
             {
                 string dir = Path.GetDirectoryName(Path.GetFullPath(localPath));
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                var local = fs as LocalSdFs;
-                if (local != null)
+                string localSrc = LocalFilePath(fs, rel);
+                if (localSrc != null)
                 {
-                    string src = Path.Combine(local.RootPath, rel.Replace('/', '\\'));
-                    File.Copy(src, localPath, true);
+                    File.Copy(localSrc, localPath, true);
                     return true;
                 }
                 var usb = fs as RemoteUsbFsV210;
@@ -365,15 +419,47 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                var local = fs as LocalSdFs;
-                if (local != null)
+                if (fs is LocalSdFs || fs is EmulatorAlbumFsV212)
                 {
-                    string src = Path.Combine(local.RootPath, rel.Replace('/', '\\'));
-                    return File.Exists(src) ? File.ReadAllBytes(src) : null;
+                    string src = LocalFilePath(fs, rel);
+                    return src != null && File.Exists(src) ? File.ReadAllBytes(src) : null;
                 }
                 return fs.ReadBytes(rel, 64 * 1024 * 1024);
             }
             catch { return null; }
+        }
+
+        // v2.1.2: real PC path of a file on a local backend (SD card / emulator virtual SD, or an emulator screenshots / NAND folder).
+        public static string LocalFilePath(ISwitchFs fs, string rel)
+        {
+            var emu = fs as EmulatorAlbumFsV212;
+            if (emu != null) return emu.LocalPath(rel);
+            var local = fs as LocalSdFs;
+            if (local != null) return Path.Combine(local.RootPath, AlbumBrowserV211.Norm(rel).Replace('/', '\\'));
+            return null;
+        }
+
+        public static bool IsLocalFs(ISwitchFs fs) { return fs is LocalSdFs || fs is EmulatorAlbumFsV212; }
+
+        // Image dimensions from the header: JPEG SOF, PNG IHDR, BMP DIB header.
+        public static bool ImageSize(byte[] b, out int w, out int h)
+        {
+            w = 0; h = 0;
+            if (b == null) return false;
+            if (b.Length >= 24 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47)
+            {
+                w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
+                h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
+                return w > 0 && h > 0;
+            }
+            if (b.Length >= 26 && b[0] == (byte)'B' && b[1] == (byte)'M')
+            {
+                w = BitConverter.ToInt32(b, 18);
+                h = BitConverter.ToInt32(b, 22);
+                if (h < 0) h = -h;
+                return w > 0 && h > 0;
+            }
+            return JpegSize(b, out w, out h);
         }
 
         public static string SafeName(string s)

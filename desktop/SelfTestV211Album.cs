@@ -106,6 +106,165 @@ namespace SwitchAutoUpdater
                 }
             }
             finally { try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { } }
+
+
+        // v2.1.2: Emulator Mode Switch Album / Replays (button on both pages, .png support, emulator screenshots + NAND Smash saves).
+        static void RunAlbumEmulatorTestsV212(Action<string, bool, string> check)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "sua_v212_" + Guid.NewGuid().ToString("N"));
+            string pics = Path.Combine(root, "Pictures");
+            string oldPics = EmulatorAlbumFsV212.PicturesOverrideForTest;
+            bool wasOn = EmulatorModeV200.On;
+            var oldActive = EmulatorModeV200.Active;
+            Action<string, string> w = (rel, text) => { string p = Path.Combine(root, rel.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, text); };
+            try
+            {
+                EmulatorAlbumFsV212.PicturesOverrideForTest = pics;
+                // Yuzu-family (Citron) layout
+                string cd = Path.Combine(root, "citron");
+                w("citron/screenshots/citron_2026-12-27_10-00-00.png", "png-shot");
+                w("citron/screenshots/notes.txt", "ignore");
+                w("citron/sdmc/Nintendo/Album/2026/12/20/2026122015300012-E1F771E4C7CE52C71C46A13AB61716EC.jpg", "sd-jpg");
+                w("citron/sdmc/Nintendo/Album/Extra/1a2b3c/2026/12/22/replay01.mp4", "extra-video");
+                w("citron/sdmc/JKSV/Super Smash Bros. Ultimate/MoonySB/backup1/replay", "jksv");
+                string uid = "0123456789ABCDEF0123456789ABCDEF";
+                w("citron/nand/user/save/0000000000000000/" + uid + "/01006A800016E000/replay/replay_0001.bin", "nand-replay");
+                w("citron/nand/user/save/0000000000000000/" + uid + "/0100000000010000/save.dat", "other-game");
+                var citron = new EmulatorTargetV200 { Name = "Citron", Family = "yuzu", DataRoot = cd, SdRoot = Path.Combine(cd, "sdmc"), ModsRoot = Path.Combine(cd, "load", "01006A800016E000") };
+
+                // Ryujinx portable layout
+                string rd = Path.Combine(root, "ryu", "portable");
+                w("ryu/portable/screenshots/ryujinx_capture_2026-12-26_09-00-00.png", "ryu-png");
+                w("Pictures/Ryujinx/ryujinx_capture_2026-12-25_09-00-00.png", "ryu-pics-png");
+                string save = Path.Combine(rd, "bis", "user", "save", "00000000000000a1");
+                Directory.CreateDirectory(Path.Combine(save, "0", "replay"));
+                var extra = new byte[16];
+                BitConverter.GetBytes(0x01006A800016E000UL).CopyTo(extra, 0);
+                File.WriteAllBytes(Path.Combine(save, "ExtraData0"), extra);
+                File.WriteAllText(Path.Combine(save, "0", "replay", "replay_1"), "ryu-replay");
+                string other = Path.Combine(rd, "bis", "user", "save", "00000000000000b2");
+                Directory.CreateDirectory(other);
+                BitConverter.GetBytes(0x0100000000010000UL).CopyTo(extra, 0);
+                File.WriteAllBytes(Path.Combine(other, "ExtraData0"), extra);
+                File.WriteAllText(Path.Combine(other, "save.dat"), "other");
+                var ryu = new EmulatorTargetV200 { Name = "Ryujinx", Family = "ryujinx", DataRoot = rd, SdRoot = Path.Combine(rd, "sdcard"), ModsRoot = Path.Combine(rd, "mods") };
+
+                // 4. .png / .bmp classification, Pictures Only filter and header dimensions
+                try
+                {
+                    AlbumKindV211 k; string u, tool;
+                    bool pngShot = AlbumBrowserV211.Classify("emu-screenshots/0/citron_2026-12-27_10-00-00.png", out k, out u, out tool) && k == AlbumKindV211.Screenshot;
+                    bool bmpShot = AlbumBrowserV211.Classify("emu-screenshots/0/shot.bmp", out k, out u, out tool) && k == AlbumKindV211.Screenshot;
+                    bool webm = AlbumBrowserV211.Classify("emu-screenshots/0/clip.webm", out k, out u, out tool) && k == AlbumKindV211.Clip;
+                    bool txt = !AlbumBrowserV211.Classify("emu-screenshots/0/notes.txt", out k, out u, out tool);
+                    bool saveFile = AlbumBrowserV211.Classify("emu-saves/0/replay/replay_0001.bin", out k, out u, out tool) && k == AlbumKindV211.DumpedSave && tool == AlbumBrowserV211.EmulatorSaveTool;
+                    bool meta = !AlbumBrowserV211.Classify("emu-saves/0/ExtraData0", out k, out u, out tool);
+                    var png = new AlbumEntryV211 { Name = "a.png", Kind = AlbumKindV211.Screenshot };
+                    var jpg = new AlbumEntryV211 { Name = "b.jpg", Kind = AlbumKindV211.Screenshot };
+                    var mp4 = new AlbumEntryV211 { Name = "c.mp4", Kind = AlbumKindV211.Clip };
+                    var picsOnly = AlbumBrowserV211.Filter(new[] { png, jpg, mp4 }, false, "Pictures", "", "All Dates", "", DateTime.Today);
+                    byte[] pngHeader = new byte[24];
+                    new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(pngHeader, 0);
+                    pngHeader[18] = 0x05; pngHeader[19] = 0x00; pngHeader[22] = 0x02; pngHeader[23] = 0xD0;
+                    int pw, ph;
+                    bool pngDims = AlbumBrowserV211.ImageSize(pngHeader, out pw, out ph) && pw == 1280 && ph == 720;
+                    byte[] bmp = new byte[26]; bmp[0] = (byte)'B'; bmp[1] = (byte)'M'; bmp[18] = 0x20; bmp[19] = 0x03; bmp[22] = 0xC2; bmp[23] = 0x01;
+                    int bw, bh;
+                    bool bmpDims = AlbumBrowserV211.ImageSize(bmp, out bw, out bh) && bw == 800 && bh == 450;
+                    check("Album 4. .png / .bmp screenshots classified, included by Pictures Only, PNG/BMP dimensions read",
+                        pngShot && bmpShot && webm && txt && saveFile && meta && picsOnly.Count == 2 && png.IsPicture && !mp4.IsPicture && pngDims && bmpDims,
+                        "png=" + pngShot + " bmp=" + bmpShot + " webm=" + webm + " txt=" + txt + " save=" + saveFile + " meta=" + meta + " picsOnly=" + picsOnly.Count + " pngDims=" + pngDims + " bmpDims=" + bmpDims);
+                }
+                catch (Exception ex) { check("Album 4. png support", false, ex.ToString()); }
+
+                // 5. Emulator screenshots + virtual SD + local NAND Smash replay discovery (Citron layout and Ryujinx layout)
+                try
+                {
+                    var efs = new EmulatorAlbumFsV212(citron);
+                    var all = AlbumBrowserV211.Scan(efs, null);
+                    var shot = all.FirstOrDefault(x => x.Name == "citron_2026-12-27_10-00-00.png");
+                    var sdShot = all.FirstOrDefault(x => x.Name.EndsWith(".jpg"));
+                    var extraV = all.FirstOrDefault(x => x.Kind == AlbumKindV211.SmashReplayVideo);
+                    var nand = all.FirstOrDefault(x => x.SaveTool == AlbumBrowserV211.EmulatorSaveTool);
+                    var jksv = all.FirstOrDefault(x => x.SaveTool == "JKSV");
+                    bool citronOk = all.Count == 5 && shot != null && shot.IsAlbumTab && shot.IsPicture && shot.SourceLabel == "Emulator Screenshots"
+                        && sdShot != null && sdShot.SourceLabel == "Virtual SD Album"
+                        && extraV != null && extraV.SourceLabel == "Virtual SD Extra"
+                        && nand != null && nand.Name == "replay_0001.bin" && nand.IsReplayTab && nand.SourceLabel == "Emulator NAND Save" && nand.User.StartsWith("User 01234567")
+                        && jksv != null && jksv.SourceLabel.StartsWith("Virtual SD Backup")
+                        && efs.ConnectionLabel == "Emulator Mode (Citron)";
+                    string dl = Path.Combine(root, "out", "shot.png"); string err;
+                    bool copy = shot != null && AlbumBrowserV211.DownloadTo(efs, shot.RelPath, dl, out err) && File.ReadAllText(dl) == "png-shot";
+                    bool local = shot != null && nand != null && EmulatorModeV200.Same(AlbumBrowserV211.LocalFilePath(efs, shot.RelPath), Path.Combine(cd, "screenshots", shot.Name))
+                        && AlbumBrowserV211.LocalFilePath(efs, nand.RelPath).Replace('\\', '/').EndsWith("/01006A800016E000/replay/replay_0001.bin");
+                    var rfs = new EmulatorAlbumFsV212(ryu);
+                    var rall = AlbumBrowserV211.Scan(rfs, null);
+                    int rshots = rall.Count(x => x.SourceLabel == "Emulator Screenshots" && x.IsPicture);
+                    var rnand = rall.Where(x => x.SaveTool == AlbumBrowserV211.EmulatorSaveTool).ToList();
+                    bool ryuOk = rshots == 2 && rnand.Count == 1 && rnand[0].Name == "replay_1" && rnand[0].User == "Slot 0" && rfs.ConnectionLabel == "Emulator Mode (Ryujinx)";
+                    check("Album 5. Emulator Mode discovery: emulator screenshots, virtual SD Album/Extra, JKSV backups, Citron + Ryujinx NAND Smash saves",
+                        citronOk && copy && local && ryuOk,
+                        "citron=" + citronOk + " (" + all.Count + ": " + string.Join(", ", all.Select(x => x.Name + "@" + x.SourceLabel).ToArray()) + ") copy=" + copy + " local=" + local
+                        + " ryujinx=" + ryuOk + " (" + rall.Count + ": " + string.Join(", ", rall.Select(x => x.Name + "@" + x.SourceLabel + "[" + x.User + "]").ToArray()) + ")");
+                }
+                catch (Exception ex) { check("Album 5. emulator discovery", false, ex.ToString()); }
+
+                // 6. Button visible + enabled on both pages in Emulator Mode, emulator browser window scans; Hardware Mode regression
+                MainWindow win = null;
+                AlbumBrowserWindowV211 browser = null;
+                try
+                {
+                    win = new MainWindow(true);
+                    var b = win.AlbumButtonForTestV211;
+                    EmulatorModeV200.Enter(citron);
+                    win.SwitchPageForTest(false); win.SyncAlbumButtonV211();
+                    bool emuSwitch = b != null && b.Visibility == Visibility.Visible && b.IsEnabled;
+                    win.SwitchPageForTest(true); win.SyncAlbumButtonV211();
+                    bool emuSmash = b != null && b.Visibility == Visibility.Visible && b.IsEnabled;
+                    win.SwitchPageForTest(false);
+                    browser = new AlbumBrowserWindowV211(null, delegate(out string kk) { kk = "emulator"; return new EmulatorAlbumFsV212(citron); }, "Main", "", null);
+                    browser.StartScan();
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (browser.AllForTest.Count == 0 && DateTime.UtcNow < deadline) { System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(delegate { }, System.Windows.Threading.DispatcherPriority.Background); System.Threading.Thread.Sleep(20); }
+                    bool emuScan = browser.AllForTest.Count == 5 && browser.StatusForTest.Contains("Emulator Mode (Citron)");
+                    if (browser != null) try { browser.Close(); } catch { }
+                    browser = null;
+                    EmulatorModeV200.Leave();
+                    win.SwitchPageForTest(false); win.SyncAlbumButtonV211();
+                    bool hwSwitch = b != null && b.Visibility == Visibility.Visible && b.IsEnabled;
+                    win.SwitchPageForTest(true); win.SyncAlbumButtonV211();
+                    bool hwSmash = b != null && b.Visibility == Visibility.Visible && b.IsEnabled;
+                    win.SwitchPageForTest(false);
+                    string hw = Path.Combine(root, "hw");
+                    Directory.CreateDirectory(hw);
+                    string srcAlbum = Path.Combine(cd, "sdmc");
+                    foreach (var f in Directory.GetFiles(srcAlbum, "*", SearchOption.AllDirectories))
+                    {
+                        string dst = Path.Combine(hw, f.Substring(srcAlbum.Length).TrimStart('\\', '/'));
+                        Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                        File.Copy(f, dst, true);
+                    }
+                    var hwAll = AlbumBrowserV211.Scan(new LocalSdFs(hw), null);
+                    bool hwScan = hwAll.Count == 3 && hwAll.All(x => x.SourceLabel.Length == 0 && x.LocationText.StartsWith("/"));
+                    check("Album 6. Switch Album / Replays button visible on both pages in Emulator Mode, emulator browser scan, Hardware Mode regression",
+                        emuSwitch && emuSmash && emuScan && hwSwitch && hwSmash && hwScan,
+                        "emuSwitch=" + emuSwitch + " emuSmash=" + emuSmash + " emuScan=" + emuScan + " status=" + (browser != null ? browser.StatusForTest : "") + " hwSwitch=" + hwSwitch + " hwSmash=" + hwSmash + " hwScan=" + hwScan + " (" + hwAll.Count + ")");
+                }
+                catch (Exception ex) { check("Album 6. emulator button/window", false, ex.ToString()); }
+                finally
+                {
+                    if (browser != null) try { browser.Close(); } catch { }
+                    if (win != null) try { win.Close(); } catch { }
+                    EmulatorModeV200.Leave();
+                    if (wasOn && oldActive != null) EmulatorModeV200.Enter(oldActive);
+                }
+            }
+            finally
+            {
+                EmulatorAlbumFsV212.PicturesOverrideForTest = oldPics;
+                try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { }
+            }
+        }
         }
     }
 }

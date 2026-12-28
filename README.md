@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.2
+
+- **Switch Album / Replays in Emulator Mode:** the **Switch Album / Replays** button now stays visible and enabled on both pages (Switch Mods and Smash Mods) in Emulator Mode as well as Hardware Mode.
+- **Emulator sources:** in Emulator Mode the browser reads the active emulator (Ryujinx, Ryujinx-Nextendo, Citron, Citron-Nextendo, Eden, Yuzu, Sudachi; standard AppData installs, portable `portable` / `user` folders, and custom folders). The header shows **Emulator Mode (<Emulator name>)**.
+- **Switch Album tab:** lists the emulator's own `screenshots` folder (**Emulator Screenshots**: .png, .jpg, .jpeg, .bmp, plus .mp4 / .mkv / .webm captures; Ryujinx's default Pictures\Ryujinx folder and custom screenshot paths are included) together with the virtual SD card's `/Nintendo/Album/` (**Virtual SD Album**).
+- **.png previews:** Pictures Only now includes .png / .bmp screenshots, and the Preview & Details pane previews them and shows their dimensions, just like .jpg.
+- **Smash Replays tab:** lists converted replay videos from the virtual SD `/Nintendo/Album/Extra/` folder (**Virtual SD Extra**), the emulator's local NAND Smash Ultimate save data (**Emulator NAND Save**: Yuzu / Citron / Eden / Sudachi `nand/user/save/0000000000000000/<user>/01006A800016E000`, Ryujinx `bis/user/save/<save id>` saves identified by their ExtraData0 title id), and JKSV / Checkpoint Smash backups on the virtual SD card (**Virtual SD Backup**). The info banner explains where each source is read from.
+- **Open in Explorer** selects the chosen file in its real folder (emulator screenshots, virtual SD album or NAND save), or opens the emulator's screenshots / virtual SD Album folder. Sorting, search, date and media filters, multi-select, double-click open, the right-click menu and Save to PC work the same as in Hardware Mode. Everything is read-only.
+
 ## What's new in v2.1.1
 
 - **Switch Album / Replays:** a new **Switch Album / Replays** button on both Hardware Mode pages (Switch Mods and Smash Mods) opens the dark **Switch Album & Replays** browser. It is hidden in Emulator Mode.

@@ -23,7 +23,7 @@ namespace SwitchAutoUpdater
         {
             albumBtnV211 = MakeButton(AlbumBrowserV211.ButtonLabel, false, (s, e) => OpenAlbumBrowserV211());
             albumBtnV211.Tag = "SwitchAlbumReplaysV211";
-            albumBtnV211.ToolTip = "Browse your Switch Album screenshots and clips, converted Smash replay videos, and JKSV / Checkpoint Smash save backups. Works over SD Card, USB Bridge, MTP and Wi-Fi FTP.";
+            albumBtnV211.ToolTip = "Browse your Switch Album screenshots and clips, converted Smash replay videos, and JKSV / Checkpoint Smash save backups. Works over SD Card, USB Bridge, MTP and Wi-Fi FTP, and in Emulator Mode (emulator screenshots, virtual SD album and local emulator Smash saves).";
             SyncAlbumButtonV211();
             return albumBtnV211;
         }
@@ -31,7 +31,8 @@ namespace SwitchAutoUpdater
         internal void SyncAlbumButtonV211()
         {
             if (albumBtnV211 == null) return;
-            albumBtnV211.Visibility = EmulatorModeV200.On ? Visibility.Collapsed : Visibility.Visible;
+            albumBtnV211.Visibility = Visibility.Visible;   // v2.1.2: shown on both pages in Hardware Mode and Emulator Mode
+            albumBtnV211.IsEnabled = true;
         }
 
         public Button AlbumButtonForTestV211 { get { return albumBtnV211; } }
@@ -40,7 +41,6 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                if (EmulatorModeV200.On) { AppendLog("Switch Album / Replays is available in Hardware Mode only."); return; }
                 string profile = "";
                 try { if (profilesV190 != null && profilesV190.Active != null) profile = profilesV190.Active.Name ?? ""; } catch { }
                 string user = "";
@@ -51,11 +51,22 @@ namespace SwitchAutoUpdater
                 }
                 catch { }
                 string mode = scanModeOverride;
-                var win = new AlbumBrowserWindowV211(this, delegate(out string kind)
+                AlbumSourceOpenerV211 opener;
+                if (EmulatorModeV200.On)
                 {
-                    var log = new List<string>();
-                    return SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind);
-                }, profile, user, AppendLog);
+                    // v2.1.2: Emulator Mode reads the active emulator's folders directly from disk.
+                    var target = EmulatorModeV200.Active;
+                    opener = delegate(out string kind) { kind = "emulator"; return target == null ? null : new EmulatorAlbumFsV212(target); };
+                }
+                else
+                {
+                    opener = delegate(out string kind)
+                    {
+                        var log = new List<string>();
+                        return SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind);
+                    };
+                }
+                var win = new AlbumBrowserWindowV211(this, opener, profile, user, AppendLog);
                 win.Show();
             }
             catch (Exception ex) { AppendLog("Could not open Switch Album / Replays: " + ex.Message); }
@@ -149,7 +160,7 @@ namespace SwitchAutoUpdater
             searchBox.TextChanged += (s, e) => Refill();
             filters.Children.Add(searchBox);
             filters.Children.Add(Lbl("Show:"));
-            mediaBox = Combo(new[] { "All", "Pictures Only (.jpg)", "Videos Only (.mp4)" }, 140);
+            mediaBox = Combo(new[] { "All", "Pictures Only (.jpg / .png)", "Videos Only (.mp4)" }, 160);
             mediaBox.SelectionChanged += (s, e) => Refill();
             filters.Children.Add(mediaBox);
             filters.Children.Add(Lbl("Date:"));
@@ -314,7 +325,7 @@ namespace SwitchAutoUpdater
             var expl = new MenuItem { Header = "Open in Windows Explorer" };
             expl.Click += (s, e) => OpenInExplorer();
             cm.Items.Add(open); cm.Items.Add(save); cm.Items.Add(copy); cm.Items.Add(expl);
-            cm.Opened += (s, e) => { expl.Visibility = fs is LocalSdFs ? Visibility.Visible : Visibility.Collapsed; };
+            cm.Opened += (s, e) => { expl.Visibility = AlbumBrowserV211.IsLocalFs(fs) ? Visibility.Visible : Visibility.Collapsed; };
             return cm;
         }
 
@@ -387,6 +398,8 @@ namespace SwitchAutoUpdater
             ShowDetails();
         }
 
+        bool emulatorView;
+
         void UpdateHeaderText()
         {
             string s = "Connection: " + connLabel;
@@ -443,12 +456,16 @@ namespace SwitchAutoUpdater
                     if (gen != scanGeneration) return;
                     fs = src;
                     connLabel = src == null ? "Not connected" : AlbumBrowserV211.ConnectionLabel(src, kind);
+                    emulatorView = src is EmulatorAlbumFsV212;
+                    noteText.Text = emulatorView ? AlbumBrowserV211.EmulatorInfoNote : AlbumBrowserV211.InfoNote;
                     all = found;
                     UpdateHeaderText();
                     UpdateUserBox();
                     SetBusy(false, null);
                     Refill();
-                    if (src == null) statusText.Text = "No Switch connection found. Connect the SD card, plug in USB (USB Bridge or MTP), or connect Wi-Fi FTP, then click Refresh." + (err.Length > 0 ? " (" + err + ")" : "");
+                    if (src == null && kind == "emulator") statusText.Text = "No emulator is selected. Choose an emulator in Emulator Mode, then click Refresh." + (err.Length > 0 ? " (" + err + ")" : "");
+                    else if (src == null) statusText.Text = "No Switch connection found. Connect the SD card, plug in USB (USB Bridge or MTP), or connect Wi-Fi FTP, then click Refresh." + (err.Length > 0 ? " (" + err + ")" : "");
+                    else if (all.Count == 0 && emulatorView) statusText.Text = "No emulator screenshots, virtual SD Album files, Smash replay videos or emulator Smash saves found for " + connLabel + ".";
                     else if (all.Count == 0) statusText.Text = "No Album screenshots, clips, Smash replay videos or JKSV / Checkpoint Smash save backups found over " + connLabel + ".";
                 }));
             });
@@ -462,7 +479,7 @@ namespace SwitchAutoUpdater
             if (sel.Count == 0) { previewHint.Text = "Select an item"; previewHint.Visibility = Visibility.Visible; previewInfo.Text = ""; return; }
             var it = sel[0];
             string info = "Name: " + it.Name + "\nType: " + it.TypeLabel + "\nDate taken: " + (it.HasTaken ? it.DateText : "unknown")
-                + "\nSize: " + it.SizeText + "\nSwitch path: " + it.SwitchPath;
+                + "\nSize: " + it.SizeText + (it.SourceLabel.Length > 0 ? "\\nSource: " + it.SourceLabel : "") + "\nSwitch path: " + it.SwitchPath;
             if (it.User.Length > 0)
             {
                 info += "\nUser profile: " + it.User;
@@ -518,7 +535,7 @@ namespace SwitchAutoUpdater
                         previewImage.Source = bmp;
                         previewHint.Visibility = Visibility.Collapsed;
                         int w, h;
-                        if (AlbumBrowserV211.JpegSize(data, out w, out h)) previewInfo.Text = previewInfo.Text + "\nDimensions: " + w + " × " + h;
+                        if (AlbumBrowserV211.ImageSize(data, out w, out h)) previewInfo.Text = previewInfo.Text + "\nDimensions: " + w + " × " + h;
                     }
                     catch { previewHint.Text = "Preview unavailable"; }
                 }));
@@ -536,12 +553,11 @@ namespace SwitchAutoUpdater
         {
             var sel = Selected();
             if (sel.Count == 0 || fs == null) { statusText.Text = "Select an item to open."; return; }
-            var local = fs as LocalSdFs;
-            if (local != null)
+            if (AlbumBrowserV211.IsLocalFs(fs))
             {
                 foreach (var it in sel.Take(8))
                 {
-                    try { Process.Start(Path.Combine(local.RootPath, it.RelPath.Replace('/', '\\'))); }
+                    try { Process.Start(AlbumBrowserV211.LocalFilePath(fs, it.RelPath)); }
                     catch (Exception ex) { statusText.Text = "Could not open " + it.Name + ": " + ex.Message; }
                 }
                 return;
@@ -622,6 +638,21 @@ namespace SwitchAutoUpdater
         {
             try
             {
+                var emu = fs as EmulatorAlbumFsV212;
+                if (emu != null)
+                {
+                    // v2.1.2: open the selected file's folder (screenshots, virtual SD album or NAND save), else the default folder.
+                    var esel = Selected().FirstOrDefault();
+                    if (esel != null)
+                    {
+                        string ef = emu.LocalPath(esel.RelPath);
+                        if (ef != null && File.Exists(ef)) { Process.Start("explorer.exe", "/select,\"" + ef + "\""); return; }
+                    }
+                    string ed = emu.DefaultFolder(replayTab);
+                    if (!string.IsNullOrEmpty(ed) && Directory.Exists(ed)) Process.Start("explorer.exe", "\"" + ed + "\"");
+                    else statusText.Text = "No emulator screenshots or virtual SD Album folder found.";
+                    return;
+                }
                 var local = fs as LocalSdFs;
                 if (local != null)
                 {
