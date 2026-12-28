@@ -246,7 +246,7 @@ namespace SwitchAutoUpdater
                         var k = new WpdKeyV210("EF6B490D-5CD8-437A-AFFC-DA8B60EE4A3C", 11);
                         var kg = new WpdKeyV210("EF6B490D-5CD8-437A-AFFC-DA8B60EE4A3C", 7);
                         var ks = new WpdKeyV210("EF6B490D-5CD8-437A-AFFC-DA8B60EE4A3C", 4);
-                        Guid g = Guid.NewGuid(), g2; ulong u; IntPtr sp;
+                        Guid g = Guid.NewGuid(), g2; ulong u; IntPtr sp = IntPtr.Zero;
                         v.SetUnsignedLargeIntegerValue(ref k, 123456789012UL); v.SetGuidValue(ref kg, ref g); v.SetStringValue(ref ks, "switch");
                         com = v.GetUnsignedLargeIntegerValue(ref k, out u) == 0 && u == 123456789012UL && v.GetGuidValue(ref kg, out g2) == 0 && g2 == g && v.GetStringValue(ref ks, out sp) == 0;
                         if (com) { com = Marshal.PtrToStringUni(sp) == "switch"; Marshal.FreeCoTaskMem(sp); }
@@ -287,6 +287,24 @@ namespace SwitchAutoUpdater
                     w.ConnCoreForTestV1438.NoteUsbV210("mtp");
                     w.ApplyUsbHeaderV210(ConnKindV1438.Mtp, -2);
                     ui = ui && w.LinkTextForTestV1438.Text.Contains("Switch connected (MTP)");
+
+                    string args = ApxDriverInstaller.BuildUsbBridgeArgumentsV210("C:\\drv");
+                    bool drv = args.Contains("-n \"SwitchUpdater USB Bridge\"") && args.Contains("-v 0x057E -p 0x3010 -t 0") && ApxDriverInstaller.BuildArguments("C:\\drv").Contains("-t 2")
+                        && WinUsbBridgeV210.DriverMissing(true, "", 28) && WinUsbBridgeV210.DriverMissing(true, "libusbK", 0) && !WinUsbBridgeV210.DriverMissing(true, "WinUSB", 0) && !WinUsbBridgeV210.DriverMissing(false, "", 0)
+                        && WinUsbBridgeV210.InstanceIdFromPath(@"\\?\usb#vid_057e&pid_3010#swbu0100#{a5dcbf10}") == @"USB\VID_057E&PID_3010\SWBU0100";
+                    var prevHook = ApxDriverInstaller.InstallHookForTest;
+                    try
+                    {
+                        int calls = 0;
+                        ApxDriverInstaller.InstallHookForTest = p => { calls++; return new ApxDriverInstallResult { Ok = true, Message = "installed" }; };
+                        w.UpdateUsbDriverButtonV210(true);
+                        var btn = w.UsbDriverButtonForTestV210;
+                        drv = drv && btn != null && Convert.ToString(btn.Content) == "Install USB Bridge Driver" && btn.Visibility == System.Windows.Visibility.Visible;
+                        if (btn != null) btn.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                        drv = drv && calls == 1 && w.LastUsbDriverResultForTestV210 != null && btn.Visibility == System.Windows.Visibility.Collapsed;
+                    }
+                    finally { ApxDriverInstaller.InstallHookForTest = prevHook; }
+                    ui = ui && drv;
 
                     bool emu;
                     UsbConnectionsV210.UsbHookForTest = () => new UsbBridgeFsV210(new UsbBridgeClientV210(new FakeUsbV210()));

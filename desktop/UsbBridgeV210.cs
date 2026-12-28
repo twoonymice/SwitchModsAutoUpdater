@@ -373,7 +373,39 @@ namespace SwitchAutoUpdater
             return res;
         }
 
-        public const string DriverHint = "USB Bridge needs a one-time WinUSB driver binding for USB device 057E:3010 (for example with Zadig).";
+        public const string DriverHint = "The USB Bridge needs a one-time WinUSB driver for USB device 057E:3010. Click Install USB Bridge Driver to set it up in one click.";
+
+        // "\\?\usb#vid_057e&pid_3010#swbu0100#{guid}" -> "USB\VID_057E&PID_3010\SWBU0100"
+        public static string InstanceIdFromPath(string path)
+        {
+            var parts = (path ?? "").Split('#');
+            if (parts.Length < 3) return "";
+            return ("USB\\" + parts[1] + "\\" + parts[2]).ToUpperInvariant();
+        }
+
+        public static bool DriverMissing(bool present, string service, int configError)
+        {
+            if (!present) return false;
+            return RcmDriverStates.Classify(true, service, configError) != RcmDriverKind.WinUsbReady || configError > 0;
+        }
+
+        // True when 057E:3010 is plugged in and has no driver, or a driver other than WinUSB.
+        public static bool NeedsWinUsb(List<string> paths)
+        {
+            if (paths == null || paths.Count == 0) return false;
+            string inst = InstanceIdFromPath(paths[0]);
+            if (inst.Length == 0) return false;
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + inst))
+                {
+                    if (k == null) return false;
+                    string svc = Convert.ToString(k.GetValue("Service") ?? "");
+                    return DriverMissing(true, svc, 0);
+                }
+            }
+            catch { return false; }
+        }
 
         public static bool IsBridgeInterface(byte cls, byte sub, byte proto) { return cls == 0xFF && sub == 0x53 && proto == 0x55; }
 
@@ -872,7 +904,7 @@ namespace SwitchAutoUpdater
             {
                 if (usb != null)
                 {
-                    if (usb.Alive()) return usb;
+                    if (usb.Alive()) { NeedsDriver = false; return usb; }
                     usb.Client.Dispose(); usb = null;
                 }
                 UsbBridgeFsV210 found = null;
@@ -892,7 +924,7 @@ namespace SwitchAutoUpdater
                         if (fs.Alive()) { found = fs; break; }
                         c.Dispose();
                     }
-                    NeedsDriver = paths.Count > 0 && !opened;
+                    NeedsDriver = !opened && WinUsbBridgeV210.NeedsWinUsb(paths);
                 }
                 if (found == null) return null;
                 usb = found;

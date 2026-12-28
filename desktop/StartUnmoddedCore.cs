@@ -1248,6 +1248,25 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v2.1.0: WinUSB (-t 0) for the SwitchUpdater USB Bridge.
+        public static string BuildUsbBridgeArgumentsV210(string destDir)
+        {
+            string d = string.IsNullOrEmpty(destDir) ? Path.Combine(Path.GetTempPath(), "SwitchAutoUpdater_usbbridge_driver") : destDir;
+            return "-n \"SwitchUpdater USB Bridge\" -m \"Nintendo\" -v 0x057E -p 0x3010 -t 0 -d \"" + d + "\" -s";
+        }
+
+        public static ApxDriverInstallResult InstallUsbBridgeWinUsbV210(Action<string> progress)
+        {
+            if (InstallHookForTest != null) return InstallHookForTest(progress) ?? new ApxDriverInstallResult { Ok = false, Message = "Hook returned null." };
+            string workDir = Path.Combine(Path.GetTempPath(), "SwitchAutoUpdater_usbbridge_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            return RunWdiV210(progress, workDir, BuildUsbBridgeArgumentsV210(workDir),
+                "Waiting for Windows administrator prompt to install WinUSB for the USB Bridge…",
+                "Installing WinUSB driver for SwitchUpdater USB Bridge (VID 057E, PID 3010)…",
+                "USB Bridge driver installed! Connecting over USB…",
+                "Driver installer timed out after 90 seconds. Unplug and replug the Switch, then try again.",
+                "Make sure the Switch is on the Home Menu with USB plugged in, then try again.");
+        }
+
         static string EnsureWdiSimple(Action<string> progress)
         {
             string exe = CachedExePath;
@@ -1260,7 +1279,7 @@ namespace SwitchAutoUpdater
                 }
                 catch { }
             }
-            if (progress != null) progress("Downloading official libwdi APX driver helper…");
+            if (progress != null) progress("Downloading official libwdi driver helper…");
             string dir = Path.GetDirectoryName(exe);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string tmp = exe + ".tmp";
@@ -1288,15 +1307,26 @@ namespace SwitchAutoUpdater
         {
             if (InstallHookForTest != null) return InstallHookForTest(progress) ?? new ApxDriverInstallResult { Ok = false, Message = "Hook returned null." };
             string workDir = Path.Combine(Path.GetTempPath(), "SwitchAutoUpdater_apx_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            return RunWdiV210(progress, workDir, BuildArguments(workDir),
+                "Waiting for Windows administrator prompt to install libusbK for APX…",
+                "Installing libusbK driver (TegraRcmGUI-compatible) for Nintendo APX (VID 0955, PID 7321)…",
+                "libusbK APX driver installed! Re-checking RCM connection…",
+                "Driver installer timed out after 90 seconds. Try unplugging/replugging or use Zadig below.",
+                "Make sure the Switch is in RCM, or use Zadig (manual fallback).");
+        }
+
+        // Shared wdi-simple + UAC flow for the APX and USB Bridge driver installers.
+        static ApxDriverInstallResult RunWdiV210(Action<string> progress, string workDir, string args, string waitMsg, string runMsg, string okMsg, string timeoutMsg, string failHint)
+        {
             try
             {
                 string exe = EnsureWdiSimple(progress);
                 Directory.CreateDirectory(workDir);
-                if (progress != null) progress("Waiting for Windows administrator prompt to install libusbK for APX…");
+                if (progress != null) progress(waitMsg);
                 var psi = new ProcessStartInfo
                 {
                     FileName = exe,
-                    Arguments = BuildArguments(workDir),
+                    Arguments = args,
                     UseShellExecute = true,
                     Verb = "runas",
                     WindowStyle = ProcessWindowStyle.Hidden
@@ -1304,17 +1334,17 @@ namespace SwitchAutoUpdater
                 using (var proc = Process.Start(psi))
                 {
                     if (proc == null)
-                        return new ApxDriverInstallResult { Ok = false, ExitCode = -1, Message = "Could not launch the APX driver installer." };
-                    if (progress != null) progress("Installing libusbK driver (TegraRcmGUI-compatible) for Nintendo APX (VID 0955, PID 7321)…");
+                        return new ApxDriverInstallResult { Ok = false, ExitCode = -1, Message = "Could not launch the driver installer." };
+                    if (progress != null) progress(runMsg);
                     if (!proc.WaitForExit(90000))
                     {
                         try { proc.Kill(); } catch { }
-                        return new ApxDriverInstallResult { Ok = false, ExitCode = -2, Message = "Driver installer timed out after 90 seconds. Try unplugging/replugging or use Zadig below." };
+                        return new ApxDriverInstallResult { Ok = false, ExitCode = -2, Message = timeoutMsg };
                     }
                     int code = proc.ExitCode;
                     if (code == 0)
-                        return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = "libusbK APX driver installed! Re-checking RCM connection…" };
-                    return new ApxDriverInstallResult { Ok = false, ExitCode = code, Message = "Driver installer returned code " + code + ". Make sure the Switch is in RCM, or use Zadig (manual fallback)." };
+                        return new ApxDriverInstallResult { Ok = true, ExitCode = 0, Message = okMsg };
+                    return new ApxDriverInstallResult { Ok = false, ExitCode = code, Message = "Driver installer returned code " + code + ". " + failHint };
                 }
             }
             catch (Win32Exception wex)

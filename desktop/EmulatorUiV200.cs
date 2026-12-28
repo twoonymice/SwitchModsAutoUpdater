@@ -343,6 +343,8 @@ namespace SwitchAutoUpdater
             }
             EmulatorModeV200.Enter(t);
             UsbConnectionsV210.Release();   // v2.1.0: USB transports are Hardware Mode only
+            UsbConnectionsV210.NeedsDriver = false;
+            UpdateUsbDriverButtonV210(false);
             if (!ProfileTestModeV190 || EmulatorModeV200.StoreOverrideForTest != null) EmulatorModeV200.SaveConfig(EmulatorModeV200.Active);
             if (PersistModeV201(ProfileTestModeV190)) EmulatorModeV200.SaveLastModeV201(true);   // v2.0.1
             ResetModeStateV200();

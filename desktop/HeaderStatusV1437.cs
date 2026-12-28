@@ -110,6 +110,82 @@ namespace SwitchAutoUpdater
             }
         }
 
+        Button usbDriverBtnV210;
+        bool usbDriverInstallingV210;
+        public Button UsbDriverButtonForTestV210 { get { return usbDriverBtnV210; } }
+        public ApxDriverInstallResult LastUsbDriverResultForTestV210;
+
+        // One-click WinUSB installer, shown beside the connection label while 057E:3010 has no WinUSB driver.
+        internal void UpdateUsbDriverButtonV210(bool needed)
+        {
+            try
+            {
+                if (linkText == null || usbDriverInstallingV210) return;
+                needed = needed && !EmulatorModeV200.On;
+                if (usbDriverBtnV210 == null)
+                {
+                    if (!needed) return;
+                    var host = HeaderTextHostV166(linkText);
+                    var panel = host.Parent as Panel;
+                    if (panel == null) return;
+                    usbDriverBtnV210 = new Button
+                    {
+                        Content = "Install USB Bridge Driver",
+                        FontSize = 10.5,
+                        Padding = new Thickness(6, 0, 6, 0),
+                        Margin = new Thickness(6, 0, 0, 0),
+                        Height = 18,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = System.Windows.Media.Brushes.White,
+                        Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2F, 0x6F, 0xD6)),
+                        BorderThickness = new Thickness(0),
+                        Cursor = System.Windows.Input.Cursors.Hand,
+                        Visibility = Visibility.Collapsed,
+                        ToolTip = "One-click WinUSB driver install for SwitchUpdater USB Bridge (VID 057E, PID 3010) using libwdi. Windows asks for administrator approval once."
+                    };
+                    usbDriverBtnV210.Click += (s, e) => InstallUsbDriverV210();
+                    panel.Children.Insert(panel.Children.IndexOf(host) + 1, usbDriverBtnV210);
+                }
+                if (needed && usbDriverBtnV210.Visibility != Visibility.Visible)
+                    AppendLog("A Switch USB Bridge was found, but Windows has no WinUSB driver for it. " + WinUsbBridgeV210.DriverHint);
+                usbDriverBtnV210.Visibility = needed ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch { }
+        }
+
+        internal void InstallUsbDriverV210()
+        {
+            if (usbDriverInstallingV210 || usbDriverBtnV210 == null || EmulatorModeV200.On) return;
+            usbDriverInstallingV210 = true;
+            usbDriverBtnV210.IsEnabled = false;
+            usbDriverBtnV210.Content = "Installing USB Bridge Driver…";
+            Action<ApxDriverInstallResult> done = r =>
+            {
+                usbDriverInstallingV210 = false;
+                LastUsbDriverResultForTestV210 = r;
+                usbDriverBtnV210.IsEnabled = true;
+                usbDriverBtnV210.Content = "Install USB Bridge Driver";
+                AppendLog(r.Message);
+                if (busyText != null && !busy) { busyText.Text = r.Message; busyText.Foreground = r.Ok ? Green : Amber; }
+                if (r.Ok)
+                {
+                    UsbConnectionsV210.NeedsDriver = false;
+                    usbDriverBtnV210.Visibility = Visibility.Collapsed;
+                    SwitchScanner.ForgetCachedSource();
+                    if (!isTestMode && !Program.SelfTestRunV1422) RequestConnCheckV1438(true);
+                }
+                else if (!r.Cancelled && !isTestMode && !Program.SelfTestRunV1422)
+                    MessageBox.Show(this, r.Message, "Install USB Bridge Driver", MessageBoxButton.OK, MessageBoxImage.Warning);
+            };
+            Func<ApxDriverInstallResult> run = () =>
+            {
+                try { return ApxDriverInstaller.InstallUsbBridgeWinUsbV210(m => Dispatcher.BeginInvoke(new Action(() => { if (busyText != null && !busy) { busyText.Text = m; busyText.Foreground = Amber; } }))); }
+                catch (Exception ex) { return new ApxDriverInstallResult { Ok = false, ExitCode = -1, Message = "Driver install failed: " + ex.Message }; }
+            };
+            if (isTestMode || Program.SelfTestRunV1422) { done(run()); return; }
+            System.Threading.Tasks.Task.Factory.StartNew(() => { var r = run(); Dispatcher.BeginInvoke(new Action(() => done(r))); });
+        }
+
         internal void ApplyUsbHeartbeatV210(int smash)
         {
             if (EmulatorModeV200.On || hbText == null) return;

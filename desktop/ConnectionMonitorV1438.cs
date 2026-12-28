@@ -118,7 +118,6 @@ namespace SwitchAutoUpdater
         DispatcherTimer connTimerV1438;
         int connProbeFlightV1438;                 // single-flight guard (Interlocked)
         bool connMonitorStoppedV1438;
-        bool usbDriverHintShownV210;
         DateTime connLastCheckUtcV1438 = DateTime.MinValue;
         string connSdRootV1438 = "";              // SD root the last SD scan used
         string connSdDescV1438 = "";
@@ -234,8 +233,7 @@ namespace SwitchAutoUpdater
                             AdjustProbeForSelectedTargetV151(res);   // v1.5.1: follow the user's chosen source
                             if (connCoreV1438.Apply(res)) { SwitchScanner.ForgetCachedSource(); ApplyConnMonitorUiV1438(res); }   // v2.1.0: follow the new transport
                             else if (connCoreV1438.State == ConnKindV1438.UsbBridge) ApplyUsbHeartbeatV210(res.UsbSmashState);
-                            if (UsbConnectionsV210.NeedsDriver && !usbDriverHintShownV210) { usbDriverHintShownV210 = true; AppendLog("A Switch USB Bridge was found, but Windows has no WinUSB driver for it. " + WinUsbBridgeV210.DriverHint); }
-                            else if (!UsbConnectionsV210.NeedsDriver) usbDriverHintShownV210 = false;
+                            UpdateUsbDriverButtonV210(UsbConnectionsV210.NeedsDriver);
                             CheckMultiSourceTargetsV151(true);      // v1.5.1: ask when 2+ sources are available
                         }
                         finally { Interlocked.Exchange(ref connProbeFlightV1438, 0); }
@@ -279,6 +277,7 @@ namespace SwitchAutoUpdater
             }
 
             // v2.1.0: USB Bridge, then MTP, ahead of Wi-Fi FTP (Hardware Mode, auto connection only).
+            if (r.SdPresent || mode != "auto") UsbConnectionsV210.NeedsDriver = false;
             var selV210 = SwitchTargetPickerV151.Selected;
             if (mode == "auto" && !r.SdPresent && UsbConnectionsV210.Allowed && !(selV210 != null && selV210.Kind == "ftp"))
             {
