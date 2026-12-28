@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.3.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.4.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.3";
+        public const string AppVersion = "2.1.4";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1091,7 +1091,7 @@ namespace SwitchAutoUpdater
         public bool InstallFromLinkSwitchVisibleForTest { get { return installFromLinkSwitchBtn != null && installFromLinkSwitchBtn.Visibility == Visibility.Visible; } }
         WrapPanel filterBar;
         WrapPanel toolbarBarV1424;
-        public const double ToolbarRowGapV1424 = 5;   // v1.4.24: very slight vertical gap between wrapped toolbar rows
+        public const double ToolbarRowGapV1424 = 3;   // v2.1.4: tighter gap between wrapped Utilities rows (was 5)   // v1.4.24: very slight vertical gap between wrapped toolbar rows
         void ApplyToolbarRowGapV1424()
         {
             if (toolbarBarV1424 == null) return;
@@ -1376,7 +1376,7 @@ namespace SwitchAutoUpdater
         {
             var b = new Button
             {
-                Content = label, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(13, 5, 13, 5),
+                Content = label, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(13, 3, 13, 3),   // v2.1.4: slightly tighter Utilities buttons (was 13,5,13,5)
                 Foreground = Fg, Background = primary ? Accent : Panel2, BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold
             };
@@ -1864,7 +1864,7 @@ namespace SwitchAutoUpdater
             root.Children.Add(ovlPromptV1511);
 
             // Buttons + section filter tabs share one compact row (buttons left, tabs right; wraps on narrow windows).
-            var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };   // v2.1.4: tighter bottom margin (was 6)
             checkBtn = MakeButton("Check for Updates", true, (s, e) => { OnManualRefreshV165(); RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch); });   // v1.6.5
             bar.Children.Add(checkBtn);
             // v1.7.73: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
@@ -1945,12 +1945,10 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(emuBannerV200, Dock.Top);
             root.Children.Add(emuBannerV200);
             DockPanel.SetDock(bar, Dock.Top);
-            root.Children.Add(bar);
+            root.Children.Add(BuildUtilitiesShellV214(bar));   // v2.1.4: collapsible Utilities section (Minimize / Show Utilities)
 
             // Section filter tabs (tabs/pills with live counts) — right side of the button row
-            bar.Children.Add(new Border { Width = 1, Background = Panel2, Margin = new Thickness(6, 3, 14, 3) });
             filterBar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            bar.Children.Add(filterBar);
             BuildFilterPills();
             ApplyToolbarRowGapV1424();   // v1.4.24
             InitProfileWorkspaceV190();   // v1.9.0
@@ -2181,6 +2179,7 @@ namespace SwitchAutoUpdater
             SetupCategoryHeadersV1420();   // v1.4.20: collapsible category headers + Link Unlinked button
             DockPanel.SetDock(sb12, Dock.Top);
             root.Children.Add(sb12);
+            root.Children.Add(BuildListControlsRowV214());   // v2.1.4: section filter pills (part of the mod list) now sit directly below the search bar
             SetCompactMode(LoadCompactPref(), false);   // v1.7.111: remembered Compact toggle
             string initialListViewV17111 = UiPrefsV166.InitialListViewV17111();   // v1.7.111: Gallery on first launch, else last used view
             SetListDetailsModeV1797(initialListViewV17111 == "details", false);

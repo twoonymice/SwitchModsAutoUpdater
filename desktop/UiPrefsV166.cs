@@ -51,6 +51,13 @@ namespace SwitchAutoUpdater
             set { WriteBool("compact_mode", value); }
         }
 
+        // v2.1.4: Utilities section minimized (false / expanded by default on first launch).
+        public static bool UtilitiesMinimizedV214
+        {
+            get { return ReadBool("utilities_minimized", false); }
+            set { WriteBool("utilities_minimized", value); }
+        }
+
         // v1.7.80: main-list gallery view toggle.
         public static bool GalleryViewV1780
         {

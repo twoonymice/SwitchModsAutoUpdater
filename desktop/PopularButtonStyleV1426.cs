@@ -28,7 +28,7 @@ namespace SwitchAutoUpdater
             sp.Children.Add(star);
             sp.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
             b.Content = sp;
-            b.Padding = new Thickness(10, 4, 11, 4);
+            b.Padding = new Thickness(10, 3, 11, 3);   // v2.1.4: tighter Utilities buttons
             b.BorderThickness = new Thickness(1);
             Action apply = () =>
             {
@@ -100,7 +100,7 @@ namespace SwitchAutoUpdater
             sp.Children.Add(star);
             sp.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
             b.Content = sp;
-            b.Padding = new Thickness(10, 4, 11, 4);
+            b.Padding = new Thickness(10, 3, 11, 3);   // v2.1.4: tighter Utilities buttons
             b.BorderThickness = new Thickness(1);
             Action apply = () =>
             {
