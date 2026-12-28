@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.13
+
+- **Gallery view: clickable Conflicts (N) button on mod cards.** Main mod list Gallery cards for mods that have active file conflicts now show an amber **Conflicts (N)** button, with N being the number of other mods it conflicts with (the same count the Details view Conflicts column uses). It appears only when the mod has conflicts, just like the clickable badge in the Details view Conflicts column, and uses the same amber colors and "Conflicts with: ..." tooltip. Clicking it opens the same ARCropolis Mod Conflict Detector as the Details view, focused on that mod and listing the mods it conflicts with, and the click does not change the card selection. The button sits under the description inside the card, so the bottom action buttons and the fixed card size stay the same in regular and Compact gallery layouts. When an ARCropolis profile/workspace switch or an enable/disable toggle changes a mod's conflicts, the Gallery card cache notices the changed conflict count and updates, shows, or hides the button right away.
+- This feature applies in Hardware Mode (SD card, USB Bridge, MTP, Wi-Fi FTP) and in Emulator Mode.
+
 ## What's new in v2.1.12
 
 - **Gallery view follows ARCropolis profile / workspace switches.** In the main Smash Mods list, switching the ARCropolis profile or workspace updated the enabled highlight and disabled gray of each mod in Details view, but Gallery view kept showing the previous profile's state: mods that were enabled before stayed highlighted, and mods that became enabled stayed gray. Gallery cards are reused between refreshes, and an ARCropolis profile/workspace switch updated the mod rows without asking the Gallery view to repaint them. The Gallery view now re-reads the active profile's enabled mods right after the switch and repaints every card whose enabled state changed (highlighted when enabled, grayed with the **(disabled)** label when disabled), while unchanged cards and their thumbnails stay in place. The Gallery fast path also refuses to reuse a cached card whose painted enabled state no longer matches its mod.

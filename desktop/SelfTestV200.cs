@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.12" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.12.0";
-                    check("1. App version is 2.1.12 (2.1.12.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.13" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.13.0";
+                    check("1. App version is 2.1.13 (2.1.13.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.12 (2.1.12.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.13 (2.1.13.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.12")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.13")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4094,6 +4094,112 @@ namespace SwitchAutoUpdater
                     ArcPresetReader.SelectedChoiceKey = prevSel139;
                     ArcPresetReader.InvalidateFreshChoicesV1422();
                     ProfileStoreV190.PathOverrideForTest = null;
+                }
+            }
+
+            // ---- 140. v2.1.13: gallery card Conflicts (N) button (same viewer as the Details Conflicts column) ----
+            {
+                string prevBase140 = Program.BaseDir;
+                var prevSrc140 = MainWindow.ToggleSourceHookForTest;
+                MainWindow w140 = null;
+                ConflictDetectorDialog dlg140 = null;
+                try
+                {
+                    string root = Path.Combine(tmp, "c140");
+                    string sd = Path.Combine(root, "sd");
+                    string app = Path.Combine(root, "app");
+                    Directory.CreateDirectory(app);
+                    Program.BaseDir = app;
+                    ModConflictDetector.Cache.Clear();
+                    // ModA shares one file with ModB and one with ModC (2 conflicts); ModD shares nothing.
+                    W(sd, "ultimate/mods/ModA/fighter/mario/model/body/c00/shared_b.numshb", "a");
+                    W(sd, "ultimate/mods/ModA/fighter/mario/model/body/c00/shared_c.numshb", "a");
+                    W(sd, "ultimate/mods/ModB/fighter/mario/model/body/c00/shared_b.numshb", "b");
+                    W(sd, "ultimate/mods/ModC/fighter/mario/model/body/c00/shared_c.numshb", "c");
+                    W(sd, "ultimate/mods/ModD/fighter/luigi/model/body/c00/only_d.numshb", "d");
+                    var fs140 = new LocalSdFs(sd);
+                    MainWindow.ToggleSourceHookForTest = () => fs140;
+                    var scan140 = ModConflictDetector.ScanEnabledMods(fs140, true, null, CancellationToken.None);
+
+                    w140 = new MainWindow(true);
+                    w140.Show();
+                    Func<string, ComponentRow> mk = n => new ComponentRow { Component = n, ModFolder = n, Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/" + n, OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    var ra = mk("ModA"); var rb = mk("ModB"); var rc = mk("ModC"); var rd = mk("ModD");
+                    var rows140 = new List<ComponentRow> { ra, rb, rc, rd };
+                    w140.SetPageRowsForTestV1425(true, rows140);
+                    ModConflictDetector.ApplyToRows(rows140, scan140);
+                    PumpV190();
+                    w140.SetGalleryModeForTestV1780(true);
+                    w140.RefreshGalleryForTestV17118();
+                    w140.PumpGalleryForTestV1793(); w140.UpdateLayout();
+
+                    Func<ComponentRow, Border> cardOf = row =>
+                    {
+                        foreach (var card in w140.GalleryCardsForTestV17110)
+                        {
+                            var texts = FindAllV180<TextBlock>(card).Select(t => t.Text ?? "").ToList();
+                            if (texts.Any(t => t == row.Component || t == row.Component + "  (disabled)")) return card;
+                        }
+                        return null;
+                    };
+                    Func<ComponentRow, Button> btnOf = row =>
+                    {
+                        var card = cardOf(row);
+                        if (card == null) return null;
+                        return FindAllV180<Button>(card).FirstOrDefault(b => Convert.ToString(b.Tag) == "GalleryConflictV2113");
+                    };
+                    var ba = btnOf(ra); var bb = btnOf(rb); var bd = btnOf(rd);
+                    string la = ba != null ? Convert.ToString(ba.Content) : "(none)";
+                    string lb = bb != null ? Convert.ToString(bb.Content) : "(none)";
+                    bool dNone = bd == null;
+                    bool counts = ra.ConflictCount == 2 && rb.ConflictCount == 1 && rd.ConflictCount == 0;
+                    bool renderOk = counts && la == "Conflicts (2)" && lb == "Conflicts (1)" && dNone
+                        && ba.IsEnabled && ba.Visibility == Visibility.Visible;
+
+                    // Click ModA's Conflicts (2): opens the same Conflict Detector the Details column opens, listing ModB and ModC.
+                    string listed = "";
+                    bool opened = false, focused = false;
+                    if (ba != null)
+                    {
+                        ba.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        for (int i = 0; i < 80 && listed.IndexOf("Conflicts with:", StringComparison.Ordinal) < 0; i++)
+                        {
+                            PumpV190();
+                            Thread.Sleep(50);
+                            foreach (Window ow in Application.Current.Windows)
+                                if (ow is ConflictDetectorDialog) dlg140 = (ConflictDetectorDialog)ow;
+                            if (dlg140 != null)
+                                listed = string.Join(" | ", FindAllV180<TextBlock>(dlg140).Select(t => t.Text ?? "").Where(t => t.StartsWith("Conflicts with:", StringComparison.Ordinal)).ToArray());
+                        }
+                        opened = dlg140 != null;
+                        focused = listed.StartsWith("Conflicts with: ", StringComparison.Ordinal)
+                            && listed.IndexOf("ModB", StringComparison.Ordinal) >= 0 && listed.IndexOf("ModC", StringComparison.Ordinal) >= 0;
+                    }
+
+                    // Conflict state change (e.g. after a profile switch / toggle) updates the cached card right away.
+                    ra.ConflictCount = 0; ra.ConflictLevel = "none"; ra.ConflictLabel = "None"; ra.ConflictTip = "";
+                    rd.ConflictCount = 3; rd.ConflictLevel = "conflict"; rd.ConflictLabel = "3 conflicts"; rd.ConflictTip = "Conflicts with: ModA, ModB, ModC";
+                    w140.RefreshGalleryForTestV17118();
+                    w140.PumpGalleryForTestV1793(); w140.UpdateLayout();
+                    bool aGone = btnOf(ra) == null;
+                    var bd2 = btnOf(rd);
+                    string ld = bd2 != null ? Convert.ToString(bd2.Content) : "(none)";
+                    bool refreshOk = aGone && ld == "Conflicts (3)";
+
+                    bool ok = renderOk && opened && focused && refreshOk;
+                    check("140. Gallery cards show a clickable Conflicts (N) button with the exact count (hidden at 0 conflicts); clicking it opens the conflict viewer listing the conflicting mods; count changes refresh cached cards",
+                        ok, "A=" + la + " B=" + lb + " Dnone=" + dNone + " countsOk=" + counts
+                        + " | opened=" + opened + " listed=[" + listed + "]"
+                        + " | after change: Ahidden=" + aGone + " D=" + ld);
+                }
+                catch (Exception ex) { check("140. gallery Conflicts (N) button", false, ex.ToString()); }
+                finally
+                {
+                    if (dlg140 != null) try { dlg140.Close(); } catch { }
+                    if (w140 != null) try { w140.Close(); } catch { }
+                    Program.BaseDir = prevBase140;
+                    MainWindow.ToggleSourceHookForTest = prevSrc140;
+                    ModConflictDetector.Cache.Clear();
                 }
             }
 

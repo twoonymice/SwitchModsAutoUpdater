@@ -877,7 +877,10 @@ namespace SwitchAutoUpdater
                 r.IsDisabledState ? "disabled" : "enabled",
                 r.ShowLinkSource ? "link" : "update",
                 r.ShowDisableToggle ? r.DisableToggleText ?? "" : "",
-                SourceUrlV1780(r), r.ModFolder ?? ""
+                SourceUrlV1780(r), r.ModFolder ?? "",
+                // v2.1.13: the Conflicts (N) button follows the conflict state/count, so a profile
+                // switch or enable/disable toggle that changes conflicts rebuilds just this card.
+                r.IsConflictClickable ? "conflict:" + r.ConflictCount + ":" + (r.ConflictTip ?? "") : "noconflict"
             });
         }
         // v1.7.93 (Eric): thumbnails load LAST, viewport-first. Remote
@@ -2122,6 +2125,19 @@ namespace SwitchAutoUpdater
             if (Program.SelfTestRunV1422) return;
             try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); } catch { }
         }
+        // v2.1.13: true when the click started on the gallery card's Conflicts (N) button.
+        static bool IsInsideGalleryConflictButtonV2113(DependencyObject src, DependencyObject card)
+        {
+            while (src != null && src != card)
+            {
+                var b = src as Button;
+                if (b != null && Convert.ToString(b.Tag) == "GalleryConflictV2113") return true;
+                bool visual = src is System.Windows.Media.Visual || src is System.Windows.Media.Media3D.Visual3D;
+                src = visual ? System.Windows.Media.VisualTreeHelper.GetParent(src) : LogicalTreeHelper.GetParent(src);
+            }
+            return false;
+        }
+
         Border BuildGalleryCardV1780(ComponentRow r, int seq, GalleryEntryV17100 entry)
         {
             bool disabled = r.IsDisabledState;
@@ -2204,6 +2220,26 @@ namespace SwitchAutoUpdater
             desc.Tag = "GalleryDescriptionV1780";
             desc.MaxHeight = compact ? 34 : 52; desc.TextTrimming = TextTrimming.CharacterEllipsis;
             text.Children.Add(desc);
+            // v2.1.13: clickable Conflicts (N) button, same rule, colors, tooltip and viewer as the
+            // Details view Conflicts column (shown only when the mod has active conflicts).
+            if (rr.IsConflictClickable)
+            {
+                int conflictN = rr.ConflictCount;
+                var confBtn = MenuBtnV1784("Conflicts (" + conflictN + ")",
+                    delegate { OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)); }, "conflict");
+                confBtn.Tag = "GalleryConflictV2113";
+                confBtn.ToolTip = string.IsNullOrEmpty(rr.ConflictTip) ? "Click to inspect conflicts" : rr.ConflictTip;
+                confBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                confBtn.Margin = new Thickness(0, compact ? 1 : 2, 0, 0);
+                confBtn.Padding = compact ? new Thickness(6, 0, 6, 0) : new Thickness(7, 1, 7, 1);
+                confBtn.FontSize = compact ? 10 : 11;
+                confBtn.FontWeight = FontWeights.SemiBold;
+                confBtn.Focusable = false;
+                confBtn.Cursor = Cursors.Hand;
+                // Keep the card height fixed: give the button its line by trimming the description.
+                desc.MaxHeight = Math.Max(compact ? 16 : 17, desc.MaxHeight - (compact ? 18 : 22));
+                text.Children.Add(confBtn);
+            }
             info.Children.Add(text);
             dock.Children.Add(info);
             // v1.7.84: menu button pinned to the top-right of the gallery panel
@@ -2240,7 +2276,7 @@ namespace SwitchAutoUpdater
             // (buttons/thumbnail keep their own actions).
             card.PreviewMouseLeftButtonDown += (s, e) =>
             {
-                if (e.ClickCount == 1) SelectGalleryCardV17127(card);   // v1.7.127 stays highlighted
+                if (e.ClickCount == 1 && !IsInsideGalleryConflictButtonV2113(e.OriginalSource as DependencyObject, card)) SelectGalleryCardV17127(card);   // v1.7.127 stays highlighted; v2.1.13 Conflicts (N) click only opens the conflict viewer
                 if (e.ClickCount != 2) return;
                 var src = e.OriginalSource as DependencyObject;
                 while (src != null && src != card)
