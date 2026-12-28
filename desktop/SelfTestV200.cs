@@ -4450,6 +4450,7 @@ namespace SwitchAutoUpdater
                     };
 
                     var conflictFocus144 = new List<string>();
+                    var detailsOpened144 = new List<string>();
                     sd144 = w144.BuildStageManagerDialogV160();
                     sd144.Show();
                     PumpV190();
@@ -4458,6 +4459,7 @@ namespace SwitchAutoUpdater
                     PumpV190();
                     var sr = w144.StageRevampForTestV216;
                     if (sr.Bridge != null) sr.Bridge.OpenConflicts = delegate(string f) { conflictFocus144.Add(f ?? ""); };   // record focus without opening the detector
+                    if (sr.Bridge != null) sr.Bridge.OpenDetails = delegate(ComponentRow rr144, Window ow144) { detailsOpened144.Add(rr144 != null ? rr144.ModFolder ?? "" : ""); };
                     sr.SetView(true, false);
                     PumpV190();
                     var alphaCard = cardOf(sr, "Stage Alpha");
@@ -4481,7 +4483,7 @@ namespace SwitchAutoUpdater
                     foreach (Window ow in Application.Current != null ? Application.Current.Windows.OfType<Window>().ToList() : new List<Window>()) if (ow is ConflictDetectorDialog) try { ow.Close(); } catch { }
                     if (aDet != null) aDet.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     PumpV190();
-                    bool stageDetClick = sr.DetailsOpensForTestV2115 == 1 && sr.LastDetailsModForTestV2115 == "Stage Alpha";
+                    bool stageDetClick = sr.DetailsOpensForTestV2115 == 1 && sr.LastDetailsModForTestV2115 == "Stage Alpha" && detailsOpened144.Count == 1;
                     if (SmashModDetailsDialogV170.LastOpenedForTest != null) try { SmashModDetailsDialogV170.LastOpenedForTest.Close(); } catch { }
 
                     // Details view rows
