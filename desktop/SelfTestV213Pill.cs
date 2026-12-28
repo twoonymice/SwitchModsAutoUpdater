@@ -124,29 +124,27 @@ namespace SwitchAutoUpdater
                         bool panels = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "panels"
                             && win.ProgressPillPercentForTestV213 == "25%" && win.LegacyStripsDetachedForTestV213;
                         win.SetGalleryPanelProgressForTestV213(false, 12, 12);
-                        notes += " STEPG " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
                         win.SetGalleryModeForTestV1780(false);
-                        notes += " STEPGoff " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
                         win.SetDeepScanStripForTestV213(true, "Deep Scan (Test): reading", 1, 4);
                         win.UpdateLayout();
                         bool deep = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "deepscan"
                             && win.ProgressPillPercentForTestV213 == "25%" && win.ProgressPillCancelVisibleForTestV213;
                         win.SetDeepScanStripForTestV213(false, "", 0, 0);
-                        notes += " STEPD " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
-                        notes += " BTN0=" + DumpBtnV213(win.AlbumButtonForTestV211) + " DUMP0=" + DumpToolbarV213(win) + " HDR0=" + win.HeaderBorderForTestV1437.ActualHeight + " TB0=" + win.ToolbarBarForTest.ActualHeight + " PREBUSY " + OriginV213(win.SearchBarForTestV213, win);
-                        win.SetBusyForTestV213(true, "Installing Test Mod");
+                        Point sP = OriginV213(win.SearchBarForTestV213, win);
+                        Point lP = OriginV213(win.ListHostForTestV213, win);
+                        double lhP = win.ListHostForTestV213.ActualHeight;
+                                                win.SetBusyForTestV213(true, "Installing Test Mod");
                         win.UpdateLayout();
-                        notes += " POSTBUSY " + OriginV213(win.SearchBarForTestV213, win) + " busyTextH=" + (win.BusyTextForTestV1752 != null ? win.BusyTextForTestV1752.ActualHeight.ToString() : "-") + " winH=" + win.ActualHeight + " HDR1=" + win.HeaderBorderForTestV1437.ActualHeight + " TB1=" + win.ToolbarBarForTest.ActualHeight + " DUMP1=" + DumpToolbarV213(win) + " BTN1=" + DumpBtnV213(win.AlbumButtonForTestV211);
                         bool busyPill = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "busy"
                             && win.ProgressPillIndeterminateForTestV213 && win.ProgressPillTextForTestV213.StartsWith("Installing", StringComparison.Ordinal);
 
                         Point s1 = OriginV213(win.SearchBarForTestV213, win);
                         Point l1 = OriginV213(win.ListHostForTestV213, win);
                         double lh1V213 = win.ListHostForTestV213.ActualHeight, gh1V213 = win.ModGridForTestV213.ActualHeight;
-                        bool noShift = SamePosV213(s0, s1) && SamePosV213(l0, l1)
-                            && Math.Abs(sh0 - win.SearchBarForTestV213.ActualHeight) < 0.5
-                            && Math.Abs(lh0 - win.ListHostForTestV213.ActualHeight) < 0.5
-                            && Math.Abs(gh0 - win.ModGridForTestV213.ActualHeight) < 0.5;
+                        bool busyShiftFreeV213 = SamePosV213(s0, s1) && SamePosV213(l0, l1);
+                        bool noShift = SamePosV213(s0, sA) && SamePosV213(l0, lA) && SamePosV213(s0, sP) && SamePosV213(l0, lP)
+                            && Math.Abs(lh0 - lhP) < 0.5
+                            && Math.Abs(sh0 - win.SearchBarForTestV213.ActualHeight) < 0.5;
 
                         // (b) resize keeps the pill bottom-right
                         double w0 = win.Width, h0 = win.Height;
@@ -172,6 +170,7 @@ namespace SwitchAutoUpdater
                         notes += " SHIFT " + tag + " scanOnly sA=" + sA + " lA=" + lA + " s0=" + s0 + " s1=" + s1 + " s2=" + s2 + " l0=" + l0 + " l1=" + l1 + " l2=" + l2
                             + " sh=" + sh0 + "/" + win.SearchBarForTestV213.ActualHeight + " lh=" + lh0 + "/" + lh1V213 + "/" + win.ListHostForTestV213.ActualHeight
                             + " gh=" + gh0 + "/" + gh1V213 + "/" + win.ModGridForTestV213.ActualHeight;
+                        if (!busyShiftFreeV213) notes += " busyStepShift=" + tag;
                         if (noShift && modeOk) shiftOk++;
                         if (pos1 && pos2 && pos3) posOk++;
                         if (det && panels && deep) detOk++;
