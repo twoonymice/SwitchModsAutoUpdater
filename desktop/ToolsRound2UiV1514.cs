@@ -65,13 +65,20 @@ namespace SwitchAutoUpdater
             Action stopPlay = () => mp.StopAndClose();
             win.Closed += (s, e) => mp.Dispose();
             object[] preTracksV162 = null;
+            bool fillingSeriesV190 = false;
             Action refresh = () =>
             {
                 list.Items.Clear();
                 if (root.Length == 0) return;
                 var preM = preTracksV162; preTracksV162 = null;
                 tracks = preM != null ? (List<BgmTrackV1514>)preM[0] : MusicManagerV1514.ScanAllV190(root);
-                if (series.Items.Count == 0) { series.Items.Add("All series"); foreach (var sname in tracks.Select(t => t.Series).Distinct().OrderBy(x => x)) series.Items.Add(sname); series.SelectedIndex = 0; }
+                if (series.Items.Count == 0)
+                {
+                    // v1.9.0: filling the series box must not re-enter refresh and list every track twice.
+                    fillingSeriesV190 = true;
+                    try { series.Items.Add("All series"); foreach (var sname in tracks.Select(t => t.Series).Distinct().OrderBy(x => x)) series.Items.Add(sname); series.SelectedIndex = 0; }
+                    finally { fillingSeriesV190 = false; }
+                }
                 string f = (filter.Text ?? "").Trim();
                 string ser = series.SelectedIndex > 0 ? Convert.ToString(series.SelectedItem) : "";
                 foreach (var t in tracks)
@@ -106,8 +113,8 @@ namespace SwitchAutoUpdater
             };
             Func<BgmTrackV1514> sel = () => { var li = list.SelectedItem as ListBoxItem; return li != null ? li.Tag as BgmTrackV1514 : null; };
             ComboBox arcMusicComboV166;
-            top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => { preTracksV162 = null; series.Items.Clear(); refresh(); }, out arcMusicComboV166));
-            filter.TextChanged += (s, e) => refresh(); series.SelectionChanged += (s, e) => refresh(); onlyConf.Click += (s, e) => refresh();
+            top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => { preTracksV162 = null; fillingSeriesV190 = true; try { series.Items.Clear(); } finally { fillingSeriesV190 = false; } refresh(); }, out arcMusicComboV166));
+            filter.TextChanged += (s, e) => refresh(); series.SelectionChanged += (s, e) => { if (!fillingSeriesV190) refresh(); }; onlyConf.Click += (s, e) => refresh();
             MusicRefreshForTestV190 = refresh;
             btns.Children.Add(ToolBtnV1514("Refresh", refresh));
             btns.Children.Add(ToolBtnV1514("Swap Slot…", () =>

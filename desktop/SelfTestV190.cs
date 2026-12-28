@@ -2978,6 +2978,8 @@ namespace SwitchAutoUpdater
                     bool inputFirst119 = false;
                     Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => inputFirst119 = ran119 == 0));
                     pump119();
+                    // v1.9.0: later slices are queued behind the pump's own stop callback, so keep pumping until drained.
+                    for (int i = 0; i < 20 && q119.Pending > 0; i++) pump119();
                     bool batch119 = ran119 == 30 && q119.SlicesRun == 3 && inputFirst119
                         && UiBatchQueueV189.Priority == DispatcherPriority.Background
                         && MainWindow.GalleryChunkPriorityV189 == DispatcherPriority.Background;
