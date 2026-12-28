@@ -54,12 +54,12 @@ namespace SwitchAutoUpdater
 
         public string Component { get { return component; } set { Set(ref component, value, "Component", "Section"); } }
         // v1.4.24: the Installed column never shows "Disabled" (Status/Toggle already show the disabled state); show "Installed" instead.
-        public string Installed { get { return installed; } set { Set(ref installed, value != null && value.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Installed" : value, "Installed", "ShowDetailsButtonV170"); } }
+        public string Installed { get { return installed; } set { Set(ref installed, value != null && value.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Installed" : value, "Installed", "ShowDetailsButtonV170", "ActionButtonTextV1810", "RowActionStateV1810"); } }
         public string Latest { get { return latest; } set { Set(ref latest, value, "Latest"); } }
         public string Status { get { return status; } set { Set(ref status, value, "Status"); } }
-        public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind"); } }   // ok | update | error | unknown | none | checking
+        public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind", "ActionButtonTextV1810", "RowActionStateV1810"); } }   // ok | update | error | unknown | none | checking
         public string UpdateType { get { return updateType; } set { Set(ref updateType, value, "UpdateType", "Section"); } }
-        public string OnSwitch { get { return onSwitch; } set { Set(ref onSwitch, value, "OnSwitch"); } }
+        public string OnSwitch { get { return onSwitch; } set { Set(ref onSwitch, value, "OnSwitch", "ActionButtonTextV1810", "RowActionStateV1810"); } }
         // v1.4.15: Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods)
         public string SafetyLevel { get { return safetyLevel; } set { Set(ref safetyLevel, value, "SafetyLevel", "SafetyBrush"); } }
         public string SafetyLabel { get { return safetyLabel; } set { Set(ref safetyLabel, value, "SafetyLabel"); } }
@@ -79,7 +79,7 @@ namespace SwitchAutoUpdater
         public string Repo { get { return repo; } set { Set(ref repo, value, "Repo", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }   // v1.4.18
         public string Asset { get { return asset; } set { Set(ref asset, value, "Asset"); } }
         public string TargetPath { get { return targetPath; } set { Set(ref targetPath, value, "TargetPath"); } }
-        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText", "ShowDetailsButtonV170"); } }
+        public bool IsCosmeticMod { get { return isCosmeticMod; } set { Set(ref isCosmeticMod, value, "IsCosmeticMod", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText", "ActionButtonTextV1810", "RowActionStateV1810", "ShowDetailsButtonV170"); } }
         // v1.7.0: show the Details button to the right of the Installed status line for installed Smash mods.
         public bool ShowDetailsButtonV170
         {
@@ -103,7 +103,7 @@ namespace SwitchAutoUpdater
             Raise("IsDisabled"); Raise("ShowDisableToggle"); Raise("IsDisabledState"); Raise("DisableToggleText"); Raise("Status"); Raise("StatusKind");
         }
         // v1.4.18: GameBanana id/url changes also repaint the Component column open-in-browser icon immediately.
-        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }
+        public string GameBananaId { get { return gameBananaId; } set { Set(ref gameBananaId, value, "GameBananaId", "HasLikelyCandidates", "IsUnlinkedCosmetic", "MatchButtonText", "ShowLinkSource", "ActionButtonText", "ActionButtonTextV1810", "RowActionStateV1810", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }
         public string GameBananaUrl { get { return gameBananaUrl; } set { Set(ref gameBananaUrl, value, "GameBananaUrl", "BrowserUrl", "ShowBrowserLink", "BrowserLinkTip"); } }
         public string ModSubType { get { return modSubType; } set { Set(ref modSubType, value, "ModSubType"); } }
         public List<GbSearchCandidate> LikelyCandidates { get { return likelyCandidates; } set { likelyCandidates = value; Raise("LikelyCandidates"); Raise("HasLikelyCandidates"); Raise("MatchButtonText"); } }   // v1.3.5: ranked GameBanana candidates for unlinked cosmetic mods
@@ -118,7 +118,7 @@ namespace SwitchAutoUpdater
         public string CompanionPaths { get { return companionPaths; } set { companionPaths = value; } }   // v1.3.5: ";"-separated SD paths of companion/data files bundled into this row
         public string Section { get { return SectionMap.SectionOf(Category, Component, UpdateType); } }
         string actionLabel = "Update";
-        public string ActionLabel { get { return actionLabel; } set { Set(ref actionLabel, value, "ActionLabel", "ShowLinkSource", "ActionButtonText"); } }   // v1.4.8: "Update" or "Link Source…"
+        public string ActionLabel { get { return actionLabel; } set { Set(ref actionLabel, value, "ActionLabel", "ShowLinkSource", "ActionButtonText", "ActionButtonTextV1810", "RowActionStateV1810"); } }   // v1.4.8: "Update" or "Link Source…"
         // v1.4.11: universal orange "Link Source" button in the Action (Update) column for every unlinked row.
         public bool ShowLinkSource
         {
@@ -129,6 +129,20 @@ namespace SwitchAutoUpdater
             }
         }
         public string ActionButtonText { get { return ShowLinkSource ? "Link Source" : "Update"; } }
+        // v1.8.10 NSM-25: coherent slot label/state shared by Details and Gallery.
+        public string ActionButtonTextV1810 { get { return RowActionV1810.LabelOf(this); } }
+        public string RowActionStateV1810
+        {
+            get
+            {
+                RowActionStateV1810 st = RowActionV1810.StateOf(this);
+                if (st == global::SwitchAutoUpdater.RowActionStateV1810.LinkSource) return "link";
+                if (st == global::SwitchAutoUpdater.RowActionStateV1810.Install) return "install";
+                if (st == global::SwitchAutoUpdater.RowActionStateV1810.UpdateAvailable) return "update";
+                if (st == global::SwitchAutoUpdater.RowActionStateV1810.UpToDate) return "uptodate";
+                return "unconfirmed";
+            }
+        }
         public bool SourceLinked = true, SourceOverridden = false;   // v1.4.8
 
         // v1.4.14: open-in-browser icon right of the mod name (only when the row has a known source URL).
@@ -2551,7 +2565,7 @@ namespace SwitchAutoUpdater
             var tpl = new DataTemplate();
             var fef = new FrameworkElementFactory(typeof(Button));
             if (isDanger) fef.SetValue(Button.ContentProperty, label);
-            else fef.SetBinding(Button.ContentProperty, new Binding("ActionButtonText"));   // v1.4.11: "Update" or "Link Source"
+            else fef.SetBinding(Button.ContentProperty, new Binding("ActionButtonTextV1810"));   // v1.8.10 NSM-25: "Update", "Install" or "Link Source"
             if (!isDanger)
             {
                 fef.AddHandler(UIElement.MouseEnterEvent, new System.Windows.Input.MouseEventHandler((s, e) =>
@@ -2608,6 +2622,16 @@ namespace SwitchAutoUpdater
                 updTrig.Setters.Add(new Setter(Button.BorderBrushProperty, Accent));
                 updTrig.Setters.Add(new Setter(Button.ForegroundProperty, Brushes.White));
                 btnStyle.Triggers.Add(updTrig);
+                var instTrigV1810 = new DataTrigger { Binding = new Binding("RowActionStateV1810"), Value = "install" };   // v1.8.10 NSM-25: not installed stays bright active
+                instTrigV1810.Setters.Add(new Setter(Button.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0x2B, 0x5D, 0xB8))));
+                instTrigV1810.Setters.Add(new Setter(Button.BorderBrushProperty, Accent));
+                instTrigV1810.Setters.Add(new Setter(Button.ForegroundProperty, Brushes.White));
+                btnStyle.Triggers.Add(instTrigV1810);
+                var okTrigV1810 = new DataTrigger { Binding = new Binding("RowActionStateV1810"), Value = "uptodate" };   // v1.8.10 NSM-25: confirmed up to date = grayed, still clickable
+                okTrigV1810.Setters.Add(new Setter(Button.BackgroundProperty, new SolidColorBrush(UiThemeV1423.DisabledBgColor)));
+                okTrigV1810.Setters.Add(new Setter(Button.BorderBrushProperty, new SolidColorBrush(UiThemeV1423.DisabledBorderColor)));
+                okTrigV1810.Setters.Add(new Setter(Button.ForegroundProperty, new SolidColorBrush(UiThemeV1423.DisabledFgColor)));
+                btnStyle.Triggers.Add(okTrigV1810);
                 var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
                 hover.Setters.Add(new Setter(Button.BackgroundProperty, Accent));
                 hover.Setters.Add(new Setter(Button.ForegroundProperty, Brushes.White));
@@ -2637,6 +2661,7 @@ namespace SwitchAutoUpdater
                 {
                     var rr = ((FrameworkElement)s).DataContext as ComponentRow;
                     if (rr != null && rr.ShowLinkSource) OpenLinkSourceFor(rr);   // v1.4.8; v1.4.14: route cosmetic mods to GameBanana matching
+                    else if (RowActionV1810.OpensUpToDatePrompt(rr)) ShowAlreadyUpToDateV1810(rr, null);   // v1.8.10 NSM-25
                     else OnRowUpdateClick(rr);
                 }));
 
@@ -3858,6 +3883,32 @@ namespace SwitchAutoUpdater
             Action afterDone = () => ReloadLinkedGameBananaRow(r);   // v1.3.10: reload only this row, no full page scan
             var dlg = new GameBananaCandidatesDialog(this, r, l => AppendLog(l), afterDone);
             ShowModelessV1736(dlg);
+        }
+
+        // v1.8.10 NSM-25: grayed-out Update on a confirmed up-to-date row opens the "Already up to date" prompt.
+        // hookForTest receives the dialog and returns the choice, so self-tests never open a modal window.
+        public static Func<AlreadyUpToDateDialogV1810, string> UpToDatePromptHookForTestV1810 = null;
+        internal void ShowAlreadyUpToDateV1810(ComponentRow r, Window ownerWin)
+        {
+            if (r == null) return;
+            bool folder = false;
+            try { string d = ResolveLocalModDirForDetailsV170(r); folder = !string.IsNullOrEmpty(d) && Directory.Exists(d); } catch { folder = false; }
+            bool revert = RowActionV1810.HasRevertTarget(r);
+            bool change = RowActionV1810.OffersChangeSource(r);
+            var dlg = new AlreadyUpToDateDialogV1810(ownerWin ?? this, r, folder, revert, change);
+            string choice;
+            if (UpToDatePromptHookForTestV1810 != null) choice = UpToDatePromptHookForTestV1810(dlg);
+            else if (Program.SelfTestRunV1422) choice = "ok";
+            else { dlg.ShowDialog(); choice = dlg.Choice; }
+            AppendLog(r.Component + ": already up to date (" + RowActionV1810.CurrentVersionText(r) + "); prompt choice: " + (choice ?? "ok") + ".");
+            if (choice == "push") OnRowUpdateClick(r);   // same Push Updates to Switch flow, compatibility warnings intact
+            else if (choice == "folder") OpenGalleryModFolderV17120(r);
+            else if (choice == "revert")
+            {
+                var rd = new RevertDialogV1727(ownerWin ?? this, r, OpenSwitchFunc(), l => AppendLog(l), () => RefreshRowAfterLocalChange(r));
+                ShowDetailsWindowV1777(ownerWin ?? this, rd);
+            }
+            else if (choice == "source") OpenLinkSourceFor(r);
         }
 
         void OnRowUpdateClick(ComponentRow r)

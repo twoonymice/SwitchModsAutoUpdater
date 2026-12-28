@@ -3205,7 +3205,7 @@ namespace SwitchAutoUpdater
                     {
                         var lb = ModThumbnailsV161.LoadNoLock(logoRes);
                         logoDims = lb == null ? "unloadable" : lb.PixelWidth + "x" + lb.PixelHeight;
-                        logoOk = logoOk && lb != null && lb.PixelHeight == 256 && lb.PixelWidth < 256;
+                        logoOk = logoOk && lb != null && lb.PixelWidth == 144 && lb.PixelHeight == 176;   // cached PNG keeps native size when <= 256
                     }
 
                     // CSS / menu background under prebuilt; packaging root.
@@ -3299,6 +3299,56 @@ namespace SwitchAutoUpdater
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache121; }
             }
             catch (Exception ex) { check("121. layout.arc / font specimen thumbnails", false, ex.ToString()); }
+
+            // ---- 122. v1.8.10 NSM-25: coherent Update / Install / Link Source button + "Already up to date" prompt ----
+            try
+            {
+                var upRow = new ComponentRow { Component = "Atmosphère", Installed = "1.9.5", Latest = "1.9.5", Status = "Up to date", StatusKind = "ok", OnSwitch = "yes" };
+                var updRow = new ComponentRow { Component = "Hekate", Installed = "6.3.1", Latest = "6.4.0", Status = "Update available", StatusKind = "update", OnSwitch = "yes" };
+                var missRow = new ComponentRow { Component = "sys-patch", Installed = "Not installed", Latest = "1.5.6", Status = "Update available", StatusKind = "update", OnSwitch = "no" };
+                var errRow = new ComponentRow { Component = "nx-ovlloader", Installed = "Installed", Latest = "ERROR", Status = "GitHub error", StatusKind = "error", OnSwitch = "yes" };
+                var detRow = new ComponentRow { Component = "Ultrahand", Installed = "Installed", Latest = "—", Status = "Detected", StatusKind = "none", OnSwitch = "yes" };
+                var unlinked = new ComponentRow { Component = "Forest Trees Arena", IsCosmeticMod = true, GameBananaId = "", Installed = "Installed", StatusKind = "ok", OnSwitch = "yes" };
+                var linkedCos = new ComponentRow { Component = "Vaporwave CSS", IsCosmeticMod = true, GameBananaId = "12345", Installed = "Installed", StatusKind = "ok", OnSwitch = "yes" };
+
+                bool states = RowActionV1810.StateOf(upRow) == RowActionStateV1810.UpToDate && RowActionV1810.LabelOf(upRow) == "Update" && RowActionV1810.KindOf(upRow) == "uptodate"
+                    && RowActionV1810.StateOf(updRow) == RowActionStateV1810.UpdateAvailable && RowActionV1810.KindOf(updRow) == "update" && RowActionV1810.LabelOf(updRow) == "Update"
+                    && RowActionV1810.StateOf(missRow) == RowActionStateV1810.Install && RowActionV1810.LabelOf(missRow) == "Install" && RowActionV1810.KindOf(missRow) == "update"
+                    && !RowActionV1810.OpensUpToDatePrompt(missRow) && !RowActionV1810.OpensUpToDatePrompt(updRow);
+                bool noFalseClaim = RowActionV1810.StateOf(errRow) == RowActionStateV1810.Unconfirmed && !RowActionV1810.OpensUpToDatePrompt(errRow)
+                    && RowActionV1810.StateOf(detRow) == RowActionStateV1810.Unconfirmed && !RowActionV1810.OpensUpToDatePrompt(detRow);
+                bool link = RowActionV1810.StateOf(unlinked) == RowActionStateV1810.LinkSource && RowActionV1810.LabelOf(unlinked) == "Link Source" && RowActionV1810.KindOf(unlinked) == "link"
+                    && RowActionV1810.LabelOf(linkedCos) == "Update" && RowActionV1810.StateOf(linkedCos) == RowActionStateV1810.UpToDate;
+                bool detailsSame = upRow.ActionButtonTextV1810 == "Update" && upRow.RowActionStateV1810 == "uptodate" && missRow.ActionButtonTextV1810 == "Install"
+                    && unlinked.ActionButtonTextV1810 == "Link Source" && updRow.RowActionStateV1810 == "update";
+                bool changeSrc = RowActionV1810.OffersChangeSource(linkedCos) && !RowActionV1810.OffersChangeSource(upRow);
+
+                var dAll = new AlreadyUpToDateDialogV1810(null, linkedCos, true, true, true);
+                var dMin = new AlreadyUpToDateDialogV1810(null, upRow, false, false, RowActionV1810.OffersChangeSource(upRow));
+                bool prompt = dAll.MessageText.Contains("Vaporwave CSS is already up to date.") && dAll.MessageText.Contains("Current version: Installed")
+                    && string.Join("|", dAll.ButtonLabels.ToArray()) == "OK|Reinstall / Push Anyway|Open File Location|Revert|Change Source"
+                    && string.Join("|", dMin.ButtonLabels.ToArray()) == "OK|Reinstall / Push Anyway"
+                    && dMin.MessageText.Contains("Atmosphère is already up to date.") && dMin.MessageText.Contains("Current version: 1.9.5");
+
+                bool hookOk = false;
+                var win122 = new MainWindow(true);
+                var prevHook = MainWindow.UpToDatePromptHookForTestV1810;
+                try
+                {
+                    int shown = 0;
+                    MainWindow.UpToDatePromptHookForTestV1810 = delegate (AlreadyUpToDateDialogV1810 d) { shown++; return "ok"; };
+                    win122.ShowAlreadyUpToDateV1810(upRow, null);
+                    hookOk = shown == 1;
+                }
+                finally { MainWindow.UpToDatePromptHookForTestV1810 = prevHook; try { win122.Close(); } catch { } }
+
+                bool ok122 = states && noFalseClaim && link && detailsSame && changeSrc && prompt && hookOk;
+                check("122. NSM-25 coherent Update / Install / Link Source button and Already up to date prompt", ok122,
+                    "states=" + states + " noFalseUpToDate=" + noFalseClaim + " linkSource=" + link + " detailsBinding=" + detailsSame
+                    + " changeSourceCosmeticOnly=" + changeSrc + " prompt=" + prompt + " promptHook=" + hookOk
+                    + " all=[" + string.Join("|", dAll.ButtonLabels.ToArray()) + "] essential=[" + string.Join("|", dMin.ButtonLabels.ToArray()) + "]");
+            }
+            catch (Exception ex) { check("122. NSM-25 coherent button", false, ex.ToString()); }
 
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }

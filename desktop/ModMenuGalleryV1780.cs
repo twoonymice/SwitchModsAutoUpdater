@@ -114,6 +114,7 @@ namespace SwitchAutoUpdater
                 case "revert": bg = "#4A2A0E"; border = "#E07B1F"; fg = "#FFB25E"; break;          // Revert (orange)
                 case "uninstall": bg = "#361E22"; border = "#6E333B"; fg = "#FF9494"; break;       // Uninstall (red)
                 case "details": bg = "#1B2A4A"; border = "#3B5BDB"; fg = "#CFE0FF"; break;         // Details (blue)
+                case "uptodate": bg = "#23262E"; border = "#343A46"; fg = "#8A91A0"; break;      // v1.8.10 NSM-25: up to date (grayed, clickable)
                 case "conflict": bg = "#3A2A14"; border = "#92400E"; fg = "#FBBF24"; break;        // Inspect Conflicts (amber)
                 default: bg = "#272D3A"; border = "#3D475C"; fg = "#E6E8EE"; break;                // plain Update / other row actions
             }
@@ -132,10 +133,23 @@ namespace SwitchAutoUpdater
             return r != null && r.IsDisabledState ? "toggle-enable" : "toggle-disable";
         }
 
+        // v1.8.10 NSM-25: the single Update / Install / Link Source button shared by gallery cards and the mod menu.
+        Button RowActionButtonV1810(ComponentRow rr, Window ownerWin, Action after)
+        {
+            RowActionStateV1810 st = RowActionV1810.StateOf(rr);
+            Action act;
+            if (st == RowActionStateV1810.LinkSource) act = () => OpenLinkSourceFor(rr);
+            else if (st == RowActionStateV1810.UpToDate) act = () => { ShowAlreadyUpToDateV1810(rr, ownerWin); if (after != null) after(); };
+            else act = () => { OnRowUpdateClick(rr); if (after != null) after(); };
+            var b = MenuBtnV1784(RowActionV1810.LabelOf(rr), act, RowActionV1810.KindOf(rr));
+            b.Tag = "RowActionV1810:" + RowActionV1810.LabelOf(rr);
+            if (st == RowActionStateV1810.UpToDate) b.ToolTip = "Already up to date — click for reinstall, revert or source options";
+            return b;
+        }
+
         static string UpdateKindV1784(ComponentRow r)
         {
-            if (r != null && r.ShowLinkSource) return "link";
-            return r != null && r.StatusKind == "update" ? "update" : "default";
+            return RowActionV1810.KindOf(r);   // v1.8.10 NSM-25: link / bright update+install / grayed up-to-date / plain
         }
 
         Button MenuBtnV1784(string label, Action act, string kind)
@@ -165,10 +179,7 @@ namespace SwitchAutoUpdater
                 return panel;
             }
             var rr = r;
-            if (rr.ShowLinkSource)
-                panel.Children.Add(MenuBtnV1784("Link Source…", () => OpenLinkSourceFor(rr), "link"));
-            else
-                panel.Children.Add(MenuBtnV1784("Update", () => { OnRowUpdateClick(rr); done(); }, UpdateKindV1784(rr)));
+            panel.Children.Add(RowActionButtonV1810(rr, ownerWin, done));   // v1.8.10 NSM-25: same slot, coherent states
             if (rr.ShowDisableToggle)
                 panel.Children.Add(MenuBtnV1784(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); done(); }, ToggleKindV1784(rr)));
             panel.Children.Add(MenuBtnV1784("Revert", () =>
@@ -2130,10 +2141,7 @@ namespace SwitchAutoUpdater
             // Buttons stay fully opaque/clickable even when the mod is disabled.
             var btns = new WrapPanel { Tag = "GalleryCardActionsV1780", Margin = new Thickness(0, compact ? 4 : 6, 0, 0) };
             var rr = r;
-            if (rr.ShowLinkSource)
-                btns.Children.Add(MenuBtnV1784("Link Source…", () => OpenLinkSourceFor(rr), "link"));
-            else
-                btns.Children.Add(MenuBtnV1784("Update", () => { OnRowUpdateClick(rr); RefreshGalleryV1780(); }, UpdateKindV1784(rr)));
+            btns.Children.Add(RowActionButtonV1810(rr, this, () => RefreshGalleryV1780()));   // v1.8.10 NSM-25
             if (rr.ShowDisableToggle)
                 btns.Children.Add(MenuBtnV1784(rr.DisableToggleText, () => { OnRowDisableToggleClick(rr); RefreshGalleryV1780(); }, ToggleKindV1784(rr)));
             btns.Children.Add(MenuBtnV1784("Revert", () =>
