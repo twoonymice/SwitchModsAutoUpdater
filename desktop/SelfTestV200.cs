@@ -4003,6 +4003,7 @@ namespace SwitchAutoUpdater
 
             RunProgressPillTestsV213(check);   // v2.1.3
             RunUtilitiesLayoutTestsV214(check);   // v2.1.4
+            RunPageSwitchStyleTestsV214(check);   // v2.1.4
             RunScreenshotCaptureV214(check, outDir);   // v2.1.4 CI screenshots (workflow artifact only)
 
             RunEmulatorTestsV200(check);

@@ -1647,6 +1647,7 @@ namespace SwitchAutoUpdater
             // v1.4.7: the label used to be filled in only by SwitchPage(), so on the startup Switch Mods page the button
             // stayed an empty ~24px blue box. Always give it its icon + full "Switch to …" label, and never let it shrink.
             pageSwitchBtn.Content = MakePageSwitchContent(activePage == AppPage.Smash);
+            ApplyPageSwitchStyleV214(activePage == AppPage.Smash);   // v2.1.4 (Eric): white "Switch to Smash Mods" button
             pageSwitchBtn.HorizontalAlignment = HorizontalAlignment.Left;
             pageSwitchBtn.VerticalAlignment = VerticalAlignment.Center;
             titleRow.Children.Add(pageSwitchBtn);
@@ -3736,7 +3737,7 @@ namespace SwitchAutoUpdater
             if (pageSwitchBtn != null)
             {
                 pageSwitchBtn.Content = MakePageSwitchContent(isSmash);   // v1.3.9: vector icon + label
-                pageSwitchBtn.Background = isSmash ? Panel2 : new SolidColorBrush(Color.FromRgb(0x5B, 0x4C, 0xE8));
+                ApplyPageSwitchStyleV214(isSmash);   // v2.1.4 (Eric): white "Switch to Smash Mods" button; reverse button unchanged
             }
             if (checkBtn != null) checkBtn.Content = isSmash ? "Check Smash Updates" : "Check for Updates";
             if (scanBtn != null) scanBtn.Content = isSmash ? "Scan Smash / SD" : "Scan Switch / SD";
