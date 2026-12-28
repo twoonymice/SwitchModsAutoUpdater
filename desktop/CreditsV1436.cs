@@ -92,6 +92,12 @@ namespace SwitchAutoUpdater
         public const string DialogTitleV1436 = "Credits — Switch Mods Auto-Updater";
         public const string DiscordHandleV1436 = "MoonySB";
 
+        // v2.1.5: concise non-affiliation disclaimer shown softly at the bottom of the Credits dialog (Hardware Mode and Emulator Mode).
+        public const string DisclaimerTextV215 =
+            "Switch Mods Auto-Updater is an independent, community-made open-source tool and is not affiliated with, endorsed by, or sponsored by Nintendo, Bandai Namco, Sora Ltd., or any emulator, mod, or homebrew team (including Atmosphère, Hekate, ARCropolis, GameBanana, Nextendo, Ryujinx, Citron, Eden, Yuzu, or Sudachi). All trademarks belong to their respective owners; this project distributes no copyrighted game files, console keys, or Nintendo firmware.";
+        TextBlock disclaimerV215;
+        public TextBlock DisclaimerForTestV215 { get { return disclaimerV215; } }
+
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x12, 0x15, 0x1C));
         static readonly Brush CardBg = new SolidColorBrush(Color.FromArgb(0xB4, 0x1B, 0x21, 0x30));
         static readonly Brush CardBorder = new SolidColorBrush(Color.FromArgb(0x90, 0x3C, 0x47, 0x64));
@@ -188,6 +194,7 @@ namespace SwitchAutoUpdater
             content.Children.Add(BuildSection("Switch CFW, Sysmodules & Overlays", SwitchCreditsV1436));
             content.Children.Add(BuildSection("Super Smash Bros. Ultimate Modding & Ecosystem", SmashCreditsV1436));
             content.Children.Add(BuildSection("RCM Payload Injection & Driver (Start from Unmodded)", RcmCreditsV150));
+            content.Children.Add(BuildDisclaimerV215());   // v2.1.5: non-affiliation disclaimer at the bottom of the Credits dialog
 
             ScrollForTest = new ScrollViewer
             {
@@ -201,6 +208,31 @@ namespace SwitchAutoUpdater
 
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
             Loaded += (s, e) => { try { closeBtn.Focus(); } catch { } };
+        }
+
+        // v2.1.5: small, muted disclaimer text under the credit cards; no card or border so the dialog stays uncluttered.
+        FrameworkElement BuildDisclaimerV215()
+        {
+            var box = new Border
+            {
+                Tag = "CreditsDisclaimerV215",
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 0x3C, 0x47, 0x64)),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(4, 8, 8, 2),
+                Margin = new Thickness(0, 2, 6, 4)
+            };
+            disclaimerV215 = new TextBlock
+            {
+                Text = DisclaimerTextV215,
+                Tag = "CreditsDisclaimerTextV215",
+                FontSize = 11,
+                FontStyle = FontStyles.Italic,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x7E, 0x87, 0x9C)),
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 15
+            };
+            box.Child = disclaimerV215;
+            return box;
         }
 
         Border Card()

@@ -83,7 +83,7 @@ namespace SwitchAutoUpdater
                     win = new MainWindow(true);
                     var b = win.AlbumButtonForTestV211;
                     win.SwitchPageForTest(false);
-                    bool switchPage = b != null && b.Visibility == Visibility.Visible && Equals(b.Content, "Switch Album / Replays");
+                    bool switchPage = b != null && b.Visibility == Visibility.Visible && MainWindow.AlbumButtonLabelTextV215(b) == "Switch Album / Replays";
                     win.SwitchPageForTest(true);
                     bool smashPage = b != null && b.Visibility == Visibility.Visible;
                     win.SwitchPageForTest(false);

@@ -24,6 +24,7 @@ namespace SwitchAutoUpdater
             albumBtnV211 = MakeButton(AlbumBrowserV211.ButtonLabel, false, (s, e) => OpenAlbumBrowserV211());
             albumBtnV211.Tag = "SwitchAlbumReplaysV211";
             StyleAlbumButtonCaramelV214(albumBtnV211);   // v2.1.4 (Eric): deep caramel Switch Album / Replays button
+            AddAlbumCameraIconV215(albumBtnV211);   // v2.1.5 (Eric): white vector camera icon right before "Switch Album / Replays"
             albumBtnV211.ToolTip = "Browse your Switch Album screenshots and clips, converted Smash replay videos, and JKSV / Checkpoint Smash save backups. Works over SD Card, USB Bridge, MTP and Wi-Fi FTP, and in Emulator Mode (emulator screenshots, virtual SD album and local emulator Smash saves).";
             SyncAlbumButtonV211();
             return albumBtnV211;
@@ -56,6 +57,49 @@ namespace SwitchAutoUpdater
             b.MouseEnter += delegate { if (b.IsEnabled) b.Background = AlbumCaramelHoverV214; };
             b.MouseLeave += delegate { b.Background = AlbumCaramelBgV214; };
             b.IsEnabledChanged += delegate { b.Background = AlbumCaramelBgV214; };
+        }
+
+        // v2.1.5 (Eric): crisp white WPF vector camera icon (body, top viewfinder bump, lens ring with caramel showing through)
+        // placed right before the "Switch Album / Replays" label. Vector geometry renders identically at every Windows DPI
+        // and never depends on emoji fonts. The same single button instance is used on Switch Mods and Smash Mods in
+        // Hardware Mode and Emulator Mode, so the icon appears everywhere the button does.
+        FrameworkElement albumCameraIconV215;
+        public FrameworkElement AlbumCameraIconForTestV215 { get { return albumCameraIconV215; } }
+
+        static FrameworkElement MakeAlbumCameraIconV215(double size)
+        {
+            var body = Geometry.Parse("M5.2,3 L10.8,3 L12,4.8 L14.2,4.8 Q15.5,4.8 15.5,6.1 L15.5,12.4 Q15.5,13.7 14.2,13.7 L1.8,13.7 Q0.5,13.7 0.5,12.4 L0.5,6.1 Q0.5,4.8 1.8,4.8 L4,4.8 Z");
+            var lens = new EllipseGeometry(new Point(8, 9.2), 3.1, 3.1);
+            Geometry g = new CombinedGeometry(GeometryCombineMode.Exclude, body, lens);
+            g = new CombinedGeometry(GeometryCombineMode.Union, g, new EllipseGeometry(new Point(8, 9.2), 1.55, 1.55));
+            g = new CombinedGeometry(GeometryCombineMode.Union, g, new EllipseGeometry(new Point(13.3, 6.7), 0.65, 0.65));
+            g.Freeze();
+            var path = new System.Windows.Shapes.Path { Data = g, Fill = Brushes.White, Width = 16, Height = 16, Stretch = Stretch.None, SnapsToDevicePixels = true, Tag = "AlbumCameraPathV215" };
+            return new Viewbox { Width = size, Height = size, Child = path, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true, Tag = "AlbumCameraIconV215" };
+        }
+
+        void AddAlbumCameraIconV215(Button b)
+        {
+            if (b == null) return;
+            string label = b.Content as string;
+            if (label == null) label = AlbumBrowserV211.ButtonLabel;
+            albumCameraIconV215 = MakeAlbumCameraIconV215(14);
+            albumCameraIconV215.Margin = new Thickness(0, 0, 6, 0);
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Tag = "AlbumButtonContentV215" };
+            sp.Children.Add(albumCameraIconV215);
+            sp.Children.Add(new TextBlock { Text = label, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Tag = "AlbumButtonLabelV215" });
+            b.Content = sp;
+        }
+
+        // v2.1.5: label text of the album button, whether its content is a plain string or the icon + label panel.
+        public static string AlbumButtonLabelTextV215(Button b)
+        {
+            if (b == null) return "";
+            var s = b.Content as string;
+            if (s != null) return s;
+            var p = b.Content as Panel;
+            if (p != null) foreach (var ch in p.Children) { var tb = ch as TextBlock; if (tb != null) return tb.Text ?? ""; }
+            return Convert.ToString(b.Content);
         }
 
         internal void OpenAlbumBrowserV211()

@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.5
+
+- **Non-affiliation disclaimer:** the **Credits** dialog now ends with a short, softly styled disclaimer stating that Switch Mods Auto-Updater is an independent, community-made open-source tool that is not affiliated with, endorsed by, or sponsored by Nintendo, Bandai Namco, Sora Ltd., or any emulator, mod, or homebrew team, and that it distributes no copyrighted game files, console keys, or Nintendo firmware. It is shown in Hardware Mode and Emulator Mode. The same disclaimer is added at the bottom of this README (see [Disclaimer](#disclaimer)).
+- **Camera icon on Switch Album / Replays:** a crisp white vector camera icon now sits right before the **Switch Album / Replays** label inside the caramel button, on both Switch Mods and Smash Mods in Hardware Mode and Emulator Mode. As vector geometry it renders identically at every Windows DPI and does not depend on emoji fonts.
+- **Cleaner self-test:** the temporary 2.1.4 CI screenshot capture and its upload to the CI screenshots branch were removed, so normal CI runs stay fast and clean.
+
 ## What's new in v2.1.4
 
 - **No layout shift during installs:** disabled buttons no longer grow by 2px. The subtle disabled border is now drawn as an overlay, so disabling or re-enabling Utilities buttons during installs, updates and other busy operations moves the search bar and mod list by 0px on both pages in Hardware Mode and Emulator Mode.
@@ -1701,3 +1707,7 @@ The release package contains no FTP password, IP address or personal state. Your
 - **Pre-Flight Check**: Push Updates, single-item Update, Starter Essentials and the direct SD write show badges for Target Reachable & Writable, SD Free Space (warns under 500 MB), Smash Heartbeat Guard, Compatibility / Firmware and Personal Config Protection. The write is blocked if the target can't be reached or Smash is running.
 - **Switch overlay tip**: after a scan, if `/switch/.overlays/SwitchUpdater.ovl` is missing or out of date, a banner you can dismiss offers **Install Switch Overlay** / **Update Switch Overlay**. Open the overlay with your Ultrahand / Tesla hotkey. If `key_combo` is set in `/config/ultrahand/config.ini` or `/config/tesla/config.ini`, the app shows that combo. Otherwise it explains the defaults: Ultrahand `ZL + ZR + D-Pad Down`, Tesla `L + D-Pad Down + Right Stick click`.
 - **Offline Push** now offers two paths: **Save to a ready-to-copy folder on this PC** (the existing bundle plus `HOW_TO_COPY_TO_SD.txt`), or **Push directly via USB / SD Card Reader**, which writes the selected updates straight onto a Switch SD card in a card reader or one mounted over USB (Hekate → Tools → USB Tools → SD Card). The direct path runs the Pre-Flight Check, makes an automatic backup and leaves personal configs untouched.
+
+## Disclaimer
+
+Switch Mods Auto-Updater is an independent, community-made open-source tool and is not affiliated with, endorsed by, or sponsored by Nintendo, Bandai Namco, Sora Ltd., or any emulator, mod, or homebrew team (including Atmosphère, Hekate, ARCropolis, GameBanana, Nextendo, Ryujinx, Citron, Eden, Yuzu, or Sudachi). All trademarks belong to their respective owners; this project distributes no copyrighted game files, console keys, or Nintendo firmware.
