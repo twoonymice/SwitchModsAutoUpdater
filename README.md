@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.1
+
+- **Switch Album / Replays:** a new **Switch Album / Replays** button on both Hardware Mode pages (Switch Mods and Smash Mods) opens the dark **Switch Album & Replays** browser. It is hidden in Emulator Mode.
+- **Works over every Hardware Mode connection:** Direct SD Card, USB Bridge (Home Menu), MTP (Sphaira / DBI) and Wi-Fi FTP.
+- **Two tabs:** **Switch Album** lists screenshots (.jpg) and 30-second clips (.mp4) from `/Nintendo/Album/`. **Smash Replays** lists converted Smash replay videos from `/Nintendo/Album/Extra/` plus dumped Smash save backups from `/JKSV/Super Smash Bros. Ultimate/` and `/switch/Checkpoint/saves/`, with a user-profile filter. Dumped saves from the active Switch user are highlighted.
+- **Explorer-style browsing:** click a column header (Name, Date Taken, Type, Size, Location/Source) to sort, newest first by default. Filter with Pictures Only / Videos Only, a search box, and a date filter (All Dates, Today, Last 7 Days, Last 30 Days, This Year). A Preview & Details pane shows .jpg previews and file details, and the status bar shows item counts, the selection size and the active connection.
+- **Open, save and copy:** double-click or **Open / View** opens an item (directly from the SD card, or downloaded to a temporary folder over USB Bridge, MTP or Wi-Fi FTP). **Save to PC…** saves the selected items to a folder you choose, with progress. **Open in Explorer** opens the SD card's `\Nintendo\Album\` folder, or the last download folder for remote connections. Right-click for Open, Save Selected to PC…, Copy Switch Path and Open in Windows Explorer.
+
 ## What's new in v2.1.0
 
 - **USB Bridge from the Home Menu:** the app can now connect to your Switch over USB while it sits on the Home Menu, using the **SwitchUpdater USB Bridge** sysmodule that comes with SwitchUpdater.ovl 1.6.0. Scanning, installing, updating, toggling and reverting mods all work over this connection. The header shows **Switch connected (USB Bridge)**.

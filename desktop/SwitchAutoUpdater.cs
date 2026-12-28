@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.0";
+        public const string AppVersion = "2.1.1";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1909,6 +1909,7 @@ namespace SwitchAutoUpdater
             openSdCardBtn.ToolTip = OpenSdCard.ButtonToolTip;
             openSdCardBtn.IsEnabled = false; openSdCardBtn.Opacity = 0.45;   // v1.7.52: grayed until a Switch/SD is detected
             bar.Children.Add(openSdCardBtn);
+            bar.Children.Add(BuildAlbumButtonV211());   // v2.1.1: Switch Album / Replays (both Hardware Mode pages)
             bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
             pushLocalPluginBtn = MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin());
             pushLocalPluginBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
@@ -3761,6 +3762,7 @@ namespace SwitchAutoUpdater
             }
             UpdateProfileIndicatorV190();   // v1.9.0
             ApplyEmulatorUiV200();   // v2.0.0
+            SyncAlbumButtonV211();   // v2.1.1: hidden in Emulator Mode
             if (skipScanV165) { AfterPageSwitchV165(target, true); return; }   // v1.6.5
             AfterPageSwitchV165(target, false);   // v1.6.5
             if (!hasScanned && autoScanIfNeeded && !busy)
