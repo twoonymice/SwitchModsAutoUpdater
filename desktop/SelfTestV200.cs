@@ -4158,6 +4158,7 @@ namespace SwitchAutoUpdater
 
                     // Click ModA's Conflicts (2): opens the same Conflict Detector the Details column opens, listing ModB and ModC.
                     string listed = "";
+                    string lastTexts140 = "";
                     bool opened = false, focused = false;
                     if (ba != null)
                     {
@@ -4169,7 +4170,12 @@ namespace SwitchAutoUpdater
                             foreach (Window ow in w140.OwnedWindows)   // self-tests run without an Application, so use owned windows
                                 if (ow is ConflictDetectorDialog) dlg140 = (ConflictDetectorDialog)ow;
                             if (dlg140 != null)
-                                listed = string.Join(" | ", FindAllV180<TextBlock>(dlg140).Select(t => t.Text ?? "").Where(t => t.StartsWith("Conflicts with:", StringComparison.Ordinal)).ToArray());
+                                dlg140.UpdateLayout();
+                                var lt140 = new List<string>();
+                                foreach (var tb140 in FindAllV180<TextBlock>(dlg140)) lt140.Add(tb140.Text ?? "");
+                                foreach (var tx140 in FindAllV180<TextBox>(dlg140)) lt140.Add(tx140.Text ?? "");
+                                listed = string.Join(" | ", lt140.Where(t => t.IndexOf("Conflicts with:", StringComparison.Ordinal) >= 0 || t.IndexOf("vs. ", StringComparison.Ordinal) >= 0).Select(t => t.Replace("\r", " ").Replace("\n", " ")).ToArray());
+                                if (listed.Length == 0 && lt140.Count > 0) lastTexts140 = string.Join(" | ", lt140.ToArray());
                         }
                         opened = dlg140 != null;
                         focused = listed.StartsWith("Conflicts with: ", StringComparison.Ordinal)
@@ -4189,7 +4195,7 @@ namespace SwitchAutoUpdater
                     bool ok = renderOk && opened && focused && refreshOk;
                     check("140. Gallery cards show a clickable Conflicts (N) button with the exact count (hidden at 0 conflicts); clicking it opens the conflict viewer listing the conflicting mods; count changes refresh cached cards",
                         ok, "A=" + la + " B=" + lb + " Dnone=" + dNone + " countsOk=" + counts
-                        + " | opened=" + opened + " listed=[" + listed + "]"
+                        + " | opened=" + opened + " listed=[" + listed + "] texts=[" + lastTexts140 + "]"
                         + " | after change: Ahidden=" + aGone + " D=" + ld);
                 }
                 catch (Exception ex) { check("140. gallery Conflicts (N) button", false, ex.ToString()); }
