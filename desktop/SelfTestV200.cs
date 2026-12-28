@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.0.0" && typeof(Program).Assembly.GetName().Version.ToString() == "2.0.0.0";
-                    check("1. App version is 2.0.0 (2.0.0.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.0.1" && typeof(Program).Assembly.GetName().Version.ToString() == "2.0.1.0";
+                    check("1. App version is 2.0.1 (2.0.1.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.0.0 (2.0.0.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.0.1 (2.0.1.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.0.0")
+                        cleanContent = allTxt.Contains("AppVersion: 2.0.1")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -3368,7 +3368,8 @@ namespace SwitchAutoUpdater
                     var col = win123.HeaderLeftColForTestV1779;
                     var push = win123.HeaderPushRowForTestV151;
                     var box = win123.ProfileBoxForTestV190;
-                    bool placed = panel != null && col != null && push != null && col.Children.Contains(panel) && col.Children.IndexOf(panel) > col.Children.IndexOf(push)
+                    var modeRowV201 = win123.ProfileModeRowForTestV201;   // v2.0.1: profile panel + mode toggle share one row
+                    bool placed = panel != null && col != null && push != null && modeRowV201 != null && col.Children.Contains(modeRowV201) && modeRowV201.Children.Contains(panel) && col.Children.IndexOf(modeRowV201) > col.Children.IndexOf(push)
                         && panel.TransformToAncestor(col).Transform(new Point(0, 0)).Y >= push.TransformToAncestor(col).Transform(new Point(0, push.ActualHeight)).Y - 0.5;
                     bool labels = win123.ProfileLabelForTestV190.Text == "Active Profile:" && Convert.ToString(win123.NewProfileButtonForTestV190.Content) == "New Profile"
                         && (box.SelectedItem as string) == "Main" && box.Items.Count == 1 && win123.ProfilesForTestV190.ActiveName == "Main"

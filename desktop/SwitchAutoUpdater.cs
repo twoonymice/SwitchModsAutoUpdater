@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.1.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.0.0";
+        public const string AppVersion = "2.0.1";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1732,7 +1732,7 @@ namespace SwitchAutoUpdater
             busyText.LayoutUpdated += (s, e) => SyncHeaderStatusTipV1437();   // v1.4.37: tooltip always mirrors the full status text
             leftCol.Children.Add(pushRow);
             leftCol.Children.Add(busyText);   // v1.5.1: status line below the big button
-            leftCol.Children.Add(BuildProfilePanelV190());   // v1.9.0: Active Profile right under the main action buttons
+            leftCol.Children.Add(BuildProfileModeRowV201());   // v1.9.0: Active Profile right under the main action buttons; v2.0.1: mode toggle to its right
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
 
@@ -1797,7 +1797,7 @@ namespace SwitchAutoUpdater
             autoUpdateOnStartChkV1782.Unchecked += (s, e) => { UiPrefsV166.AutoUpdateOnStartV1782 = false; AppendLog("Auto-update on start: OFF (startup update popup instead)."); };
             infoWrap.Children.Add(autoUpdateOnStartChkV1782);
             right.Children.Add(info);
-            right.Children.Add(BuildModeToggleV200());   // v2.0.0: Emulator Mode / Hardware Mode
+            // v2.0.1: the Emulator Mode / Hardware Mode toggle moved next to the Active Profile panel (BuildProfileModeRowV201).
             hs.Children.Add(right);
             var headerRightCol = BuildHeaderRightColumnV1432();   // v1.4.28 Support Me (Ko-fi) + v1.4.33 GitHub: MoonyTwice badge + v1.4.32 Discord: MoonySB badge
             Grid.SetColumn(headerRightCol, 2);

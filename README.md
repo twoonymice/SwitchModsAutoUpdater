@@ -9,9 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.0.1
+
+- **Mode toggle moved:** the **Emulator Mode** / **Hardware Mode** button now sits directly to the right of the **Active Profile** panel, under the main action buttons, instead of in the header status area under **Update App**. It stays grouped with the profile controls and fits cleanly at 1366x768 @ 125% DPI in both modes.
+- **Purple mode toggle:** the button is now a rich purple with crisp white text in both Hardware Mode and Emulator Mode, with a lighter purple on hover and a deeper purple when pressed.
+- **Remembers your last mode:** the app reopens in whichever mode you last used, Hardware Mode or Emulator Mode, together with your last chosen emulator. The choice is saved in `emulator_mode.json` next to the app. If Emulator Mode was last used but the saved emulator folder no longer exists, the app opens the only emulator it can detect when there is exactly one; otherwise it starts in Hardware Mode and notes why in the log.
+
 ## What's new in v2.0.0
 
-- **Emulator Mode:** a new **Emulator Mode** button in the header lets you manage Smash mods for an emulator on this PC. Click **Hardware Mode** to go back to your real Switch. The app always starts in Hardware Mode, and everything in Hardware Mode works as before.
+- **Emulator Mode:** a new **Emulator Mode** button in the header lets you manage Smash mods for an emulator on this PC. Click **Hardware Mode** to go back to your real Switch. Everything in Hardware Mode works as before. (Since v2.0.1 the app reopens in the mode you last used.)
 - **Emulator detection:** the first time you open Emulator Mode, the app looks for Ryujinx, Ryujinx-Nextendo, Citron, Citron-Nextendo, Eden, Yuzu and Sudachi, including portable installs. If it finds one, it uses it. If it finds several, you pick one. **Browse** lets you choose any `sdcard` or `sdmc` folder, and you can adjust the matching mod folder and the emulator program. Use the emulator name under **Launch Emulator**, or the Emulator tab in Settings, to switch emulators at any time.
 - **Both emulator folders:** cosmetic mods, ARCropolis and Skyline plugins live in the emulator's virtual SD card (`sdcard` or `sdmc`). Skyline (`exefs/subsdk9` and `main.npdm`) and exefs patches live in the emulator's own Smash mod folder (`mods/contents/01006A800016E000` for Ryujinx, `load/01006A800016E000` for Yuzu, Eden, Citron and Sudachi). The app handles both for you, so the Gallery, thumbnails, auto-updates, Stage Mod Manager, Fighter Slots, Smash Music Tracks, Conflict Checker, ARCropolis workspaces and profiles all work in Emulator Mode. Each emulator keeps its own profiles, backups and cached lists.
 - **Emulator page:** the Switch page becomes the **Emulator** page and **Push Updates to Switch** becomes **Apply Updates to Emulator**. Hardware-only controls such as Wi-Fi FTP, Safe Eject, SD Card Options, payloads and RCM tools are hidden, and so are Switch CFW items like Atmosphère, Hekate, sys-patch, ftpsrv, Horizon-OC and overlays. The page lists Skyline, ARCropolis, the Smash plugins and your exefs patches.

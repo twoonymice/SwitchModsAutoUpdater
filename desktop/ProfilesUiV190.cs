@@ -259,7 +259,9 @@ namespace SwitchAutoUpdater
             Action cap = () =>
             {
                 double w = Math.Max(headerTitleRowV1437 != null ? headerTitleRowV1437.ActualWidth : 0, headerPushRowV1437 != null ? headerPushRowV1437.ActualWidth : 0);
-                if (w > 0) profilePanelV190.MaxWidth = Math.Max(420, Math.Floor(w));
+                // v2.0.1: leave room for the Emulator Mode / Hardware Mode toggle to the right of the panel.
+                double usedV201 = modeToggleBtnV200 != null ? modeToggleBtnV200.ActualWidth + modeToggleBtnV200.Margin.Left + modeToggleBtnV200.Margin.Right : 0;
+                if (w > 0) profilePanelV190.MaxWidth = Math.Max(300, Math.Floor(w - usedV201));
             };
             if (headerTitleRowV1437 != null) headerTitleRowV1437.SizeChanged += (s, e) => cap();
             if (headerPushRowV1437 != null) headerPushRowV1437.SizeChanged += (s, e) => cap();

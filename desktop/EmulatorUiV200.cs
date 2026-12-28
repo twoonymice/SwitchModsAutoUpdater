@@ -53,6 +53,92 @@ namespace SwitchAutoUpdater
             return l.Where(x => x != null).ToList();
         }
 
+        // v2.0.1 (Eric): rich purple mode toggle with its own hover / pressed shades and crisp white text.
+        public static readonly Brush ModePurpleV201 = FrozenModeBrushV201(0x6D, 0x28, 0xD9);
+        public static readonly Brush ModePurpleHoverV201 = FrozenModeBrushV201(0x7C, 0x3A, 0xED);
+        public static readonly Brush ModePurplePressedV201 = FrozenModeBrushV201(0x5B, 0x21, 0xB6);
+        public static readonly Brush ModePurpleEdgeV201 = FrozenModeBrushV201(0xA7, 0x8B, 0xFA);
+        static Brush FrozenModeBrushV201(byte r, byte g, byte b) { var br = new SolidColorBrush(Color.FromRgb(r, g, b)); br.Freeze(); return br; }
+        static ControlTemplate modeToggleTemplateV201;
+
+        static ControlTemplate ModeToggleTemplateV201()
+        {
+            if (modeToggleTemplateV201 != null) return modeToggleTemplateV201;
+            var bd = new FrameworkElementFactory(typeof(Border), "bd");
+            bd.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+            bd.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+            bd.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("BorderThickness") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+            bd.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetValue(Border.SnapsToDevicePixelsProperty, true);
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            cp.SetValue(System.Windows.Documents.TextElement.ForegroundProperty, Brushes.White);
+            bd.AppendChild(cp);
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = bd };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, ModePurpleHoverV201, "bd"));
+            var pressed = new Trigger { Property = System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty, Value = true };
+            pressed.Setters.Add(new Setter(Border.BackgroundProperty, ModePurplePressedV201, "bd"));
+            var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(UiThemeV1423.DisabledBgColor), "bd"));
+            disabled.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(UiThemeV1423.DisabledBorderColor), "bd"));
+            t.Triggers.Add(hover);
+            t.Triggers.Add(pressed);
+            t.Triggers.Add(disabled);
+            t.Seal();
+            modeToggleTemplateV201 = t;
+            return t;
+        }
+
+        // v2.0.1: the Active Profile panel and the mode toggle share one row under the main action buttons.
+        StackPanel profileModeRowV201;
+        public StackPanel ProfileModeRowForTestV201 { get { return profileModeRowV201; } }
+        FrameworkElement BuildProfileModeRowV201()
+        {
+            profileModeRowV201 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Tag = "ProfileModeRowV201" };
+            var panel = BuildProfilePanelV190();
+            profileModeRowV201.Children.Add(panel);
+            profileModeRowV201.Children.Add(BuildModeToggleV200());
+            // Keep the profile panel + toggle inside the Auto-sized left header column so the column never widens.
+            Action cap = () =>
+            {
+                double w = Math.Max(headerTitleRowV1437 != null ? headerTitleRowV1437.ActualWidth : 0, headerPushRowV1437 != null ? headerPushRowV1437.ActualWidth : 0);
+                if (w <= 0 || modeToggleBtnV200 == null) return;
+                double used = modeToggleBtnV200.ActualWidth + modeToggleBtnV200.Margin.Left + modeToggleBtnV200.Margin.Right;
+                profilePanelV190.MaxWidth = Math.Max(300, Math.Floor(w - used));
+            };
+            if (headerTitleRowV1437 != null) headerTitleRowV1437.SizeChanged += (s, e) => cap();
+            if (headerPushRowV1437 != null) headerPushRowV1437.SizeChanged += (s, e) => cap();
+            modeToggleBtnV200.SizeChanged += (s, e) => cap();
+            return profileModeRowV201;
+        }
+
+        static bool PersistModeV201(bool test) { return !test || EmulatorModeV200.StoreOverrideForTest != null; }
+
+        // v2.0.1: reopen in whichever mode was last used. If Emulator Mode was last but the saved emulator folder is gone,
+        // use the only detected emulator when there is exactly one; otherwise stay in Hardware Mode and say why.
+        public string RestoreLastModeV201()
+        {
+            try
+            {
+                if (EmulatorModeV200.On || EmulatorModeV200.LoadLastModeV201() != EmulatorModeV200.ModeEmulatorV201) return "hardware";
+                var saved = EmulatorModeV200.LoadConfig();
+                if (saved != null) { EnterEmulatorModeV200(saved); return EmulatorModeV200.On ? "emulator" : "hardware"; }
+                var raw = EmulatorModeV200.LoadSavedTargetRawV201();
+                var found = EmulatorModeV200.Detect();
+                if (raw != null && found.Count == 1 && EmulatorModeV200.Validate(found[0]) == null)
+                {
+                    EnterEmulatorModeV200(found[0]);
+                    if (EmulatorModeV200.On) { AppendLog("Emulator Mode: the saved emulator folder was not found, so " + found[0].Name + " was detected and opened instead."); return "emulator-redetected"; }
+                }
+                AppendLog("Started in Hardware Mode: Emulator Mode was last used, but the saved emulator folder" + (raw != null ? " (" + raw.SdRoot + ")" : "") + " no longer exists.");
+                return "hardware-fallback";
+            }
+            catch (Exception ex) { AppendLog("Could not restore the last mode: " + ex.Message); return "hardware"; }
+        }
+
         FrameworkElement BuildModeToggleV200()
         {
             modeToggleBtnV200 = MakeButton(EmulatorModeLabelV200, false, (s, e) => ToggleEmulatorModeV200());
@@ -60,10 +146,17 @@ namespace SwitchAutoUpdater
             modeToggleBtnV200.FontSize = 12;
             modeToggleBtnV200.FontWeight = FontWeights.Bold;
             modeToggleBtnV200.Padding = new Thickness(12, 3, 12, 3);
-            modeToggleBtnV200.Margin = new Thickness(0, 4, 4, 3);
+            // v2.0.1: sits directly to the right of the Active Profile panel, vertically centred with it.
+            modeToggleBtnV200.Margin = new Thickness(8, 3, 0, 3);
             modeToggleBtnV200.HorizontalAlignment = HorizontalAlignment.Left;
+            modeToggleBtnV200.VerticalAlignment = VerticalAlignment.Center;
+            modeToggleBtnV200.Height = 30;
+            modeToggleBtnV200.MinWidth = 118;
             modeToggleBtnV200.Foreground = Brushes.White;
-            modeToggleBtnV200.Background = new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E));
+            modeToggleBtnV200.Background = ModePurpleV201;
+            modeToggleBtnV200.BorderBrush = ModePurpleEdgeV201;
+            modeToggleBtnV200.BorderThickness = new Thickness(1);
+            modeToggleBtnV200.Template = ModeToggleTemplateV201();
             modeToggleBtnV200.ToolTip = "Switch to Emulator Mode to manage Smash mods for an emulator on this PC.";
             return modeToggleBtnV200;
         }
@@ -136,6 +229,8 @@ namespace SwitchAutoUpdater
             emuHeaderStackV200.Children.Add(chooseEmuBtnV200);
             emuHeaderStackV200.SizeChanged += (s, e) => CapHeaderStatusWidthV1437();
             ((Panel)headerPushRowV1437).Children.Add(emuHeaderStackV200);
+            // v2.0.1: restore the last selected mode once the window is loaded (never inside self-tests).
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) RestoreLastModeV201(); };
             Closed += (s, e) => { if (emuUiAppliedV200) EmulatorModeV200.Leave(); };
         }
 
@@ -247,6 +342,7 @@ namespace SwitchAutoUpdater
             }
             EmulatorModeV200.Enter(t);
             if (!ProfileTestModeV190 || EmulatorModeV200.StoreOverrideForTest != null) EmulatorModeV200.SaveConfig(EmulatorModeV200.Active);
+            if (PersistModeV201(ProfileTestModeV190)) EmulatorModeV200.SaveLastModeV201(true);   // v2.0.1
             ResetModeStateV200();
             linkOnline = false;
             connSdRootV1438 = new LocalSdFs(EmulatorModeV200.Active.SdRoot).RootPath;
@@ -276,6 +372,7 @@ namespace SwitchAutoUpdater
             if (!EmulatorModeV200.On) return;
             StopModeWorkV200();
             EmulatorModeV200.Leave();
+            if (PersistModeV201(ProfileTestModeV190)) EmulatorModeV200.SaveLastModeV201(false);   // v2.0.1
             RestoreHardwareUiV200();
             ResetModeStateV200();
             connCoreV1438.State = ConnKindV1438.Unknown;
@@ -311,7 +408,7 @@ namespace SwitchAutoUpdater
         {
             emuUiAppliedV200 = false;
             modeToggleBtnV200.Content = EmulatorModeLabelV200;
-            modeToggleBtnV200.Background = new SolidColorBrush(Color.FromRgb(0x0F, 0x76, 0x6E));
+            modeToggleBtnV200.Background = ModePurpleV201;   // v2.0.1: purple in both modes
             modeToggleBtnV200.ToolTip = "Switch to Emulator Mode to manage Smash mods for an emulator on this PC.";
             emuHeaderStackV200.Visibility = Visibility.Collapsed;
             emuToolsPanelV200.Visibility = Visibility.Collapsed;
@@ -337,7 +434,7 @@ namespace SwitchAutoUpdater
             emuUiAppliedV200 = true;
             bool smash = activePage == AppPage.Smash;
             modeToggleBtnV200.Content = HardwareModeLabelV200;
-            modeToggleBtnV200.Background = new SolidColorBrush(Color.FromRgb(0xB4, 0x3C, 0x3C));
+            modeToggleBtnV200.Background = ModePurpleV201;   // v2.0.1: purple in both modes
             modeToggleBtnV200.ToolTip = "Switch back to Hardware Mode for your real Switch.";
             foreach (var c in new FrameworkElement[] { howToConnectBtn, sideBtnColV169, ejectSdBtnV154 != null ? ejectSdBtnV154.Parent as FrameworkElement : null, pingSwitchBtnV200, rcmDongleBtnV1742,
                 stageFwBtn, payloadsBtn, installFromLinkSwitchBtn, targetSwitchBtnV151, pingedText, badgeBorders.Count > 0 ? badgeBorders[0] : null, connectBanner, overlayBanner, fwHoldOffBannerV150 })

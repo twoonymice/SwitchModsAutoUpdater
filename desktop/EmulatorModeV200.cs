@@ -392,6 +392,7 @@ namespace SwitchAutoUpdater
             {
                 var d = new Dictionary<string, object>
                 {
+                    { "last_mode", ReadLastModeRawV201() },   // v2.0.1: keep the remembered mode when the emulator choice is saved
                     { "name", t.Name }, { "family", t.Family }, { "nextendo", t.Nextendo }, { "data_root", t.DataRoot },
                     { "sd_root", t.SdRoot }, { "mods_root", t.ModsRoot }, { "exe", t.ExePath ?? "" }, { "custom", t.Custom }
                 };
@@ -419,6 +420,60 @@ namespace SwitchAutoUpdater
                 return Validate(t) == null ? t : null;
             }
             catch { return null; }
+        }
+
+        // ---------------- v2.0.1: remember the last selected mode across restarts ----------------
+        public const string ModeHardwareV201 = "hardware";
+        public const string ModeEmulatorV201 = "emulator";
+
+        static Dictionary<string, object> ReadConfigDictV201()
+        {
+            try
+            {
+                if (!File.Exists(ConfigPath)) return null;
+                return new JavaScriptSerializer().DeserializeObject(File.ReadAllText(ConfigPath)) as Dictionary<string, object>;
+            }
+            catch { return null; }
+        }
+
+        static string ReadLastModeRawV201()
+        {
+            var d = ReadConfigDictV201();
+            if (d != null && d.ContainsKey("last_mode") && Convert.ToString(d["last_mode"]) == ModeEmulatorV201) return ModeEmulatorV201;
+            return ModeHardwareV201;
+        }
+
+        // "emulator" only when the user last left the app in Emulator Mode; anything else (including older configs) is Hardware Mode.
+        public static string LoadLastModeV201() { return ReadLastModeRawV201(); }
+
+        public static void SaveLastModeV201(bool emulator)
+        {
+            try
+            {
+                var d = ReadConfigDictV201() ?? new Dictionary<string, object>();
+                d["last_mode"] = emulator ? ModeEmulatorV201 : ModeHardwareV201;
+                string dir = Path.GetDirectoryName(ConfigPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(ConfigPath, new JavaScriptSerializer().Serialize(d), new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        // The saved emulator choice without the "folder exists" check, so startup can tell "missing folder" apart from "never chosen".
+        public static EmulatorTargetV200 LoadSavedTargetRawV201()
+        {
+            var d = ReadConfigDictV201();
+            if (d == null) return null;
+            Func<string, string> s = k => d.ContainsKey(k) && d[k] != null ? Convert.ToString(d[k]) : "";
+            Func<string, bool> b = k => d.ContainsKey(k) && d[k] is bool && (bool)d[k];
+            if (s("sd_root").Length == 0) return null;
+            var t = new EmulatorTargetV200
+            {
+                Name = s("name"), Family = s("family") == "ryujinx" ? "ryujinx" : "yuzu", Nextendo = b("nextendo"),
+                DataRoot = s("data_root"), SdRoot = s("sd_root"), ModsRoot = s("mods_root"), ExePath = s("exe"), Custom = b("custom")
+            };
+            if (t.Name.Length == 0) t.Name = "Emulator";
+            return t;
         }
 
         // ---------------- running emulator ----------------

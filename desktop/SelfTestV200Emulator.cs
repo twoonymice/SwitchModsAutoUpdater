@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace SwitchAutoUpdater
 {
@@ -141,10 +142,19 @@ namespace SwitchAutoUpdater
                     {
                         w.UpdateLayout();
                         var r = BoundsV200(toggle, hdr);
-                        var info = BoundsV200(w.InfoPanelForTestV1752, hdr);
+                        // v2.0.1: the toggle sits directly right of the Active Profile panel, inside the left header column, clear of the status info.
+                        var pp = BoundsV200(w.ProfilePanelForTestV190, hdr);
                         var left = BoundsV200(w.HeaderLeftColForTestV1779, hdr);
-                        return toggle.Visibility == Visibility.Visible && toggle.ActualWidth > 60 && r.Left >= left.Right - 0.5 && r.Right <= hdr.ActualWidth + 0.5
-                            && r.Bottom <= hdr.ActualHeight + 0.5 && r.Top >= info.Bottom - 0.5;
+                        var info = BoundsV200(w.InfoPanelForTestV1752, hdr);
+                        var rowV201 = w.ProfileModeRowForTestV201;
+                        bool grouped = rowV201 != null && ReferenceEquals(toggle.Parent, rowV201) && ReferenceEquals(w.ProfilePanelForTestV190.Parent, rowV201)
+                            && rowV201.Children.IndexOf(toggle) == rowV201.Children.IndexOf(w.ProfilePanelForTestV190) + 1
+                            && !(w.InfoPanelForTestV1752.Parent as Panel).Children.Contains(toggle);
+                        var bgc = (toggle.Background as SolidColorBrush);
+                        bool purple = bgc != null && bgc.Color == Color.FromRgb(0x6D, 0x28, 0xD9) && toggle.Foreground == Brushes.White;
+                        return grouped && purple && toggle.Visibility == Visibility.Visible && toggle.ActualWidth > 60
+                            && r.Left >= pp.Right - 0.5 && r.Left <= pp.Right + 16 && r.Right <= left.Right + 0.5 && r.Right <= info.Left + 0.5
+                            && r.Top >= pp.Top - 4 && r.Bottom <= pp.Bottom + 4 && r.Bottom <= hdr.ActualHeight + 0.5;
                     };
                     bool start = !EmulatorModeV200.On && Convert.ToString(toggle.Content) == "Emulator Mode" && w.EmulatorHeaderStackForTestV200.Visibility == Visibility.Collapsed
                         && w.EmulatorToolsPanelForTestV200.Visibility == Visibility.Collapsed;
@@ -409,6 +419,52 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("135. emulator tools", false, ex.ToString()); }
             }
+                // ---- 136. v2.0.1: last selected mode is remembered across restarts ----
+                try
+                {
+                    if (EmulatorModeV200.On) w.EnterHardwareModeV200();
+                    bool hwSaved = EmulatorModeV200.LoadLastModeV201() == EmulatorModeV200.ModeHardwareV201;
+                    w.EnterEmulatorModeV200(emu);
+                    string savedName = EmulatorModeV200.Active.Name;
+                    bool emuSaved = EmulatorModeV200.On && EmulatorModeV200.LoadLastModeV201() == EmulatorModeV200.ModeEmulatorV201
+                        && EmulatorModeV200.LoadConfig() != null && File.ReadAllText(EmulatorModeV200.ConfigPath).Contains("last_mode");
+                    // Simulate closing the app while in Emulator Mode, then reopening it.
+                    EmulatorModeV200.Leave();
+                    w.Close();
+                    w = new MainWindow(true);
+                    w.Width = 1366 / 1.25; w.Height = 768 / 1.25;
+                    w.Show(); w.UpdateLayout();
+                    bool freshHw = !EmulatorModeV200.On;   // self-test windows never auto-restore
+                    string r1 = w.RestoreLastModeV201();
+                    w.UpdateLayout();
+                    bool restoredEmu = r1 == "emulator" && EmulatorModeV200.On && EmulatorModeV200.Active.Name == savedName
+                        && Convert.ToString(w.ModeToggleForTestV200.Content) == "Hardware Mode" && w.EmulatorToolsPanelForTestV200.Visibility == Visibility.Visible;
+                    ClickV200(w.ModeToggleForTestV200);
+                    bool hwAgain = !EmulatorModeV200.On && EmulatorModeV200.LoadLastModeV201() == EmulatorModeV200.ModeHardwareV201;
+                    EmulatorModeV200.Leave();
+                    w.Close();
+                    w = new MainWindow(true);
+                    w.Show(); w.UpdateLayout();
+                    string r2 = w.RestoreLastModeV201();
+                    bool staysHw = r2 == "hardware" && !EmulatorModeV200.On && Convert.ToString(w.ModeToggleForTestV200.Content) == "Emulator Mode";
+                    // Last used Emulator Mode, but the saved emulator folder is gone and several emulators are detected: fall back to Hardware Mode.
+                    string gone = Path.Combine(root, "gone", "sdmc");
+                    Directory.CreateDirectory(gone);
+                    var gt = EmulatorModeV200.FromFolder(gone);
+                    w.EnterEmulatorModeV200(gt);
+                    bool goneEntered = EmulatorModeV200.On;
+                    EmulatorModeV200.Leave();
+                    Directory.Delete(Path.Combine(root, "gone"), true);
+                    int detected = EmulatorModeV200.Detect().Count;
+                    string r3 = w.RestoreLastModeV201();
+                    w.UpdateLayout();
+                    bool fallback = goneEntered && detected != 1 && r3 == "hardware-fallback" && !EmulatorModeV200.On
+                        && Convert.ToString(w.ModeToggleForTestV200.Content) == "Emulator Mode" && w.TitleTextForTestV200 == "Switch Mods Auto-Updater";
+                    check("136. Last selected mode (Hardware / Emulator) is remembered across restarts, with a clean Hardware Mode fallback when the saved emulator folder is gone",
+                        hwSaved && emuSaved && freshHw && restoredEmu && hwAgain && staysHw && fallback,
+                        "hwSaved=" + hwSaved + " emuSaved=" + emuSaved + " freshHw=" + freshHw + " restore=" + r1 + "/" + restoredEmu + " hwAgain=" + hwAgain + " staysHw=" + r2 + "/" + staysHw + " detected=" + detected + " fallback=" + r3 + "/" + fallback);
+                }
+                catch (Exception ex) { check("136. remembered mode", false, ex.ToString()); }
             catch (Exception ex) { check("131-135. Emulator Mode", false, ex.ToString()); }
             finally
             {
