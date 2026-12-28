@@ -4104,7 +4104,8 @@ namespace SwitchAutoUpdater
                 MainWindow w140 = null;
                 ConflictDetectorDialog dlg140 = null;
                 string prog140 = Path.Combine(outDir, "selftest_v172.log");
-                Action<string> mark140 = m => { try { File.AppendAllText(prog140, "PROGRESS 140 " + m + "\r\n"); } catch { } };
+                var marks140 = new List<string>();
+                Action<string> mark140 = m => { marks140.Add(m); };
                 var done140 = new bool[1];
                 var watch140 = new Thread(() =>
                 {
@@ -4210,7 +4211,7 @@ namespace SwitchAutoUpdater
                         + " | opened=" + opened + " listed=[" + listed + "]"
                         + " | after change: Ahidden=" + aGone + " D=" + ld);
                 }
-                catch (Exception ex) { check("140. gallery Conflicts (N) button", false, ex.ToString()); }
+                catch (Exception ex) { check("140. gallery Conflicts (N) button", false, ex.ToString() + " | marks: " + string.Join(" ; ", marks140.ToArray())); }
                 finally
                 {
                     mark140("finally");
