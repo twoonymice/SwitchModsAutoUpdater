@@ -58,6 +58,27 @@ namespace SwitchAutoUpdater
             set { WriteBool("utilities_minimized", value); }
         }
 
+        // v2.1.6: Switch Album / Replays view. Gallery by default on first launch; remembers the last choice.
+        public static bool AlbumGalleryViewV216
+        {
+            get { return ReadBool("album_gallery_view", true); }
+            set { WriteBool("album_gallery_view", value); }
+        }
+
+        // v2.1.6: Smash Stage Mod Manager view (Gallery by default).
+        public static bool StageGalleryViewV216
+        {
+            get { return ReadBool("stage_manager_gallery_view", true); }
+            set { WriteBool("stage_manager_gallery_view", value); }
+        }
+
+        // v2.1.6: Smash Music Tracks view (Gallery by default).
+        public static bool MusicGalleryViewV216
+        {
+            get { return ReadBool("music_tracks_gallery_view", true); }
+            set { WriteBool("music_tracks_gallery_view", value); }
+        }
+
         // v1.7.80: main-list gallery view toggle.
         public static bool GalleryViewV1780
         {

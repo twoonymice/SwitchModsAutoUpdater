@@ -256,11 +256,13 @@ namespace SwitchAutoUpdater
                 status.Text = shown.Count + " stage mod(s) shown" + (confCount > 0 ? " (" + confCount + " colliding entries)" : " (no collisions)") + ".";
             };
 
+            ToolRevampHostV216 revampStageV216 = null;
             Action refresh = () =>
             {
                 if (root.Length == 0) return;
                 var pre = preStageV162; preStageV162 = null;
                 renderStages(pre ?? StageModManagerV160.Scan(root));
+                if (revampStageV216 != null) revampStageV216.AfterRefresh();   // v2.1.6
             };
             ComboBox arcStageComboV166;
             top.Children.Insert(0, BuildArcWorkspaceBarV166(win, root, key => { preStageV162 = null; refresh(); }, out arcStageComboV166));
@@ -293,8 +295,49 @@ namespace SwitchAutoUpdater
             StageRefreshForTestV190 = refresh;
             btns.Children.Add(ToolBtnV1514("Refresh", () => { StageThumbnailsV190.ClearCache(); StageFullViewV171.ClearLocalCacheV190(); if (root.Length > 0) startStageLoadV162(); }));
             // v1.6.2: open instantly; load stage mods on a background thread after the window is rendered.
+            // v2.1.6 (Eric): Stage Mod Manager revamp - Gallery / Details, state filter, cards with Enabled / Disabled pills, details pane, context menu.
+            Func<ListBoxItem, StageModEntryV160> stageOfV216 = li => li == null ? null : li.Tag as StageModEntryV160;
+            revampStageV216 = new ToolRevampHostV216(false, win, body, list, status, () => refresh(),
+                () =>
+                {
+                    var it = stageOfV216(list.SelectedItem as ListBoxItem);
+                    if (it == null) { status.Text = "Select a stage mod first."; return; }
+                    SdWriteGuardV162("Toggling stage mod", () => { status.Text = StageModManagerV160.SetEnabled(it, !it.Enabled, root); });
+                    refresh();
+                },
+                () =>
+                {
+                    var li = list.SelectedItem as ListBoxItem;
+                    var it = stageOfV216(li);
+                    if (it == null) { status.Text = "Select a stage mod first."; return; }
+                    Border tb = null;
+                    var row = li.Content as DockPanel;
+                    if (row != null) tb = row.Children.OfType<Border>().FirstOrDefault(x => Convert.ToString(x.Tag).StartsWith("StageModThumbV161"));
+                    if (tb == null) tb = new Border();
+                    StageFullViewV171.OpenStageFullView(tb, win, it.Display(), it.ModPath, it.ModName, it.StageFolder, ModThumbnailsV161.ExtractImageSource(tb));
+                },
+                li =>
+                {
+                    var it = stageOfV216(li);
+                    if (it == null) return "";
+                    string sd = Path.Combine(it.ModPath, "stage", it.StageFolder);
+                    return Directory.Exists(sd) ? sd : it.ModPath;
+                },
+                li =>
+                {
+                    var it = stageOfV216(li);
+                    if (it == null) return null;
+                    string url;
+                    stageUrlsV190.TryGetValue(it.ModName ?? "", out url);
+                    var b = StageThumbnailsV190.MakeBox(it.ModPath, it.ModName, it.StageFolder, url ?? "", null);
+                    if (!it.Enabled) b.Opacity = 0.8;
+                    return b;
+                });
+            revampStageV216.Build(top, btns);
+            StageRevampForTestV216 = revampStageV216;
             if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", startStageLoadV162);
             else win.Tag = "ToolLoadV162:ready";
+            if (revampStageV216 != null && root.Length == 0) revampStageV216.AfterRefresh();
             return win;
         }
 

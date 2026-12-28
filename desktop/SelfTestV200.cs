@@ -3743,7 +3743,7 @@ namespace SwitchAutoUpdater
                         && ThumbSourceLabelV188.ViewerLabel(boxes["Smash Wave V2|battlefield"]) == ThumbSourceLabelV188.StagePreview
                         && ThumbSourceLabelV188.ViewerLabel(boxes["Smash Wave V2|battlefield_s"]) == ThumbSourceLabelV188.StagePreview
                         && ((Grid)boxes["Smash Wave V2|battlefield"].Child).Children.OfType<Border>().Any(o => Convert.ToString(o.Tag) == "ModThumbPreviewHoverV170");
-                    bool onlineOk = tAv != null && tAv.Online && tAv.Label == ThumbSourceLabelV188.GameBananaPreview
+                    bool onlineOk = tAv == null && Convert.ToString(boxes["Smash Wave V2|animal_village"].Tag) == "StageModThumbV161:stageplaceholder"   // v2.1.6: pack stages never borrow the pack preview
                         && tGh != null && tGh.Online && tGh.Label == ThumbSourceLabelV188.GitHubReadmeImage && tRaw == null;
                     bool viewerOk = false;
                     if (tBf != null)
@@ -4008,6 +4008,8 @@ namespace SwitchAutoUpdater
             RunDisclaimerTestsV215(check);   // v2.1.5 non-affiliation disclaimer in the Credits dialog
             RunUtilitiesRow1TestsV215(check);   // v2.1.5 Row 1 of Utilities as compact as Row 2
             RunArcGroupVisibilityTestsV215(check);   // v2.1.5 Check Conflicts / Sync Metadata visibility
+
+            RunV216Tests(check);   // v2.1.6 album gallery / video player, stage thumbnails, Stage Manager + Music Tracks revamp
 
             RunEmulatorTestsV200(check);
 

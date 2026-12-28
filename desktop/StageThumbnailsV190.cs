@@ -37,6 +37,7 @@ namespace SwitchAutoUpdater
             public Dictionary<string, List<string>> StageUi = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             public List<string> Scoped = new List<string>();
             public List<string> Arcs = new List<string>();
+            public List<string> NamedPreviewsV216 = new List<string>();
             public Dictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
@@ -73,13 +74,80 @@ namespace SwitchAutoUpdater
 
         static readonly Regex StageUiRx = new Regex(@"^stage_(\d)_(.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        // v2.1.6: locale suffixes such as "+us_en" / "+eu_fr" (stage_0_battlefields+us_en.bntx) are stripped before matching.
+        static readonly Regex LocaleSuffixRxV216 = new Regex(@"\+[a-z]{2}[_\-][a-z]{2}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         public static string StageIdOfFile(string path, out int tier)
         {
             tier = -1;
-            var m = StageUiRx.Match(Path.GetFileNameWithoutExtension(path ?? "") ?? "");
+            string stem = Path.GetFileNameWithoutExtension(path ?? "") ?? "";
+            stem = LocaleSuffixRxV216.Replace(stem.Trim(), "");
+            var m = StageUiRx.Match(stem);
             if (!m.Success) return "";
             tier = int.Parse(m.Groups[1].Value);
-            return NormalizeId(m.Groups[2].Value);
+            string id = m.Groups[2].Value;
+            int plus = id.IndexOf('+');
+            if (plus >= 0) id = id.Substring(0, plus);
+            return NormalizeId(id);
+        }
+
+        // v2.1.6: stage codename aliases that share one stage (folder codename <-> UI texture token / alternate codename).
+        static readonly string[][] AliasGroupsV216 =
+        {
+            new[] { "end", "final", "finaldestination" },
+            new[] { "animal_city", "town_and_city" },
+            new[] { "poke_stadium2", "pokemon_stadium2", "pokestadium2" },
+            new[] { "poke_kalos", "kalos" },
+            new[] { "trail_castle", "hollow_bastion", "hollowbastion" },
+            new[] { "fox_lylat", "lylat_cruise", "lylatcruise" },
+            new[] { "sf_suzaku", "streetfighter_suzaku" },
+            new[] { "jack_mementoes", "persona_mementos" },
+            new[] { "brave_altar", "dq_altar" },
+            new[] { "buddy_spiral", "banjo_spiral" },
+            new[] { "dolly_stadium", "fatal_fury_stadium" },
+            new[] { "tantan_spring", "arms_spring" },
+            new[] { "demon_dojo", "tekken_dojo" },
+            new[] { "metroid_zebes", "metroid_brinstar" },
+            new[] { "sba", "sbb" }
+        };
+
+        // Normalized ids that identify exactly this stage (codename, underscore-stripped codename, aliases, prcxml name_id).
+        public static List<string> StageKeysV216(string stageFolder, Dictionary<string, string> aliases)
+        {
+            var keys = new List<string>();
+            Action<string> add = delegate(string x)
+            {
+                string n = NormalizeId(x);
+                if (n.Length > 0 && !keys.Contains(n)) keys.Add(n);
+            };
+            add(stageFolder);
+            string id = NormalizeId(stageFolder);
+            foreach (var g in AliasGroupsV216)
+            {
+                bool hit = false;
+                foreach (string a in g) if (NormalizeId(a) == id) hit = true;
+                if (hit) foreach (string a in g) add(a);
+            }
+            if (aliases != null)
+            {
+                string alias;
+                if (aliases.TryGetValue(id, out alias)) add(alias);
+                foreach (var kv in aliases) if (NormalizeId(kv.Value) == id) add(kv.Key);
+            }
+            return keys;
+        }
+
+        // Strict match: the UI texture token must equal one of this stage's keys (underscore-insensitive via NormalizeId).
+        // Slot variants such as stage_2_battlefield_s01 are accepted only for that same stage.
+        static bool TokenMatchesV216(string token, List<string> keys)
+        {
+            if (string.IsNullOrEmpty(token)) return false;
+            foreach (string k in keys)
+            {
+                if (token == k) return true;
+                if (k.Length >= 3 && token.StartsWith(k, StringComparison.Ordinal) && Regex.IsMatch(token.Substring(k.Length), @"^s?\d{2,3}$")) return true;
+            }
+            return false;
         }
 
         static bool IsRawStageTexture(string modDir, string path)
@@ -153,6 +221,17 @@ namespace SwitchAutoUpdater
                 ReadAliases(root, ix.Aliases);
             }
             foreach (string f in Files(modDir, false)) if (ThumbProminenceScorerV181.IsRasterImageExt(f)) ix.Scoped.Add(f);
+            try
+            {
+                foreach (string f in Directory.GetFiles(modDir, "*", SearchOption.AllDirectories))
+                {
+                    if (!ThumbProminenceScorerV181.IsRasterImageExt(f)) continue;
+                    string rel = Rel(modDir, f);
+                    if (rel.StartsWith("stage/", StringComparison.Ordinal) || rel.Contains("/stage/")) continue;
+                    if (ix.NamedPreviewsV216.Count < 400) ix.NamedPreviewsV216.Add(f);
+                }
+            }
+            catch { }
             foreach (string sub in new[] { "preview", "previews", "screenshots", "screenshot", "thumb", "thumbs", "thumbnails", "images", "media", "stages" })
                 foreach (string f in Files(Path.Combine(modDir, sub), false)) if (ThumbProminenceScorerV181.IsRasterImageExt(f)) ix.Scoped.Add(f);
             lock (gate)
@@ -195,17 +274,32 @@ namespace SwitchAutoUpdater
         {
             if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return false;
             var ix = Index(modDir);
-            return ix.Stages.Count > 1;
+            return CountRealStagesV216(ix) > 1;
+        }
+
+        // v2.1.6: resultstage + resultstage_jack alone (results screen mods) count as a single-stage mod.
+        static int CountRealStagesV216(ModIndex ix)
+        {
+            int n = 0;
+            foreach (string st in ix.Stages)
+                if (!st.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase)) n++;
+            return n == 0 ? ix.Stages.Count : n;
+        }
+
+        public static bool IsMultiStageKeyV216(string modDir)
+        {
+            try { return IsMultiStage(modDir); } catch { return false; }
         }
 
         static int TierRank(int tier)
         {
+            // v2.1.6 (Eric's SD card): stage_2 -> stage_1 -> stage_3 -> stage_4 -> stage_0.
             switch (tier)
             {
                 case 2: return 0;
-                case 3: return 1;
-                case 4: return 2;
-                case 1: return 3;
+                case 1: return 1;
+                case 3: return 2;
+                case 4: return 3;
                 case 0: return 4;
                 default: return 5;
             }
@@ -227,20 +321,13 @@ namespace SwitchAutoUpdater
             var ix = Index(modDir);
             string id = NormalizeId(stageFolder);
             if (id.Length == 0) return res;
-            var ids = new List<string> { id };
-            string alias;
-            if (ix.Aliases.TryGetValue(id, out alias)) ids.Add(alias);
+            // v2.1.6: strict per-stage matching (codename, underscore-stripped codename, aliases, locale suffixes stripped).
+            var ids = StageKeysV216(stageFolder, ix.Aliases);
 
             var ui = new List<string>();
-            foreach (string k in ids)
-            {
-                List<string> l;
-                if (ix.StageUi.TryGetValue(k, out l)) ui.AddRange(l);
-            }
-            if (ui.Count == 0)
-                foreach (var kv in ix.StageUi)
-                    foreach (string k in ids)
-                        if (kv.Key.StartsWith(k, StringComparison.Ordinal) && Regex.IsMatch(kv.Key.Substring(k.Length), @"^s\d{2}$")) ui.AddRange(kv.Value);
+            foreach (var kv in ix.StageUi)
+                if (TokenMatchesV216(kv.Key, ids))
+                    foreach (string f in kv.Value) if (!ui.Contains(f)) ui.Add(f);
             res.AddRange(ui.OrderBy(f => { int t; StageIdOfFile(f, out t); return TierRank(t); }).ThenBy(f => f, StringComparer.OrdinalIgnoreCase));
 
             var names = new HashSet<string>(ids, StringComparer.Ordinal);
@@ -248,6 +335,14 @@ namespace SwitchAutoUpdater
             if (disp.Length > 2) names.Add(disp);
             foreach (string f in ix.Scoped)
                 if (names.Contains(ScopedStem(f)) && !res.Contains(f)) res.Add(f);
+            // v2.1.6: preview images named for this stage anywhere in the mod (e.g. battlefield_s_preview.png).
+            foreach (string f in ix.NamedPreviewsV216)
+            {
+                string stem = ScopedStem(f);
+                bool hit = names.Contains(stem);
+                if (!hit) foreach (string k in ids) if (k.Length >= 4 && stem.StartsWith(k, StringComparison.Ordinal)) hit = true;
+                if (hit && !res.Contains(f)) res.Add(f);
+            }
 
             // Raster artwork kept inside this stage's own folder (never its 3D model textures).
             foreach (string root in ExpandedThumbDiscoveryV17136.EnumerateModRoots(modDir))
@@ -304,8 +399,13 @@ namespace SwitchAutoUpdater
                     if (t != null) return t;
                 }
 
-                // A pack never borrows one mod-wide picture for all of its stages.
+                // A pack never borrows one mod-wide picture (or another stage's picture) for all of its stages.
                 if (IsMultiStage(modDir)) return null;
+
+                // v2.1.6: single-stage mod without its own UI stage texture -> preview.webp / preview.png / preview.jpg in the mod root,
+                // then the mod's already-cached gallery thumbnail (the same picture the main Smash Mods gallery shows).
+                var single = SingleStageFallbackV216(modDir, modName);
+                if (single != null) return single;
 
                 if (ix.StageUi.Count == 1)
                 {
@@ -334,6 +434,40 @@ namespace SwitchAutoUpdater
             }
             catch { }
             return null;
+        }
+
+        static StageThumbV190 SingleStageFallbackV216(string modDir, string modName)
+        {
+            try
+            {
+                string[] names = { "preview.webp", "Preview.webp", "preview.png", "Preview.png", "preview.jpg", "Preview.jpg", "preview.jpeg", "thumbnail.png", "thumb.png" };
+                var roots = new List<string>(ExpandedThumbDiscoveryV17136.EnumerateModRoots(modDir));
+                foreach (string root in roots)
+                    foreach (string n in names)
+                    {
+                        string p = Path.Combine(root, n);
+                        if (!File.Exists(p)) continue;
+                        var t = DecodeLocal(p, false);
+                        if (t != null) return t;
+                    }
+                string cp, ck;
+                if (ModThumbnailsV161.TryGetCachedThumbV17129(modDir, modName, "", out cp, out ck) && !string.IsNullOrEmpty(cp))
+                {
+                    var t = DecodeLocal(cp, false);
+                    if (t != null) { t.Label = "Cached mod thumbnail"; return t; }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        // v2.1.6: stage-specific placeholder badge text for a stage slot with no picture of its own.
+        public static string PlaceholderTextV216(string stageFolder)
+        {
+            string disp = "";
+            try { disp = StageModManagerV160.Lookup(stageFolder).DisplayName ?? ""; } catch { }
+            if (disp.Length == 0) disp = stageFolder ?? "";
+            return disp;
         }
 
         static HashSet<string> knownStages;
@@ -479,14 +613,16 @@ namespace SwitchAutoUpdater
             StageThumbV190 hit; bool cached;
             lock (gate) cached = cache.TryGetValue(key, out hit);
             var box = ModThumbnailsV161.MakeStageBoxV190(48, 28, "StageModThumbV161");
+            box.SetValue(StagePlaceholderTagV216, StagePlaceholderTextForV216(modDir, stageFolder));
             if (cached)
             {
                 if (hit != null) Apply(box, hit);
+                else ApplyPlaceholderV216(box);
                 return box;
             }
             Action<StageThumbV190> done = t =>
             {
-                if (t == null) return;
+                if (t == null) { if (stillValid == null || stillValid()) ApplyPlaceholderV216(box); return; }
                 if (stillValid != null && !stillValid()) return;
                 Apply(box, t);
             };
@@ -515,7 +651,8 @@ namespace SwitchAutoUpdater
                 }
                 LastWorkerThreadForTest = Thread.CurrentThread.ManagedThreadId;
                 StageThumbV190 t = ResolveLocal(job.ModDir, job.ModName, job.Stage);
-                if (t == null && NetworkAllowed)
+                // v2.1.6: a stage inside a multi-stage pack never borrows the pack's online preview (e.g. one Bayonetta picture).
+                if (t == null && NetworkAllowed && !IsMultiStageKeyV216(job.ModDir))
                 {
                     job.KnownUrl = SourceUrlFor(job.ModDir, job.ModName, job.KnownUrl);
                     if (job.KnownUrl.Length > 0)
@@ -572,6 +709,41 @@ namespace SwitchAutoUpdater
                 Thread.Sleep(10);
             }
             return false;
+        }
+
+        static readonly DependencyProperty StagePlaceholderTagV216 = DependencyProperty.RegisterAttached("StagePlaceholderV216", typeof(string), typeof(StageThumbnailsV190), new PropertyMetadata(""));
+
+        static string StagePlaceholderTextForV216(string modDir, string stageFolder)
+        {
+            return PlaceholderTextV216(stageFolder) + "\n[" + (stageFolder ?? "") + "]";
+        }
+
+        // v2.1.6: clean stage-specific placeholder badge (stage name + codename) instead of borrowing another picture.
+        static void ApplyPlaceholderV216(Border box)
+        {
+            try
+            {
+                var g = box.Child as Grid;
+                if (g == null) return;
+                string text = Convert.ToString(box.GetValue(StagePlaceholderTagV216)) ?? "";
+                if (text.Length == 0) return;
+                for (int i = g.Children.Count - 1; i >= 0; i--)
+                {
+                    var fe = g.Children[i] as FrameworkElement;
+                    if (g.Children[i] is Image || (fe != null && Convert.ToString(fe.Tag) == "StagePlaceholderBadgeV216")) g.Children.RemoveAt(i);
+                }
+                var tb = new TextBlock
+                {
+                    Text = text, FontSize = 7.5, Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xD2, 0xE3)), TextAlignment = TextAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2), Tag = "StagePlaceholderBadgeV216", IsHitTestVisible = false
+                };
+                g.Children.Insert(0, tb);
+                box.Tag = "StageModThumbV161:stageplaceholder";
+                box.DataContext = null;
+                box.ToolTip = "No stage preview texture for " + text.Replace("\n", " ") + " (a multi-stage pack never borrows another stage's picture)";
+            }
+            catch { }
         }
 
         static void Apply(Border box, StageThumbV190 t)

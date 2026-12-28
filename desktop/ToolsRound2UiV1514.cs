@@ -59,6 +59,7 @@ namespace SwitchAutoUpdater
             var list = ToolListV1514(); body.Children.Add(list);
             string root = ToolRootOrWarnV1514(status);
             var tracks = new List<BgmTrackV1514>();
+            ToolRevampHostV216 revampMusicV216 = null;   // v2.1.6
             // v1.6.1: built-in media player bar (WPF MediaPlayer over the vgmstream-decoded .wav).
             var mp = new MusicPreviewPlayerV161();
             MediaPlayerBarV161 = mp;
@@ -110,6 +111,7 @@ namespace SwitchAutoUpdater
                 notes.Text = c.Count > 0 ? string.Join("\n", c) : "No music conflicts detected.";
                 int offV190 = tracks.Count(t => !t.Enabled);
                 status.Text = tracks.Count + " music track file(s): " + (tracks.Count - offV190) + " enabled, " + offV190 + " disabled. Catalog: " + BgmCatalogV1514.All().Count + " vanilla tracks.";
+                if (revampMusicV216 != null) revampMusicV216.AfterRefresh();   // v2.1.6
             };
             Func<BgmTrackV1514> sel = () => { var li = list.SelectedItem as ListBoxItem; return li != null ? li.Tag as BgmTrackV1514 : null; };
             ComboBox arcMusicComboV166;
@@ -239,6 +241,44 @@ namespace SwitchAutoUpdater
                 });
             }
             else win.Tag = "ToolLoadV162:ready";
+            // v2.1.6 (Eric): Smash Music Tracks revamp - Gallery / Details, state filter, cards with Enabled / Disabled pills, details pane, context menu.
+            Func<ListBoxItem, BgmTrackV1514> trackOfV216 = li => li == null ? null : li.Tag as BgmTrackV1514;
+            revampMusicV216 = new ToolRevampHostV216(true, win, body, list, status, () => refresh(),
+                () =>
+                {
+                    var t = trackOfV216(list.SelectedItem as ListBoxItem);
+                    if (t == null) { status.Text = "Select a track first."; return; }
+                    SdWriteGuardV162("Toggling music mod", () => { status.Text = StageModManagerV160.SetEnabled(new StageModEntryV160 { ModName = t.ModName, ModPath = t.ModPath }, !t.Enabled, root); });
+                    preTracksV162 = null;
+                    refresh();
+                },
+                () =>
+                {
+                    var li = list.SelectedItem as ListBoxItem;
+                    var t = trackOfV216(li);
+                    if (t == null) { status.Text = "Select a track first."; return; }
+                    Border tb = null;
+                    var row = li.Content as DockPanel;
+                    if (row != null) tb = row.Children.OfType<Border>().FirstOrDefault(x => Convert.ToString(x.Tag).StartsWith("MusicTrackThumbV170"));
+                    ImageSource src = tb != null ? ModThumbnailsV161.ExtractImageSource(tb) : null;
+                    if (src == null) { status.Text = "No preview artwork for " + t.TrackId + "."; return; }
+                    ImageLightbox.Show(win, t.Display(), "", src);
+                },
+                li =>
+                {
+                    var t = trackOfV216(li);
+                    if (t == null) return "";
+                    return !string.IsNullOrEmpty(t.FilePath) && File.Exists(t.FilePath) ? t.FilePath : t.ModPath;
+                },
+                li =>
+                {
+                    var t = trackOfV216(li);
+                    if (t == null) return null;
+                    return ModThumbnailsV161.MakeMusicBoxV171(t.ModPath, t.ModName, 160, 90, "\u266A", "MusicTrackThumbV170", true);
+                });
+            revampMusicV216.Build(top, btns);
+            MusicRevampForTestV216 = revampMusicV216;
+            refresh();
             return win;
         }
 

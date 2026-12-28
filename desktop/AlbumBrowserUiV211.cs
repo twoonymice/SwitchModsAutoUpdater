@@ -140,7 +140,7 @@ namespace SwitchAutoUpdater
 
     public delegate ISwitchFs AlbumSourceOpenerV211(out string kind);
 
-    public sealed class AlbumBrowserWindowV211 : Window
+    public sealed partial class AlbumBrowserWindowV211 : Window
     {
         static readonly Brush Bg = Frozen(0x16, 0x19, 0x22);
         static readonly Brush PanelBg = Frozen(0x1C, 0x22, 0x30);
@@ -259,7 +259,7 @@ namespace SwitchAutoUpdater
             openBtn.Click += (s, e) => OpenSelected();
             saveBtn.Click += (s, e) => SaveSelected();
             explorerBtn.Click += (s, e) => OpenInExplorer();
-            selectAllBtn.Click += (s, e) => { grid.SelectAll(); };
+            selectAllBtn.Click += (s, e) => { grid.SelectAll(); SyncGallerySelectionV216(); };
             refreshBtn.Click += (s, e) => StartScan();
             closeBtn.Click += (s, e) => Close();
             foreach (var b in new[] { openBtn, saveBtn, explorerBtn, selectAllBtn, refreshBtn, closeBtn }) btns.Children.Add(b);
@@ -328,7 +328,7 @@ namespace SwitchAutoUpdater
             AddCol("Size", "Size", "SizeText", 70);
             AddCol("Location", "Location/Source", "LocationText", new DataGridLength(1, DataGridLengthUnitType.Star));
             grid.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnHeaderClick));
-            grid.SelectionChanged += (s, e) => { UpdateStatus(); ShowDetails(); };
+            grid.SelectionChanged += (s, e) => { UpdateStatus(); ShowDetails(); SyncGallerySelectionV216(); };
             grid.MouseDoubleClick += (s, e) => { if (ItemsControl.ContainerFromElement(grid, e.OriginalSource as DependencyObject) is DataGridRow) OpenSelected(); };
             grid.ContextMenu = BuildContextMenu();
             grid.LoadingRow += (s, e) =>
@@ -339,7 +339,11 @@ namespace SwitchAutoUpdater
                 e.Row.FontWeight = mine ? FontWeights.Bold : FontWeights.Normal;
                 if (mine) e.Row.Foreground = SmashFg; else e.Row.ClearValue(Control.ForegroundProperty);
             };
-            root.Children.Add(grid);
+            // v2.1.6: Gallery / Details host (Gallery by default, persisted).
+            var listHostV216 = new Grid();
+            listHostV216.Children.Add(grid);
+            root.Children.Add(listHostV216);
+            InitAlbumGalleryV216(filters, listHostV216);
 
             Content = root;
             UpdateHeaders();
@@ -461,6 +465,7 @@ namespace SwitchAutoUpdater
             foreach (var it in list) if (keep.Contains(it.RelPath)) grid.SelectedItems.Add(it);
             UpdateStatus();
             ShowDetails();
+            AfterRefillV216();   // v2.1.6
         }
 
         bool emulatorView;
@@ -616,6 +621,7 @@ namespace SwitchAutoUpdater
 
         void OpenSelected()
         {
+            if (OpenSelectedV216()) return;   // v2.1.6: pictures -> ImageLightbox, videos -> built-in player
             var sel = Selected();
             if (sel.Count == 0 || fs == null) { statusText.Text = "Select an item to open."; return; }
             if (AlbumBrowserV211.IsLocalFs(fs))
