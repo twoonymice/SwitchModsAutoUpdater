@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.5" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.5.0";
-                    check("1. App version is 2.1.5 (2.1.5.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.6" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.6.0";
+                    check("1. App version is 2.1.6 (2.1.6.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.5 (2.1.5.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.6 (2.1.6.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.5")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.6")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")

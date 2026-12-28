@@ -292,15 +292,15 @@ namespace SwitchAutoUpdater
 
                 var w = new MainWindow(true);
                 w.Show();
-                var st = w.BuildStageManagerDialogV160();
-                st.Width = 1000; st.Height = 600;
-                st.Show();
+                var stageDlgV216 = w.BuildStageManagerDialogV160();
+                stageDlgV216.Width = 1000; stageDlgV216.Height = 600;
+                stageDlgV216.Show();
                 PumpV216(600);
                 w.StageRefreshForTestV190();
                 StageThumbnailsV190.WaitIdleForTest(15000);
                 PumpV216(1500);
-                notes += ShotV216(st, Path.Combine(outDir, "stage_manager_gallery_2.1.6.png"));
-                st.Close();
+                notes += ShotV216(stageDlgV216, Path.Combine(outDir, "stage_manager_gallery_2.1.6.png"));
+                stageDlgV216.Close();
 
                 var mu = w.BuildMusicDialogV1514();
                 mu.Width = 1040; mu.Height = 620;
