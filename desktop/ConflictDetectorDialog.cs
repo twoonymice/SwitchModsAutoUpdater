@@ -134,6 +134,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(exportBtn);
             bar.Children.Add(disableAllBtn);
             top.Children.Add(bar);
+            BuildSearchBarV2114(top);   // v2.1.14: search bar for finding specific conflicting mods
 
             DockPanel.SetDock(top, Dock.Top);
             root.Children.Add(top);
@@ -167,7 +168,7 @@ namespace SwitchAutoUpdater
                 BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand
             };
-            b.Click += (s, e) => onClick();
+            if (onClick != null) b.Click += (s, e) => onClick();   // v2.1.14: null lets the caller attach its own handler
             return b;
         }
 
@@ -260,9 +261,189 @@ namespace SwitchAutoUpdater
             });
         }
 
+        // ---------------- v2.1.14: search, collapsed file details, Jump to ----------------
+        TextBox conflictSearchBoxV2114;
+        TextBlock conflictSearchPlaceholderV2114;
+        Border conflictSearchClearV2114;
+        string conflictSearchQueryV2114 = "";
+        readonly HashSet<string> expandedFileDetailsV2114 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly List<string> shownModFoldersV2114 = new List<string>();
+
+        /// <summary>v2.1.14: set by the main window; navigates the main mod list to the given mod folder. Returns true when found.</summary>
+        public Func<string, bool> JumpToModV2114;
+        public string LastJumpTargetV2114 = "";
+        public bool LastJumpFoundV2114 = false;
+
+        void BuildSearchBarV2114(StackPanel top)
+        {
+            var g = new Grid();
+            conflictSearchBoxV2114 = new TextBox
+            {
+                Height = 26, Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33)), Foreground = Fg, CaretBrush = Fg,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x40, 0x50)), BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 2, 24, 2), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 12.5,
+                Tag = "ConflictSearchV2114", ToolTip = "Filter the conflict list by mod name (matches the mod or any mod it conflicts with)."
+            };
+            conflictSearchPlaceholderV2114 = new TextBlock
+            {
+                Text = "Search conflicting mods…", Foreground = Muted, FontSize = 12.5, Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
+            };
+            var clearX = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 0,0 L 8,8 M 8,0 L 0,8"), Stroke = Muted, StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Width = 9, Height = 9, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false, SnapsToDevicePixels = true
+            };
+            conflictSearchClearV2114 = new Border
+            {
+                Width = 20, Height = 22, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 3, 0),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                Cursor = System.Windows.Input.Cursors.Hand, Visibility = Visibility.Collapsed, ToolTip = "Clear search (Esc)", Child = clearX, Tag = "ConflictSearchClearV2114"
+            };
+            conflictSearchClearV2114.MouseLeftButtonUp += (s, e) => { conflictSearchBoxV2114.Text = ""; conflictSearchBoxV2114.Focus(); };
+            conflictSearchBoxV2114.TextChanged += (s, e) =>
+            {
+                string t = conflictSearchBoxV2114.Text ?? "";
+                conflictSearchPlaceholderV2114.Visibility = t.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                conflictSearchClearV2114.Visibility = t.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                conflictSearchQueryV2114 = t.Trim();
+                if (currentResult != null && !busy) RenderResults();
+            };
+            conflictSearchBoxV2114.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == System.Windows.Input.Key.Escape && conflictSearchBoxV2114.Text.Length > 0) { conflictSearchBoxV2114.Text = ""; e.Handled = true; }
+            };
+            g.Children.Add(conflictSearchBoxV2114);
+            g.Children.Add(conflictSearchPlaceholderV2114);
+            g.Children.Add(conflictSearchClearV2114);
+            top.Children.Add(new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 8, 0, 0), Child = g });
+        }
+
+        static string DetailKeyV2114(string owner, string other)
+        {
+            return (owner ?? "").ToLowerInvariant() + "\n" + (other ?? "").ToLowerInvariant();
+        }
+
+        bool EntryMatchesSearchV2114(ModConflictEntry entry)
+        {
+            if (string.IsNullOrEmpty(conflictSearchQueryV2114)) return true;
+            string[] terms = conflictSearchQueryV2114.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var names = new StringBuilder();
+            names.Append(entry.ModFolder ?? "").Append('\n').Append(entry.DisplayName ?? "");
+            foreach (var o in entry.ConflictingMods) names.Append('\n').Append(o ?? "");
+            string hay = names.ToString();
+            foreach (var t in terms)
+                if (hay.IndexOf(t, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return true;
+        }
+
+        Button MakeJumpBtnV2114(string folder)
+        {
+            string target = folder;
+            var b = MakeBtn("Jump to", Accent, Brushes.White, () => JumpToModFolderV2114(target));
+            b.FontSize = 11;
+            b.Padding = new Thickness(8, 2, 8, 2);
+            b.Margin = new Thickness(6, 0, 0, 0);
+            b.Tag = "ConflictJumpV2114";
+            b.ToolTip = "Go to \"" + target + "\" in the main mod list to keep or disable it.";
+            return b;
+        }
+
+        public bool JumpToModFolderV2114(string folder)
+        {
+            LastJumpTargetV2114 = folder ?? "";
+            bool found = false;
+            try { if (JumpToModV2114 != null) found = JumpToModV2114(folder); }
+            catch (Exception ex) { log("Jump to mod failed: " + ex.Message); }
+            LastJumpFoundV2114 = found;
+            if (found)
+            {
+                // Step the dialog aside so the selected mod is visible in the main list.
+                try { if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized; } catch { }
+                try { if (Owner != null) { if (Owner.WindowState == WindowState.Minimized) Owner.WindowState = WindowState.Normal; Owner.Activate(); } } catch { }
+            }
+            else
+            {
+                summaryText.Text = "Could not find \"" + (folder ?? "") + "\" in the main mod list.";
+                summaryText.Foreground = Amber;
+            }
+            return found;
+        }
+
+        // Test hooks (no modal dialogs).
+        public void SetSearchForTestV2114(string text) { if (conflictSearchBoxV2114 != null) conflictSearchBoxV2114.Text = text ?? ""; }
+        public List<string> ShownModFoldersForTestV2114 { get { return new List<string>(shownModFoldersV2114); } }
+        public bool HasSearchBoxForTestV2114 { get { return conflictSearchBoxV2114 != null; } }
+        public bool IsFileDetailExpandedForTestV2114(string owner, string other) { return expandedFileDetailsV2114.Contains(DetailKeyV2114(owner, other)); }
+        public int VisibleFileDetailBoxesForTestV2114()
+        {
+            int n = 0;
+            foreach (var tb in FindDetailBoxesV2114(cardsPanel)) if (tb.Visibility == Visibility.Visible) n++;
+            return n;
+        }
+        static IEnumerable<TextBox> FindDetailBoxesV2114(DependencyObject root)
+        {
+            if (root == null) yield break;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                var tb = c as TextBox;
+                if (tb != null && Convert.ToString(tb.Tag) == "ConflictFilesV2114") yield return tb;
+                foreach (var x in FindDetailBoxesV2114(c)) yield return x;
+            }
+        }
+        public bool ToggleShowMoreForTestV2114(string owner, string other)
+        {
+            foreach (var b in FindButtonsV2114(cardsPanel))
+            {
+                var key = b.Tag as string[];
+                if (key != null && key.Length == 3 && key[0] == "ConflictShowMoreV2114"
+                    && string.Equals(key[1], owner, StringComparison.OrdinalIgnoreCase) && string.Equals(key[2], other, StringComparison.OrdinalIgnoreCase))
+                {
+                    b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    return true;
+                }
+            }
+            return false;
+        }
+        public bool ClickJumpForTestV2114(string folder)
+        {
+            foreach (var b in FindButtonsV2114(cardsPanel))
+            {
+                if (Convert.ToString(b.Tag) == "ConflictJumpV2114" && Convert.ToString(b.ToolTip).IndexOf("\"" + folder + "\"", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    return true;
+                }
+            }
+            return false;
+        }
+        public int JumpButtonCountForTestV2114()
+        {
+            int n = 0;
+            foreach (var b in FindButtonsV2114(cardsPanel)) if (Convert.ToString(b.Tag) == "ConflictJumpV2114") n++;
+            return n;
+        }
+        static IEnumerable<Button> FindButtonsV2114(DependencyObject root)
+        {
+            if (root == null) yield break;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                var b = c as Button;
+                if (b != null) yield return b;
+                foreach (var x in FindButtonsV2114(c)) yield return x;
+            }
+        }
+
         void RenderResults()
         {
             cardsPanel.Children.Clear();
+            shownModFoldersV2114.Clear();
             exportBtn.IsEnabled = currentResult != null;
             disableAllBtn.IsEnabled = currentResult != null && currentResult.HasConflicts;
 
@@ -297,8 +478,12 @@ namespace SwitchAutoUpdater
                 .ThenBy(e => e.ModFolder, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            int shownCount = 0;
             foreach (var entry in ordered)
             {
+                if (!EntryMatchesSearchV2114(entry)) continue;
+                shownCount++;
+                shownModFoldersV2114.Add(entry.ModFolder);
                 bool isFocused = !string.IsNullOrEmpty(focusModFolder) && string.Equals(entry.ModFolder, focusModFolder, StringComparison.OrdinalIgnoreCase);
                 var card = new Border
                 {
@@ -332,13 +517,17 @@ namespace SwitchAutoUpdater
                 headerDock.Children.Add(btnPanel);
 
                 var titleStack = new StackPanel();
-                titleStack.Children.Add(new TextBlock
+                var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+                titleRow.Children.Add(new TextBlock
                 {
                     Text = entry.ModFolder,
                     FontSize = 14,
                     FontWeight = FontWeights.Bold,
-                    Foreground = isFocused ? Amber : Fg
+                    Foreground = isFocused ? Amber : Fg,
+                    VerticalAlignment = VerticalAlignment.Center
                 });
+                titleRow.Children.Add(MakeJumpBtnV2114(entry.ModFolder));   // v2.1.14
+                titleStack.Children.Add(titleRow);
                 titleStack.Children.Add(new TextBlock
                 {
                     Text = "Conflicts with: " + string.Join(", ", entry.ConflictingMods.ToArray()) + "  (" + entry.TotalOverlappingFiles + " overlapping file" + (entry.TotalOverlappingFiles == 1 ? "" : "s") + ")",
@@ -349,34 +538,82 @@ namespace SwitchAutoUpdater
                 headerDock.Children.Add(titleStack);
                 stack.Children.Add(headerDock);
 
-                var sb = new StringBuilder();
+                // v2.1.14: one row per conflicting mod, with Jump to + Show more; file paths collapsed by default.
                 foreach (var kv in entry.OverlappingFilesByMod.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    sb.AppendLine("vs. " + kv.Key + ":");
-                    foreach (var f in kv.Value)
-                        sb.AppendLine("  " + f);
-                }
+                    string ownerName = entry.ModFolder;
+                    string otherName = kv.Key;
+                    var files = kv.Value ?? new List<string>();
+                    string dkey = DetailKeyV2114(ownerName, otherName);
+                    bool expanded = expandedFileDetailsV2114.Contains(dkey);
 
-                stack.Children.Add(new TextBox
-                {
-                    IsReadOnly = true,
-                    Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)),
-                    Foreground = new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A)),
-                    FontFamily = new FontFamily("Consolas"),
-                    FontSize = 11,
-                    BorderThickness = new Thickness(0),
-                    MaxHeight = 140,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Padding = new Thickness(6),
-                    Text = sb.ToString().TrimEnd()
-                });
+                    var rowDock = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                    var right = new StackPanel { Orientation = Orientation.Horizontal };
+                    var showBtn = MakeBtn(expanded ? "Show less" : "Show more", Panel2, Fg, null);
+                    showBtn.FontSize = 11;
+                    showBtn.Padding = new Thickness(8, 2, 8, 2);
+                    showBtn.Tag = new string[] { "ConflictShowMoreV2114", ownerName, otherName };
+                    showBtn.ToolTip = "Show or hide the " + files.Count + " individual conflicting file path" + (files.Count == 1 ? "" : "s") + " shared with \"" + otherName + "\".";
+                    right.Children.Add(showBtn);
+                    right.Children.Add(MakeJumpBtnV2114(otherName));
+                    DockPanel.SetDock(right, Dock.Right);
+                    rowDock.Children.Add(right);
+                    rowDock.Children.Add(new TextBlock
+                    {
+                        Text = "vs. " + otherName + "  (" + files.Count + " file" + (files.Count == 1 ? "" : "s") + ")",
+                        FontSize = 12,
+                        Foreground = Fg,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                    stack.Children.Add(rowDock);
+
+                    var fsb = new StringBuilder();
+                    foreach (var f in files) fsb.AppendLine("  " + f);
+                    var fileBox = new TextBox
+                    {
+                        IsReadOnly = true,
+                        Background = new SolidColorBrush(Color.FromRgb(0x0E, 0x10, 0x14)),
+                        Foreground = new SolidColorBrush(Color.FromRgb(0xFD, 0xE6, 0x8A)),
+                        FontFamily = new FontFamily("Consolas"),
+                        FontSize = 11,
+                        BorderThickness = new Thickness(0),
+                        MaxHeight = 140,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Padding = new Thickness(6),
+                        Margin = new Thickness(0, 0, 0, 4),
+                        Text = fsb.ToString().TrimEnd(),
+                        Tag = "ConflictFilesV2114",
+                        Visibility = expanded ? Visibility.Visible : Visibility.Collapsed
+                    };
+                    var capturedBtn = showBtn;
+                    var capturedBox = fileBox;
+                    showBtn.Click += (s, e) =>
+                    {
+                        bool nowExpanded = !expandedFileDetailsV2114.Contains(dkey);
+                        if (nowExpanded) expandedFileDetailsV2114.Add(dkey); else expandedFileDetailsV2114.Remove(dkey);
+                        capturedBox.Visibility = nowExpanded ? Visibility.Visible : Visibility.Collapsed;
+                        capturedBtn.Content = nowExpanded ? "Show less" : "Show more";
+                    };
+                    stack.Children.Add(fileBox);
+                }
 
                 card.Child = stack;
                 cardsPanel.Children.Add(card);
             }
-        }
 
+            if (!string.IsNullOrEmpty(conflictSearchQueryV2114))
+            {
+                summaryText.Text = summaryText.Text + "  Showing " + shownCount + " of " + ordered.Count + " for \"" + conflictSearchQueryV2114 + "\".";
+                if (shownCount == 0)
+                {
+                    var none = new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(16), Margin = new Thickness(0, 6, 0, 0) };
+                    none.Child = new TextBlock { Text = "No conflicting mods match \"" + conflictSearchQueryV2114 + "\".", Foreground = Muted, FontSize = 13 };
+                    cardsPanel.Children.Add(none);
+                }
+            }
+        }
         void ExportReport()
         {
             if (currentResult == null) return;

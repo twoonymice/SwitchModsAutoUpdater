@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.13" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.13.0";
-                    check("1. App version is 2.1.13 (2.1.13.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.14" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.14.0";
+                    check("1. App version is 2.1.14 (2.1.14.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.13 (2.1.13.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.14 (2.1.14.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.13")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.14")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4205,6 +4205,154 @@ namespace SwitchAutoUpdater
                     if (w140 != null) try { w140.Close(); } catch { }
                     Program.BaseDir = prevBase140;
                     MainWindow.ToggleSourceHookForTest = prevSrc140;
+                    ModConflictDetector.Cache.Clear();
+                }
+            }
+
+            // ---- 141. v2.1.14: ARCropolis runtime-accurate conflicts (root-level .ini files ignored) ----
+            {
+                try
+                {
+                    string root = Path.Combine(tmp, "c141");
+                    string sd = Path.Combine(root, "sd");
+                    // config.ini overlap (BotW Zelda / GanondorfTOTK case), info.ini overlap (Castlefield / Yoshi case), reslot.ini overlap.
+                    W(sd, "ultimate/mods/BotW Zelda/config.ini", "searchdir=x");
+                    W(sd, "ultimate/mods/GanondorfTOTK on Seph c01/config.ini", "c00 = c01");
+                    W(sd, "ultimate/mods/Castlefield Big Battlefield/info.ini", "[ModInfo]");
+                    W(sd, "ultimate/mods/Yoshi's Island Art Yoshi/info.ini", "[ModInfo]");
+                    W(sd, "ultimate/mods/Reslot A/reslot.ini", "a");
+                    W(sd, "ultimate/mods/Reslot B/RESLOT.INI", "b");
+                    // Real Smash asset overlap must still be detected.
+                    W(sd, "ultimate/mods/Asset A/fighter/zelda/model/body/c00/model.numdlb", "a");
+                    W(sd, "ultimate/mods/Asset B/fighter/zelda/model/body/c00/model.numdlb", "b");
+                    W(sd, "ultimate/mods/Asset B/config.ini", "b");
+                    ModConflictDetector.Cache.Clear();
+                    var res141 = ModConflictDetector.ScanEnabledMods(new LocalSdFs(sd), true, null, CancellationToken.None);
+                    ModConflictEntry ea = null;
+                    res141.ByMod.TryGetValue("Asset A", out ea);
+                    bool iniIgnored = !res141.ByMod.ContainsKey("BotW Zelda") && !res141.ByMod.ContainsKey("GanondorfTOTK on Seph c01")
+                        && !res141.ByMod.ContainsKey("Castlefield Big Battlefield") && !res141.ByMod.ContainsKey("Yoshi's Island Art Yoshi")
+                        && !res141.ByMod.ContainsKey("Reslot A") && !res141.ByMod.ContainsKey("Reslot B");
+                    bool assetKept = ea != null && ea.ConflictingMods.Count == 1 && ea.ConflictingMods[0] == "Asset B"
+                        && res141.ByMod.Count == 2 && res141.OverlappingFiles.Count == 1
+                        && res141.OverlappingFiles[0].RelativePath == "fighter/zelda/model/body/c00/model.numdlb";
+                    bool paths = ModConflictDetector.IsIgnoredMetadataPath("config.ini") && ModConflictDetector.IsIgnoredMetadataPath("info.ini")
+                        && ModConflictDetector.IsIgnoredMetadataPath("reslot.ini") && ModConflictDetector.IsIgnoredMetadataPath("Desktop.ini")
+                        && !ModConflictDetector.IsIgnoredMetadataPath("fighter/zelda/model/body/c00/model.numdlb")
+                        && !ModConflictDetector.IsIgnoredMetadataPath("ui/param/database/ui_bgm_db.prc");
+                    check("141. Conflict detector ignores root-level .ini overlaps (config.ini, info.ini, reslot.ini) like ARCropolis, while real Smash asset overlaps are still detected",
+                        iniIgnored && assetKept && paths, "iniIgnored=" + iniIgnored + " assetKept=" + assetKept + " paths=" + paths
+                        + " mods=" + string.Join(",", res141.ByMod.Keys.ToArray()) + " files=" + res141.OverlappingFiles.Count);
+                    ModConflictDetector.Cache.Clear();
+                }
+                catch (Exception ex) { check("141. root-level .ini conflict filtering", false, ex.ToString()); }
+            }
+
+            // ---- 142. v2.1.14: conflict detector search bar, collapsed file details + Show more, Jump to ----
+            {
+                string prevBase142 = Program.BaseDir;
+                var prevSrc142 = MainWindow.ToggleSourceHookForTest;
+                MainWindow w142 = null;
+                ConflictDetectorDialog dlg142 = null;
+                try
+                {
+                    string root = Path.Combine(tmp, "c142");
+                    string sd = Path.Combine(root, "sd");
+                    string app = Path.Combine(root, "app");
+                    Directory.CreateDirectory(app);
+                    Program.BaseDir = app;
+                    ModConflictDetector.Cache.Clear();
+                    W(sd, "ultimate/mods/Alpha Knight/fighter/mario/model/body/c00/shared_b.numshb", "a");
+                    W(sd, "ultimate/mods/Alpha Knight/fighter/mario/model/body/c00/shared_c.numshb", "a");
+                    W(sd, "ultimate/mods/Bravo Yoshi/fighter/mario/model/body/c00/shared_b.numshb", "b");
+                    W(sd, "ultimate/mods/Charlie Fox/fighter/mario/model/body/c00/shared_c.numshb", "c");
+                    W(sd, "ultimate/mods/Delta Stage/stage/battlefield/model/only_d.numshb", "d");
+                    var fs142 = new LocalSdFs(sd);
+                    MainWindow.ToggleSourceHookForTest = () => fs142;
+
+                    w142 = new MainWindow(true);
+                    w142.Show();
+                    Func<string, ComponentRow> mk = n => new ComponentRow { Component = n, ModFolder = n, Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/" + n, OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    var rows142 = new List<ComponentRow> { mk("Alpha Knight"), mk("Bravo Yoshi"), mk("Charlie Fox"), mk("Delta Stage") };
+                    w142.SetPageRowsForTestV1425(true, rows142);
+                    PumpV190();
+
+                    w142.OpenConflictDetectorForTestV2114(null);
+                    for (int i = 0; i < 300 && (dlg142 == null || dlg142.ShownModFoldersForTestV2114.Count == 0); i++)
+                    {
+                        PumpV190();
+                        Thread.Sleep(50);
+                        foreach (Window ow in w142.OwnedWindows)
+                            if (ow is ConflictDetectorDialog) dlg142 = (ConflictDetectorDialog)ow;
+                    }
+                    bool opened = dlg142 != null && dlg142.HasSearchBoxForTestV2114;
+                    var allShown = dlg142 != null ? dlg142.ShownModFoldersForTestV2114 : new List<string>();
+                    bool three = allShown.Count == 3;
+
+                    // Search: by the card's own mod, and by a conflicting mod's name.
+                    dlg142.UpdateLayout();
+                    dlg142.SetSearchForTestV2114("bravo");
+                    PumpV190();
+                    var s1 = dlg142.ShownModFoldersForTestV2114;
+                    bool searchOther = s1.Count == 2 && s1.Contains("Alpha Knight") && s1.Contains("Bravo Yoshi");
+                    dlg142.SetSearchForTestV2114("charlie");
+                    PumpV190();
+                    var s2 = dlg142.ShownModFoldersForTestV2114;
+                    bool searchOwn = s2.Count == 2 && s2.Contains("Alpha Knight") && s2.Contains("Charlie Fox");
+                    dlg142.SetSearchForTestV2114("");
+                    PumpV190();
+                    bool searchCleared = dlg142.ShownModFoldersForTestV2114.Count == 3;
+
+                    // Collapsed by default, Show more expands, toggling again collapses.
+                    int visBefore = dlg142.VisibleFileDetailBoxesForTestV2114();
+                    bool toggled1 = dlg142.ToggleShowMoreForTestV2114("Alpha Knight", "Bravo Yoshi");
+                    PumpV190();
+                    int visExpanded = dlg142.VisibleFileDetailBoxesForTestV2114();
+                    bool expandedFlag = dlg142.IsFileDetailExpandedForTestV2114("Alpha Knight", "Bravo Yoshi");
+                    string fileText = "";
+                    foreach (var tb in FindAllV180<TextBox>(dlg142))
+                        if (Convert.ToString(tb.Tag) == "ConflictFilesV2114" && tb.Visibility == Visibility.Visible) fileText += tb.Text;
+                    bool toggled2 = dlg142.ToggleShowMoreForTestV2114("Alpha Knight", "Bravo Yoshi");
+                    PumpV190();
+                    int visAfter = dlg142.VisibleFileDetailBoxesForTestV2114();
+                    bool collapseOk = visBefore == 0 && toggled1 && visExpanded == 1 && expandedFlag
+                        && fileText.IndexOf("shared_b.numshb", StringComparison.Ordinal) >= 0
+                        && toggled2 && visAfter == 0 && !dlg142.IsFileDetailExpandedForTestV2114("Alpha Knight", "Bravo Yoshi");
+
+                    // Jump to: Details view, with a search filter hiding the target.
+                    w142.SetGalleryModeForTestV1780(false);
+                    PumpV190();
+                    int jumps = dlg142.JumpButtonCountForTestV2114();
+                    bool clicked = dlg142.ClickJumpForTestV2114("Charlie Fox");
+                    PumpV190();
+                    var selDetails = w142.GridForTest != null ? w142.GridForTest.SelectedItem as ComponentRow : null;
+                    bool jumpDetails = clicked && dlg142.LastJumpFoundV2114 && selDetails != null && selDetails.ModFolder == "Charlie Fox";
+
+                    // Jump to in Gallery view selects the target card.
+                    w142.SetGalleryModeForTestV1780(true);
+                    w142.RefreshGalleryForTestV17118();
+                    w142.PumpGalleryForTestV1793(); w142.UpdateLayout();
+                    bool clickedG = dlg142.ClickJumpForTestV2114("Bravo Yoshi");
+                    PumpV190();
+                    w142.PumpGalleryForTestV1793(); w142.UpdateLayout();
+                    var selG = w142.GridForTest != null ? w142.GridForTest.SelectedItem as ComponentRow : null;
+                    string gkey = w142.SelectedGalleryKeyForTestV17127 ?? "";
+                    bool jumpGallery = clickedG && dlg142.LastJumpFoundV2114 && selG != null && selG.ModFolder == "Bravo Yoshi"
+                        && gkey.StartsWith("bravo yoshi|", StringComparison.Ordinal);
+
+                    bool ok = opened && three && searchOther && searchOwn && searchCleared && collapseOk && jumps > 0 && jumpDetails && jumpGallery;
+                    check("142. Conflict detector has a search bar (filters by mod or conflicting mod name), per-file details collapsed by default with a Show more / Show less toggle, and Jump to selects the mod in Details and Gallery view",
+                        ok, "opened=" + opened + " shown=" + allShown.Count + " searchOther=" + searchOther + " searchOwn=" + searchOwn + " cleared=" + searchCleared
+                        + " | collapse: before=" + visBefore + " expanded=" + visExpanded + " after=" + visAfter + " ok=" + collapseOk
+                        + " | jumps=" + jumps + " details=" + jumpDetails + " gallery=" + jumpGallery + " gkey=" + gkey);
+                }
+                catch (Exception ex) { check("142. conflict detector menu upgrades", false, ex.ToString()); }
+                finally
+                {
+                    if (dlg142 != null) try { dlg142.Close(); } catch { }
+                    if (w142 != null) try { w142.Close(); } catch { }
+                    Program.BaseDir = prevBase142;
+                    MainWindow.ToggleSourceHookForTest = prevSrc142;
                     ModConflictDetector.Cache.Clear();
                 }
             }

@@ -544,6 +544,8 @@ namespace SwitchAutoUpdater
             "thumbs.db",
             "desktop.ini",
             "config.json",
+            "config.ini",   // v2.1.14: PC reslotter leftover; ARCropolis never reads it
+            "info.ini",     // v2.1.14: legacy [ModInfo] metadata (predecessor of info.toml)
             "changelog.txt",
             "changelog.md"
         };
@@ -576,6 +578,9 @@ namespace SwitchAutoUpdater
             string fileName = slash >= 0 ? norm.Substring(slash + 1) : norm;
             if (fileName.Length == 0) return true;
             if (fileName.StartsWith("._", StringComparison.Ordinal)) return true;
+            // v2.1.14: any .ini sitting directly in the mod root (config.ini, info.ini, reslot.ini, ...) is tool/metadata,
+            // not a Smash data.arc asset, and ARCropolis ignores it at runtime. .ini files inside asset folders are kept.
+            if (slash < 0 && fileName.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) return true;
             return IgnoredFileNames.Contains(fileName);
         }
 

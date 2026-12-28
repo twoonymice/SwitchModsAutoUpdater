@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.14
+
+- **ARCropolis-accurate conflict detection: root-level `.ini` files are ignored.** The ARCropolis Mod Conflict Detector now ignores every `.ini` file sitting directly in a mod's root folder (`config.ini`, `info.ini`, `reslot.ini`, and other reslotter/metadata leftovers), the same way ARCropolis ignores them at runtime. This removes false conflicts such as **BotW Zelda** vs **GanondorfTOTK on Seph c01** (shared `config.ini`) and **Castlefield Big Battlefield** vs **Yoshi's Island Art Yoshi** (shared `info.ini`). Real Smash `data.arc` asset overlaps (`fighter/`, `stage/`, `ui/`, `sound/`, `effect/`, `param/`, ...) are still detected.
+- **Conflict detector search bar.** A search bar with placeholder and clear button (matching the app's dark theme) at the top of the conflict detector filters the list by mod name, matching either the mod itself or any mod it conflicts with.
+- **Per-file conflict details collapsed by default.** Each entry now lists only the mods it conflicts with. A **Show more** button next to each conflicting mod reveals the individual shared file paths, and **Show less** hides them again.
+- **Jump to buttons.** Every mod listed in the conflict detector has a **Jump to** button that switches to the Smash Mods list, clears any search or status filter hiding the mod, selects it, and scrolls it into view in both Details view and Gallery view, then steps the conflict dialog aside so you can immediately keep or disable it. This works whether the detector was opened from Utilities / Check Conflicts, the Details view Conflicts column, or a Gallery card's **Conflicts (N)** button.
+- These changes apply in Hardware Mode (SD card, USB Bridge, MTP, Wi-Fi FTP) and in Emulator Mode.
+
 ## What's new in v2.1.13
 
 - **Gallery view: clickable Conflicts (N) button on mod cards.** Main mod list Gallery cards for mods that have active file conflicts now show an amber **Conflicts (N)** button, with N being the number of other mods it conflicts with (the same count the Details view Conflicts column uses). It appears only when the mod has conflicts, just like the clickable badge in the Details view Conflicts column, and uses the same amber colors and "Conflicts with: ..." tooltip. Clicking it opens the same ARCropolis Mod Conflict Detector as the Details view, focused on that mod and listing the mods it conflicts with, and the click does not change the card selection. The button sits under the description inside the card, so the bottom action buttons and the fixed card size stay the same in regular and Compact gallery layouts. When an ARCropolis profile/workspace switch or an enable/disable toggle changes a mod's conflicts, the Gallery card cache notices the changed conflict count and updates, shows, or hides the button right away.

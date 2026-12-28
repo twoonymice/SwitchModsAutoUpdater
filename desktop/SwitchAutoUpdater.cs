@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.13.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.13.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.14.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.14.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.13";
+        public const string AppVersion = "2.1.14";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -4270,6 +4270,7 @@ namespace SwitchAutoUpdater
             });
         }
 
+        internal void OpenConflictDetectorForTestV2114(string focusMod) { OpenConflictDetector(focusMod); }   // v2.1.14
         void OpenConflictDetector(string focusMod)
         {
             if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("conflict detector");   // v1.4.22
@@ -4304,7 +4305,87 @@ namespace SwitchAutoUpdater
                     UpdatePushButton();
                 }
             });
+            dlg.JumpToModV2114 = JumpToSmashModV2114;   // v2.1.14: "Jump to" buttons navigate the main mod list
             ShowModelessV1736(dlg);
+        }
+
+        // v2.1.14: conflict detector "Jump to" - show the Smash Mods page, clear search/status filters so the mod is
+        // visible, select it and scroll it into view in Details view and Gallery view. Works in Hardware and Emulator Mode.
+        internal bool JumpToSmashModV2114(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return false;
+            try
+            {
+                if (activePage != AppPage.Smash) SwitchPage(AppPage.Smash, false);
+                ComponentRow target = null;
+                foreach (var r in smashRows)
+                {
+                    if (string.Equals(ModConflictDetector.ExtractModFolderName(r), folder, StringComparison.OrdinalIgnoreCase)) { target = r; break; }
+                }
+                if (target == null)
+                {
+                    foreach (var r in smashRows)
+                    {
+                        if (string.Equals(r.Component, folder, StringComparison.OrdinalIgnoreCase) || string.Equals(r.ModFolder, folder, StringComparison.OrdinalIgnoreCase)) { target = r; break; }
+                    }
+                }
+                if (target == null) return false;
+
+                if (sectionFilter != "All") sectionFilter = "All";
+                resettingSearchUi = true;
+                try
+                {
+                    searchQuery = "";
+                    statusFilter = RowSearch.All;
+                    if (searchBox != null) searchBox.Text = "";
+                    if (statusFilterBox != null) statusFilterBox.SelectedIndex = 0;
+                }
+                finally { resettingSearchUi = false; }
+                ApplyRowFilter();
+
+                if (grid != null)
+                {
+                    try
+                    {
+                        grid.SelectedItem = target;
+                        grid.ScrollIntoView(target);
+                        grid.UpdateLayout();
+                        var dgRow = grid.ItemContainerGenerator.ContainerFromItem(target) as System.Windows.Controls.DataGridRow;
+                        if (dgRow != null) dgRow.BringIntoView();
+                    }
+                    catch { }
+                }
+
+                if (galleryModeV1780)
+                {
+                    try
+                    {
+                        RefreshGalleryV1780();
+                        UpdateLayout();
+                        string key = GalleryRowKeyV17100(target);
+                        Border card = null;
+                        foreach (var c in AllGalleryCardsV17127())
+                        {
+                            if (string.Equals(Convert.ToString(c.DataContext), key, StringComparison.Ordinal)) { card = c; break; }
+                        }
+                        if (card != null)
+                        {
+                            SelectGalleryCardV17127(card);
+                            card.BringIntoView();
+                        }
+                    }
+                    catch { }
+                }
+
+                try
+                {
+                    if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                    Activate();
+                }
+                catch { }
+                return true;
+            }
+            catch { return false; }
         }
 
         void ToggleRowEnabled(ComponentRow row)
