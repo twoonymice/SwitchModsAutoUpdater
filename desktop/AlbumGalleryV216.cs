@@ -28,6 +28,10 @@ namespace SwitchAutoUpdater
         readonly Dictionary<string, Image> galleryImagesV216 = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, BitmapSource> thumbCacheV216 = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> thumbPendingV216 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // v2.1.11: video frame thumbnails keyed by RelPath (the extractor also caches by local path + mtime + size).
+        readonly Dictionary<string, BitmapSource> videoThumbCacheV2111 = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> videoThumbPendingV2111 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<DataGridRow> detailsRowsHookedV2111 = new HashSet<DataGridRow>();
         readonly List<AlbumEntryV211> shownV216 = new List<AlbumEntryV211>();
         int anchorIndexV216 = -1;
 
@@ -78,7 +82,7 @@ namespace SwitchAutoUpdater
             host.Children.Add(galleryScrollV216);
 
             AddDetailsThumbColumnV216();
-            grid.LoadingRow += delegate(object s, DataGridRowEventArgs e) { FillDetailsThumbV216(e.Row); };
+            grid.LoadingRow += delegate(object s, DataGridRowEventArgs e) { HookDetailsRowLoadedV2111(e.Row); FillDetailsThumbV216(e.Row); };
 
             bool g = true;
             try { g = UiPrefsV166.AlbumGalleryViewV216; } catch { }
@@ -101,8 +105,8 @@ namespace SwitchAutoUpdater
         void AddDetailsThumbColumnV216()
         {
             var f = new FrameworkElementFactory(typeof(Grid));
-            f.SetValue(FrameworkElement.WidthProperty, 46.0);
-            f.SetValue(FrameworkElement.HeightProperty, 26.0);
+            f.SetValue(FrameworkElement.WidthProperty, 50.0);   // v2.1.11
+            f.SetValue(FrameworkElement.HeightProperty, 28.0);
             f.SetValue(FrameworkElement.TagProperty, "AlbumRowThumbHostV216");
             var img = new FrameworkElementFactory(typeof(Image));
             img.SetValue(Image.StretchProperty, Stretch.UniformToFill);
@@ -118,9 +122,10 @@ namespace SwitchAutoUpdater
             f.AppendChild(badge);
             var tpl = new DataTemplate();
             tpl.VisualTree = f;
-            var col = new DataGridTemplateColumn { Header = "", CellTemplate = tpl, Width = 54, IsReadOnly = true, CanUserSort = false };
+            var col = new DataGridTemplateColumn { Header = "", CellTemplate = tpl, Width = 56, MinWidth = 56, MaxWidth = 56, IsReadOnly = true, CanUserSort = false };   // v2.1.11: Thumb ~56 px
             grid.Columns.Insert(0, col);
-            grid.RowHeight = 30;
+            grid.RowHeight = 34;   // v2.1.11: room for the 28 px thumbnail
+            ConfigureDetailsColumnsV2111();
         }
 
         IEnumerable<DataGridRow> VisibleRowsV216()
@@ -164,15 +169,41 @@ namespace SwitchAutoUpdater
                 if (thumbCacheV216.TryGetValue(it.RelPath, out b)) img.Source = b;
                 else { img.Source = null; QueueThumbV216(it); }
             }
+            else if (it.IsVideo)
+            {
+                // v2.1.11 (Eric): real video frame thumbnail in the Details Thumb column.
+                BitmapSource vb;
+                if (videoThumbCacheV2111.TryGetValue(it.RelPath, out vb) && vb != null)
+                {
+                    img.Source = vb;
+                    badge.Text = "";
+                }
+                else
+                {
+                    img.Source = null;
+                    badge.Text = "\u25B6";
+                    badge.FontSize = 13;
+                    badge.FontWeight = FontWeights.Bold;
+                    badge.Foreground = Brushes.White;
+                    QueueVideoThumbV2111(it);
+                }
+            }
             else
             {
                 img.Source = null;
-                badge.Text = it.IsVideo ? "\u25B6" : "\U0001F4BE";
-                if (!it.IsVideo) badge.Text = "SAVE";
-                badge.FontSize = it.IsVideo ? 13 : 8.5;
+                badge.Text = "SAVE";
+                badge.FontSize = 8.5;
                 badge.FontWeight = FontWeights.Bold;
-                badge.Foreground = it.IsVideo ? Brushes.White : SmashFg;
+                badge.Foreground = SmashFg;
             }
+        }
+
+        // v2.1.11: rows realized after LoadingRow (virtualization / template not applied yet) still get their thumbnail.
+        void HookDetailsRowLoadedV2111(DataGridRow row)
+        {
+            if (row == null || detailsRowsHookedV2111.Contains(row)) return;
+            detailsRowsHookedV2111.Add(row);
+            row.Loaded += delegate(object s, RoutedEventArgs e) { FillDetailsThumbV216(s as DataGridRow); };
         }
 
         // ---------- Gallery ----------
@@ -219,17 +250,43 @@ namespace SwitchAutoUpdater
             }
             else if (it.IsVideo)
             {
-                host.Children.Add(new Border
+                // v2.1.11 (Eric): real full-frame video thumbnail behind the center Play overlay and the corner badge.
+                BitmapSource vb0;
+                if (videoThumbCacheV2111.TryGetValue(it.RelPath, out vb0) && vb0 != null) img.Source = vb0;
+                else QueueVideoThumbV2111(it);
+                galleryImagesV216[it.RelPath] = img;
+                var playOverlay = new Border
                 {
                     Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Background = new SolidColorBrush(Color.FromArgb(0xC0, 0x10, 0x14, 0x20)),
                     BorderBrush = Brushes.White, BorderThickness = new Thickness(1.5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                    Tag = "AlbumVideoBadgeV216",
-                    Child = new TextBlock { Text = "\u25B6", Foreground = Brushes.White, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) }
-                });
+                    Tag = "AlbumVideoBadgeV216", Cursor = Cursors.Hand, ToolTip = "Play " + it.Name,
+                    Child = new System.Windows.Shapes.Path
+                    {
+                        Data = Geometry.Parse("M 2,1 L 12,7 L 2,13 Z"), Fill = Brushes.White, Width = 14, Height = 14, Stretch = Stretch.Uniform,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0), IsHitTestVisible = false
+                    }
+                };
+                var overlayNormal = playOverlay.Background;
+                var overlayHover = new SolidColorBrush(Color.FromArgb(0xE6, 0x2F, 0x6F, 0xDB));
+                overlayHover.Freeze();
+                playOverlay.MouseEnter += delegate { playOverlay.Background = overlayHover; playOverlay.BorderBrush = Brushes.White; };
+                playOverlay.MouseLeave += delegate { playOverlay.Background = overlayNormal; };
+                // v2.1.11 (Eric): a single click on the center Play overlay opens and plays the video right away.
+                playOverlay.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                {
+                    e.Handled = true;
+                    if (e.ClickCount > 1) return;   // the first click already opened it
+                    galleryScrollV216.Focus();
+                    SelectOnlyV216(it);
+                    SyncGallerySelectionV216();
+                    OpenEntryV216(it);
+                };
+                host.Children.Add(playOverlay);
                 host.Children.Add(new TextBlock
                 {
                     Text = it.Kind == AlbumKindV211.SmashReplayVideo ? "REPLAY" : "CLIP", Foreground = SmashFg, FontSize = 9, FontWeight = FontWeights.Bold,
-                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 4, 2)
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 4, 2),
+                    Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 3, ShadowDepth = 0, Opacity = 0.9 }
                 });
             }
             else
@@ -337,6 +394,121 @@ namespace SwitchAutoUpdater
                     foreach (var row in VisibleRowsV216()) FillDetailsThumbV216(row);
                 }));
             }
+        }
+
+        // ---------- v2.1.11 Details view columns ----------
+        // Eric: the Details view was cut off on the left and right (Name and Location/Source not fully visible).
+        // Columns are now proportioned to fit the window: Thumb 56 | Name 2* | Type 110 | Date 120 | Size 70 | Source 110 | Location 2*,
+        // with a horizontal scrollbar only as a last resort and tooltips carrying the full text.
+        void ConfigureDetailsColumnsV2111()
+        {
+            try
+            {
+                DataGridColumn name, date, type, size, loc;
+                columns.TryGetValue("Name", out name);
+                columns.TryGetValue("Date", out date);
+                columns.TryGetValue("Type", out type);
+                columns.TryGetValue("Size", out size);
+                columns.TryGetValue("Location", out loc);
+                if (name != null) { name.Width = new DataGridLength(2, DataGridLengthUnitType.Star); name.MinWidth = 140; TipColumnV2111(name as DataGridTextColumn, "Name"); }
+                if (type != null) { type.Width = 110; type.MinWidth = 70; TipColumnV2111(type as DataGridTextColumn, "TypeLabel"); }
+                if (date != null) { date.Width = 120; date.MinWidth = 90; }
+                if (size != null) { size.Width = 70; size.MinWidth = 56; }
+                if (loc != null)
+                {
+                    loc.Header = "Location";
+                    columnTitles["Location"] = "Location";
+                    var lc = loc as DataGridTextColumn;
+                    if (lc != null) lc.Binding = new System.Windows.Data.Binding("LocationOnlyText");
+                    loc.Width = new DataGridLength(2, DataGridLengthUnitType.Star);
+                    loc.MinWidth = 140;
+                    TipColumnV2111(lc, "SwitchPath");
+                    var srcCol = new DataGridTextColumn { Header = "Source", Binding = new System.Windows.Data.Binding("SourceText"), Width = 110, MinWidth = 70, IsReadOnly = true };
+                    TipColumnV2111(srcCol, "SourceText");
+                    columns["Source"] = srcCol;
+                    columnTitles["Source"] = "Source";
+                    grid.Columns.Insert(grid.Columns.IndexOf(loc), srcCol);
+                }
+                grid.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+                grid.HorizontalAlignment = HorizontalAlignment.Stretch;
+                grid.Margin = new Thickness(0);
+                grid.ClipToBounds = true;
+                for (int i = 0; i < grid.Columns.Count; i++) grid.Columns[i].DisplayIndex = i;
+                UpdateHeaders();
+            }
+            catch { }
+        }
+
+        static void TipColumnV2111(DataGridTextColumn col, string path)
+        {
+            if (col == null) return;
+            var st = new Style(typeof(TextBlock));
+            st.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            st.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(path)));
+            st.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
+            col.ElementStyle = st;
+        }
+
+        // ---------- v2.1.11 video frame thumbnails ----------
+        // Local path of the video if it is on a local SD / emulator folder or already cached from USB / MTP / FTP; otherwise null.
+        string LocalVideoPathV2111(ISwitchFs src, AlbumEntryV211 it)
+        {
+            try
+            {
+                string local = AlbumBrowserV211.LocalFilePath(src, it.RelPath);
+                if (local != null && File.Exists(local)) return local;
+                string cached = AlbumMediaCacheV216.CachedPath(src, it);
+                if (File.Exists(cached) && new FileInfo(cached).Length > 0) return cached;
+            }
+            catch { }
+            return null;
+        }
+
+        void QueueVideoThumbV2111(AlbumEntryV211 it)
+        {
+            if (it == null || fs == null || !it.IsVideo) return;
+            string rel = it.RelPath;
+            if (videoThumbPendingV2111.Contains(rel) || videoThumbCacheV2111.ContainsKey(rel)) return;
+            videoThumbPendingV2111.Add(rel);
+            var src = fs;
+            var entry = it;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                BitmapSource bmp = null;
+                try
+                {
+                    string p = LocalVideoPathV2111(src, entry);
+                    if (p == null && !AlbumBrowserV211.IsLocalFs(src) && entry.Size > 0 && entry.Size <= 96L * 1024 * 1024)
+                    {
+                        // Remote (USB Bridge / MTP / FTP): fetch once into the same cache the video player uses.
+                        string cached = AlbumMediaCacheV216.CachedPath(src, entry);
+                        string err;
+                        if (AlbumBrowserV211.DownloadTo(src, rel, cached, out err) && File.Exists(cached)) p = cached;
+                    }
+                    if (p != null) bmp = AlbumVideoThumbV2111.Get(p);
+                }
+                catch { bmp = null; }
+                var b = bmp;
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        videoThumbPendingV2111.Remove(rel);
+                        if (b == null) return;   // graceful fallback: styled dark card / play badge stays
+                        if (videoThumbCacheV2111.Count > 400) videoThumbCacheV2111.Clear();
+                        videoThumbCacheV2111[rel] = b;
+                        Image gi;
+                        if (galleryImagesV216.TryGetValue(rel, out gi)) gi.Source = b;
+                        if (!galleryViewV216)
+                            foreach (var row in VisibleRowsV216())
+                            {
+                                var e = row.Item as AlbumEntryV211;
+                                if (e != null && string.Equals(e.RelPath, rel, StringComparison.OrdinalIgnoreCase)) FillDetailsThumbV216(row);
+                            }
+                    }));
+                }
+                catch { }
+            });
         }
 
         // ---------- async thumbnails ----------
@@ -495,10 +667,40 @@ namespace SwitchAutoUpdater
             {
                 var p = new AlbumVideoPlayerV216(this, path, it.Name + "  \u2014  " + it.TypeLabel);
                 LastPlayerForTestV216 = p;
+                try { AttachPlaylistV2111(p, it); } catch { }
                 p.Show();
                 statusText.Text = "Playing " + it.Name + " in the built-in video player.";
             }
             catch (Exception ex) { statusText.Text = "Could not open the video player: " + ex.Message; }
+        }
+
+        // v2.1.11 (Eric): Previous / Next move through the videos of the current Album / Replays list, in list order.
+        void AttachPlaylistV2111(AlbumVideoPlayerV216 p, AlbumEntryV211 current)
+        {
+            var src = fs;
+            var vids = shownV216.Where(x => x.IsVideo).ToList();
+            int idx = vids.FindIndex(x => string.Equals(x.RelPath, current.RelPath, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) { vids.Insert(0, current); idx = 0; }
+            var items = new List<AlbumPlaylistItemV2111>();
+            foreach (var v in vids)
+            {
+                var entry = v;
+                var item = new AlbumPlaylistItemV2111();
+                item.Entry = entry;
+                item.Title = entry.Name + "  \u2014  " + entry.TypeLabel;
+                item.Resolve = delegate
+                {
+                    string local = LocalVideoPathV2111(src, entry);
+                    if (local != null) return local;
+                    if (src == null || AlbumBrowserV211.IsLocalFs(src)) return null;
+                    string cached = AlbumMediaCacheV216.CachedPath(src, entry);
+                    string err;
+                    try { if (AlbumBrowserV211.DownloadTo(src, entry.RelPath, cached, out err) && File.Exists(cached)) return cached; } catch { }
+                    return null;
+                };
+                items.Add(item);
+            }
+            p.SetPlaylistV2111(items, idx);
         }
     }
 

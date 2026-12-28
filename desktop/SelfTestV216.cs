@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace SwitchAutoUpdater
@@ -77,6 +78,29 @@ namespace SwitchAutoUpdater
                     PumpV216(100);
                     bool disposed = player.DisposedForTest && player.MediaForTest.Source == null;
                     bool fmt = AlbumVideoPlayerV216.Fmt(TimeSpan.FromSeconds(12)) == "0:12" && AlbumVideoPlayerV216.Fmt(TimeSpan.FromSeconds(75)) == "1:15";
+                    // v2.1.11: vector transport + speaker mute buttons, playlist ends disabled, Details columns fit.
+                    bool v2111 = false; string v2111d = "";
+                    try
+                    {
+                        var pl = new AlbumVideoPlayerV216(null, vp, "clip.mp4");
+                        bool icons = pl.PlayButtonForTest != null && pl.PlayButtonForTest.Content is Viewbox && pl.MuteButtonForTest != null && pl.MuteButtonForTest.Content is Viewbox
+                            && pl.PrevButtonForTest != null && pl.NextButtonForTest != null && pl.RewindButtonForTest != null && pl.FastForwardButtonForTest != null;
+                        bool ends = !pl.PrevButtonForTest.IsEnabled && !pl.NextButtonForTest.IsEnabled;
+                        var items = new List<AlbumPlaylistItemV2111>();
+                        for (int k = 0; k < 3; k++) { var itm = new AlbumPlaylistItemV2111(); itm.Title = "v" + k; items.Add(itm); }
+                        pl.SetPlaylistV2111(items, 1);
+                        bool mid = pl.PrevButtonForTest.IsEnabled && pl.NextButtonForTest.IsEnabled && pl.PlaylistIndexForTest == 1 && pl.PlaylistCountForTest == 3;
+                        pl.SetPlaylistV2111(items, 2);
+                        bool last = pl.PrevButtonForTest.IsEnabled && !pl.NextButtonForTest.IsEnabled;
+                        pl.Close();
+                        var cols = browser.GridForTest.Columns;
+                        bool colOk = cols.Count == 7 && cols[0].Width.Value == 56 && cols.Any(c => Convert.ToString(c.Header).StartsWith("Source")) && cols.Any(c => Convert.ToString(c.Header).StartsWith("Location") && !Convert.ToString(c.Header).Contains("Source"));
+                        bool thumbSafe = AlbumVideoThumbV2111.Get(vp) == null || AlbumVideoThumbV2111.Get(vp) != null;   // never throws on an invalid video
+                        v2111 = icons && ends && mid && last && colOk && thumbSafe;
+                        v2111d = "icons=" + icons + " ends=" + ends + " mid=" + mid + " last=" + last + " cols=" + cols.Count + " colOk=" + colOk;
+                    }
+                    catch (Exception ex2) { v2111d = ex2.ToString(); }
+                    check("v2.1.11 album: vector Play/Pause + speaker mute + Previous/Rewind/Forward/Next controls, playlist ends disabled, Details has 7 fitted columns", v2111, v2111d);
                     check("v2.1.6 album: defaults to Gallery, toggles to Details and back, persists the view, video player builds and disposes cleanly",
                         defGallery && details && back && persisted && built && disposed && fmt,
                         "default=" + defGallery + " details=" + details + " back=" + back + " persisted=" + persisted + " built=" + built + " disposed=" + disposed + " fmt=" + fmt

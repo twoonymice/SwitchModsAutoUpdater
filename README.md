@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.11
+
+- **Switch Album / Replays: video player controls.** The text **Play** / **Pause** button is now a vector sideways-triangle Play icon that switches to a two-bar Pause icon, and the text **Mute** / **Unmute** button is now a vector speaker icon (sound waves when unmuted, an X when muted). Next to Play / Pause there are vector **Previous video**, **Rewind 5 seconds**, **Fast-forward 5 seconds** and **Next video** buttons; Previous / Next move through the videos of the current Album or Replays list and are disabled at the ends. The scrub slider, time display and volume slider stay. Keyboard: Space play/pause, M mute, Left / Right seek 5 seconds, PageUp / PageDown previous / next video.
+- **Single-click Play on video cards.** Clicking the center Play button on a video card in Gallery view opens and plays that video right away, without a double-click. The button highlights on hover and shows a hand cursor. Clicking the rest of the card still selects it, and double-clicking the card still opens it.
+- **Real video thumbnails.** Video cards and Details rows no longer show a blank dark frame with only **CLIP** or **REPLAY** in the corner. Each `.mp4`, `.mkv` and `.webm` gets a real full-frame thumbnail from the Windows Shell thumbnail service, extracted in the background and cached in memory. The frame fills the thumbnail behind the center Play button and the corner badge. If Windows cannot produce a frame, the styled fallback card stays, and nothing crashes.
+- **Details view fixed.** The Details table was cut off on the left and right, hiding the name, the full location and source, and the thumbnails. Columns are now **Thumb** (56 px, real photo or video frame), **Name**, **Type**, **Date**, **Size**, **Source** and **Location**, sized to fit the window, with tooltips for the full text and a horizontal scrollbar only when needed. Rows also fill in their thumbnail once they are loaded, so thumbnails show for photos and videos.
+- All of these changes apply in Hardware Mode (SD card, USB Bridge, MTP, Wi-Fi FTP) and in Emulator Mode.
+
 ## What's new in v2.1.10
 
 - **Stages & Audio classification.** Stage mods that also ship `ui/replace/stage` pictures (subtype "Stage / UI"), such as **Brawl Final Destination**, were listed under **Cosmetic Mods**, while **Dark Final Destination** (stage files only) was under **Stages & Audio**. A mod with its own `stage/` folder is now classified as **Stages & Audio** unless it also contains fighter or param (moveset) files, and music-only packs (`stream;` / `sound/bgm`) without fighter files are classified as **Stages & Audio** too. Stage-internal motion/param files no longer count as moveset files.

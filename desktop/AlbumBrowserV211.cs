@@ -57,6 +57,26 @@ namespace SwitchAutoUpdater
             }
         }
         public string SizeText { get { return AlbumBrowserV211.FormatSize(Size); } }
+        // v2.1.11: separate Source and Location columns in the Details view.
+        public string SourceText
+        {
+            get
+            {
+                if (SourceLabel.Length > 0) return SourceLabel;
+                if (Kind == AlbumKindV211.DumpedSave) return SaveTool.Length > 0 ? SaveTool : "Dumped save";
+                if (Kind == AlbumKindV211.SmashReplayVideo) return "Album Extra";
+                return "Switch Album";
+            }
+        }
+        public string LocationOnlyText
+        {
+            get
+            {
+                string s = "/" + Folder;
+                if (User.Length > 0) s += "  [" + User + "]";
+                return s;
+            }
+        }
     }
 
     public static class AlbumBrowserV211
