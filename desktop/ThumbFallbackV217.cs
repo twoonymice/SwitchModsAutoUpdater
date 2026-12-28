@@ -148,7 +148,10 @@ namespace SwitchAutoUpdater
             var titles = new List<string>();
             string id = "";
             try { id = StageThumbnailsV190.NormalizeId(stageFolder ?? ""); } catch { id = (stageFolder ?? "").Trim().ToLowerInvariant(); }
-            if (id.StartsWith("resultstage", StringComparison.Ordinal)) { titles.Add("File:UltimateResults.jpg"); return titles; }
+            // v2.1.15 (Eric): resultstage no longer uses File:UltimateResults.jpg (a Palutena-vs-Isabelle victory screenshot
+            // that repeated on every results-stage mod). Results stages use a neutral rendered Results Stage card instead.
+            if (id.StartsWith("resultstage", StringComparison.Ordinal)) return titles;
+            if (id == "training" || id == "shamfight") { titles.Add("File:Training stage.jpg"); return titles; }   // v2.1.15: SSBU-Training.png/.jpg do not exist on SmashWiki
             string disp = "";
             try { disp = StageModManagerV160.Lookup(stageFolder).DisplayName ?? ""; } catch { }
             if (disp.Length == 0 || string.Equals(disp, stageFolder, StringComparison.OrdinalIgnoreCase))
@@ -178,7 +181,15 @@ namespace SwitchAutoUpdater
             if (id.Length == 0) return null;
             lock (gate) { BitmapSource m; if (baseMem.TryGetValue(id, out m)) return m; }
             BitmapSource bmp = null;
-            string disk = Path.Combine(BaseDir(), SafeName(id) + ".png");
+            // v2.1.15: results stages always get the neutral rendered card (never the cached Palutena victory screenshot).
+            if (id.StartsWith("resultstage", StringComparison.Ordinal))
+            {
+                bmp = NeutralResultsCardV2115();
+                if (bmp != null) ThumbSourceLabelV188.Set(bmp, "Base Stage");
+                lock (gate) baseMem[id] = bmp;
+                return bmp;
+            }
+            string disk = Path.Combine(BaseDir(), SafeName(id) + (IsTrainingStageV2115(id) ? "_v2115" : "") + ".png");
             try { if (File.Exists(disk)) bmp = ModThumbnailsV161.LoadNoLock(disk); } catch { }
             if (bmp == null)
             {
@@ -196,6 +207,12 @@ namespace SwitchAutoUpdater
                             string img = jb != null ? ImageUrlFromApi(System.Text.Encoding.UTF8.GetString(jb)) : "";
                             if (img.Length > 0) bytes = AvatarThumbFallbackV186.GetBytes(img);
                             if (bytes != null && bytes.Length > 0) break;
+                        }
+                        // v2.1.15: direct SmashWiki image URLs (verified live) if the API lookup failed.
+                        if (bytes == null || bytes.Length == 0)
+                        {
+                            string direct = DirectWikiImageV2115(id);
+                            if (direct.Length > 0) bytes = AvatarThumbFallbackV186.GetBytes(direct);
                         }
                     }
                 }
@@ -307,6 +324,157 @@ namespace SwitchAutoUpdater
             if (s.Contains("r.o.b")) return "robot_famicom";
             if (s.Contains("mario")) return "mario_castle64";
             return "battlefield";
+        }
+
+
+        // ---------- v2.1.15 helpers ----------
+        static bool IsTrainingStageV2115(string id)
+        {
+            return id == "training" || id == "shamfight";
+        }
+
+        // Verified live (HTTP 200) SmashWiki image URLs, used only when the API lookup returns nothing.
+        static string DirectWikiImageV2115(string id)
+        {
+            switch (id ?? "")
+            {
+                case "training":
+                case "shamfight": return "https://ssb.wiki.gallery/images/1/14/Training_stage.jpg";
+                case "yoshi_yoster": return "https://ssb.wiki.gallery/images/9/9a/SSBU-Yoshi%27s_Island_%28SSBM%29.png";
+                case "fox_lylatcruise":
+                case "fox_lylat":
+                case "lylatcruise":
+                case "lylat_cruise": return "https://ssb.wiki.gallery/images/5/5f/SSBU-Lylat_Cruise.jpg";
+                default: return "";
+            }
+        }
+
+        static BitmapSource neutralResultsV2115;
+
+        // v2.1.15 (Eric): clean, neutral, non-character-specific Results Stage card drawn in code
+        // (night-blue gradient, podium ring and a small results bar motif). Never a character victory screenshot.
+        public static BitmapSource NeutralResultsCardV2115()
+        {
+            if (neutralResultsV2115 != null) return neutralResultsV2115;
+            try
+            {
+                const int W = 320, H = 180;
+                byte[] px = new byte[W * H * 4];
+                for (int y = 0; y < H; y++)
+                {
+                    double t = (double)y / (H - 1);
+                    byte r = (byte)(0x14 + (0x2A - 0x14) * t);
+                    byte g = (byte)(0x1C + (0x33 - 0x1C) * t);
+                    byte b = (byte)(0x33 + (0x55 - 0x33) * t);
+                    for (int x = 0; x < W; x++)
+                    {
+                        int i = (y * W + x) * 4;
+                        px[i] = b; px[i + 1] = g; px[i + 2] = r; px[i + 3] = 0xFF;
+                    }
+                }
+                // podium: ellipse ring near the bottom
+                double cx = W / 2.0, cy = H * 0.70, rx = 118, ry = 30;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        double dx = (x - cx) / rx, dy = (y - cy) / ry;
+                        double d = dx * dx + dy * dy;
+                        int i = (y * W + x) * 4;
+                        if (d <= 1.0)
+                        {
+                            bool ring = d > 0.80;
+                            px[i] = ring ? (byte)0xC8 : (byte)0x6A;
+                            px[i + 1] = ring ? (byte)0xB0 : (byte)0x5C;
+                            px[i + 2] = ring ? (byte)0x78 : (byte)0x44;
+                        }
+                    }
+                // three neutral result bars (1st taller in the middle)
+                int[] bh = { 34, 52, 26 };
+                int[] bx = { 112, 150, 188 };
+                for (int k = 0; k < 3; k++)
+                {
+                    int top = (int)cy - 8 - bh[k];
+                    for (int y = top; y < (int)cy - 4; y++)
+                        for (int x = bx[k]; x < bx[k] + 22; x++)
+                        {
+                            if (y < 0 || x < 0 || x >= W) continue;
+                            int i = (y * W + x) * 4;
+                            px[i] = (byte)(k == 1 ? 0xE6 : 0xB8);
+                            px[i + 1] = (byte)(k == 1 ? 0xD2 : 0xB0);
+                            px[i + 2] = (byte)(k == 1 ? 0x9A : 0xA0);
+                        }
+                }
+                var wb = BitmapSource.Create(W, H, 96, 96, PixelFormats.Bgra32, null, px, W * 4);
+                wb.Freeze();
+                neutralResultsV2115 = wb;
+                return wb;
+            }
+            catch { return null; }
+        }
+
+        // v2.1.15: neutral offline stage card (slate gradient + simple platform silhouette), used only when no picture could be resolved.
+        public static BitmapSource NeutralStageCardV2115(string stageFolder)
+        {
+            try
+            {
+                const int W = 320, H = 180;
+                byte[] px = new byte[W * H * 4];
+                for (int y = 0; y < H; y++)
+                {
+                    double t = (double)y / (H - 1);
+                    byte r = (byte)(0x1E + 0x10 * t), g = (byte)(0x26 + 0x12 * t), b = (byte)(0x36 + 0x16 * t);
+                    for (int x = 0; x < W; x++)
+                    {
+                        int i = (y * W + x) * 4;
+                        px[i] = b; px[i + 1] = g; px[i + 2] = r; px[i + 3] = 0xFF;
+                    }
+                }
+                for (int y = 112; y < 132; y++)
+                    for (int x = 50; x < 270; x++)
+                    {
+                        int i = (y * W + x) * 4;
+                        bool top = y < 117;
+                        px[i] = top ? (byte)0xA8 : (byte)0x70;
+                        px[i + 1] = top ? (byte)0xB4 : (byte)0x7C;
+                        px[i + 2] = top ? (byte)0xC4 : (byte)0x84;
+                    }
+                var wb = BitmapSource.Create(W, H, 96, 96, PixelFormats.Bgra32, null, px, W * 4);
+                wb.Freeze();
+                return wb;
+            }
+            catch { return null; }
+        }
+
+        // v2.1.15 (Eric): "red (Wifi) Training mode" ships stage_2_training.bntx, a stage-select icon that is ~77% near-black
+        // (dark grid with a red strip), so its Stage Mod Manager card looked like it had no thumbnail. A training-stage
+        // picture that is mostly near-black is treated as missing so the vanilla Training stage image is used instead.
+        public static bool IsMostlyDarkV2115(BitmapSource bmp)
+        {
+            try
+            {
+                if (bmp == null) return false;
+                BitmapSource src = bmp.Format == PixelFormats.Bgra32 ? bmp : new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
+                int w = src.PixelWidth, h = src.PixelHeight;
+                if (w <= 0 || h <= 0) return false;
+                byte[] px = new byte[w * h * 4];
+                src.CopyPixels(px, w * 4, 0);
+                int dark = 0, total = w * h;
+                for (int i = 0; i < px.Length; i += 4)
+                    if (px[i] < 24 && px[i + 1] < 24 && px[i + 2] < 24) dark++;
+                return dark > total * 0.65;
+            }
+            catch { return false; }
+        }
+
+        public static bool IsUnhelpfulTrainingThumbV2115(string stageFolder, StageThumbV190 t)
+        {
+            try
+            {
+                string id = StageThumbnailsV190.NormalizeId(stageFolder ?? "");
+                if (!IsTrainingStageV2115(id) || t == null || t.Image == null) return false;
+                return IsMostlyDarkV2115(t.Image);
+            }
+            catch { return false; }
         }
 
         // ---------- badges / styled cards ----------

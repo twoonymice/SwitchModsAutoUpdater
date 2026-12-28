@@ -263,9 +263,11 @@ namespace SwitchAutoUpdater
                     bool en = EnabledOf(li);
                     if (!PassesState(en, ConflictOf(li))) { list.Items.Remove(li); continue; }
                     DecorateRow(li, en);
+                    AddRowButtonsV2115(li);   // v2.1.15: color-matched Conflicts (N) + Details buttons
                 }
             }
             finally { applying = false; }
+            ManagerConflictCountsV2115.Clear();   // v2.1.15: re-read conflict counts after each refresh
             if (GalleryView) RebuildGallery();
             UpdatePane();
             UpdateActionsV217();   // v2.1.7
@@ -357,6 +359,7 @@ namespace SwitchAutoUpdater
             sp.Children.Add(new TextBlock { Text = mod, Foreground = en ? ToolRevampV216.Fg : ToolRevampV216.Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) });
             sp.Children.Add(ToolRevampV216.StatePill(en, Music ? "MusicCardStateV216" : "StageCardStateV216"));
             card.Child = sp;
+            AddGalleryButtonsV2115(card, li);   // v2.1.15: color-matched Conflicts (N) + Details buttons
 
             card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {

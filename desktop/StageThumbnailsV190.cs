@@ -651,6 +651,8 @@ namespace SwitchAutoUpdater
                 }
                 LastWorkerThreadForTest = Thread.CurrentThread.ManagedThreadId;
                 StageThumbV190 t = ResolveLocal(job.ModDir, job.ModName, job.Stage);
+                // v2.1.15 (Eric): a near-black training-stage icon (red (Wifi) Training mode) counts as no thumbnail.
+                if (t != null && ThumbFallbackV217.IsUnhelpfulTrainingThumbV2115(job.Stage, t)) t = null;
                 // v2.1.6: a stage inside a multi-stage pack never borrows the pack's online preview (e.g. one Bayonetta picture).
                 // v2.1.7: such a slot instead looks for the same stage's picture in another installed mod or the official
                 // SSBU stage image ("Base Stage" badge). Single-stage / results-screen mods fall back to the mod's source
@@ -696,6 +698,17 @@ namespace SwitchAutoUpdater
 
         static void Finish(Job job, StageThumbV190 t)
         {
+            // v2.1.15: never leave a stage slot blank (offline / wiki unavailable): neutral rendered card.
+            if (t == null || t.Image == null)
+            {
+                try
+                {
+                    string sid = NormalizeId(job.Stage ?? "");
+                    BitmapSource card = sid.StartsWith("resultstage", StringComparison.Ordinal) ? ThumbFallbackV217.NeutralResultsCardV2115() : ThumbFallbackV217.NeutralStageCardV2115(job.Stage);
+                    if (card != null) t = new StageThumbV190 { Image = card, SourcePath = "neutral:" + job.Stage, Label = "Base Stage" };
+                }
+                catch { }
+            }
             List<Action<StageThumbV190>> waiters;
             lock (gate)
             {

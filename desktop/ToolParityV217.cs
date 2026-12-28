@@ -30,6 +30,7 @@ namespace SwitchAutoUpdater
         public Func<ComponentRow, bool> HasCustomSource;
         public Func<string, bool> HasBackup;                      // local backup exists for this mod
         public Action<string> OpenConflicts;                      // existing conflict detector
+        public Action<ComponentRow, Window> OpenDetails;           // v2.1.15: existing Mod Details view
         public Action PlayStop;                                   // music only
         public Func<bool> IsPlaying;                              // music only
         public Action<Window, ListBoxItem> PreviewOverride;        // optional
@@ -524,6 +525,7 @@ namespace SwitchAutoUpdater
                 catch { return false; }
             };
             br.OpenConflicts = f => OpenConflictDetector(f);
+            br.OpenDetails = (r, origin) => OpenDetailsForRowV1735(r, false, origin ?? owner);   // v2.1.15
             return br;
         }
     }

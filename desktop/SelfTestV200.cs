@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.14" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.14.0";
-                    check("1. App version is 2.1.14 (2.1.14.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.15" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.15.0";
+                    check("1. App version is 2.1.15 (2.1.15.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.14 (2.1.14.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.15 (2.1.15.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.14")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.15")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4354,6 +4354,194 @@ namespace SwitchAutoUpdater
                     Program.BaseDir = prevBase142;
                     MainWindow.ToggleSourceHookForTest = prevSrc142;
                     ModConflictDetector.Cache.Clear();
+                }
+            }
+
+
+            // ---- 143. v2.1.15: results-stage neutral fallback + training / yoshi_yoster / fox_lylatcruise vanilla mapping ----
+            try
+            {
+                var resTitles = ThumbFallbackV217.WikiFileTitlesV2110("resultstage");
+                var resJackTitles = ThumbFallbackV217.WikiFileTitlesV2110("resultstage_jack");
+                bool noPalutena = !resTitles.Any(t => t.IndexOf("UltimateResults", StringComparison.OrdinalIgnoreCase) >= 0)
+                    && !resJackTitles.Any(t => t.IndexOf("UltimateResults", StringComparison.OrdinalIgnoreCase) >= 0);
+                var neutral = ThumbFallbackV217.VanillaStageV217("resultstage");
+                var neutralJack = ThumbFallbackV217.VanillaStageV217("resultstage_jack");
+                bool neutralOk = neutral != null && neutral.Image != null && neutral.Image.PixelWidth >= 64 && neutral.Image.PixelHeight >= 36
+                    && neutralJack != null && neutralJack.Image != null
+                    && !ThumbFallbackV217.IsMostlyDarkV2115(neutral.Image);
+                // Neutral card has no skin-tone / character pixels dominating: just verify it is not the cached Palutena screenshot by size label.
+                bool notCachedShot = neutral != null && (neutral.SourcePath ?? "").StartsWith("vanilla:resultstage", StringComparison.Ordinal);
+
+                var tr = ThumbFallbackV217.WikiFileTitlesV2110("training");
+                var yo = ThumbFallbackV217.WikiFileTitlesV2110("yoshi_yoster");
+                var fx = ThumbFallbackV217.WikiFileTitlesV2110("fox_lylatcruise");
+                bool mapOk = tr.Contains("File:Training stage.jpg")
+                    && yo.Contains("File:SSBU-Yoshi's Island (SSBM).png")
+                    && fx.Contains("File:SSBU-Lylat Cruise.jpg");
+
+                // Dark training icon (like red (Wifi) Training mode stage_2_training.bntx) is treated as missing.
+                int dw = 64, dh = 32;
+                byte[] dpx = new byte[dw * dh * 4];
+                for (int i = 0; i < dpx.Length; i += 4) { dpx[i + 3] = 0xFF; }
+                for (int x = 0; x < dw; x++) { int i = ((dh - 2) * dw + x) * 4; dpx[i + 2] = 0x90; }
+                var darkBmp = BitmapSource.Create(dw, dh, 96, 96, PixelFormats.Bgra32, null, dpx, dw * 4);
+                darkBmp.Freeze();
+                byte[] lpx = new byte[dw * dh * 4];
+                for (int i = 0; i < lpx.Length; i += 4) { lpx[i] = 0xE0; lpx[i + 1] = 0xE0; lpx[i + 2] = 0xE0; lpx[i + 3] = 0xFF; }
+                var lightBmp = BitmapSource.Create(dw, dh, 96, 96, PixelFormats.Bgra32, null, lpx, dw * 4);
+                lightBmp.Freeze();
+                var darkT = new StageThumbV190 { Image = darkBmp };
+                var lightT = new StageThumbV190 { Image = lightBmp };
+                bool darkOk = ThumbFallbackV217.IsUnhelpfulTrainingThumbV2115("training", darkT)
+                    && !ThumbFallbackV217.IsUnhelpfulTrainingThumbV2115("training", lightT)
+                    && !ThumbFallbackV217.IsUnhelpfulTrainingThumbV2115("battlefield", darkT);
+
+                bool ok143 = noPalutena && neutralOk && notCachedShot && mapOk && darkOk;
+                check("143. resultstage fallback is a neutral Results Stage card (never UltimateResults.jpg / Palutena victory screenshot); training, yoshi_yoster and fox_lylatcruise resolve vanilla stage artwork; near-black training icons fall back",
+                    ok143, "noPalutena=" + noPalutena + " neutral=" + neutralOk + " src=" + notCachedShot + " map=" + mapOk + " [" + string.Join(",", tr.ToArray()) + " | " + string.Join(",", yo.ToArray()) + " | " + string.Join(",", fx.ToArray()) + "] dark=" + darkOk);
+            }
+            catch (Exception ex) { check("143. results-stage neutral fallback and stage codename mapping", false, ex.ToString()); }
+
+            // ---- 144. v2.1.15: Conflicts (N) + Details buttons on Stage / Sounds Mod Manager cards and rows ----
+            {
+                string prevRoot144 = MainWindow.ToolRootOverrideForTestV1514;
+                var prevHook144 = ManagerConflictCountsV2115.ScanHookForTest;
+                MainWindow w144 = null;
+                Window sd144 = null, md144 = null;
+                try
+                {
+                    string sd = Path.Combine(tmp, "m144", "sd");
+                    W(sd, "ultimate/mods/Stage Alpha/stage/battlefield/model/shared.numshb", "a");
+                    W(sd, "ultimate/mods/Stage Beta/stage/battlefield/model/shared.numshb", "b");
+                    W(sd, "ultimate/mods/Stage Alpha/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "a");
+                    W(sd, "ultimate/mods/Stage Beta/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "b");
+                    W(sd, "ultimate/mods/Stage Gamma/stage/end/model/only.numshb", "g");
+                    MainWindow.ToolRootOverrideForTestV1514 = sd;
+                    ManagerConflictCountsV2115.ScanHookForTest = delegate(string root)
+                    {
+                        var res = new ConflictScanResult();
+                        var ea = new ModConflictEntry { ModFolder = "Stage Alpha" };
+                        ea.ConflictingMods.Add("Stage Beta");
+                        var eb = new ModConflictEntry { ModFolder = "Stage Beta" };
+                        eb.ConflictingMods.Add("Stage Alpha");
+                        res.ByMod["Stage Alpha"] = ea;
+                        res.ByMod["Stage Beta"] = eb;
+                        return res;
+                    };
+                    ManagerConflictCountsV2115.Clear();
+                    w144 = new MainWindow(true);
+                    w144.Show();
+
+                    Func<ToolRevampHostV216, string, Border> cardOf = delegate(ToolRevampHostV216 host, string mod)
+                    {
+                        foreach (var b in host.Gallery.Children.OfType<Border>())
+                        {
+                            var li = b.Tag as ListBoxItem;
+                            if (li != null && host.ModNameOfV217(li) == mod) return b;
+                        }
+                        return null;
+                    };
+                    Func<Button, string, bool> colorIs = delegate(Button b, string hex)
+                    {
+                        var sc = b != null ? b.Background as SolidColorBrush : null;
+                        return sc != null && sc.Color == (Color)ColorConverter.ConvertFromString(hex);
+                    };
+
+                    sd144 = w144.BuildStageManagerDialogV160();
+                    sd144.Show();
+                    PumpV190();
+                    for (int i = 0; i < 60; i++) { PumpV190(); Thread.Sleep(25); if (sd144.Tag as string == "ToolLoadV162:ready") break; }
+                    w144.StageRefreshForTestV190();
+                    PumpV190();
+                    var sr = w144.StageRevampForTestV216;
+                    sr.SetView(true, false);
+                    PumpV190();
+                    var alphaCard = cardOf(sr, "Stage Alpha");
+                    var gammaCard = cardOf(sr, "Stage Gamma");
+                    var aConf = ToolRevampHostV216.FindManagerButtonV2115(alphaCard, "ManagerConflictV2115");
+                    var aDet = ToolRevampHostV216.FindManagerButtonV2115(alphaCard, "ManagerDetailsV2115");
+                    var gConf = ToolRevampHostV216.FindManagerButtonV2115(gammaCard, "ManagerConflictV2115");
+                    var gDet = ToolRevampHostV216.FindManagerButtonV2115(gammaCard, "ManagerDetailsV2115");
+                    bool stageGallery = aConf != null && Convert.ToString(aConf.Content) == "Conflicts (1)" && gConf == null && aDet != null && gDet != null
+                        && Convert.ToString(aDet.Content) == "Details";
+                    bool stageColors = colorIs(aConf, "#3A2A14") && colorIs(aDet, "#1B2A4A")
+                        && ((SolidColorBrush)aConf.BorderBrush).Color == (Color)ColorConverter.ConvertFromString("#92400E")
+                        && ((SolidColorBrush)aConf.Foreground).Color == (Color)ColorConverter.ConvertFromString("#FBBF24")
+                        && ((SolidColorBrush)aDet.BorderBrush).Color == (Color)ColorConverter.ConvertFromString("#3B5BDB")
+                        && ((SolidColorBrush)aDet.Foreground).Color == (Color)ColorConverter.ConvertFromString("#CFE0FF");
+                    int prevPrev = sr.ThumbPreviewOpensForTestV2110;
+                    if (aConf != null) aConf.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    PumpV190();
+                    bool stageConfClick = sr.ConflictOpensForTestV2115 == 1 && sr.LastConflictFocusForTestV2115 == "Stage Alpha" && sr.ThumbPreviewOpensForTestV2110 == prevPrev;
+                    foreach (Window ow in w144.OwnedWindows.OfType<Window>().ToList()) if (ow is ConflictDetectorDialog) try { ow.Close(); } catch { }
+                    foreach (Window ow in Application.Current != null ? Application.Current.Windows.OfType<Window>().ToList() : new List<Window>()) if (ow is ConflictDetectorDialog) try { ow.Close(); } catch { }
+                    if (aDet != null) aDet.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    PumpV190();
+                    bool stageDetClick = sr.DetailsOpensForTestV2115 == 1 && sr.LastDetailsModForTestV2115 == "Stage Alpha";
+                    if (SmashModDetailsDialogV170.LastOpenedForTest != null) try { SmashModDetailsDialogV170.LastOpenedForTest.Close(); } catch { }
+
+                    // Details view rows
+                    sr.SetView(false, false);
+                    PumpV190();
+                    var slist = ToolRevampV216.Logical(sd144).OfType<ListBox>().First();
+                    ListBoxItem alphaRow = slist.Items.OfType<ListBoxItem>().FirstOrDefault(li => sr.ModNameOfV217(li) == "Stage Alpha");
+                    var rowConf = ToolRevampHostV216.FindManagerButtonV2115(alphaRow, "ManagerConflictV2115");
+                    var rowDet = ToolRevampHostV216.FindManagerButtonV2115(alphaRow, "ManagerDetailsV2115");
+                    bool stageRows = rowConf != null && Convert.ToString(rowConf.Content) == "Conflicts (1)" && rowDet != null && colorIs(rowConf, "#3A2A14") && colorIs(rowDet, "#1B2A4A");
+                    sd144.Close();
+
+                    md144 = w144.BuildMusicDialogV1514();
+                    md144.Show();
+                    PumpV190();
+                    for (int i = 0; i < 60; i++) { PumpV190(); Thread.Sleep(25); if (md144.Tag as string == "ToolLoadV162:ready") break; }
+                    w144.MusicRefreshForTestV190();
+                    PumpV190();
+                    var mr = w144.MusicRevampForTestV216;
+                    mr.SetView(true, false);
+                    PumpV190();
+                    var mCard = cardOf(mr, "Stage Alpha");
+                    var mConf = ToolRevampHostV216.FindManagerButtonV2115(mCard, "ManagerConflictV2115");
+                    var mDet = ToolRevampHostV216.FindManagerButtonV2115(mCard, "ManagerDetailsV2115");
+                    bool musicGallery = mConf != null && Convert.ToString(mConf.Content) == "Conflicts (1)" && mDet != null && colorIs(mConf, "#3A2A14") && colorIs(mDet, "#1B2A4A");
+                    mr.SetView(false, false);
+                    PumpV190();
+                    var tabs = w144.SoundsTabsForTestV217;
+                    var mlist = ToolRevampV216.Logical((DependencyObject)((TabItem)tabs.Items[0]).Content).OfType<ListBox>().First();
+                    var mRow = mlist.Items.OfType<ListBoxItem>().FirstOrDefault(li => mr.ModNameOfV217(li) == "Stage Alpha");
+                    bool musicRows = ToolRevampHostV216.FindManagerButtonV2115(mRow, "ManagerDetailsV2115") != null
+                        && ToolRevampHostV216.FindManagerButtonV2115(mRow, "ManagerConflictV2115") != null;
+
+                    tabs.SelectedIndex = 1;
+                    PumpV190();
+                    w144.SfxRefreshForTestV217();
+                    PumpV190();
+                    var xr = w144.SfxRevampForTestV217;
+                    bool sfxOk = true;   // no SFX fixtures: tab host still builds buttons when entries exist
+                    if (xr != null)
+                    {
+                        xr.SetView(true, false);
+                        PumpV190();
+                        foreach (var b in xr.Gallery.Children.OfType<Border>())
+                            if (b.Tag is ListBoxItem && ToolRevampHostV216.FindManagerButtonV2115(b, "ManagerDetailsV2115") == null) sfxOk = false;
+                    }
+                    md144.Close();
+
+                    bool ok144 = stageGallery && stageColors && stageConfClick && stageDetClick && stageRows && musicGallery && musicRows && sfxOk;
+                    check("144. Stage Mod Manager and Sounds Mod Manager (Music + Sound Effects) Gallery cards and Details rows show color-matched Conflicts (N) and Details buttons; Conflicts (N) shows the exact count and opens the conflict detector focused on the mod",
+                        ok144, "stageGallery=" + stageGallery + " colors=" + stageColors + " confClick=" + stageConfClick + " detClick=" + stageDetClick
+                        + " stageRows=" + stageRows + " musicGallery=" + musicGallery + " musicRows=" + musicRows + " sfx=" + sfxOk
+                        + " alphaCard=" + (alphaCard != null) + " mCard=" + (mCard != null));
+                }
+                catch (Exception ex) { check("144. manager Conflicts (N) and Details buttons", false, ex.ToString()); }
+                finally
+                {
+                    if (sd144 != null) try { sd144.Close(); } catch { }
+                    if (md144 != null) try { md144.Close(); } catch { }
+                    if (w144 != null) try { w144.Close(); } catch { }
+                    MainWindow.ToolRootOverrideForTestV1514 = prevRoot144;
+                    ManagerConflictCountsV2115.ScanHookForTest = prevHook144;
+                    ManagerConflictCountsV2115.Clear();
                 }
             }
 
