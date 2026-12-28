@@ -4406,6 +4406,7 @@ namespace SwitchAutoUpdater
             // ---- 144. v2.1.15: Conflicts (N) + Details buttons on Stage / Sounds Mod Manager cards and rows ----
             {
                 string prevRoot144 = MainWindow.ToolRootOverrideForTestV1514;
+                var prevChoices144 = ArcPresetReader.LastChoices;
                 var prevHook144 = ManagerConflictCountsV2115.ScanHookForTest;
                 MainWindow w144 = null;
                 Window sd144 = null, md144 = null;
@@ -4541,6 +4542,7 @@ namespace SwitchAutoUpdater
                     if (w144 != null) try { w144.Close(); } catch { }
                     MainWindow.ToolRootOverrideForTestV1514 = prevRoot144;
                     ManagerConflictCountsV2115.ScanHookForTest = prevHook144;
+                    ArcPresetReader.LastChoices = prevChoices144;   // opening the conflict detector must not leak ARCropolis choices into later tests
                     ManagerConflictCountsV2115.Clear();
                 }
             }
