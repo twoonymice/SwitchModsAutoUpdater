@@ -1,5 +1,6 @@
 // v2.1.5: lean self-test for Check Conflicts / Sync Metadata visibility and the standalone Check Conflicts button.
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -27,6 +28,7 @@ namespace SwitchAutoUpdater
                 win.UpdateLayout();
                 bool loneVisible = cc.Visibility == Visibility.Visible && sm.Visibility == Visibility.Collapsed && arc.Visibility == Visibility.Visible;
                 bool loneStandalone = win.ArcGroupStandaloneForTestV215 && arc.BorderThickness.Left == 0 && arc.Background == Brushes.Transparent;
+                try { var row215 = win.ArcGroupRowForTestV189; var vis215 = new List<string>(); foreach (UIElement c215 in row215.Children) { var fe215 = c215 as FrameworkElement; if (fe215 != null && fe215.Visibility == Visibility.Visible) vis215.Add(c215.GetType().Name + ":" + Convert.ToString((c215 as ContentControl) != null ? ((ContentControl)c215).Content : "")); } notes215 += " TMPVIS=" + string.Join("/", vis215.ToArray()) + " choices=" + (ArcPresetReader.LastChoices == null ? -1 : ArcPresetReader.LastChoices.Count) + " flag=" + win.ArcGroupStandaloneForTestV215 + " border=" + arc.BorderThickness.Left + " bgTransparent=" + (arc.Background == Brushes.Transparent); } catch (Exception ex215) { notes215 += " TMPERR=" + ex215.Message; }
 
                 win.SetArcDetectedForTestV215(true);
                 win.UpdateLayout();
