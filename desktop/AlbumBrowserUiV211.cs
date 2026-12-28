@@ -23,6 +23,7 @@ namespace SwitchAutoUpdater
         {
             albumBtnV211 = MakeButton(AlbumBrowserV211.ButtonLabel, false, (s, e) => OpenAlbumBrowserV211());
             albumBtnV211.Tag = "SwitchAlbumReplaysV211";
+            StyleAlbumButtonCaramelV214(albumBtnV211);   // v2.1.4 (Eric): deep caramel Switch Album / Replays button
             albumBtnV211.ToolTip = "Browse your Switch Album screenshots and clips, converted Smash replay videos, and JKSV / Checkpoint Smash save backups. Works over SD Card, USB Bridge, MTP and Wi-Fi FTP, and in Emulator Mode (emulator screenshots, virtual SD album and local emulator Smash saves).";
             SyncAlbumButtonV211();
             return albumBtnV211;
@@ -36,6 +37,26 @@ namespace SwitchAutoUpdater
         }
 
         public Button AlbumButtonForTestV211 { get { return albumBtnV211; } }
+
+        // v2.1.4 (Eric): rich deep caramel style for Switch Album / Replays on both pages and both modes.
+        static readonly Brush AlbumCaramelBgV214 = FrozenAlbumBrushV214(0xA6, 0x63, 0x26);
+        static readonly Brush AlbumCaramelHoverV214 = FrozenAlbumBrushV214(0xBD, 0x75, 0x34);
+        static readonly Brush AlbumCaramelBorderV214 = FrozenAlbumBrushV214(0xD4, 0x93, 0x54);
+        static Brush FrozenAlbumBrushV214(byte r, byte g, byte b) { var br = new SolidColorBrush(Color.FromRgb(r, g, b)); br.Freeze(); return br; }
+        internal static Brush AlbumCaramelBgForTestV214 { get { return AlbumCaramelBgV214; } }
+
+        static void StyleAlbumButtonCaramelV214(Button b)
+        {
+            if (b == null) return;
+            b.Background = AlbumCaramelBgV214;
+            b.Foreground = Brushes.White;
+            b.BorderBrush = AlbumCaramelBorderV214;
+            b.BorderThickness = new Thickness(1);
+            b.FontWeight = FontWeights.SemiBold;
+            b.MouseEnter += delegate { if (b.IsEnabled) b.Background = AlbumCaramelHoverV214; };
+            b.MouseLeave += delegate { b.Background = AlbumCaramelBgV214; };
+            b.IsEnabledChanged += delegate { b.Background = AlbumCaramelBgV214; };
+        }
 
         internal void OpenAlbumBrowserV211()
         {

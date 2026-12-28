@@ -15,6 +15,8 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Section filters moved under the search bar:** the section filter pills (All, Smash Plugins, Cosmetic Mods, ...), which are part of the mod list, moved from the bottom line of the Utilities section to their own row directly below the search bar, right above the mod list. They stay visible when Utilities is minimized.
 - **Tighter Utilities buttons:** Utilities buttons use slightly less vertical padding and a smaller gap between wrapped rows, so the Utilities section takes less vertical space and the mod list gets more room, while staying easy to click at 1366x768 @ 125% DPI.
 - **Minimize Utilities:** a compact **▲ Hide Utilities** button at the right of the Utilities section collapses it into a slim full-width **▼ Show Utilities** bar that brings it back with one click. Utilities starts expanded on first launch, and the app remembers whether you left it minimized or expanded. Works the same on Switch Mods and Smash Mods in Hardware Mode and Emulator Mode.
+- **Caramel Switch Album / Replays:** the **Switch Album / Replays** button now uses a rich deep caramel style (#A66326 background, #BD7534 hover, subtle #D49354 border, white text) on both pages in Hardware Mode and Emulator Mode.
+- **Button order:** the Utilities flow is now ... Install from Link, **Browse Mods**, **Switch Album / Replays**, **Ping Switch Wi-Fi** on both pages and both modes. The ARCropolis group, Smash Tools and Emulator tools sit right after Check.
 
 ## What's new in v2.1.3
 

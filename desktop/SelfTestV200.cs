@@ -172,8 +172,14 @@ namespace SwitchAutoUpdater
                     var barT = win.ToolbarBarForTest;
                     int popSmashIdx = barT == null ? -1 : barT.Children.IndexOf(win.PopularSmashButtonForTest);
                     int popSwitchIdx = barT == null ? -1 : barT.Children.IndexOf(win.PopularSwitchButtonForTest);
-                    check("7d. Browse Mods immediately after Check button on both pages (toolbar idx 1/2)",
-                        popSmashIdx == 1 && popSwitchIdx == 2,
+                    // v2.1.4 (Eric): Browse Mods now sits right after Install from Link and right before Switch Album / Replays.
+                    int linkSmashIdx214 = barT == null ? -1 : barT.Children.IndexOf(win.InstallModFromLinkButtonForTestV1435);
+                    int linkSwitchIdx214 = barT == null ? -1 : barT.Children.IndexOf(win.InstallFromLinkSwitchButtonForTestV1435);
+                    int albumIdx214 = barT == null ? -1 : barT.Children.IndexOf(win.AlbumButtonForTestV211);
+                    bool order214 = linkSmashIdx214 >= 0 && popSmashIdx == linkSmashIdx214 + 1 && popSwitchIdx == popSmashIdx + 1
+                        && albumIdx214 == popSwitchIdx + 1 && linkSwitchIdx214 >= 0 && linkSwitchIdx214 < popSmashIdx;
+                    check("7d. Browse Mods right after Install from Link and right before Switch Album / Replays (v2.1.4 order)",
+                        order214,
                         "popSmashIdx=" + popSmashIdx + " popSwitchIdx=" + popSwitchIdx);
                 }
                 catch (Exception ex) { check("7a/b. header structure", false, ex.ToString()); }

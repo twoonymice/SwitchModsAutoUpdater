@@ -1867,15 +1867,19 @@ namespace SwitchAutoUpdater
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };   // v2.1.4: tighter bottom margin (was 6)
             checkBtn = MakeButton("Check for Updates", true, (s, e) => { OnManualRefreshV165(); RunCheckWithRemoteSources(activePage == AppPage.Smash ? "Check Smash Updates" : "Check for Updates", "-Mode Check -PublishStatus", activePage == AppPage.Switch); });   // v1.6.5
             bar.Children.Add(checkBtn);
+            // v2.1.4 (Eric): ARCropolis group, Smash Tools and Emulator tools sit right after Check, so the flow is
+            // ... -> Install from Link -> Browse Mods -> Switch Album / Replays -> Ping Switch Wi-Fi on both pages and modes.
+            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
+            bar.Children.Add(BuildSmashToolsPanelV190());   // v1.9.0: direct Smash tool buttons (Smash page only)
+            bar.Children.Add(BuildEmulatorToolsPanelV200());   // v2.0.0: Emulator Mode tools
             // v1.7.73: Popular Mods immediately after Check for Updates / Check Smash Updates on both pages
             // (each button collapsed on the other page, so the visible one is always right after Check).
+            // v2.1.4 (Eric): Browse Mods moved to right after Install from Link and right before Switch Album / Replays.
             popularSmashBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(true));
             popularSmashBtn.ToolTip = PopularModsV1421.SmashButtonTip;
             popularSmashBtn.Visibility = Visibility.Collapsed;
-            bar.Children.Add(popularSmashBtn);
             popularSwitchBtn = MakeButton(PopularModsV1421.ButtonLabel, false, (s, e) => OpenPopularMods(false));
             popularSwitchBtn.ToolTip = PopularModsV1421.SwitchButtonTip;
-            bar.Children.Add(popularSwitchBtn);
             StylePopularButtonV1426(popularSmashBtn);
             StylePopularButtonV1426(popularSwitchBtn);
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install Mod from Link… (Smash Mods).
@@ -1891,15 +1895,16 @@ namespace SwitchAutoUpdater
             checkConflictsBtn = MakeButton("Check Conflicts", false, (s, e) => OpenConflictDetector(null));
             checkConflictsBtn.ToolTip = "Scan enabled mods in /ultimate/mods/ for overlapping file paths, export a .txt conflict report, and disable conflicting mods.";
             checkConflictsBtn.Visibility = Visibility.Collapsed;
-            SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
-            bar.Children.Add(BuildSmashToolsPanelV190());   // v1.9.0: direct Smash tool buttons (Smash page only)
-            bar.Children.Add(BuildEmulatorToolsPanelV200());   // v2.0.0: Emulator Mode tools
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
             installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
+            // v2.1.4 (Eric): Install from Link -> Browse Mods -> Switch Album / Replays (caramel) -> Ping Switch Wi-Fi.
+            bar.Children.Add(popularSmashBtn);
+            bar.Children.Add(popularSwitchBtn);
+            bar.Children.Add(BuildAlbumButtonV211());   // v2.1.2: Switch Album / Replays (both pages, Hardware Mode and Emulator Mode)
             pingSwitchBtnV200 = MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false));
             bar.Children.Add(pingSwitchBtnV200);
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => { OnManualRefreshV165(); RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false); });   // v1.6.5
@@ -1909,7 +1914,6 @@ namespace SwitchAutoUpdater
             openSdCardBtn.ToolTip = OpenSdCard.ButtonToolTip;
             openSdCardBtn.IsEnabled = false; openSdCardBtn.Opacity = 0.45;   // v1.7.52: grayed until a Switch/SD is detected
             bar.Children.Add(openSdCardBtn);
-            bar.Children.Add(BuildAlbumButtonV211());   // v2.1.2: Switch Album / Replays (both pages, Hardware Mode and Emulator Mode)
             bar.Children.Add(MakeButton("Settings…", false, (s, e) => OpenSettings()));
             pushLocalPluginBtn = MakeButton("Push Local Plugin (.nro)…", false, (s, e) => PushPlugin());
             pushLocalPluginBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
