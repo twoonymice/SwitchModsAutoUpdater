@@ -150,7 +150,7 @@ namespace SwitchAutoUpdater
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
                 Visibility = Visibility.Collapsed, SnapsToDevicePixels = true
             };
-            Panel.SetZIndex(progressPillV213, 1000);
+            System.Windows.Controls.Panel.SetZIndex(progressPillV213, 1000);
             host.Children.Add(progressPillV213);
             host.SizeChanged += delegate(object s, SizeChangedEventArgs e) { PositionProgressPillV213(); };
             PositionProgressPillV213();
@@ -286,7 +286,7 @@ namespace SwitchAutoUpdater
             }
             PositionProgressPillV213();
             progressPillV213.Visibility = Visibility.Visible;
-            Panel.SetZIndex(progressPillV213, 1000);
+            System.Windows.Controls.Panel.SetZIndex(progressPillV213, 1000);
         }
     }
 }
