@@ -465,6 +465,47 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { check("136. remembered mode", false, ex.ToString()); }
             }
+                // ---- 137. v2.0.1: Smash Ball flames follow the emulator running status / ticking smash_heartbeat.txt ----
+                try
+                {
+                    if (!EmulatorModeV200.On) w.EnterEmulatorModeV200(emu);
+                    w.SwitchPageForTest(true); w.UpdateLayout();
+                    var fl = w.SmashBallFlamesForTestV180;
+                    Func<bool> on = () => fl != null && fl.Visibility == Visibility.Visible && w.SmashBallFlamesTimerRunningForTestV180;
+                    Func<bool> off = () => fl != null && fl.Visibility == Visibility.Collapsed && !w.SmashBallFlamesTimerRunningForTestV180;
+                    EmulatorModeV200.ProcessesForTest = () => new string[0];
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool closedOff = w.HbTextForTestV1766.Text == "Emulator: closed" && off();
+                    EmulatorModeV200.ProcessesForTest = () => new[] { "explorer", "eden" };
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool runningOn = w.HbTextForTestV1766.Text == "Emulator: running" && on();
+                    EmulatorModeV200.ProcessesForTest = () => new string[0];
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool closedAgainOff = off();
+                    string hbFile = Path.Combine(EmulatorModeV200.Active.SdRoot, "ultimate", "autoupdater", "smash_heartbeat.txt");
+                    Directory.CreateDirectory(Path.GetDirectoryName(hbFile));
+                    File.WriteAllText(hbFile, "1");
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool firstReadOff = off();   // one read is not yet "ticking"
+                    File.WriteAllText(hbFile, "2");
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool tickingOn = on();
+                    File.Delete(hbFile);
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool goneOff = off();
+                    EmulatorModeV200.ProcessesForTest = () => new[] { "eden" };
+                    w.ApplyHeartbeatResultV158(true, 0);
+                    bool runningAgain = on();
+                    w.EnterHardwareModeV200();
+                    w.UpdateLayout();
+                    bool hwOff = !EmulatorModeV200.On && off();
+                    EmulatorModeV200.ProcessesForTest = () => new string[0];
+                    w.SwitchPageForTest(false);
+                    check("137. Emulator Mode Smash Ball flames follow the running emulator and a ticking smash_heartbeat.txt, and turn off when closed or back in Hardware Mode",
+                        fl != null && closedOff && runningOn && closedAgainOff && firstReadOff && tickingOn && goneOff && runningAgain && hwOff,
+                        "flames=" + (fl != null) + " closedOff=" + closedOff + " runningOn=" + runningOn + " closedAgainOff=" + closedAgainOff + " firstReadOff=" + firstReadOff + " tickingOn=" + tickingOn + " goneOff=" + goneOff + " runningAgain=" + runningAgain + " hwOff=" + hwOff);
+                }
+                catch (Exception ex) { check("137. emulator flames", false, ex.ToString()); }
             catch (Exception ex) { check("131-135. Emulator Mode", false, ex.ToString()); }
             finally
             {

@@ -133,7 +133,7 @@ namespace SwitchAutoUpdater
                     EnterEmulatorModeV200(found[0]);
                     if (EmulatorModeV200.On) { AppendLog("Emulator Mode: the saved emulator folder was not found, so " + found[0].Name + " was detected and opened instead."); return "emulator-redetected"; }
                 }
-                if (emuUiAppliedV200) RestoreHardwareUiV200();
+                if (emuUiAppliedV200) { RestoreHardwareUiV200(); SwitchPage(activePage, false); }
                 AppendLog("Started in Hardware Mode: Emulator Mode was last used, but the saved emulator folder" + (raw != null ? " (" + raw.SdRoot + ")" : "") + " no longer exists.");
                 return "hardware-fallback";
             }
@@ -361,6 +361,7 @@ namespace SwitchAutoUpdater
             ApplyBusyButtonStatesV1435();
             UpdateOfflineDisabledControlsV1510();
             UpdateEmulatorBannerV200();
+            UpdateSmashBallFlamesV180();   // v2.0.1
             if (!ProfileTestModeV190)
             {
                 HydrateCachedRowsV1423(activePage, true);
@@ -386,6 +387,7 @@ namespace SwitchAutoUpdater
             linkText.Text = "Checking Switch Wi-Fi connection…"; linkText.Foreground = Muted;
             hbText.Text = "Smash heartbeat: …"; hbText.Foreground = Amber; hbText.ToolTip = null;
             AppendLog("Hardware Mode.");
+            UpdateSmashBallFlamesV180();   // v2.0.1: off unless Smash is running on the Switch
             SwitchPage(activePage, false);
             UpdateEjectSdButtonV154();
             UpdateSdFreeIndicatorV1514();
@@ -490,14 +492,44 @@ namespace SwitchAutoUpdater
             linkText.Foreground = Green;
         }
 
+        // v2.0.1: Smash Ball flames in Emulator Mode: emulator confirmed running, or smash_heartbeat.txt on the
+        // emulator's virtual SD card actively ticking (its content changed within the last few checks).
+        bool emuFlamesActiveV201;
+        string emuHbLastV201;
+        DateTime emuHbChangedUtcV201 = DateTime.MinValue;
+        internal bool EmulatorFlamesActiveForTestV201 { get { return emuFlamesActiveV201; } }
+
+        bool EmulatorHeartbeatTickingV201(EmulatorTargetV200 t)
+        {
+            string cur = null;
+            try
+            {
+                string p = Path.Combine(t.SdRoot ?? "", "ultimate", "autoupdater", "smash_heartbeat.txt");
+                if (File.Exists(p))
+                {
+                    using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var sr = new StreamReader(fs)) cur = sr.ReadToEnd().Trim();
+                }
+            }
+            catch { cur = null; }
+            if (cur == null) { emuHbLastV201 = null; emuHbChangedUtcV201 = DateTime.MinValue; return false; }
+            if (emuHbLastV201 != null && cur != emuHbLastV201) emuHbChangedUtcV201 = DateTime.UtcNow;
+            emuHbLastV201 = cur;
+            return emuHbChangedUtcV201 != DateTime.MinValue && (DateTime.UtcNow - emuHbChangedUtcV201).TotalSeconds <= 15;
+        }
+
         void UpdateEmulatorRunningV200()
         {
             var t = EmulatorModeV200.Active;
             if (t == null || hbText == null) return;
             string proc = EmulatorModeV200.RunningProcess(t);
+            bool ticking = EmulatorHeartbeatTickingV201(t);
+            emuFlamesActiveV201 = proc.Length > 0 || ticking;
             hbText.Text = proc.Length > 0 ? "Emulator: running" : "Emulator: closed";
             hbText.Foreground = proc.Length > 0 ? Amber : Green;
             hbText.ToolTip = proc.Length > 0 ? t.Name + " is open. Close it before changing mod files." : t.Name + " is not running. Safe to apply changes.";
+            if (proc.Length == 0 && ticking) hbText.ToolTip = t.Name + " is not running, but Smash is writing its heartbeat on the emulator's SD card.";
+            UpdateSmashBallFlamesV180();   // v2.0.1: flames follow the running-emulator status
         }
 
         void UpdateEmulatorPushButtonV200()

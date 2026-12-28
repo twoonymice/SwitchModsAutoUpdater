@@ -14,6 +14,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Mode toggle moved:** the **Emulator Mode** / **Hardware Mode** button now sits directly to the right of the **Active Profile** panel, under the main action buttons, instead of in the header status area under **Update App**. It stays grouped with the profile controls and fits cleanly at 1366x768 @ 125% DPI in both modes.
 - **Purple mode toggle:** the button is now a rich purple with crisp white text in both Hardware Mode and Emulator Mode, with a lighter purple on hover and a deeper purple when pressed.
 - **Remembers your last mode:** the app reopens in whichever mode you last used, Hardware Mode or Emulator Mode, together with your last chosen emulator. The choice is saved in `emulator_mode.json` next to the app. If Emulator Mode was last used but the saved emulator folder no longer exists, the app opens the only emulator it can detect when there is exactly one; otherwise it starts in Hardware Mode and notes why in the log.
+- **Smash Ball flames in Emulator Mode:** on the Smash Mods page, the background Smash Ball flames and glow now light up in Emulator Mode while your selected emulator is running. They also light up if the Smash heartbeat file on the emulator's SD card exists and keeps changing (Smash is running). They turn off when the emulator is closed and Smash is not running, and when you switch back to Hardware Mode while Smash is not running on your Switch.
 
 ## What's new in v2.0.0
 

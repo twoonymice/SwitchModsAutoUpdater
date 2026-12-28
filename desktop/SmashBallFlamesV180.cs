@@ -54,6 +54,8 @@ namespace SwitchAutoUpdater
             if (hb.IndexOf("safe", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (hb.IndexOf("inactive", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (hb.IndexOf("\u2026", StringComparison.Ordinal) >= 0 || hb.IndexOf("...", StringComparison.Ordinal) >= 0) return false;
+            // v2.0.1: in Emulator Mode the heartbeat line shows the emulator status; "Emulator: running" counts as active.
+            if (hb.IndexOf("Emulator: running", StringComparison.OrdinalIgnoreCase) >= 0) return EmulatorModeV200.On;
             return hb.IndexOf("Smash running", StringComparison.OrdinalIgnoreCase) >= 0
                 || hb.IndexOf("active", StringComparison.OrdinalIgnoreCase) >= 0;
         }
@@ -152,6 +154,8 @@ namespace SwitchAutoUpdater
                 && t.IndexOf("Checking", StringComparison.OrdinalIgnoreCase) < 0
                 && t.IndexOf("SD card", StringComparison.OrdinalIgnoreCase) < 0;
             if (!connected) return false;
+            // v2.0.1: Emulator Mode flames follow the emulator running status or a ticking smash_heartbeat.txt.
+            if (EmulatorModeV200.On && emuFlamesActiveV201) return true;
             return IsHeartbeatConfirmedActiveV181(hbText.Text);
         }
 
