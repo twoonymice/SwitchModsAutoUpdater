@@ -698,17 +698,6 @@ namespace SwitchAutoUpdater
 
         static void Finish(Job job, StageThumbV190 t)
         {
-            // v2.1.15: never leave a stage slot blank (offline / wiki unavailable): neutral rendered card.
-            if (t == null || t.Image == null)
-            {
-                try
-                {
-                    string sid = NormalizeId(job.Stage ?? "");
-                    BitmapSource card = sid.StartsWith("resultstage", StringComparison.Ordinal) ? ThumbFallbackV217.NeutralResultsCardV2115() : ThumbFallbackV217.NeutralStageCardV2115(job.Stage);
-                    if (card != null) t = new StageThumbV190 { Image = card, SourcePath = "neutral:" + job.Stage, Label = "Base Stage" };
-                }
-                catch { }
-            }
             List<Action<StageThumbV190>> waiters;
             lock (gate)
             {

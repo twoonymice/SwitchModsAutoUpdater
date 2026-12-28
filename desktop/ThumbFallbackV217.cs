@@ -152,6 +152,14 @@ namespace SwitchAutoUpdater
             // that repeated on every results-stage mod). Results stages use a neutral rendered Results Stage card instead.
             if (id.StartsWith("resultstage", StringComparison.Ordinal)) return titles;
             if (id == "training" || id == "shamfight") { titles.Add("File:Training stage.jpg"); return titles; }   // v2.1.15: SSBU-Training.png/.jpg do not exist on SmashWiki
+            // v2.1.15: explicit vanilla titles for codenames missing from the stage catalog (Ice Blue Yoshi's Island, SmashWaveV2 fox_lylatcruise).
+            string aliasV2115 = VanillaDisplayAliasV2110(id);
+            if (aliasV2115.Length > 0)
+            {
+                titles.Add("File:SSBU-" + aliasV2115 + ".png");
+                titles.Add("File:SSBU-" + aliasV2115 + ".jpg");
+                return titles;
+            }
             string disp = "";
             try { disp = StageModManagerV160.Lookup(stageFolder).DisplayName ?? ""; } catch { }
             if (disp.Length == 0 || string.Equals(disp, stageFolder, StringComparison.OrdinalIgnoreCase))
