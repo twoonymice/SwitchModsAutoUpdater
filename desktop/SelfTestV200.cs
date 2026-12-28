@@ -4182,7 +4182,8 @@ namespace SwitchAutoUpdater
                         mark140("clicked");
                         for (int i = 0; i < 80 && listed.IndexOf("Conflicts with:", StringComparison.Ordinal) < 0; i++)
                         {
-                            PumpV190();
+                            try { PumpV190(); }
+                            catch (Exception pex) { mark140("pump exception i=" + i + ": " + pex.GetType().Name + " " + pex.Message + " @ " + (pex.StackTrace ?? "").Replace("\r", " ").Replace("\n", " ")); throw; }
                             Thread.Sleep(50);
                             foreach (Window ow in Application.Current.Windows)
                                 if (ow is ConflictDetectorDialog) dlg140 = (ConflictDetectorDialog)ow;
