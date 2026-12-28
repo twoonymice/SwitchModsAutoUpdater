@@ -108,12 +108,15 @@ namespace SwitchAutoUpdater
                         bool panels = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "panels"
                             && win.ProgressPillPercentForTestV213 == "25%" && win.LegacyStripsDetachedForTestV213;
                         win.SetGalleryPanelProgressForTestV213(false, 12, 12);
+                        notes += " STEPG " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
                         win.SetGalleryModeForTestV1780(false);
+                        notes += " STEPGoff " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
                         win.SetDeepScanStripForTestV213(true, "Deep Scan (Test): reading", 1, 4);
                         win.UpdateLayout();
                         bool deep = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "deepscan"
                             && win.ProgressPillPercentForTestV213 == "25%" && win.ProgressPillCancelVisibleForTestV213;
                         win.SetDeepScanStripForTestV213(false, "", 0, 0);
+                        notes += " STEPD " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
                         win.SetBusyForTestV213(true, "Installing Test Mod");
                         win.UpdateLayout();
                         bool busyPill = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "busy"
