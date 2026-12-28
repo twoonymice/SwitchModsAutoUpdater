@@ -104,6 +104,22 @@ namespace SwitchAutoUpdater
             tabsV166.Items.Add(BuildTab4AppearanceQol());
             tabsV166.Items.Add(BuildTab5UpdatesBackups());
             tabsV166.Items.Add(BuildTab6TrackedSources());
+            if (EmulatorModeV200.On)   // v2.0.0: hardware-only settings stay saved but hidden in Emulator Mode
+            {
+                for (int i = 0; i < 3; i++) ((TabItem)tabsV166.Items[i]).Visibility = Visibility.Collapsed;
+                var esp = new StackPanel { Margin = new Thickness(12) };
+                var et = EmulatorModeV200.Active;
+                esp.Children.Add(H("Emulator"));
+                esp.Children.Add(L("Current emulator: " + et.Display));
+                esp.Children.Add(L("Virtual SD card: " + et.SdRoot));
+                esp.Children.Add(L("Smash mod folder: " + et.ModsRoot));
+                esp.Children.Add(L("Emulator program: " + (string.IsNullOrEmpty(et.ExePath) ? "not set" : et.ExePath)));
+                var eb = ActionBtn("Choose Emulator…", () => { var mw = OwnerMain(); if (mw != null) { Close(); mw.ChooseEmulatorV200(); } }, "SettingsChooseEmulatorV200");
+                eb.HorizontalAlignment = HorizontalAlignment.Left; eb.Margin = new Thickness(0, 10, 0, 0);
+                esp.Children.Add(eb);
+                tabsV166.Items.Insert(0, MakeTab("Emulator", esp, "TabEmulatorV200"));
+                tabsV166.SelectedIndex = 0;
+            }
             root.Children.Add(tabsV166);
             TabThemeV167.Apply(tabsV166);   // v1.6.7
 
@@ -519,6 +535,7 @@ namespace SwitchAutoUpdater
                 var mw = OwnerMain();
                 if (mw != null) mw.ShowToolFromSettingsV166(mw.BuildProfilesDialogV160());
             }, "SettingsProfilesV166"));
+            if (EmulatorModeV200.On) actionRow.Children[actionRow.Children.Count - 1].Visibility = Visibility.Collapsed;   // v2.0.0
             sp.Children.Add(actionRow);
 
             return MakeTab("Updates & Backups", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabUpdatesBackupsV166");

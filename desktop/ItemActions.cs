@@ -602,6 +602,7 @@ namespace SwitchAutoUpdater
 
         void RunUninstall()
         {
+            if (EmulatorModeV200.On && !EmulatorModeV200.ConfirmWrite(this, "uninstalling")) return;   // v2.0.0
             confirmBtn.IsEnabled = false;
             closeBtn.IsEnabled = false;
             statusText.Text = "Connecting to Switch and checking Smash heartbeat…";

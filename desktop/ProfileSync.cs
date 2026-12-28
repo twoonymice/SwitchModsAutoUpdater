@@ -97,6 +97,7 @@ namespace SwitchAutoUpdater
         public static int SyncProfileFromSwitch(ISwitchFs fs, string localPath = null, List<string> log = null)
         {
             if (fs == null) return 0;
+            if (EmulatorModeV200.On) return 0;   // v2.0.0
             try
             {
                 var bytes = fs.ReadBytes(SdGbProfilePath, 2 * 1024 * 1024);
@@ -320,6 +321,7 @@ namespace SwitchAutoUpdater
             string ftpEndpoint)
         {
             if (openFs == null) return;
+            if (EmulatorModeV200.On) return;   // v2.0.0
             var swCopy = switchRows != null ? new List<ComponentRow>(switchRows) : new List<ComponentRow>();
             var smCopy = smashRows != null ? new List<ComponentRow>(smashRows) : new List<ComponentRow>();
             var t = new Thread(() =>

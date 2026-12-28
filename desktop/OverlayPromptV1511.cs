@@ -76,6 +76,7 @@ namespace SwitchAutoUpdater
 
         bool OverlayPromptConnectedV1511()
         {
+            if (EmulatorModeV200.On) return false;   // v2.0.0
             if (isSwitchDisconnectedV152) return false;
             if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline) return false;
             return switchRows.Count > 0 || smashRows.Count > 0;

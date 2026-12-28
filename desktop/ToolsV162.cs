@@ -341,6 +341,7 @@ namespace SwitchAutoUpdater
         // Runs a synchronous SD-writing action inside the busy guard.
         internal void SdWriteGuardV162(string why, Action act)
         {
+            if (EmulatorModeV200.On && !ConfirmEmulatorWriteV200(why)) return;   // v2.0.0
             BeginSdWriteOperationV162(why);
             try { act(); }
             finally { EndSdWriteOperationV162(); }
@@ -678,6 +679,7 @@ namespace SwitchAutoUpdater
         // Runs the dongle auto-sync on a background thread (busy guard engaged) and appends its note to the push summary.
         internal void MaybeAutoSyncDongleAfterPushV162(IEnumerable<string> pushedOkNames, Action<string> appendNote)
         {
+            if (EmulatorModeV200.On) return;   // v2.0.0
             var names = pushedOkNames == null ? new List<string>() : pushedOkNames.ToList();
             if (!DongleAutoSyncSettingV162.Load() || !DongleAutoSyncV162.PushIncludesHekate(names)) return;
             BeginSdWriteOperationV162("RCM dongle Hekate sync");

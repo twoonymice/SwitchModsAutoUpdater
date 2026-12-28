@@ -17,7 +17,7 @@ namespace SwitchAutoUpdater
 
         public static string CachePath
         {
-            get { return Path.Combine(Program.BaseDir ?? ".", "mod_list_cache.json"); }
+            get { return EmulatorModeV200.StatePath("mod_list_cache.json", Path.Combine(Program.BaseDir ?? ".", "mod_list_cache.json")); }
         }
 
         public static string PageKey(bool isSmash)

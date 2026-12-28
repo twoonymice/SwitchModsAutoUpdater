@@ -1114,6 +1114,15 @@ namespace SwitchAutoUpdater
                     preview = new LocalModInstallPreviewV1428 { SourcePath = path, Error = "Failed to inspect mod: " + ex.Message };
                 }
 
+                if (EmulatorModeV200.On && preview != null && string.IsNullOrEmpty(preview.Error)
+                    && (preview.Kind == DetectedLocalModKindV1428.TeslaOverlay || preview.Kind == DetectedLocalModKindV1428.HomebrewApp))   // v2.0.0
+                    preview.Error = "Switch overlays and homebrew apps can't be installed in Emulator Mode. Switch to Hardware Mode to install this on your Switch.";
+                if (EmulatorModeV200.On && preview != null && string.IsNullOrEmpty(preview.Error) && preview.Kind == DetectedLocalModKindV1428.SdRootPackage && !preview.IsMultiArcPackV152)
+                {
+                    preview.Plan = preview.Plan.Where(i => EmulatorModeV200.IsSmashPath(i.RemoteRel)).ToList();
+                    preview.FileCount = preview.Plan.Count;
+                    if (preview.Plan.Count == 0) preview.Error = "This package has no Smash mod files to install in Emulator Mode.";
+                }
                 LastLocalInstallPreviewForTestV1428 = preview;
                 if (preview == null || !string.IsNullOrEmpty(preview.Error))
                 {

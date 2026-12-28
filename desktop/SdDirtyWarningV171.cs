@@ -28,6 +28,7 @@ namespace SwitchAutoUpdater
 
         static bool Disabled()
         {
+            if (EmulatorModeV200.On) return true;   // v2.0.0
             try { if (Program.SelfTestRunV1422) return true; } catch { }
             try { foreach (var a in Environment.GetCommandLineArgs()) if ((a ?? "").StartsWith("--test", StringComparison.OrdinalIgnoreCase)) return true; } catch { }
             return false;

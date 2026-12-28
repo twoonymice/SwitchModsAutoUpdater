@@ -502,6 +502,7 @@ namespace SwitchAutoUpdater
 
         public void CreateArcWorkspaceV1429(string name, ArcWorkspaceStartV1429 start, string profileDir)
         {
+            if (EmulatorModeV200.On && !ConfirmEmulatorWriteV200("creating an ARCropolis workspace")) return;   // v2.0.0
             var cur = ChoiceForProfileDirV1437(profileDir, CurrentArcChoiceV1429(), OpenArcFsSafeV1437());
             var wifi = WifiSafeFoldersV1429();
             NewWorkspaceDoneForTestV1429 = false;

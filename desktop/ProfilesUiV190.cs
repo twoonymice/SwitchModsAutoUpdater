@@ -114,22 +114,22 @@ namespace SwitchAutoUpdater
         public PushProfileDialogV190(Window owner, ProfileDiffV190 diff, bool connected, string blocked)
         {
             Diff = diff; Connected = connected;
-            ProfileUiV190.Frame(this, owner, "Push Profile to Switch", 720);
+            ProfileUiV190.Frame(this, owner, EmulatorModeV200.Words("Push Profile to Switch"), 720);
             Height = Math.Min(560, Math.Max(360, SystemParameters.WorkArea.Height * 0.85));
             MinWidth = 520; MinHeight = 340;
             var root = new DockPanel { Margin = new Thickness(16) };
             var head = new StackPanel();
-            head.Children.Add(new TextBlock { Text = "Push Profile to Switch", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = ProfileUiV190.Fg });
+            head.Children.Add(new TextBlock { Text = EmulatorModeV200.Words("Push Profile to Switch"), FontSize = 20, FontWeight = FontWeights.Bold, Foreground = ProfileUiV190.Fg });
             head.Children.Add(new TextBlock
             {
-                Text = "Switching from " + diff.From + " to " + diff.To + " changes what is enabled on your Switch. Review the changes below, then push them.",
+                Text = EmulatorModeV200.On ? "Switching from " + diff.From + " to " + diff.To + " changes what is enabled in your emulator. Review the changes below, then apply them." : "Switching from " + diff.From + " to " + diff.To + " changes what is enabled on your Switch. Review the changes below, then push them.",
                 TextWrapping = TextWrapping.Wrap, Foreground = ProfileUiV190.Muted, Margin = new Thickness(0, 6, 0, 8)
             });
             bool canPush = connected && string.IsNullOrEmpty(blocked);
-            Notice = !connected ? "No Switch SD card or Wi-Fi FTP connection was found. Connect your Switch or plug in the SD card to push this profile. You can review the changes here."
+            Notice = EmulatorModeV200.Words(!connected ? "No Switch SD card or Wi-Fi FTP connection was found. Connect your Switch or plug in the SD card to push this profile. You can review the changes here."
                 : !string.IsNullOrEmpty(blocked) ? blocked
                 : diff.Count == 0 ? "No changes needed: " + diff.To + " already matches what is on your Switch."
-                : diff.Count + " change" + (diff.Count == 1 ? "" : "s") + " will be pushed to your Switch.";
+                : diff.Count + " change" + (diff.Count == 1 ? "" : "s") + " will be pushed to your Switch.");
             head.Children.Add(new TextBlock { Text = Notice, Foreground = canPush ? ProfileUiV190.Accent : ProfileUiV190.Warn, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             var warnings = new List<string>();
             foreach (var c in diff.PluginChanges.Where(c => !c.Enable))
@@ -150,7 +150,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            PushButton = ProfileUiV190.Btn(PushLabel, true, (s, e) => { Confirmed = true; ProfileUiV190.Finish(this, true); });
+            PushButton = ProfileUiV190.Btn(EmulatorModeV200.Words(PushLabel), true, (s, e) => { Confirmed = true; ProfileUiV190.Finish(this, true); });
             PushButton.IsEnabled = canPush;
             if (!canPush) PushButton.Opacity = 0.45;
             CancelButton = ProfileUiV190.Btn("Cancel", false, (s, e) => { Confirmed = false; ProfileUiV190.Finish(this, false); });
@@ -310,7 +310,8 @@ namespace SwitchAutoUpdater
                 p.ArcWorkspace = choice.Key;
                 p.ArcWorkspaceLabel = ProfileEngineV190.WorkspaceLabel(choice);
             }
-            if (sw) ProfileEngineV190.MergePage(p, switchRows, false, null, false);
+            if (sw && EmulatorModeV200.On) { if (!sm) ProfileEngineV190.MergePage(p, switchRows, true, null, true); }   // v2.0.0: the Emulator page lists Smash plugins
+            else if (sw) ProfileEngineV190.MergePage(p, switchRows, false, null, false);
             if (sm)
             {
                 var arc = ArcPresetToggleV1422.ActiveState();
@@ -381,6 +382,12 @@ namespace SwitchAutoUpdater
                 profilePageTextV190.ToolTip = p.Name + " profile (Smash)\nARCropolis workspace: " + (ws.Length > 0 ? p.ArcWorkspaceLabel : "none")
                     + "\nPlugins on: " + Names(sp, true) + "\nPlugins off: " + Names(sp, false)
                     + "\nCosmetic mods on: " + p.CosmeticMods.Count(i => i.Enabled) + " of " + p.CosmeticMods.Count;
+            }
+            else if (EmulatorModeV200.On)
+            {
+                var ep = p.SmashPlugins;
+                profilePageTextV190.Text = "Emulator plugins: " + ep.Count(i => i.Enabled) + " on · " + ep.Count(i => !i.Enabled) + " off";
+                profilePageTextV190.ToolTip = p.Name + " profile (emulator plugin set)\nOn: " + Names(ep, true) + "\nOff: " + Names(ep, false);
             }
             else
             {
@@ -491,6 +498,7 @@ namespace SwitchAutoUpdater
             {
                 if (scanLoading) blocked = "Your Switch is still being scanned. Wait for the scan to finish, then switch profiles.";
                 else if (!PageScannedV165(activePage)) blocked = "Scan your Switch / SD card first, then switch profiles.";
+                if (blocked != null) blocked = EmulatorModeV200.Words(blocked);   // v2.0.0
             }
             var dlg = new PushProfileDialogV190(this, diff, connected, blocked);
             bool go;
@@ -508,7 +516,7 @@ namespace SwitchAutoUpdater
             try { CancelBgPreloadV165("switching profiles", false); } catch { }
             if (conflictCtsV1425 != null) { try { conflictCtsV1425.Cancel(); } catch { } }
             profileBoxV190.IsEnabled = false; newProfileBtnV190.IsEnabled = false; manageProfileBtnV190.IsEnabled = false;
-            SetRowStatusMessage("Pushing profile " + target.Name + " to the Switch…");
+            SetRowStatusMessage(EmulatorModeV200.On ? "Applying profile " + target.Name + " to the emulator…" : "Pushing profile " + target.Name + " to the Switch…");
             var snapshot = target.Clone(target.Name);
             var open = ToggleSourceHookForTest ?? OpenSwitchFunc();
             Func<ProfileApplyResultV190> work = () =>
@@ -540,7 +548,7 @@ namespace SwitchAutoUpdater
                 FillProfileBoxV190();
                 AppendLog(res.Message);
                 if (busyText != null) { busyText.Text = res.Message; busyText.Foreground = Amber; }
-                if (!ProfileTestModeV190) MessageBox.Show(this, res.Message, "Push Profile to Switch", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (!ProfileTestModeV190) MessageBox.Show(this, res.Message, EmulatorModeV200.Words("Push Profile to Switch"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             try

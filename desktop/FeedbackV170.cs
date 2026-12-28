@@ -563,6 +563,7 @@ namespace SwitchAutoUpdater
         // v1.7.0: Help dropdown = Crash Logs, Power user diagnostics, Troubleshoot, Feedback + remaining tools under "More Tools ▸".
         public ContextMenu BuildHelpContextMenuV170()
         {
+            if (EmulatorModeV200.On) return BuildEmulatorHelpMenuV200();   // v2.0.0
             var full = BuildToolsContextMenuForTestV166();
             var cm = new ContextMenu();
             bool hasSd = ToolSdRootV1514().Length > 0;
@@ -592,6 +593,7 @@ namespace SwitchAutoUpdater
         // (Crash Logs, Troubleshoot, and the Power-User & Diagnostics submenu).
         public ContextMenu BuildToolsOnlyContextMenuV171()
         {
+            if (EmulatorModeV200.On) return BuildEmulatorToolsMenuV200();   // v2.0.0
             var full = BuildToolsContextMenuForTestV166();
             var cm = new ContextMenu();
             var rest = new List<object>();

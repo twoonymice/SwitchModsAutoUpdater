@@ -62,6 +62,11 @@ namespace SwitchAutoUpdater
             // Tinfoil has no GitHub repo; point install/page at its site.
             var t = list.First(e => e.Name == "Tinfoil");
             t.PageUrl = "https://tinfoil.io/"; t.InstallUrl = "https://tinfoil.io/";
+            var prelude = E(25, "Prelude for Nextendo Network", "Tools", "", "Homebrew app (.nro) that connects an Atmosphère Switch to Nextendo Network for online play with modded and emulator players.", "switch/prelude.nro", "Caution");
+            prelude.PageUrl = EmulatorModeV200.PreludeUrl; prelude.InstallUrl = EmulatorModeV200.PreludeUrl;
+            prelude.Author = "Nextendo Network"; prelude.SourceLabelV17113 = "nextendo.network"; prelude.OpenPageOnlyV200 = true;
+            prelude.SafetyReason = "Opens the official Nextendo Network releases page.";
+            list.Add(prelude);
             return list;
         }
 

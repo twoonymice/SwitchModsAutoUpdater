@@ -27,7 +27,7 @@ namespace SwitchAutoUpdater
         {
             if (e == null) return "";
             string s = (e.Repo ?? "").Trim();
-            if (s.Length == 0) return "";
+            if (s.Length == 0) return e.PageUrlV200 ?? "";
             if (Regex.IsMatch(s, @"^(www\.)?github\.com/", RegexOptions.IgnoreCase)) s = "https://" + s;
             if (Regex.IsMatch(s, @"^https?://", RegexOptions.IgnoreCase)) return BrowserLinks.IsWebUrl(s) ? s : "";
             var m = Regex.Match(s, @"^([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+?)(?:\.git)?/?$");

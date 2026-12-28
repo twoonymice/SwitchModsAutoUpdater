@@ -216,6 +216,7 @@ namespace SwitchAutoUpdater
 
         public void EnterDisconnectedListStateV152()
         {
+            if (EmulatorModeV200.On && System.IO.Directory.Exists(EmulatorModeV200.Active.SdRoot)) return;   // v2.0.0
             CancelBgPreloadV165("Switch disconnected", false);   // v1.6.5: stop background preload of the other page
             isSwitchDisconnectedV152 = true;
             switchRows.Clear();
@@ -327,6 +328,7 @@ namespace SwitchAutoUpdater
                 if (emptyStarterBtnV1741 != null) { emptyStarterBtnV1741.Visibility = noMods ? Visibility.Visible : Visibility.Collapsed; emptyStarterBtnV1741.IsEnabled = noMods; }
                 if (emptyRcmPanelV157 != null) emptyRcmPanelV157.Visibility = noMods ? Visibility.Collapsed : Visibility.Visible;
             }
+            if (show && EmulatorModeV200.On) ApplyEmulatorEmptyStateV200();   // v2.0.0
             UpdateEmptyRcmPollingV157();   // v1.5.7: poll RCM only while the empty state is shown
             UpdateOfflineDisabledControlsV1510();   // v1.5.10
             if (compactToggle != null) compactToggle.Visibility = isSwitchDisconnectedV152 ? Visibility.Collapsed : Visibility.Visible;

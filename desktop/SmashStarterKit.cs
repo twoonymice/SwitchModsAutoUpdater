@@ -43,6 +43,9 @@ namespace SwitchAutoUpdater
                     DetectPaths = new string[0], DetectPatterns = new[] { "libmoonydetect*.nro", "*moony*.nro" } },
                 new StarterEssential { Id = "switchupdater-hud", Name = "Switch Updater HUD", CatalogId = "switchupdater-hud", Category = "Smash Plugin", Repo = "twoonymice/SwitchUpdaterOverlay", Smash = true, Core = false,
                     DetectPaths = new[] { pd + "/libswitch_updater_hud.nro" }, Asset = "libswitch_updater_hud.nro" },
+                new StarterEssential { Id = "prelude-nextendo", Name = "Prelude for Nextendo Network", CatalogId = "", Category = "Homebrew App", Repo = "", Smash = true, Core = false,
+                    DetectPaths = new[] { "switch/prelude.nro", "switch/Prelude.nro", "switch/prelude/prelude.nro", "switch/Prelude-Nextendo.nro" }, PageUrlV200 = EmulatorModeV200.PreludeUrl,
+                    ManualNote = "Prelude for Nextendo Network is a homebrew app (.nro) for Atmosphère that connects your Switch to Nextendo Network. Get it from the official Nextendo releases at https://nextendo.network/." },
             };
         }
 

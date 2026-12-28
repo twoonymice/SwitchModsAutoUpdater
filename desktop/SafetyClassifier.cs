@@ -434,6 +434,7 @@ namespace SwitchAutoUpdater
         public static SafetyAssessment AssessRow(ComponentRow r, IEnumerable<string> modFiles = null, bool? gbWifiSafe = null)
         {
             if (r == null) return new SafetyAssessment();
+            if (EmulatorModeV200.On) { var ea = EmulatorModeV200.Assess(r); if (ea != null) return ea; }   // v2.0.0
             if (r.IsCosmeticMod)
                 return AssessArcMod(modFiles, gbWifiSafe, r.Category, r.Component);
             if (IsSmashRow(r))

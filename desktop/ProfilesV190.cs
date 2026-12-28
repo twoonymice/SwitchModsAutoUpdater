@@ -85,7 +85,10 @@ namespace SwitchAutoUpdater
         public const string DefaultName = "Main";
         public const int MaxNameLength = 40;
         public static string PathOverrideForTest = null;
-        public static string Path_ { get { return PathOverrideForTest ?? Path.Combine(Program.BaseDir ?? ".", "profiles.json"); } }
+        public static string Path_ { get { return PathOverrideForTest ?? EmulatorModeV200.StatePath("profiles.json", HardwarePathV200); } }
+        public static string HardwarePathV200 { get { return Path.Combine(Program.BaseDir ?? ".", "profiles.json"); } }
+        string boundPathV200;   // v2.0.0: a store always saves back to the file it was loaded from
+        string FileV200 { get { return boundPathV200 ?? Path_; } }
 
         public List<ModProfileV190> Profiles = new List<ModProfileV190>();
         public string ActiveName = DefaultName;
@@ -214,9 +217,12 @@ namespace SwitchAutoUpdater
             return res;
         }
 
-        public static ProfileStoreV190 Load(bool persist)
+        public static ProfileStoreV190 Load(bool persist) { return LoadFromV200(persist, PathOverrideForTest != null ? null : Path_); }
+
+        public static ProfileStoreV190 LoadFromV200(bool persist, string path)
         {
-            var st = new ProfileStoreV190 { Persist = persist };
+            var st = new ProfileStoreV190 { Persist = persist, boundPathV200 = path };
+            string Path_ = st.FileV200;
             if (persist)
             {
                 try
@@ -255,6 +261,7 @@ namespace SwitchAutoUpdater
         public void Save()
         {
             if (!Persist) return;
+            string Path_ = FileV200;
             try
             {
                 string json = Serialize();

@@ -161,7 +161,7 @@ namespace SwitchAutoUpdater
             // The timer keeps running while a modal dialog is open, but each tick skips detection (see PollEmptyRcmV157),
             // so polling resumes by itself as soon as the dialog closes.
             bool run = disconnectedListOverlayV152 != null && disconnectedListOverlayV152.Visibility == Visibility.Visible
-                && IsVisible && WindowState != WindowState.Minimized;
+                && IsVisible && WindowState != WindowState.Minimized && !EmulatorModeV200.On;
             if (run && !emptyRcmTimerV157.IsEnabled) { emptyRcmTimerV157.Start(); PollEmptyRcmV157(false); }
             else if (!run && emptyRcmTimerV157.IsEnabled) emptyRcmTimerV157.Stop();
         }

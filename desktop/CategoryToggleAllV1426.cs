@@ -42,6 +42,7 @@ namespace SwitchAutoUpdater
 
         public void RunCategoryToggleAllV1426(string category, List<ComponentRow> rows, bool disable)
         {
+            if (EmulatorModeV200.On && !ConfirmEmulatorWriteV200("changing " + category)) return;   // v2.0.0
             CategoryToggleAllRunsForTestV1426++;
             CategoryToggleAllDoneForTestV1426 = false;
             var arcRows = rows.Where(r => ArcPresetToggleV1422.Handles(r)).ToList();

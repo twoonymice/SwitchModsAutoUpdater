@@ -9,6 +9,21 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.0.0
+
+- **Emulator Mode:** a new **Emulator Mode** button in the header lets you manage Smash mods for an emulator on this PC. Click **Hardware Mode** to go back to your real Switch. The app always starts in Hardware Mode, and everything in Hardware Mode works as before.
+- **Emulator detection:** the first time you open Emulator Mode, the app looks for Ryujinx, Ryujinx-Nextendo, Citron, Citron-Nextendo, Eden, Yuzu and Sudachi, including portable installs. If it finds one, it uses it. If it finds several, you pick one. **Browse** lets you choose any `sdcard` or `sdmc` folder, and you can adjust the matching mod folder and the emulator program. Use the emulator name under **Launch Emulator**, or the Emulator tab in Settings, to switch emulators at any time.
+- **Both emulator folders:** cosmetic mods, ARCropolis and Skyline plugins live in the emulator's virtual SD card (`sdcard` or `sdmc`). Skyline (`exefs/subsdk9` and `main.npdm`) and exefs patches live in the emulator's own Smash mod folder (`mods/contents/01006A800016E000` for Ryujinx, `load/01006A800016E000` for Yuzu, Eden, Citron and Sudachi). The app handles both for you, so the Gallery, thumbnails, auto-updates, Stage Mod Manager, Fighter Slots, Smash Music Tracks, Conflict Checker, ARCropolis workspaces and profiles all work in Emulator Mode. Each emulator keeps its own profiles, backups and cached lists.
+- **Emulator page:** the Switch page becomes the **Emulator** page and **Push Updates to Switch** becomes **Apply Updates to Emulator**. Hardware-only controls such as Wi-Fi FTP, Safe Eject, SD Card Options, payloads and RCM tools are hidden, and so are Switch CFW items like Atmosphère, Hekate, sys-patch, ftpsrv, Horizon-OC and overlays. The page lists Skyline, ARCropolis, the Smash plugins and your exefs patches.
+- **Emulator tools:**
+  - **exefs Patches:** turn exefs patches in the emulator's Smash mod folder on or off.
+  - **Shader Cache:** back up, clear or restore the Smash shader cache. Clearing asks first and saves a backup.
+  - **Sync Switch ↔ Emulator:** copy cosmetic mods, ARCropolis workspaces or profiles between a Switch SD card and the emulator, in either direction. You see a preview and confirm before anything is copied. Nothing is deleted.
+  - **Launch Emulator:** start your emulator from the header. If the emulator is already running, the app warns you before changing mod files.
+- **Emulator compatibility warnings:** plugins made for real Switch hardware or Switch online play, such as PIA Manager, get an **Emulator Warning** badge. If Skyline was left in the SD folder's `atmosphere/contents/` path, the app points it out and can copy it into the emulator's exefs folder.
+- **Emulator kits and Browse Mods:** the **Emulator Starter Kit** installs Skyline, ARCropolis, nro-hook, param-hook and imgui-smash. The **Emulator Smasher's Kit** adds Smashline and offers Training Modpack, HDR and Nextendo Network as options. **Browse Mods** shows emulator-friendly GitHub Smash mods next to the GameBanana rankings.
+- **Nextendo Network:** in Hardware Mode, **Prelude for Nextendo Network** is an optional add-on in the Smasher Essentials Kit and in Browse Mods, with a link to the official Nextendo releases. In Emulator Mode, Ryujinx-Nextendo and Citron-Nextendo builds are detected automatically.
+
 ## What's new in v1.9.0
 
 - **Multi-profile support:** a new **Active Profile** dropdown sits in the header right under the main action buttons, on the same dark gray panel style as the other utility controls. Everyone starts on the **Main** profile.

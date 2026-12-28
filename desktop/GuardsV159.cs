@@ -98,6 +98,7 @@ namespace SwitchAutoUpdater
         // Returns true to continue writing. estimatedBytes may be 0 when unknown (then the 512 MB rule applies).
         public static bool ConfirmIfNeeded(Window owner, string root, long estimatedBytes, string action)
         {
+            if (EmulatorModeV200.IsEmulatorRoot(root)) return EmulatorModeV200.ConfirmWrite(owner, action);   // v2.0.0
             var w = Warnings(root, estimatedBytes);
             LastWarningForTest = string.Join("\n", w.ToArray());
             if (w.Count == 0) return true;
@@ -419,6 +420,7 @@ namespace SwitchAutoUpdater
         internal void UpdateExfatBannerV159()
         {
             if (exfatBannerV159 == null) return;
+            if (EmulatorModeV200.On) { exfatBannerV159.Visibility = Visibility.Collapsed; return; }   // v2.0.0
             try
             {
                 bool sd = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd;

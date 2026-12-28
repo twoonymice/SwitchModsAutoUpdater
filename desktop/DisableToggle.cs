@@ -22,8 +22,8 @@ namespace SwitchAutoUpdater
     {
         public void Rename(string from, string to)
         {
-            string a = LocalRoot + from.Trim('/').Replace('/', '\\');
-            string b = LocalRoot + to.Trim('/').Replace('/', '\\');
+            string a = P(from);
+            string b = P(to);
             Directory.CreateDirectory(Path.GetDirectoryName(b));
             if (Directory.Exists(a)) Directory.Move(a, b);
             else File.Move(a, b);

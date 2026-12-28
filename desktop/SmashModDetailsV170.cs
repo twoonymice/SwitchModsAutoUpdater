@@ -1201,7 +1201,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(root)) return "";
             if (!string.IsNullOrWhiteSpace(row.SwitchPath))
             {
-                string cand = Path.Combine(root, row.SwitchPath.Split(',')[0].Trim().Trim('/').Replace('/', '\\'));
+                string cand = EmulatorModeV200.Map(root, row.SwitchPath.Split(',')[0].Trim()) ?? Path.Combine(root, row.SwitchPath.Split(',')[0].Trim().Trim('/').Replace('/', '\\'));
                 if (Directory.Exists(cand)) return cand;
             }
             // v1.8.5: homebrew rows point at a loose .nro file (switch/daybreak.nro etc.), not a folder.

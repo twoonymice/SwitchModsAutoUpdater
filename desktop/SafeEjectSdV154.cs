@@ -505,6 +505,7 @@ namespace SwitchAutoUpdater
             try
             {
                 if (connCoreV1438 == null) return;
+                if (EmulatorModeV200.On) return;   // v2.0.0
                 if (ejectSdBtnV154 == null) InitEjectSdV154();
                 var now = connCoreV1438.State;
                 var prev = lastSeenConnKindV154;

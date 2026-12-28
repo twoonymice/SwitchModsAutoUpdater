@@ -1032,6 +1032,7 @@ namespace SwitchAutoUpdater
         // Runs SD-writing slot work on a background thread, showing the inline progress bar; done/failed run on the UI thread.
         internal void RunFighterSlotWorkV168<T>(Window win, string text, Func<T> work, Action<T> done, Action<Exception> failed)
         {
+            if (EmulatorModeV200.On && !ConfirmEmulatorWriteV200(text)) return;   // v2.0.0
             SetFighterSlotProgressV168(win, true, text);
             BeginSdWriteOperationV162(text);
             int released = 0;

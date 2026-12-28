@@ -46,7 +46,7 @@ namespace SwitchAutoUpdater
         public static string StatePath()
         {
             if (!string.IsNullOrEmpty(StatePathOverrideForTest)) return StatePathOverrideForTest;
-            return Path.Combine(Program.BaseDir, "bisect_session.json");
+            return EmulatorModeV200.StatePath("bisect_session.json", Path.Combine(Program.BaseDir, "bisect_session.json"));   // v2.0.0
         }
 
         public static BisectSessionV160 Load()

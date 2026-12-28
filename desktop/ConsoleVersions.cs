@@ -61,7 +61,7 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                string p = Path.Combine(Program.BaseDir, "installed_versions.json");
+                string p = EmulatorModeV200.StatePath("installed_versions.json", Path.Combine(Program.BaseDir, "installed_versions.json"));
                 if (!File.Exists(p)) return "";
                 string j = File.ReadAllText(p);
                 int ci = j.IndexOf("\"components\"", StringComparison.Ordinal);
@@ -303,6 +303,7 @@ namespace SwitchAutoUpdater
                     if (!string.IsNullOrEmpty(t)) row.Compat = t;
                 }
                 catch { }
+                if (EmulatorModeV200.On) EmulatorModeV200.Decorate(row);   // v2.0.0
             }
         }
     }

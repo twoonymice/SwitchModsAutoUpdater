@@ -212,6 +212,7 @@ namespace SwitchAutoUpdater
         // v1.5.14 colors: green = Smash off (safe), orange = unknown / heartbeat unavailable, red = not reachable or Smash running.
         internal void ApplyHeartbeatResultV158(bool online, int r)
         {
+            if (EmulatorModeV200.On) { UpdateEmulatorRunningV200(); return; }   // v2.0.0
             if (!online) { hbText.Text = "Smash heartbeat: unknown"; hbText.ToolTip = "Smash heartbeat unknown — Switch not reachable"; hbText.Foreground = Red; }
             else if (r < 0) { hbText.Text = "Smash heartbeat: unknown"; hbText.ToolTip = "Smash heartbeat unavailable"; hbText.Foreground = Amber; }
             else if (r == 1) { hbText.Text = "Smash heartbeat: Smash running"; hbText.ToolTip = "Smash is running — plugin push paused"; hbText.Foreground = Red; }

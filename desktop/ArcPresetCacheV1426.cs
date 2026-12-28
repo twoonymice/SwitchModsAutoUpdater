@@ -13,7 +13,8 @@ namespace SwitchAutoUpdater
 {
     public static class ArcPresetCacheV1426
     {
-        public static string Path_ { get { return Path.Combine(Program.BaseDir ?? ".", "arc_preset_cache.json"); } }
+        public static string Path_ { get { return EmulatorModeV200.StatePath("arc_preset_cache.json", Path.Combine(Program.BaseDir ?? ".", "arc_preset_cache.json")); } }
+        public static void ResetMemoryV200() { lock (gate) mem = null; }
         static readonly object gate = new object();
         static Dictionary<string, ArcWorkspaceChoice> mem = null;
 

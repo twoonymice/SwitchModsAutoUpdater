@@ -177,6 +177,7 @@ namespace SwitchAutoUpdater
         {
             lastFwHoldOffResultV1513 = res;
             if (fwHoldOffBannerV150 == null || fwHoldOffTextV150 == null) return;
+            if (EmulatorModeV200.On) { fwHoldOffBannerV150.Visibility = Visibility.Collapsed; return; }   // v2.0.0
             if (res != null && res.ShouldHoldOff && !string.IsNullOrEmpty(res.Message))
             {
                 fwHoldOffTextV150.Text = res.Message;

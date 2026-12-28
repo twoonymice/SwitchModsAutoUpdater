@@ -237,7 +237,7 @@ namespace SwitchAutoUpdater
         public LocalSdFs(string driveRoot) { root = driveRoot.TrimEnd('\\', '/') + "\\"; }
         public string RootPath { get { return root; } }
         public bool DeleteFile(string rel) { try { string p = P(rel); if (!File.Exists(p)) return false; File.Delete(p); return true; } catch { return false; } }
-        string P(string rel) { return root + rel.Replace('/', '\\'); }
+        string P(string rel) { if (EmulatorModeV200.On) { string m = EmulatorModeV200.Map(root, rel); if (m != null) return m; } return root + rel.Replace('/', '\\'); }   // v2.0.0: emulator exefs mapping
         public string Describe() { return "SD card drive " + root; }
         public bool Exists(string rel) { return File.Exists(P(rel)) || Directory.Exists(P(rel)); }
         public List<FsEntry> List(string relDir)
@@ -727,12 +727,14 @@ namespace SwitchAutoUpdater
             string pluginDir = "atmosphere/contents/" + smashTid + "/romfs/skyline/plugins";
             string disabledPluginDir = pluginDir + "/temporarily disabled";
 
-            bool isSwitch = fs.Exists("atmosphere") || fs.Exists("bootloader") || fs.Exists("switch") || fs.Exists("ultimate");
+            bool emuV200 = EmulatorModeV200.IsEmulatorFs(fs);   // v2.0.0
+            bool isSwitch = emuV200 || fs.Exists("atmosphere") || fs.Exists("bootloader") || fs.Exists("switch") || fs.Exists("ultimate");
             if (!isSwitch) { res.Log.Add("This location does not look like a Switch SD card (no atmosphere/, bootloader/ or switch/ folder)."); return res; }
             res.Ok = true;
 
-            bool doSwitch = scope == ScanScope.All || scope == ScanScope.SwitchOnly;
-            bool doSmash = scope == ScanScope.All || scope == ScanScope.SmashOnly;
+            bool doSwitch = !emuV200 && (scope == ScanScope.All || scope == ScanScope.SwitchOnly);
+            bool doSmash = emuV200 || scope == ScanScope.All || scope == ScanScope.SmashOnly;
+            bool emuPageV200 = emuV200 && scope == ScanScope.SwitchOnly;
 
             var contents = new List<FsEntry>();
             var overlays = new List<FsEntry>();
@@ -778,6 +780,7 @@ namespace SwitchAutoUpdater
                 if (e.Category == "Homebrew App") continue;
                 bool isSmash = IsSmashEntry(e);
                 if (isSmash && !doSmash) continue;
+                if (emuV200 && EmulatorModeV200.HiddenInEmulator(e.Id, e.Category, e.Name)) continue;   // v2.0.0
                 if (!isSmash && !doSwitch) continue;
 
                 bool found = false;
@@ -918,12 +921,24 @@ namespace SwitchAutoUpdater
                         Installed = "Disabled", UpdateType = "Wi-Fi Push", Custom = true, IsDisabledPlugin = true
                     });
                 }
+                if (emuPageV200)
+                {
+                    res.ScannedSwitchPaths = true;
+                    res.PatchStyle = "Emulator";
+                    res.Components.RemoveAll(x => x.NotInstalled);
+                    EmulatorModeV200.AddScanRows(res);
+                    res.Log.Add("Emulator scan: " + plugins.Count + " active plugin(s), " + disabledPlugins.Count + " disabled plugin(s).");
+                }
+                else
+                {
                 int modCount = ScanCosmeticMods(fs, res);
             int disabledModCount = ScanDisabledCosmeticMods(fs, res);   // v1.4.12
             if (disabledModCount > 0) res.Log.Add("Smash scan: " + disabledModCount + " disabled cosmetic mod(s) in /ultimate/disabled_mods/.");
                 res.Log.Add("Smash scan: " + plugins.Count + " active plugin(s), " + disabledPlugins.Count + " disabled plugin(s), " + modCount + " cosmetic mod(s) in /ultimate/mods/.");
+                }
             }
 
+            if (emuV200 && !emuPageV200) res.Components.RemoveAll(c => c != null && EmulatorModeV200.HiddenInEmulator(c.Entry != null ? c.Entry.Id : "", c.Category, c.Name + " " + c.Path));
             CompanionBundling.Merge(res, catalog);
             res.Log.Add("Scan (" + scope + ") of " + res.SourceDescription + ": " + res.Components.Count + " component(s) detected.");
             return res;
@@ -1289,6 +1304,14 @@ namespace SwitchAutoUpdater
 
         public static ISwitchFs OpenSource(AppSettings s, string modeOverride, List<string> log, out string kind)
         {
+            var emuV200 = EmulatorModeV200.Active;   // v2.0.0: Emulator Mode always uses the emulator's virtual SD card
+            if (emuV200 != null)
+            {
+                if (!Directory.Exists(emuV200.SdRoot)) { kind = ""; log.Add("The emulator folder " + emuV200.SdRoot + " is missing."); return null; }
+                kind = "sd";
+                log.Add("Using " + emuV200.Name + " emulator folder " + emuV200.SdRoot + ".");
+                return new LocalSdFs(emuV200.SdRoot);
+            }
             string mode = (modeOverride ?? s.ConnectionMode ?? "auto").ToLowerInvariant();
             kind = "";
             string cacheKey = mode + "|" + (s.SdDrive ?? "") + "|" + (s.FtpHost ?? "") + "|" + s.FtpPort;
@@ -1743,6 +1766,7 @@ namespace SwitchAutoUpdater
                 if (!string.IsNullOrEmpty(r.SwitchPath)) modFilesByPath.TryGetValue(r.SwitchPath, out mf);
                 SafetyClassifier.ApplyToRow(r, mf, null);
             }
+            if (EmulatorModeV200.On) foreach (var r in rows) EmulatorModeV200.Decorate(r);   // v2.0.0
             return rows;
         }
 
@@ -1802,7 +1826,7 @@ namespace SwitchAutoUpdater
             var d = new Dictionary<string, string>();
             try
             {
-                string p = Path.Combine(Program.BaseDir, "installed_versions.json");
+                string p = EmulatorModeV200.StatePath("installed_versions.json", Path.Combine(Program.BaseDir, "installed_versions.json"));
                 if (!File.Exists(p)) return d;
                 foreach (var o in JsonLite.Objects(File.ReadAllText(p), "components"))
                 {

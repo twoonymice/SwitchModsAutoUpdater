@@ -371,6 +371,7 @@ namespace SwitchAutoUpdater
             targetModeBox.Items.Add("Auto (Live Wi-Fi FTP / Connected Switch SD)");
             targetModeBox.Items.Add("Offline SD Card (Choose Drive Letter)");
             targetModeBox.SelectedIndex = 0;
+            if (EmulatorModeV200.On) { targetModeBox.Items.Clear(); targetModeBox.Items.Add(EmulatorModeV200.Active.Name + " emulator"); targetModeBox.SelectedIndex = 0; }   // v2.0.0
             targetModeBox.SelectionChanged += (s, e) =>
             {
                 bool offline = targetModeBox.SelectedIndex == 1;
@@ -1177,7 +1178,7 @@ namespace SwitchAutoUpdater
             var confirm = MessageBox.Show(this,
                 "Install this mod now?\n\n" +
                 "Destination: " + destDesc + remapSummary + "\n" +
-                "Target: " + (useOfflineSd ? ("Offline SD " + offlineRoot) : "Auto (Live Wi-Fi FTP / Connected SD)") + "\n\n" +
+                "Target: " + (EmulatorModeV200.On ? EmulatorModeV200.Active.Name + " emulator (" + EmulatorModeV200.Active.SdRoot + ")" : useOfflineSd ? ("Offline SD " + offlineRoot) : "Auto (Live Wi-Fi FTP / Connected SD)") + "\n\n" +
                 "Existing files at the destination will be backed up first, and every uploaded file is size-verified.",
                 "Confirm Mod Install", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes) return;
@@ -1430,12 +1431,24 @@ namespace SwitchAutoUpdater
                 }
             }
             string destDesc = SwitchLinkEngine.DescribeDestinations(switchPlan);
+            if (EmulatorModeV200.On)   // v2.0.0
+            {
+                var smashOnlyV200 = switchPlan.Where(i => EmulatorModeV200.IsSmashPath(i.RemoteRel)).ToList();
+                if (smashOnlyV200.Count == 0)
+                {
+                    MessageBox.Show(this, "This package is a Switch homebrew or system package and can't be installed in Emulator Mode. Switch to Hardware Mode to install it on your Switch.", "Not for Emulator Mode", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                switchPlan = smashOnlyV200;
+                destDesc = SwitchLinkEngine.DescribeDestinations(switchPlan);
+            }
             var confirm = MessageBox.Show(this,
                 "Install now?\n\nType: " + switchAnalysis.KindLabel + "\nDestination: " + destDesc + "\nFiles: " + switchPlan.Count + "\n" +
-                "Target: " + (useOfflineSd ? ("Offline SD " + offlineRoot) : "Auto (Live Wi-Fi FTP / Connected SD)") + "\n\n" +
+                "Target: " + (EmulatorModeV200.On ? EmulatorModeV200.Active.Name + " emulator (" + EmulatorModeV200.Active.SdRoot + ")" : useOfflineSd ? ("Offline SD " + offlineRoot) : "Auto (Live Wi-Fi FTP / Connected SD)") + "\n\n" +
                 "Existing files at the destination will be backed up first, and every uploaded file is size-verified.",
                 "Confirm Install", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm != MessageBoxResult.Yes) return;
+            if (EmulatorModeV200.On && !EmulatorModeV200.ConfirmWrite(this, "installing this mod")) return;   // v2.0.0
 
             SetBusy(true, "Installing…");
             NotifyMainWriteV1435(true);   // v1.4.35: supersede a running page scan and mark the main window as writing

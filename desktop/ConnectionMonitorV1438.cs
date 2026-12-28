@@ -188,6 +188,7 @@ namespace SwitchAutoUpdater
         {
             if (force) ForcedConnCheckRequestsForTestV159++;   // v1.5.9: self-test hook
             if (connMonitorStoppedV1438) return;
+            if (EmulatorModeV200.On) return;   // v2.0.0
             if (ConnMonitorBusyV1438()) { connCoreV1438.ProbesSkippedBusy++; return; }
             if (Interlocked.CompareExchange(ref connProbeFlightV1438, 1, 0) != 0) return;   // a probe is already running
             connLastCheckUtcV1438 = DateTime.UtcNow;
@@ -205,7 +206,7 @@ namespace SwitchAutoUpdater
                     {
                         try
                         {
-                            if (connMonitorStoppedV1438 || res == null) return;
+                            if (connMonitorStoppedV1438 || res == null || EmulatorModeV200.On) return;
                             connCoreV1438.ProbesRun++;
                             // An operation started meanwhile (or the scan changed the state): drop this stale result.
                             if (ConnMonitorBusyV1438() || connCoreV1438.State != startState) return;
@@ -389,6 +390,7 @@ namespace SwitchAutoUpdater
         {
             RefreshSdFreeIndicatorV161();    // v1.6.1: also refresh while busy (the early return below would skip it)
             if (linkText == null || ConnMonitorBusyV1438()) return;
+            if (EmulatorModeV200.On) { ApplyEmulatorLinkV200(); return; }   // v2.0.0
             var st = connCoreV1438.State;
             if (st == ConnKindV1438.Sd)
             {

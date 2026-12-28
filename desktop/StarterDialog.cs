@@ -599,6 +599,13 @@ namespace SwitchAutoUpdater
             if (chosen == null) return;
             var sel = SelectedEssentials();
             if (sel.Count == 0) { status.Text = "Nothing is checked."; return; }
+            var manualV200 = sel.Where(x => string.IsNullOrEmpty(x.Repo) && !string.IsNullOrEmpty(x.PageUrlV200)).ToList();   // v2.0.0
+            if (manualV200.Count > 0)
+            {
+                foreach (var m in manualV200) BrowserLinks.Open(m.PageUrlV200);
+                sel = sel.Where(x => !manualV200.Contains(x)).ToList();
+                if (sel.Count == 0) { status.Text = "Opened the official download page for " + string.Join(", ", manualV200.Select(x => x.Name).ToArray()) + "."; return; }
+            }
             if (chosen.Kind == "ftp")   // v1.5.11: Live-FTP core system push guard
             {
                 var blocked = sel.Where(x => LiveFtpGuardV1511.Classify(true, x.Category, x.CatalogId, x.Name) == LiveFtpGuardKindV1511.BlockFtpsrv).ToList();

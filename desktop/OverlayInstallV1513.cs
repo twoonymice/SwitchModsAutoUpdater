@@ -382,6 +382,7 @@ namespace SwitchAutoUpdater
         // MUST NEVER trigger write-busy (Safely Eject red warning) while polling.
         internal void PollOverlayInstallRequestAsyncV1513()
         {
+            if (EmulatorModeV200.On) return;   // v2.0.0
             if (busy || externalWriteV1435 || overlayInstallPollBusyV1513 || overlayInstallActiveV1513) return;
             overlayInstallPollBusyV1513 = true;
             string modeOverride = scanModeOverride;

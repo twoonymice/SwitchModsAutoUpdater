@@ -177,6 +177,7 @@ namespace SwitchAutoUpdater
                 RunOnUiV1710(() => { if (busyText != null) busyText.Text = msg; });
                 return false;
             }
+            if (EmulatorModeV200.On && !ConfirmEmulatorWriteV200(why)) return false;   // v2.0.0
             BeginExternalWriteV1435(why);
             return true;
         }

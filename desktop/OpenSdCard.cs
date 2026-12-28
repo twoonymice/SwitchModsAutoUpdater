@@ -85,6 +85,7 @@ namespace SwitchAutoUpdater
         // Local SD drive detection: currently selected SD path first, then drive scan.
         public static string FindLocalSdRoot(AppSettings s, string lastScanLocalRoot)
         {
+            if (EmulatorModeV200.On) return EmulatorModeV200.Active.SdRoot;   // v2.0.0
             var candidates = new List<string>();
             if (!string.IsNullOrWhiteSpace(lastScanLocalRoot)) candidates.Add(lastScanLocalRoot);
             if (s != null && !string.IsNullOrWhiteSpace(s.SdDrive)) candidates.Add(s.SdDrive);
@@ -146,6 +147,7 @@ namespace SwitchAutoUpdater
         public static OpenSdTarget Detect(AppSettings s, string lastScanLocalRoot, FtpFs activeFtp, List<string> log)
         {
             string local = FindLocalSdRoot(s, lastScanLocalRoot);
+            if (local.Length > 0 && EmulatorModeV200.On) { var et = BuildOpenSdTarget(local, null); et.DisplayDescription = EmulatorModeV200.Active.Name + " emulator folder " + local; return et; }   // v2.0.0
             if (local.Length > 0) return BuildOpenSdTarget(local, null);
 
             FtpFs ftp = null;

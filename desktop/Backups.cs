@@ -43,6 +43,7 @@ namespace SwitchAutoUpdater
 
         public static string Root { get {
             if (RootOverride != null) return RootOverride;
+            if (EmulatorModeV200.On) return Path.Combine(EmulatorModeV200.StateDir(EmulatorModeV200.Active), "backups");   // v2.0.0
             try { string d = AppSettings.Load().BackupDir; if ((d ?? "").Trim().Length > 0) return d.Trim(); } catch { }
             return Path.Combine(Program.BaseDir, "backups");   // v1.7.27: follows app install location unless overridden
         } }

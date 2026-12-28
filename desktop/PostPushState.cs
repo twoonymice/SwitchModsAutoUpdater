@@ -140,7 +140,8 @@ namespace SwitchAutoUpdater
             return onSwitch == digest ? 1 : 0;
         }
 
-        public static string StorePath { get { return StorePathOverride ?? Path.Combine(Program.BaseDir ?? ".", "installed_versions.json"); } }
+        public static string StorePath { get { return StorePathOverride ?? EmulatorModeV200.StatePath("installed_versions.json", Path.Combine(Program.BaseDir ?? ".", "installed_versions.json")); } }
+        public static void ResetMemoryV200() { lock (Gate) PendingReboot.Clear(); }
 
         public static string Key(string name) { return ReleaseChecker.Norm(name ?? ""); }
 

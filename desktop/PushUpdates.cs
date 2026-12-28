@@ -66,10 +66,10 @@ namespace SwitchAutoUpdater
     {
         readonly string root;
         public SdPushTarget(string r) { root = r.TrimEnd('\\', '/') + "\\"; }
-        string P(string rel) { return root + rel.Trim('/').Replace('/', '\\'); }
+        string P(string rel) { if (EmulatorModeV200.On) { string m = EmulatorModeV200.Map(root, rel); if (m != null) return m; } return root + rel.Trim('/').Replace('/', '\\'); }   // v2.0.0
         public string Describe() { return "SD card drive " + root; }
         public void MakeDir(string rel) { Directory.CreateDirectory(P(rel)); }
-        public void Put(string rel, string localFile) { File.Copy(localFile, P(rel), true); }
+        public void Put(string rel, string localFile) { string dst = P(rel); if (EmulatorModeV200.On && !dst.StartsWith(root, StringComparison.OrdinalIgnoreCase)) Directory.CreateDirectory(Path.GetDirectoryName(dst)); File.Copy(localFile, dst, true); }
         public long Size(string rel) { return File.Exists(P(rel)) ? new FileInfo(P(rel)).Length : -1; }
         public string ReadText(string rel) { try { return File.Exists(P(rel)) ? File.ReadAllText(P(rel)) : null; } catch { return null; } }
         public bool Exists(string rel) { string p = P(rel); return File.Exists(p) || Directory.Exists(p); }
@@ -188,6 +188,7 @@ namespace SwitchAutoUpdater
 
         public static bool NeedsReboot(string category, string updateType, string name)
         {
+            if (EmulatorModeV200.On) return false;   // v2.0.0: emulator files apply on the next game launch
             string c = (category ?? "").Trim(), n = (name ?? "").ToLowerInvariant();
             if (c == "CFW" || c == "Patches" || c == "Sysmodule" || c == "Overlay" || c == "Smash Plugin") return true;   // v1.7.25: plugins load at game start
             if ((updateType ?? "").IndexOf("Hekate Reboot", StringComparison.OrdinalIgnoreCase) >= 0) return true;
@@ -427,6 +428,7 @@ namespace SwitchAutoUpdater
         {
             var cv = MainWindow.LastConsoleVersions;
             if (cv == null) return "";
+            if (EmulatorModeV200.On) return cv.SsbuNewerAvailable ? "SSBU " + cv.Ssbu + " is older than the latest " + cv.OfficialSsbu + "." : "";   // v2.0.0
             var warns = new List<string>();
             try
             {
@@ -480,7 +482,7 @@ namespace SwitchAutoUpdater
             this.items = items; this.resolveTarget = resolveTarget; this.appLog = appLog; this.onFinished = onFinished;
             Owner = owner; ownerV162 = owner as MainWindow;
 
-            Title = "Push Updates to Switch";
+            Title = EmulatorModeV200.Words("Push Updates to Switch");
             Width = 860; MinWidth = 660; MinHeight = 520;
             // v1.7.17: use nearly the full work-area height so the updates list
             // panel is long enough to fit the window instead of cut off short.
@@ -490,13 +492,13 @@ namespace SwitchAutoUpdater
 
             var root = new DockPanel { Margin = new Thickness(16) };
             var head = new StackPanel();
-            head.Children.Add(new TextBlock { Text = "Push Updates to Switch", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg });
+            head.Children.Add(new TextBlock { Text = EmulatorModeV200.Words("Push Updates to Switch"), FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg });
             head.Children.Add(new TextBlock
             {
-                Text = "Tick the updates to install. Each one is downloaded from its public GitHub release into a temporary folder on this PC first, then written to the Switch. The Smash heartbeat guard runs right before anything is written, and your personal configs are never overwritten.",
+                Text = EmulatorModeV200.On ? "Tick the updates to install. Each one is downloaded from its public GitHub release and applied to your emulator folders." : "Tick the updates to install. Each one is downloaded from its public GitHub release into a temporary folder on this PC first, then written to the Switch. The Smash heartbeat guard runs right before anything is written, and your personal configs are never overwritten.",
                 TextWrapping = TextWrapping.Wrap, Foreground = Muted, Margin = new Thickness(0, 6, 0, 8)
             });
-            targetText = new TextBlock { Text = "Target: looking for your Switch…", Foreground = Accent, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            targetText = new TextBlock { Text = EmulatorModeV200.Words("Target: looking for your Switch…"), Foreground = Accent, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
             head.Children.Add(targetText);
             preflightHost = new Border { Background = Panel, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 8) };
             preflightHost.Child = new TextBlock { Text = "Pre-Flight Check: waiting for target…", Foreground = Muted };
@@ -505,7 +507,7 @@ namespace SwitchAutoUpdater
 
             var bottom = new StackPanel();
             var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            pushBtn = Btn("Push Selected Updates", true, (s, e) => ConfirmAndStart());
+            pushBtn = Btn(EmulatorModeV200.Words("Push Selected Updates"), true, (s, e) => ConfirmAndStart());
             pushBtn.IsEnabled = false;
             closeBtn = Btn("Close", false, (s, e) => { if (running) cancel = true; else Close(); });
             btnRow.Children.Add(pushBtn); btnRow.Children.Add(closeBtn);
@@ -612,7 +614,7 @@ namespace SwitchAutoUpdater
                 DockPanel.SetDock(cb, Dock.Left); row.Children.Add(cb); row.Children.Add(text);
                 listPanel.Children.Add(new Border { Child = row, BorderBrush = Panel2, BorderThickness = new Thickness(0, 0, 0, 1) });
             }
-            BuildDongleSectionV1742();   // v1.7.42
+            if (!EmulatorModeV200.On) BuildDongleSectionV1742();   // v1.7.42
             listViewerV1717 = new ScrollViewer { Content = listPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Panel, Padding = new Thickness(6), MinHeight = 220 };
             body.Children.Add(listViewerV1717);
             root.Children.Add(body);
@@ -630,6 +632,7 @@ namespace SwitchAutoUpdater
                     targetFs = fs;
                     target = fs == null ? null : PushEngine.Wrap(fs, null);
                     if (target == null) targetText.Text = "Target: not connected — make sure your PC and Switch are on the same Wi-Fi and ftpsrv is running, or insert the Switch SD card into this PC.";
+                    else if (EmulatorModeV200.On) targetText.Text = "Target: " + EmulatorModeV200.Active.Name + " emulator (" + EmulatorModeV200.Active.SdRoot + ")";
                     else targetText.Text = "Target: " + target.Describe() + "  (Switch SD card root)";
                     UpdateCount();
                     var tg = target;
@@ -667,7 +670,7 @@ namespace SwitchAutoUpdater
             int dn = SelectedDongleRowsV1742().Count;   // v1.7.42 audit: dongle-only push must enable the button
             countText.Text = n + " of " + items.Count + " update(s) selected" + (dn > 0 ? " + " + dn + " dongle payload(s)" : "");
             pushBtn.IsEnabled = (n + dn) > 0 && !running && !finished && (target != null || n == 0);
-            pushBtn.Content = (n + dn) > 0 ? "Push Selected Updates (" + (n + dn) + ")" : "Push Selected Updates";
+            pushBtn.Content = EmulatorModeV200.Words((n + dn) > 0 ? "Push Selected Updates (" + (n + dn) + ")" : "Push Selected Updates");
         }
 
         void Log(string s)
@@ -778,13 +781,13 @@ namespace SwitchAutoUpdater
             if ((sel.Count == 0 && dongleSel.Count == 0) || target == null || running) return;   // v1.7.42
             if (LastPreflight != null && LastPreflight.Blocked) { MessageBox.Show(this, "Pre-Flight Check blocked this push:\n\n" + LastPreflight.Text(), "Pre-Flight Check", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             int reboot = sel.Count(x => x.NeedsReboot), manual = sel.Count(x => x.Manual);
-            string msg = "Push " + sel.Count + " update(s) to the Switch?\n\nTarget: " + target.Describe() + "\n\n"
+            string msg = (EmulatorModeV200.On ? "Apply " + sel.Count + " update(s) to the emulator?\n\nTarget: " + EmulatorModeV200.Active.SdRoot : "Push " + sel.Count + " update(s) to the Switch?\n\nTarget: " + target.Describe()) + "\n\n"
                 + string.Join("\n", sel.Select(x => "  • " + x.Name + "  (" + x.Installed + " → " + x.Latest + ")" + (x.NeedsReboot ? "  [reboot]" : "") + (x.Manual ? "  [manual]" : "")).ToArray())
                 + "\n\nExisting files are replaced by the latest versions; personal configs (config.ini, hekate_ipl.ini, atmosphere/config/, bootloader/ini/) are never touched."
                 + (reboot > 0 ? "\n" + reboot + " item(s) need a Switch reboot afterwards." : "")
                 + (manual > 0 ? "\n" + manual + " item(s) have no public auto-download and will be listed as manual steps." : "")
                 + "\n\nNothing is written until you click Yes.";
-            if (MessageBox.Show(this, msg, "Confirm Push Updates to Switch", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Log("Push cancelled by user — nothing written."); return; }
+            if (MessageBox.Show(this, msg, EmulatorModeV200.Words("Confirm Push Updates to Switch"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Log("Push cancelled by user — nothing written."); return; }
             var sdTgtV159 = target as SdPushTarget;   // v1.5.9: exFAT / low free-space pre-flight check
             if (sdTgtV159 != null && !SdPreflightV159.ConfirmIfNeeded(this, sdTgtV159.LocalRoot, 0, "pushing updates")) { Log("Push cancelled at the SD card check — nothing written."); return; }
             var guardedV1511 = LiveFtpGuardV1511.FilterPushSelection(this, target, sel, m => Log(m));   // v1.5.11: Live-FTP core system push guard
@@ -800,7 +803,7 @@ namespace SwitchAutoUpdater
             allBtn.IsEnabled = false; noneBtn.IsEnabled = false; foreach (var c in checks) c.IsEnabled = false;
             pushBtn.IsEnabled = false; closeBtn.Content = "Cancel";
             progress.IsIndeterminate = true; summaryText.Text = "";
-            Log("=== Push Updates to Switch (" + sel.Count + " selected) → " + target.Describe() + " ===");
+            Log("=== " + EmulatorModeV200.Words("Push Updates to Switch") + " (" + sel.Count + " selected) → " + target.Describe() + " ===");
             string stage = Path.Combine(Path.GetTempPath(), "sua_push_" + Guid.NewGuid().ToString("N"));
             var t = new Thread(() =>
             {

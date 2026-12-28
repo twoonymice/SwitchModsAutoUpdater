@@ -39,6 +39,7 @@ namespace SwitchAutoUpdater
         public bool Installed;
         public string Repo = "";
         public string SourceLabelV17113 = "";   // v1.7.113 homebrew source (GitHub / hb-appstore)
+        public bool OpenPageOnlyV200;     // v2.0.0: opens the official page instead of installing
         public string TargetPathV17113 = "";    // v1.7.113 SD target, e.g. switch/appstore.nro
     }
 
@@ -102,6 +103,7 @@ namespace SwitchAutoUpdater
         // Smash ranking, 2 = curated homebrew category.
         public static int ModeKindV17130(string mode, bool originSmash)
         {
+            if (EmulatorModeV200.On) return mode == EmulatorBrowseV200.Mode ? 2 : 1;   // v2.0.0
             if (mode != null && HomebrewPopularV17113.Modes.Contains(mode)) return 2;
             if (mode == GbHot || mode == GbMonth || mode == GbAllTime
                 || mode == GbLiked || mode == GbDownloaded || mode == GbNewest) return 1;

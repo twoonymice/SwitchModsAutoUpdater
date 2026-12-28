@@ -130,6 +130,7 @@ namespace SwitchAutoUpdater
             var targets = all.Where(r => IsUninstallableRowV1427(r, catalog)).ToList();
             var skipped = all.Where(r => !targets.Contains(r)).Select(r => r.Component ?? "").ToList();
             if (targets.Count == 0) { SetRowStatusMessage("Nothing uninstallable in " + category + "."); return; }
+            if (EmulatorModeV200.On && !ConfirmEmulatorWriteV200("uninstalling " + category)) return;   // v2.0.0
             var reqs = targets.Select(r => UninstallEngine.BuildRequest(r, catalog)).ToList();
             var warnings = reqs.Select(q => q.Warning).Where(w => !string.IsNullOrEmpty(w)).ToList();
             bool confirmed = CategoryUninstallAllDialogV1427.Prompt(this, category, targets.Select(r => r.Component ?? "").ToList(), skipped, warnings);

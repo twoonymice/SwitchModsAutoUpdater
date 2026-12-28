@@ -46,10 +46,17 @@ namespace SwitchAutoUpdater
         bool OriginSmashV17130 { get { return HomebrewModeV17113 ? returnSmashV17129 : Smash; } }
         string DefaultModeV17130()
         {
+            if (EmulatorModeV200.On) return Smash ? PopularModsV1421.GbHot : EmulatorBrowseV200.Mode;   // v2.0.0
             return HomebrewModeV17113 ? HomebrewPopularV17113.Modes[0]
                 : Smash ? PopularModsV1421.GbHot : PopularModsV1421.GhStars;
         }
         Action<PopularModEntry> InstallForKindV17130(int kind)
+        {
+            var inner = InstallForKindCoreV17130(kind);
+            if (inner == null) return null;
+            return e => { if (e != null && e.OpenPageOnlyV200) BrowserLinks.Open(e.PageUrl); else inner(e); };   // v2.0.0
+        }
+        Action<PopularModEntry> InstallForKindCoreV17130(int kind)
         {
             if (kind == 1) return smashInstallV17130 ?? (OriginSmashV17130 ? popularInstallV17129 : installAction);
             if (kind == 2) return homebrewInstallActionV17113 ?? popularInstallV17129;
@@ -68,7 +75,7 @@ namespace SwitchAutoUpdater
             installAction = InstallForKindV17130(kind);
             if (globalPlaceholder != null)
                 globalPlaceholder.Text = kind == 1 ? "🔎 Search all Smash mods on GameBanana…"
-                    : kind == 2 ? "🔎 Search homebrew apps…"
+                    : kind == 2 ? (EmulatorModeV200.On ? "🔎 Search emulator-friendly mods…" : "🔎 Search homebrew apps…")
                     : "🔎 Search Switch homebrew & plugins on GitHub…";
         }
         readonly Action<string> log;
@@ -92,7 +99,7 @@ namespace SwitchAutoUpdater
         // v1.7.130 (Eric): full merge -- every menu shows the same
         // buttons (homebrew categories + GitHub rankings +
         // GameBanana rankings), Smash page version included.
-        public IEnumerable<string> Modes { get { return PopularModsV1421.MergedModesV17130; } }
+        public IEnumerable<string> Modes { get { return EmulatorModeV200.On ? EmulatorBrowseV200.Modes : PopularModsV1421.MergedModesV17130; } }
         public string SourceBadgeTextForTest { get { return sourceBadge != null ? sourceBadge.Text : ""; } }
         public string StatusTextForTest { get { return statusText != null ? statusText.Text : ""; } }
 
@@ -149,6 +156,7 @@ namespace SwitchAutoUpdater
             this.installAction = homebrew ? (homebrewInstallAction ?? installAction) : installAction;
             this.log = log ?? (s => { });
             Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : smash ? "Browse Mods — Smash, live from GameBanana" : "Browse Mods — Switch, live from GitHub";
+            if (EmulatorModeV200.On) Title = "Browse Mods — Emulator";   // v2.0.0
             Width = 1040; Height = 720; MinWidth = 820; MinHeight = 480;
             Background = Bg; Foreground = Fg;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
@@ -178,6 +186,7 @@ namespace SwitchAutoUpdater
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
             var title = new TextBlock { Text = HomebrewModeV17113 ? "🏠 Popular Homebrew" : Smash ? "🔥 Browse Mods · Smash" : "🔥 Browse Mods · Switch", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
             var sub = new TextBlock { Text = (HomebrewModeV17113 ? "Curated popular homebrew apps from GitHub / hb-appstore · installs to switch/ on the SD card" : Smash ? "Live Top 20 Super Smash Bros. Ultimate mods from GameBanana" : "Live Top 20 Switch homebrew, overlays, sysmodules & CFW from GitHub") + " · all categories & rankings in every menu", Foreground = Muted, FontSize = 12 };
+            if (EmulatorModeV200.On) { title.Text = "🔥 Browse Mods · Emulator"; sub.Text = "Emulator-friendly GitHub Smash mods and live GameBanana Smash mods"; }   // v2.0.0
             var titleStack = new StackPanel();
             titleStack.Children.Add(title); titleStack.Children.Add(sub);
             var gsearch = BuildGlobalSearchV1427();
@@ -215,6 +224,7 @@ namespace SwitchAutoUpdater
                 HomebrewButtonForTestV17113.FontWeight = FontWeights.Bold;
                 HomebrewButtonForTestV17113.ToolTip = "Popular Homebrew: curated homebrew apps from GitHub / hb-appstore, installed to switch/ on the SD card.";
                 HomebrewButtonForTestV17113.Click += (s, e) => OpenHomebrewV17113();
+                if (EmulatorModeV200.On) HomebrewButtonForTestV17113.Visibility = Visibility.Collapsed;   // v2.0.0
                 right.Children.Add(HomebrewButtonForTestV17113);
             }
             right.Children.Add(refreshBtn); right.Children.Add(close);
@@ -277,6 +287,7 @@ namespace SwitchAutoUpdater
                                             : "Search Switch homebrew, plugins, sysmodules, overlays and CFW on GitHub. Press Enter or click Search.";
             globalPlaceholder = new TextBlock { Text = listKindV17130 == 1 ? "🔎 Search all Smash mods on GameBanana…" : "🔎 Search Switch homebrew & plugins on GitHub…",
                 Foreground = Muted, FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            if (EmulatorModeV200.On && listKindV17130 == 2) { globalPlaceholder.Text = "🔎 Search emulator-friendly mods…"; globalSearchBox.ToolTip = "Search emulator-friendly Smash mods. Press Enter or click Search."; }   // v2.0.0
             globalSearchWrap.Children.Add(globalSearchBox);
             globalSearchWrap.Children.Add(globalPlaceholder);
             globalSearchBox.TextChanged += (s, e) => { globalPlaceholder.Visibility = globalSearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
@@ -425,6 +436,7 @@ namespace SwitchAutoUpdater
         public void OpenPopularV17129() { if (HomebrewModeV17113) TogglePopularHomebrewV17129(false); }
         void TogglePopularHomebrewV17129(bool toHomebrew)
         {
+            if (EmulatorModeV200.On) return;   // v2.0.0
             if (toHomebrew) returnSmashV17129 = Smash;
             HomebrewModeV17113 = toHomebrew;
             Smash = toHomebrew ? false : returnSmashV17129;
@@ -450,6 +462,20 @@ namespace SwitchAutoUpdater
             loadSeq++;
             loading.Visibility = Visibility.Collapsed;
             refreshBtn.IsEnabled = true;
+            if (EmulatorModeV200.On)   // v2.0.0
+            {
+                CurrentMode = EmulatorBrowseV200.Mode;
+                HighlightModes();
+                var er = EmulatorBrowseV200.Result(query);
+                CurrentResult = er;
+                sourceBadge.Text = "● Emulator favorites";
+                sourceBadge.Foreground = Green;
+                statusText.Text = CurrentMode + " · " + er.Items.Count + " mods · " + er.Note;
+                Render(er);
+                LastLoadFinishedForTest = true;
+                log("Browse Mods (Emulator Favorites): " + er.Items.Count + " entries.");
+                return;
+            }
             var res = HomebrewPopularV17113.Result(CurrentMode, query);
             CurrentResult = res;
             sourceBadge.Text = "● Curated homebrew";
@@ -658,6 +684,8 @@ namespace SwitchAutoUpdater
                 inst.ToolTip = "Already on the Switch / SD card. Click to reinstall or update through the normal install pipeline.";
             }
             else inst.ToolTip = listKindV17130 == 2 ? "Install to " + (e.TargetPathV17113.Length > 0 ? e.TargetPathV17113 : "switch/") + " on the SD card using the existing GitHub install flow." : "Install using the existing " + (smashCard ? "GameBanana install flow (Wi-Fi safety + conflict warnings)" : "GitHub install flow (Online Risk warning)") + ".";
+            if (e.OpenPageOnlyV200) { inst.Content = "Open Page"; inst.ToolTip = "Open the official page: " + e.PageUrl; }   // v2.0.0
+            else if (EmulatorModeV200.On && listKindV17130 == 2) inst.ToolTip = "Install to " + e.TargetPathV17113 + ".";
             var routedInstall = InstallForKindV17130(listKindV17130);
             inst.Click += (s, ev) => { if (routedInstall != null) routedInstall(entry); RefreshInstalledBadges(); };
             actions.Children.Add(inst);

@@ -330,6 +330,7 @@ namespace SwitchAutoUpdater
         // v1.5.1: detect all Switch sources off the UI thread; when 2+ exist and none is chosen, ask the user.
         internal void CheckMultiSourceTargetsV151(bool allowPrompt)
         {
+            if (EmulatorModeV200.On) return;   // v2.0.0
             if (isTestMode || Program.SelfTestRunV1422) return;
             if (System.Threading.Interlocked.CompareExchange(ref targetCheckFlightV151, 1, 0) != 0) return;
             System.Threading.Tasks.Task.Factory.StartNew(() =>
@@ -418,7 +419,7 @@ namespace SwitchAutoUpdater
                     panel.Children.Insert(idx + 1, targetSwitchBtnV151);
                 }
                 bool multi = avail != null && avail.Count >= 2;
-                targetSwitchBtnV151.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+                targetSwitchBtnV151.Visibility = multi && !EmulatorModeV200.On ? Visibility.Visible : Visibility.Collapsed;
             }
             catch { }
         }

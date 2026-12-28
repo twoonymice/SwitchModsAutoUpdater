@@ -64,6 +64,7 @@ namespace SwitchAutoUpdater
             try
             {
                 if (sdFreeTextV1514 == null) return;
+                if (EmulatorModeV200.On) { sdFreeTextV1514.Text = ""; sdFreeTextV1514.ToolTip = null; lastSdFreeRootV161 = ActiveSdRootV154(); return; }   // v2.0.0
                 string root = ActiveSdRootV154();
                 bool sd = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd && !string.IsNullOrEmpty(root);
                 if (!sd) { sdFreeTextV1514.Text = ""; sdFreeTextV1514.ToolTip = null; lastSdFreeRootV161 = ""; return; }
@@ -105,6 +106,7 @@ namespace SwitchAutoUpdater
                     bool sd = connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd;
                     string key = sd ? root : "";
                     string shown = sdFreeTextV1514 != null ? sdFreeTextV1514.Text : "";
+                    if (EmulatorModeV200.On) return;   // v2.0.0
                     if (key != lastSdFreeRootV161 || (sd && shown.Length == 0 && Directory.Exists(root)) || (!sd && shown.Length > 0))
                         UpdateSdFreeIndicatorV1514();
                 }
@@ -178,6 +180,7 @@ namespace SwitchAutoUpdater
             try
             {
                 if (ToolRootOverrideForTestV1514 != null) return ToolRootOverrideForTestV1514;
+                if (EmulatorModeV200.On) return Directory.Exists(EmulatorModeV200.Active.SdRoot) ? EmulatorModeV200.Active.SdRoot : "";   // v2.0.0
                 string root = ActiveSdRootV154();
                 if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Sd && !string.IsNullOrEmpty(root) && Directory.Exists(root)) return root;
             }

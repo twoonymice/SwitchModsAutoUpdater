@@ -20,7 +20,7 @@ namespace SwitchAutoUpdater
 {
     public static class ArcProfileChoicesCacheV1422
     {
-        public static string Path_ { get { return Path.Combine(Program.BaseDir ?? ".", "ui_prefs.json"); } }
+        public static string Path_ { get { return EmulatorModeV200.StatePath("arc_prefs.json", Path.Combine(Program.BaseDir ?? ".", "ui_prefs.json")); } }
 
         static string Esc(string s) { return ArcProfilePrefsV1420.EscapeForJsonV1420(s); }
         static string Unesc(string s) { return (s ?? "").Replace("\\\"", "\"").Replace("\\\\", "\\"); }

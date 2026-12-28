@@ -91,6 +91,8 @@ namespace SwitchAutoUpdater
 
         static string Local(string root, string rel)
         {
+            string m = EmulatorModeV200.Map(root, rel);   // v2.0.0
+            if (m != null) return m;
             return Path.Combine(root, (rel ?? "").Replace('/', '\\'));
         }
 

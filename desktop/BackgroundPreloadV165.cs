@@ -75,7 +75,7 @@ namespace SwitchAutoUpdater
         }
 
         bool BgAllowedV165 { get { return (!isTestMode && !Program.SelfTestRunV1422) || bgTestEnabledV165; } }
-        static string PageNameV165(AppPage p) { return p == AppPage.Smash ? "Smash Mods" : "Switch Mods"; }
+        static string PageNameV165(AppPage p) { return p == AppPage.Smash ? "Smash Mods" : (EmulatorModeV200.On ? "Emulator Mods" : "Switch Mods"); }
         static AppPage OtherPageV165(AppPage p) { return p == AppPage.Smash ? AppPage.Switch : AppPage.Smash; }
         bool PageScannedV165(AppPage p) { return p == AppPage.Smash ? smashScanned : switchScanned; }
         List<ComponentRow> PageRowsV165(AppPage p) { return p == AppPage.Smash ? smashRows : switchRows; }

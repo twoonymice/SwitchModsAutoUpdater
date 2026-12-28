@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -174,8 +174,8 @@ namespace SwitchAutoUpdater
     public static class SectionMap
     {
         public const string Cfw = "CFW & Patches", Sys = "Sysmodules & Overlays", Hb = "Homebrew Apps", Smash = "Smash Plugins", SmashData = "Smash Data", Cosmetic = "Cosmetic Mods", Other = "Other",
-            Moveset = "Moveset & Gameplay", StagesAudio = "Stages & Audio";   // v1.4.14
-        public static readonly string[] Order = { Cfw, Sys, Hb, Smash, SmashData, Cosmetic, Moveset, StagesAudio, Other };
+            Moveset = "Moveset & Gameplay", StagesAudio = "Stages & Audio", Exefs = "exefs Patches";   // v1.4.14, v2.0.0
+        public static readonly string[] Order = { Cfw, Sys, Hb, Smash, SmashData, Cosmetic, Moveset, StagesAudio, Exefs, Other };
         // v1.4.14: older saved names still map onto the current tabs.
         public static string NormalizeSectionName(string name)
         {
@@ -208,6 +208,7 @@ namespace SwitchAutoUpdater
                 case "Cosmetic Mod": return Cosmetic;
                 case "Moveset Mod": return Moveset;            // v1.4.14
                 case "Stage / Audio Mod": return StagesAudio;  // v1.4.14
+                case EmulatorModeV200.PatchCategory: return Exefs;   // v2.0.0
                 default: return null;
             }
         }
@@ -245,13 +246,17 @@ namespace SwitchAutoUpdater
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
 
-            if (args.Length >= 2 && (args[0].StartsWith("--test-v18", StringComparison.Ordinal)
+            if (args.Length >= 2 && (args[0].StartsWith("--test-v20", StringComparison.Ordinal)
+                || args[0].StartsWith("--selftest-v20", StringComparison.Ordinal)
+                || args[0].StartsWith("--test-v19", StringComparison.Ordinal)
+                || args[0].StartsWith("--selftest-v19", StringComparison.Ordinal)
+                || args[0].StartsWith("--test-v18", StringComparison.Ordinal)
                 || args[0].StartsWith("--selftest-v18", StringComparison.Ordinal)
                 || args[0].StartsWith("--test-v17", StringComparison.Ordinal)
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
                 // v1.8.2: route current & workflow self-test flags to the lean SelfTestV184 suite.
-                return SelfTestV190.Run(Path.GetFullPath(args[1]));
+                return SelfTestV200.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -647,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.9.0";
+        public const string AppVersion = "2.0.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1214,6 +1219,7 @@ namespace SwitchAutoUpdater
             InitEjectSdV154();        // v1.5.4: "Eject SD" button next to the connection label
             InitGuardsV159();   // v1.5.9: sleep guard + close confirmation while busy
             InitExfatBannerV159();   // v1.5.9
+            InitEmulatorModeV200();   // v2.0.0
             // v1.7.52: remember window dimensions (debounced save on resize/move, final save on close).
             if (!testMode)
             {
@@ -1506,7 +1512,7 @@ namespace SwitchAutoUpdater
             string text;
             if (currentlySmash)
             {
-                icon = MakeHandheldIcon(); text = "Switch to Switch Mods";
+                icon = MakeHandheldIcon(); text = EmulatorModeV200.On ? "Switch to Emulator Mods" : "Switch to Switch Mods";
                 var arrowL = MakePageSwitchArrowV1799(false); arrowL.Margin = new Thickness(0, 0, 6, 0);
                 sp.Children.Add(arrowL);
             }
@@ -1791,6 +1797,7 @@ namespace SwitchAutoUpdater
             autoUpdateOnStartChkV1782.Unchecked += (s, e) => { UiPrefsV166.AutoUpdateOnStartV1782 = false; AppendLog("Auto-update on start: OFF (startup update popup instead)."); };
             infoWrap.Children.Add(autoUpdateOnStartChkV1782);
             right.Children.Add(info);
+            right.Children.Add(BuildModeToggleV200());   // v2.0.0: Emulator Mode / Hardware Mode
             hs.Children.Add(right);
             var headerRightCol = BuildHeaderRightColumnV1432();   // v1.4.28 Support Me (Ko-fi) + v1.4.33 GitHub: MoonyTwice badge + v1.4.32 Discord: MoonySB badge
             Grid.SetColumn(headerRightCol, 2);
@@ -1886,13 +1893,15 @@ namespace SwitchAutoUpdater
             checkConflictsBtn.Visibility = Visibility.Collapsed;
             SetupArcProfilePickerV1420(bar);   // v1.4.20: ARCropolis profile/workspace selector (Smash Mods); v1.8.9: one grouped panel
             bar.Children.Add(BuildSmashToolsPanelV190());   // v1.9.0: direct Smash tool buttons (Smash page only)
+            bar.Children.Add(BuildEmulatorToolsPanelV200());   // v2.0.0: Emulator Mode tools
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
             installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
-            bar.Children.Add(MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false)));
+            pingSwitchBtnV200 = MakeButton("Ping Switch Wi-Fi", false, (s, e) => RunScript("Ping Switch Wi-Fi", "-Mode Status -PublishStatus", false));
+            bar.Children.Add(pingSwitchBtnV200);
             scanBtn = MakeButton("Scan Switch / SD", false, (s, e) => { OnManualRefreshV165(); RunUniversalScan(activePage == AppPage.Smash ? "Scan Smash / SD" : "Scan Switch / SD", null, false); });   // v1.6.5
             bar.Children.Add(scanBtn);
             // v1.4.18: Open SD Card (shown on both Switch Mods and Smash Mods pages).
@@ -1931,6 +1940,9 @@ namespace SwitchAutoUpdater
             Closed += (cs169, ce169) => { try { StopBgPreloadOnCloseV169(); } catch { } };   // v1.6.9
             toolbarBarV1424 = bar;
             foreach (FrameworkElement child in bar.Children) child.Margin = new Thickness(child.Margin.Left, child.Margin.Top, child.Margin.Right, ToolbarRowGapV1424);
+            var emuBannerV200 = BuildEmulatorBannerV200();   // v2.0.0
+            DockPanel.SetDock(emuBannerV200, Dock.Top);
+            root.Children.Add(emuBannerV200);
             DockPanel.SetDock(bar, Dock.Top);
             root.Children.Add(bar);
 
@@ -2688,6 +2700,7 @@ namespace SwitchAutoUpdater
 
         void OpenSwitchSdCard()
         {
+            if (EmulatorModeV200.On) { OpenEmulatorFolderV200(EmulatorModeV200.Active.SdRoot); return; }   // v2.0.0
             if (openSdCardBtn != null) openSdCardBtn.IsEnabled = false;
             var settings = AppSettings.Load();
             System.Threading.Tasks.Task.Run(() =>
@@ -3115,7 +3128,8 @@ namespace SwitchAutoUpdater
                         try
                         {
                             var tgt = PushEngine.Wrap(fs, null);
-                            if (tgt != null) missingEssentials = targetPage == AppPage.Smash ? SmashStarterKit.MissingCore(tgt) : StarterEssentials.Detect(tgt).Where(e => !e.Installed).Select(e => e.Name).ToList();
+                            if (tgt != null && EmulatorModeV200.On) missingEssentials = EmulatorKitsV200.MissingCore(tgt, targetPage == AppPage.Smash);   // v2.0.0
+                            else if (tgt != null) missingEssentials = targetPage == AppPage.Smash ? SmashStarterKit.MissingCore(tgt) : StarterEssentials.Detect(tgt).Where(e => !e.Installed).Select(e => e.Name).ToList();
                                 if (targetPage == AppPage.Smash && tgt != null) smashDetectedCore = SmashStarterKitDetectV169.DetectedCoreCount(tgt);
                         }
                         catch { }
@@ -3175,6 +3189,7 @@ namespace SwitchAutoUpdater
                     if (kindRef == "ftp") { lastFtpEndpoint = scanRef.FtpIp + ":5000"; SetLink(true, lastFtpEndpoint); }
                     else if (kindRef == "sd") { linkText.Text = "● " + SwitchTargetV151.Sd(SwitchTargetPickerV151.NormRoot(scanRef.SourceDescription.StartsWith("SD card drive ", StringComparison.Ordinal) ? scanRef.SourceDescription.Substring(14) : scanRef.SourceDescription)).Label + " — connected (" + scanRef.SourceDescription + ")"; linkText.Foreground = Green; linkOnline = false; ExitDisconnectedListStateV152(false); }
                     NoteConnSourceV1438(kindRef, scanRef.SourceDescription, lastFtpEndpoint);   // v1.4.38
+                    if (EmulatorModeV200.On) { scanText.Text = "Last scanned: " + EmulatorModeV200.Active.Name + " emulator"; ApplyEmulatorLinkV200(); }   // v2.0.0
                     ReconcileConnectedUiAfterScanV167(kindRef);   // v1.6.7: SD/FTP found by the scan => leave the disconnected state even if the monitor had marked Offline
                     // v1.7.81: badges AFTER Exit/Reconcile. UpdateVersionBadges early-returns
                     // "Not detected" while disconnected, so applying cv before leaving that
@@ -3265,6 +3280,7 @@ namespace SwitchAutoUpdater
                         RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
                     OnForegroundScanFinishedV165(targetPage, true);   // v1.6.5: then quietly preload the other page
                     QueueProfileSyncV190();   // v1.9.0
+                    if (EmulatorModeV200.On) UpdateEmulatorBannerV200();   // v2.0.0
                 }));
             });
         }
@@ -3694,7 +3710,7 @@ namespace SwitchAutoUpdater
             if (safetyCol != null) safetyCol.Header = isSmash ? "Wi-Fi Safe" : "Online Risk";   // v1.4.15
             if (conflictsCol != null) conflictsCol.Visibility = isSmash && listDetailsModeV1797 ? Visibility.Visible : Visibility.Collapsed;   // v1.4.16 + v1.7.98 Details toggle
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FitColumnsToWidth));   // v1.7.52
-            string pageTitle = isSmash ? "Smash Mods Auto-Updater" : "Switch Mods Auto-Updater";
+            string pageTitle = isSmash ? "Smash Mods Auto-Updater" : (EmulatorModeV200.On ? "Emulator Mods Auto-Updater" : "Switch Mods Auto-Updater");
             Title = pageTitle;
             if (titleText != null) titleText.Text = pageTitle;
             UpdateTitleIconV1429(isSmash);   // v1.4.29
@@ -3744,6 +3760,7 @@ namespace SwitchAutoUpdater
                 SetBusy(false, null);
             }
             UpdateProfileIndicatorV190();   // v1.9.0
+            ApplyEmulatorUiV200();   // v2.0.0
             if (skipScanV165) { AfterPageSwitchV165(target, true); return; }   // v1.6.5
             AfterPageSwitchV165(target, false);   // v1.6.5
             if (!hasScanned && autoScanIfNeeded && !busy)
@@ -3780,6 +3797,7 @@ namespace SwitchAutoUpdater
         {
             if (overlayBanner == null) return;
             overlayBannerMode = "";
+            if (EmulatorModeV200.On) { overlayBanner.Visibility = Visibility.Collapsed; return; }   // v2.0.0
             if (!connected || overlayBannerDismissed || activePage != AppPage.Switch || switchRows.Count == 0) { overlayBanner.Visibility = Visibility.Collapsed; return; }
             var ovl = switchRows.FirstOrDefault(IsOverlayRow);
             bool missing = ovl == null || (ovl.OnSwitch ?? "").Equals("no", StringComparison.OrdinalIgnoreCase) || (ovl.Installed ?? "").StartsWith("not installed", StringComparison.OrdinalIgnoreCase);
@@ -3854,6 +3872,7 @@ namespace SwitchAutoUpdater
 
         void OpenStarter()
         {
+            if (EmulatorModeV200.On) { OpenEmulatorKitV200(activePage == AppPage.Smash); return; }   // v2.0.0
             new StarterDialog(this, OpenSwitchFunc(), l => AppendLog(l), activePage == AppPage.Smash).Show();   // v1.7.52: modeless
         }
 
@@ -4548,7 +4567,7 @@ namespace SwitchAutoUpdater
 
         void BuildFilterPills()
         {
-            var names = activePage == AppPage.Smash ? SmashFilterNames : SwitchFilterNames;
+            var names = activePage == AppPage.Smash ? SmashFilterNames : (EmulatorModeV200.On ? EmulatorFilterNamesV200 : SwitchFilterNames);
             // v1.8.9: same pills already shown -> update counts in place instead of rebuilding the bar.
             if (filterPills.Count == names.Length && filterBar.Children.Count == names.Length)
             {
@@ -4695,6 +4714,7 @@ namespace SwitchAutoUpdater
         void RunScript(string label, string args, bool updateTable, Action<int, string> after)
         {
             if (busy) return;
+            if (EmulatorModeV200.On) { AppendLog(label + ": skipped in Emulator Mode."); return; }   // v2.0.0
             // v1.6.8: Status / Check / dry-run script runs are read-only, so they must not count as SD writes
             // (eject button stays green, closing the app does not warn). Only a real PushPlugin writes.
             string argsV168 = args ?? "";
@@ -4759,6 +4779,7 @@ namespace SwitchAutoUpdater
 
         void SetLink(bool online, string ipPort)
         {
+            if (EmulatorModeV200.On) { ApplyEmulatorLinkV200(); return; }   // v2.0.0
             NoteConnFtpLinkV1438(online, ipPort);   // v1.4.38
             linkOnline = online;
             if (connectBanner != null) connectBanner.Visibility = online ? Visibility.Collapsed : Visibility.Visible;
@@ -4827,6 +4848,7 @@ namespace SwitchAutoUpdater
 
         void RefreshHeartbeatAsync()
         {
+            if (EmulatorModeV200.On) { UpdateEmulatorRunningV200(); return; }   // v2.0.0
             if (hbBusy) return;
             hbBusy = true;
             string ip = lastKnownIp ?? Heartbeat.CachedIp();
@@ -4918,6 +4940,7 @@ namespace SwitchAutoUpdater
 
         void PollCheckRequestAsync()
         {
+            if (EmulatorModeV200.On) return;   // v2.0.0
             if (busy || checkRequestBusy) return;
             checkRequestBusy = true;
             string modeOverride = scanModeOverride;
@@ -5044,6 +5067,7 @@ namespace SwitchAutoUpdater
 
         void StageFirmware()
         {
+            if (EmulatorModeV200.On) return;   // v2.0.0
             if (WriteBlockedV1435) return;   // v1.4.35: dialogs may open while a page scan is loading
             if (!ShowFirmwareNotice()) { AppendLog("Stage Firmware cancelled at the notice."); return; }
             string picked = PickFirmwareSource();
@@ -5155,7 +5179,7 @@ namespace SwitchAutoUpdater
 
         void OnPrimaryCtaClick()
         {
-            if (StarterMissing) OpenStarter();
+            if (StarterMissing || (EmulatorModeV200.On && SmasherKitActiveV169)) OpenStarter();
             else OpenPushDialog();
         }
 
@@ -5197,6 +5221,7 @@ namespace SwitchAutoUpdater
             // Hide the secondary Starter Essentials button when the big primary button already offers it.
             starterEssentialsBtn.Visibility = StarterMissing && activePage != AppPage.Smash ? Visibility.Collapsed : Visibility.Visible;
             UpdateSmasherUtilityButtonV169();   // Smash page: always-visible "Smasher Essentials" utility button
+            if (EmulatorModeV200.On) UpdateEmulatorKitButtonV200();   // v2.0.0
         }
 
         // ---------------- v1.2.3: Push Updates to Switch ----------------
@@ -5204,6 +5229,7 @@ namespace SwitchAutoUpdater
         {
             UpdatePushInsteadButton();   // v1.4.22
             if (pushBtn == null) return;
+            if (EmulatorModeV200.On) { UpdateEmulatorPushButtonV200(); return; }   // v2.0.0
             string baseLabel = activePage == AppPage.Smash ? "Push Smash Updates to Switch" : "Push Updates to Switch";
             int n = allRows.Count(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase));
             if (StarterMissing)
@@ -5235,6 +5261,7 @@ namespace SwitchAutoUpdater
         // v1.4.22: live Popular Mods browser. Install reuses the existing Install from Link pipeline (safety + conflict warnings).
         public PopularModsDialog OpenPopularMods(bool smash)
         {
+            if (EmulatorModeV200.On) return OpenEmulatorBrowseV200(smash);   // v2.0.0
             var dlg = new PopularModsDialog(this, smash,
                 () => smash ? smashRows.ToList() : switchRows.ToList(),
                 e =>
@@ -5274,6 +5301,12 @@ namespace SwitchAutoUpdater
                 string msg = allRows.Count == 0
                     ? "No update check has been run yet.\n\nClick \"Check for Updates\" first, then Push Updates to Switch."
                     : "Everything is up to date — there are no rows marked \"Update available\".\n\nIf you want a fresh copy of everything anyway, use \"Offline Push\" to build an offline SD bundle.";
+                if (EmulatorModeV200.On)   // v2.0.0
+                {
+                    AppendLog("Apply Updates to Emulator: nothing to apply.");
+                    MessageBox.Show(this, allRows.Count == 0 ? "No update check has been run yet.\n\nClick \"Check for Updates\" first, then Apply Updates to Emulator." : "Everything in your emulator is up to date.", "Apply Updates to Emulator", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
                 AppendLog("Push Updates to Switch: nothing to push (" + (allRows.Count == 0 ? "no check run yet" : "no updates available") + ").");
                 MessageBox.Show(this, msg, "Push Updates to Switch", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
@@ -5499,6 +5532,7 @@ namespace SwitchAutoUpdater
                 existing.SafetyReason = sa.Reason;
                 existing.RaiseToggleChanged();
 
+                if (EmulatorModeV200.On) EmulatorModeV200.Decorate(existing);   // v2.0.0
                 if (activePage == AppPage.Smash && !allRows.Contains(existing)) allRows.Add(existing);
                 result.Add(existing);
             }
@@ -5515,6 +5549,7 @@ namespace SwitchAutoUpdater
                 string names = string.Join(", ", result.Select(x => x.Component).ToArray());
                 SetRowStatusMessage("Installed " + names + " — updated row in place.");
                 AppendLog("Installed Skyline plugin(s) in place (" + names + ", no full rescan).");
+                if (EmulatorModeV200.On) RefreshEmulatorPageAfterInstallV200();   // v2.0.0
             }
             return result;
         }
@@ -5523,6 +5558,8 @@ namespace SwitchAutoUpdater
 
         void OpenInstallFromLinkSwitch(string initialUrl)
         {
+            if (EmulatorModeV200.On) { OpenInstallModFromLink(initialUrl); return; }   // v2.0.0
+            if ((initialUrl ?? "").StartsWith(EmulatorModeV200.NextendoUrl, StringComparison.OrdinalIgnoreCase) || (initialUrl ?? "").StartsWith("https://git.nextendo.network/", StringComparison.OrdinalIgnoreCase)) { BrowserLinks.Open(initialUrl); return; }
             if (WriteBlockedV1435) return;   // v1.4.35: the dialog may open while a page scan is loading
             var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true) { InitialUrl = initialUrl ?? "" };
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
@@ -5650,6 +5687,7 @@ namespace SwitchAutoUpdater
 
         void PushPlugin()
         {
+            if (EmulatorModeV200.On) { InstallLocalEmulatorPluginV200(); return; }   // v2.0.0
             if (WriteBlockedV1435) return;   // v1.4.35: dialogs may open while a page scan is loading
             var dlg = new OpenFileDialog
             {

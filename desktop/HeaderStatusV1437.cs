@@ -30,7 +30,8 @@ namespace SwitchAutoUpdater
                 if (busyHostV166.Parent is StackPanel && ReferenceEquals(busyHostV166.Parent, headerTitleRowV1437.Parent))
                 {
                     double full = Math.Floor(titleW - busyHostV166.Margin.Left - busyHostV166.Margin.Right - 12);
-                    if (sdOptionsBtnV1742 != null && sdOptionsBtnV1742.ActualWidth > 0)   // v1.7.52: busy line shares options row; stop before the button
+                    if (EmulatorModeV200.On && emuHeaderStackV200 != null && emuHeaderStackV200.ActualWidth > 0) full = Math.Min(full, Math.Floor(headerPushRowV1437.ActualWidth - emuHeaderStackV200.ActualWidth - 16));   // v2.0.0
+                    else if (sdOptionsBtnV1742 != null && sdOptionsBtnV1742.ActualWidth > 0)   // v1.7.52: busy line shares options row; stop before the button
                         full = Math.Min(full, Math.Floor(headerPushRowV1437.ActualWidth - sdOptionsBtnV1742.ActualWidth - 24));
                     if (full < 24) full = 24;
                     SetBusyViewportLimitV167(full);   // v1.6.7: limit the viewport, not busyText itself

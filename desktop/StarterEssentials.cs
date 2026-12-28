@@ -18,6 +18,7 @@ namespace SwitchAutoUpdater
         public string[] DetectPatterns;   // v1.3.6: plugin filename patterns
         public string ManualNote = "";    // v1.3.6: shown when there is no public release source
         public string Asset = "";         // v1.3.6: release asset placed at a fixed path
+        public string PageUrlV200 = "";   // v2.0.0: official page for manual add-ons
         public bool PreChecked { get { return !Installed && Core; } }
     }
 
