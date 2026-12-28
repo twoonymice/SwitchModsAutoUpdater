@@ -50,6 +50,13 @@ namespace SwitchAutoUpdater
             return sb.ToString();
         }
 
+
+        static string DumpBtnV213(Button b)
+        {
+            if (b == null) return "null";
+            return Convert.ToString(b.Content) + " en=" + b.IsEnabled + " bt=" + b.BorderThickness + " pad=" + b.Padding + " fs=" + b.FontSize + " h=" + b.ActualHeight.ToString("0.#") + " dh=" + b.DesiredSize.Height.ToString("0.#");
+        }
+
         static void RunProgressPillTestsV213(Action<string, bool, string> check)
         {
             MainWindow win = null;
@@ -126,10 +133,10 @@ namespace SwitchAutoUpdater
                             && win.ProgressPillPercentForTestV213 == "25%" && win.ProgressPillCancelVisibleForTestV213;
                         win.SetDeepScanStripForTestV213(false, "", 0, 0);
                         notes += " STEPD " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
-                        notes += " DUMP0=" + DumpToolbarV213(win) + " HDR0=" + win.HeaderBorderForTestV1437.ActualHeight + " TB0=" + win.ToolbarBarForTest.ActualHeight + " PREBUSY " + OriginV213(win.SearchBarForTestV213, win);
+                        notes += " BTN0=" + DumpBtnV213(win.AlbumButtonForTestV211) + " DUMP0=" + DumpToolbarV213(win) + " HDR0=" + win.HeaderBorderForTestV1437.ActualHeight + " TB0=" + win.ToolbarBarForTest.ActualHeight + " PREBUSY " + OriginV213(win.SearchBarForTestV213, win);
                         win.SetBusyForTestV213(true, "Installing Test Mod");
                         win.UpdateLayout();
-                        notes += " POSTBUSY " + OriginV213(win.SearchBarForTestV213, win) + " busyTextH=" + (win.BusyTextForTestV1752 != null ? win.BusyTextForTestV1752.ActualHeight.ToString() : "-") + " winH=" + win.ActualHeight + " HDR1=" + win.HeaderBorderForTestV1437.ActualHeight + " TB1=" + win.ToolbarBarForTest.ActualHeight + " DUMP1=" + DumpToolbarV213(win);
+                        notes += " POSTBUSY " + OriginV213(win.SearchBarForTestV213, win) + " busyTextH=" + (win.BusyTextForTestV1752 != null ? win.BusyTextForTestV1752.ActualHeight.ToString() : "-") + " winH=" + win.ActualHeight + " HDR1=" + win.HeaderBorderForTestV1437.ActualHeight + " TB1=" + win.ToolbarBarForTest.ActualHeight + " DUMP1=" + DumpToolbarV213(win) + " BTN1=" + DumpBtnV213(win.AlbumButtonForTestV211);
                         bool busyPill = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "busy"
                             && win.ProgressPillIndeterminateForTestV213 && win.ProgressPillTextForTestV213.StartsWith("Installing", StringComparison.Ordinal);
 
