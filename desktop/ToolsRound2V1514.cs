@@ -266,6 +266,17 @@ namespace SwitchAutoUpdater
                 }
             }
             foreach (var t in ScanDirsV190(off)) { t.Enabled = false; list.Add(t); }
+            // v2.1.7: effective enabled state = main Smash Mods list logic (disabled_mods + selected ARCropolis workspace preset).
+            var wsV217 = WorkspaceStateV217.Read(root, choiceKey);
+            foreach (var t in list) { t.Enabled = wsV217.IsEnabled(t.ModPath); if (!t.Enabled) { t.InConflict = false; t.Winner = false; } }
+            foreach (var g in list.Where(t => t.Enabled).GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
+            {
+                var ordered = g.OrderBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var t in ordered) { t.InConflict = false; t.Winner = false; }
+                if (ordered.Select(t => t.ModName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+                    foreach (var t in ordered) t.InConflict = true;
+                ordered[ordered.Count - 1].Winner = true;
+            }
             return list.OrderBy(t => t.Enabled ? 0 : 1).ThenBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
         }
 

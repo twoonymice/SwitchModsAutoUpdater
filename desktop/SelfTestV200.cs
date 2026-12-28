@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.6" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.6.0";
-                    check("1. App version is 2.1.6 (2.1.6.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.7" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.7.0";
+                    check("1. App version is 2.1.7 (2.1.7.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.6 (2.1.6.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.7 (2.1.7.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.6")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.7")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -3855,7 +3855,7 @@ namespace SwitchAutoUpdater
                     w130.UpdateLayout();
                     var btns = w130.SmashToolButtonsForTestV190;
                     string labels = string.Join("|", btns.Select(b => Convert.ToString(b.Content)).ToArray());
-                    bool labelsOk = labels == "Fighter Slots (c00–c07+)|Stage Mod Manager|Smash Music Tracks|Wi-Fi Safe Mode";
+                    bool labelsOk = labels == "Fighter Slots (c00–c07+)|Stage Mod Manager|Sounds Mod Manager|Wi-Fi Safe Mode";
                     var nw = w130.NewWorkspaceButtonForTestV1429;
                     bool styleOk = ReferenceEquals(panel.Background, UtilityPanelV189.Back) && ReferenceEquals(panel.BorderBrush, UtilityPanelV189.Edge)
                         && btns.All(b => ReferenceEquals(b.Background, nw.Background) && ReferenceEquals(b.Foreground, nw.Foreground));
@@ -3889,7 +3889,7 @@ namespace SwitchAutoUpdater
                         titles.Add(d == null ? "none" : d.Title);
                         if (d != null) d.Close();
                     }
-                    bool opens = string.Join("|", titles.ToArray()) == "Fighter Slots (c00–c07+)|Smash Stage Mod Manager|Smash Music Tracks|Wi-Fi Safe Mode";
+                    bool opens = string.Join("|", titles.ToArray()) == "Fighter Slots (c00–c07+)|Smash Stage Mod Manager|Sounds Mod Manager|Wi-Fi Safe Mode";
                     w130.SwitchPageForTest(false);
                     bool back = panel.Visibility == Visibility.Collapsed;
                     check("130. Smash tool buttons sit on the Smash page utility bar only and wrap at 1366x768 @ 125%",
@@ -4009,7 +4009,8 @@ namespace SwitchAutoUpdater
             RunUtilitiesRow1TestsV215(check);   // v2.1.5 Row 1 of Utilities as compact as Row 2
             RunArcGroupVisibilityTestsV215(check);   // v2.1.5 Check Conflicts / Sync Metadata visibility
 
-            RunV216Tests(check);   // v2.1.6 album gallery / video player, stage thumbnails, Stage Manager + Music Tracks revamp
+            RunV216Tests(check);
+            RunV217Tests(check);   // v2.1.7 parity, workspace-aware state, Sounds Mod Manager tabs   // v2.1.6 album gallery / video player, stage thumbnails, Stage Manager + Music Tracks revamp
 
             RunEmulatorTestsV200(check);
 

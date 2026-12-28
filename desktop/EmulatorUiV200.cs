@@ -750,7 +750,7 @@ namespace SwitchAutoUpdater
             cm.Items.Add(new Separator());
             add("Fighter Slots (c00–c07+)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()));
             add("Smash Stage Mod Manager…", () => ShowToolWindowV1514(BuildStageManagerDialogV160()));
-            add("Smash Music Tracks…", () => ShowToolWindowV1514(BuildMusicDialogV1514()));
+            add("Sounds Mod Manager…", () => ShowToolWindowV1514(BuildMusicDialogV1514()));
             add("Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()));
             add("Mod-Crash Bisect Wizard…", () => ShowToolWindowV1514(BuildBisectDialogV160()));
             add("ARCropolis & Plugin Config Editor…", () => ShowToolWindowV1514(BuildArcConfigDialogV160()));

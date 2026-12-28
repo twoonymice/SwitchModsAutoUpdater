@@ -11,7 +11,7 @@ namespace SwitchAutoUpdater
     {
         public const string FighterSlotsLabelV190 = "Fighter Slots (c00–c07+)";
         public const string StageManagerLabelV190 = "Stage Mod Manager";
-        public const string MusicTracksLabelV190 = "Smash Music Tracks";
+        public const string MusicTracksLabelV190 = "Sounds Mod Manager";
         public const string WifiSafeLabelV190 = "Wi-Fi Safe Mode";
 
         Border smashToolsPanelV190;

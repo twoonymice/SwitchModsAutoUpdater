@@ -27,7 +27,7 @@ namespace SwitchAutoUpdater
         public bool Online { get { return SourceUrl.Length > 0; } }
     }
 
-    public static class StageThumbnailsV190
+    public static partial class StageThumbnailsV190
     {
         sealed class ModIndex
         {
@@ -652,10 +652,18 @@ namespace SwitchAutoUpdater
                 LastWorkerThreadForTest = Thread.CurrentThread.ManagedThreadId;
                 StageThumbV190 t = ResolveLocal(job.ModDir, job.ModName, job.Stage);
                 // v2.1.6: a stage inside a multi-stage pack never borrows the pack's online preview (e.g. one Bayonetta picture).
-                if (t == null && NetworkAllowed && !IsMultiStageKeyV216(job.ModDir))
+                // v2.1.7: such a slot instead looks for the same stage's picture in another installed mod or the official
+                // SSBU stage image ("Base Stage" badge). Single-stage / results-screen mods fall back to the mod's source
+                // preview, searching GameBanana by mod name when nothing is linked.
+                if (t == null && IsMultiStageKeyV216(job.ModDir))
+                {
+                    t = ThumbFallbackV217.ResolveBaseStage(job.ModDir, job.Stage);
+                }
+                else if (t == null)
                 {
                     job.KnownUrl = SourceUrlFor(job.ModDir, job.ModName, job.KnownUrl);
-                    if (job.KnownUrl.Length > 0)
+                    if (job.KnownUrl.Length == 0) job.KnownUrl = ThumbFallbackV217.SearchSourceUrl(job.ModName);
+                    if (job.KnownUrl.Length > 0 && NetworkAllowed)
                     {
                         lock (gate)
                         {
@@ -664,6 +672,7 @@ namespace SwitchAutoUpdater
                         }
                         continue;
                     }
+                    if (t == null) t = ThumbFallbackV217.VanillaStageV217(job.Stage);   // v2.1.7: default vanilla stage image, never a blank Smash Ball
                 }
                 Finish(job, t);
             }
@@ -679,7 +688,9 @@ namespace SwitchAutoUpdater
                     if (onlineQueue.Count == 0) { onlineWorkers--; return; }
                     job = onlineQueue.Dequeue();
                 }
-                Finish(job, ResolveOnline(job.KnownUrl));
+                var ot = ResolveOnline(job.KnownUrl);
+                if (ot == null) ot = ThumbFallbackV217.VanillaStageV217(job.Stage);   // v2.1.7: default vanilla stage image
+                Finish(job, ot);
             }
         }
 
@@ -759,6 +770,11 @@ namespace SwitchAutoUpdater
             box.DataContext = t;
             box.Cursor = System.Windows.Input.Cursors.Hand;
             box.ToolTip = (t.Online ? t.Label : "Mod thumbnail: " + Path.GetFileName(t.SourcePath)) + " — click to preview";
+            if (t.Label == "Base Stage")   // v2.1.7
+            {
+                ThumbFallbackV217.AddBaseBadge(box);
+                box.ToolTip = "Base Stage: this pack has no custom picture for this stage, so the base stage picture is shown — click to preview";
+            }
         }
 
         public static StageThumbV190 Shown(Border box) { return box == null ? null : box.DataContext as StageThumbV190; }

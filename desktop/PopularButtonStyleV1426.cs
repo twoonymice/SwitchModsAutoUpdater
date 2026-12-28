@@ -23,7 +23,7 @@ namespace SwitchAutoUpdater
                 Tag = "PopularSparkleV1426",
                 Data = Geometry.Parse("M7,0 L8.8,5.2 L14,7 L8.8,8.8 L7,14 L5.2,8.8 L0,7 L5.2,5.2 Z M12.5,0.5 L13.1,2.2 L14.8,2.8 L13.1,3.4 L12.5,5.1 L11.9,3.4 L10.2,2.8 L11.9,2.2 Z"),
                 Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xE7, 0xA3)),
-                Width = 14, Height = 14, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center
+                Width = 14, Height = 14, Stretch = Stretch.Uniform, Margin = new Thickness(-3, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center   // v2.1.7 nudge
             };
             sp.Children.Add(star);
             sp.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
@@ -95,7 +95,7 @@ namespace SwitchAutoUpdater
                 Tag = "PopularSparkleV1426",
                 Data = Geometry.Parse("M7,0 L8.8,5.2 L14,7 L8.8,8.8 L7,14 L5.2,8.8 L0,7 L5.2,5.2 Z M12.5,0.5 L13.1,2.2 L14.8,2.8 L13.1,3.4 L12.5,5.1 L11.9,3.4 L10.2,2.8 L11.9,2.2 Z"),
                 Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0xE7, 0xA3)),
-                Width = 14, Height = 14, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center
+                Width = 14, Height = 14, Stretch = Stretch.Uniform, Margin = new Thickness(-3, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center   // v2.1.7 nudge
             };
             sp.Children.Add(star);
             sp.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });

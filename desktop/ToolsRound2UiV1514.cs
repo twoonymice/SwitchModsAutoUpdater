@@ -45,7 +45,7 @@ namespace SwitchAutoUpdater
         public Window BuildMusicDialogV1514()
         {
             DockPanel body;
-            var win = ToolShellV1514("Smash Music Tracks", 980, 620, out body);
+            var win = ToolShellV1514("Sounds Mod Manager", 980, 620, out body);
             var top = new WrapPanel();
             var filter = new TextBox { Width = 220, Margin = new Thickness(0, 0, 8, 4), ToolTip = "Filter by song, series, track ID or mod" };
             var series = new ComboBox { Width = 180, Margin = new Thickness(0, 0, 8, 4) };
@@ -90,7 +90,7 @@ namespace SwitchAutoUpdater
                     var catEntry = BgmCatalogV1514.Lookup(t.TrackId);
                     string stageHint = catEntry != null && !string.IsNullOrWhiteSpace(catEntry.Stage) ? catEntry.Stage : null;
                     var rowPanel = new DockPanel { Tag = "MusicTrackRowV170" };
-                    var thumb = ModThumbnailsV161.MakeMusicBoxV171(t.ModPath, t.ModName, 40, 28, "♪", "MusicTrackThumbV170", true);   // v1.7.1: only this mod's own preview image
+                    var thumb = ThumbFallbackV217.MakeMusicBox(t.ModPath, t.ModName, t.ModName, "", 40, 28, ThumbFallbackV217.StageForTrackV217(t));   // v2.1.7 thumbnail chain   // v1.7.1: only this mod's own preview image
                     ModThumbnailsV161.AttachPreview(thumb, win, t.Display());
                     DockPanel.SetDock(thumb, Dock.Left);
                     rowPanel.Children.Add(thumb);
@@ -248,7 +248,7 @@ namespace SwitchAutoUpdater
                 {
                     var t = trackOfV216(list.SelectedItem as ListBoxItem);
                     if (t == null) { status.Text = "Select a track first."; return; }
-                    SdWriteGuardV162("Toggling music mod", () => { status.Text = StageModManagerV160.SetEnabled(new StageModEntryV160 { ModName = t.ModName, ModPath = t.ModPath }, !t.Enabled, root); });
+                    SdWriteGuardV162("Toggling music mod", () => { status.Text = WorkspaceStateV217.Toggle(root, t.ModPath, t.ModName, t.Enabled, null); });
                     preTracksV162 = null;
                     refresh();
                 },
@@ -274,11 +274,19 @@ namespace SwitchAutoUpdater
                 {
                     var t = trackOfV216(li);
                     if (t == null) return null;
-                    return ModThumbnailsV161.MakeMusicBoxV171(t.ModPath, t.ModName, 160, 90, "\u266A", "MusicTrackThumbV170", true);
+                    return ThumbFallbackV217.MakeMusicBox(t.ModPath, t.ModName, t.ModName, "", 160, 90, ThumbFallbackV217.StageForTrackV217(t));   // v2.1.7 thumbnail chain
                 });
+            revampMusicV216.Bridge = MakeToolBridgeV217(root, win, true);   // v2.1.7
+            revampMusicV216.Bridge.IsPlaying = () => mp.IsOpenForTest && !mp.IsPausedForTest;
+            revampMusicV216.Bridge.PlayStop = () =>
+            {
+                if (mp.IsOpenForTest && !mp.IsPausedForTest) { stopPlay(); status.Text = "Stopped."; return; }
+                playTrack(sel());
+            };
             revampMusicV216.Build(top, btns);
             MusicRevampForTestV216 = revampMusicV216;
             refresh();
+            AddSoundsTabsV217(win, body, root);   // v2.1.7: Music + Sound Effects tabs
             return win;
         }
 

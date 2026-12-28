@@ -84,7 +84,7 @@ namespace SwitchAutoUpdater
             string label = b.Content as string;
             if (label == null) label = AlbumBrowserV211.ButtonLabel;
             albumCameraIconV215 = MakeAlbumCameraIconV215(14);
-            albumCameraIconV215.Margin = new Thickness(0, 0, 6, 0);
+            albumCameraIconV215.Margin = new Thickness(-3, 0, 9, 0);   // v2.1.7 (Eric): nudge camera left so the icon looks centered
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Tag = "AlbumButtonContentV215" };
             sp.Children.Add(albumCameraIconV215);
             sp.Children.Add(new TextBlock { Text = label, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Tag = "AlbumButtonLabelV215" });

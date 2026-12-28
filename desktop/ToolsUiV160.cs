@@ -27,7 +27,7 @@ namespace SwitchAutoUpdater
             };
             addSub(smashSub, "Fighter Slots (c00–c07+)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()), hasSd);
             addSub(smashSub, "Smash Stage Mod Manager…", () => ShowToolWindowV1514(BuildStageManagerDialogV160()), hasSd);   // v1.7.1: grouped right below Fighter Slots
-            addSub(smashSub, "Smash Music Tracks (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd);
+            addSub(smashSub, "Sounds Mod Manager (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd);
             addSub(smashSub, "Wi-Fi Safe Mode…", () => ShowToolWindowV1514(BuildWifiSafeDialogV1514()), hasSd);
             addSub(smashSub, "Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()), hasSd);
             smashSub.Items.Add(new Separator());
@@ -274,7 +274,7 @@ namespace SwitchAutoUpdater
             {
                 if (list.SelectedIndex < 0 || list.SelectedIndex >= shown.Count) return;
                 var it = shown[list.SelectedIndex];
-                SdWriteGuardV162("Toggling stage mod", () => { status.Text = StageModManagerV160.SetEnabled(it, !it.Enabled, root); });
+                SdWriteGuardV162("Toggling stage mod", () => { status.Text = WorkspaceStateV217.Toggle(root, it.ModPath, it.ModName, it.Enabled, null); });
                 refresh();
             }));
             btns.Children.Add(ToolBtnV1514("Swap Stage Folder…", () =>
@@ -302,7 +302,7 @@ namespace SwitchAutoUpdater
                 {
                     var it = stageOfV216(list.SelectedItem as ListBoxItem);
                     if (it == null) { status.Text = "Select a stage mod first."; return; }
-                    SdWriteGuardV162("Toggling stage mod", () => { status.Text = StageModManagerV160.SetEnabled(it, !it.Enabled, root); });
+                    SdWriteGuardV162("Toggling stage mod", () => { status.Text = WorkspaceStateV217.Toggle(root, it.ModPath, it.ModName, it.Enabled, null); });
                     refresh();
                 },
                 () =>
@@ -333,6 +333,7 @@ namespace SwitchAutoUpdater
                     if (!it.Enabled) b.Opacity = 0.8;
                     return b;
                 });
+            revampStageV216.Bridge = MakeToolBridgeV217(root, win, false);   // v2.1.7
             revampStageV216.Build(top, btns);
             StageRevampForTestV216 = revampStageV216;
             if (root.Length > 0) LoadAfterRenderV162(win, status, "Loading…", startStageLoadV162);

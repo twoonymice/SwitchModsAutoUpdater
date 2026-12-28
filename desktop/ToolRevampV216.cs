@@ -89,7 +89,7 @@ namespace SwitchAutoUpdater
     }
 
     // One revamp instance per tool dialog (stage manager or music tracks).
-    public sealed class ToolRevampHostV216
+    public sealed partial class ToolRevampHostV216
     {
         public readonly bool Music;
         readonly Window win;
@@ -111,6 +111,7 @@ namespace SwitchAutoUpdater
         public Button GalleryBtn, DetailsBtn;
         public ComboBox StateBox;
         public bool GalleryView = true;
+        public bool SfxModeV217;
         readonly Dictionary<ListBoxItem, Border> cards = new Dictionary<ListBoxItem, Border>();
         bool applying;
 
@@ -186,26 +187,8 @@ namespace SwitchAutoUpdater
             Host.Children.Add(Pane);
             body.Children.Insert(Math.Max(0, idx), Host);
 
-            // Action bar
-            var prevBtn = ToolRevampV216.ToggleButton("Preview Image", "PreviewImageV216");
-            var locBtn = ToolRevampV216.ToggleButton("Open File Location", "OpenFileLocationV216");
-            var togBtn = ToolRevampV216.ToggleButton("Enable / Disable", "EnableDisableV216");
-            var copyBtn = ToolRevampV216.ToggleButton(Music ? "Copy Path" : "Copy Stage Path", "CopyPathV216");
-            prevBtn.Click += delegate { if (preview != null) preview(); };
-            locBtn.Click += delegate { OpenLocationSelected(); };
-            togBtn.Click += delegate { if (toggle != null) toggle(); };
-            copyBtn.Click += delegate { var li = SelectedItem(); if (li != null) ToolRevampV216.CopyText(pathOf(li), status); else status.Text = "Select an item first."; };
-            btns.Children.Add(prevBtn); btns.Children.Add(locBtn); btns.Children.Add(togBtn); btns.Children.Add(copyBtn);
-
-            var cm = new ContextMenu();
-            AddMenu(cm, "Preview Image", delegate { if (preview != null) preview(); });
-            AddMenu(cm, "Open File Location", delegate { OpenLocationSelected(); });
-            AddMenu(cm, "Enable / Disable", delegate { if (toggle != null) toggle(); });
-            AddMenu(cm, Music ? "Copy Path" : "Copy Stage Path", delegate { var li = SelectedItem(); if (li != null) ToolRevampV216.CopyText(pathOf(li), status); });
-            GalleryScroll.ContextMenu = cm;
-            list.ContextMenu = cm;
-
-            list.SelectionChanged += delegate { SyncCards(); UpdatePane(); };
+            // Action bar + context menu + selection gating + hover/selection parity (v2.1.7)
+            BuildParityV217(btns, top);
 
             bool g = true;
             try { g = Music ? UiPrefsV166.MusicGalleryViewV216 : UiPrefsV166.StageGalleryViewV216; } catch { }
@@ -253,6 +236,8 @@ namespace SwitchAutoUpdater
         {
             var s = li.Tag as StageModEntryV160;
             if (s != null) return s.Enabled;
+            var x = li.Tag as SfxEntryV217;
+            if (x != null) return x.Enabled;
             var m = li.Tag as BgmTrackV1514;
             return m == null || m.Enabled;
         }
@@ -261,6 +246,8 @@ namespace SwitchAutoUpdater
         {
             var s = li.Tag as StageModEntryV160;
             if (s != null) return s.InConflict;
+            var x = li.Tag as SfxEntryV217;
+            if (x != null) return x.InConflict;
             var m = li.Tag as BgmTrackV1514;
             return m != null && m.InConflict;
         }
@@ -281,6 +268,8 @@ namespace SwitchAutoUpdater
             finally { applying = false; }
             if (GalleryView) RebuildGallery();
             UpdatePane();
+            UpdateActionsV217();   // v2.1.7
+            UpdateWorkspaceLabelV217();
         }
 
         void DecorateRow(ListBoxItem li, bool en)
@@ -303,7 +292,7 @@ namespace SwitchAutoUpdater
             var items = list.Items.OfType<ListBoxItem>().ToList();
             foreach (var li in items) Gallery.Children.Add(MakeCard(li));
             if (items.Count == 0)
-                Gallery.Children.Add(new TextBlock { Text = Music ? "No music tracks match the current filters." : "No stage mods match the current filters.", Foreground = ToolRevampV216.Muted, Margin = new Thickness(8) });
+                Gallery.Children.Add(new TextBlock { Text = Music ? "No music tracks match the current filters." : (SfxModeV217 ? "No sound effects match the current filters." : "No stage mods match the current filters."), Foreground = ToolRevampV216.Muted, Margin = new Thickness(8) });
             SyncCards();
         }
 
@@ -315,17 +304,27 @@ namespace SwitchAutoUpdater
             string title, sub, mod;
             if (s != null)
             {
-                title = s.StageDisplayName;
-                sub = "[" + s.StageFolder + "]" + (s.TournamentLegal ? "  LEGAL" : "") + (s.InConflict ? (s.Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden") : "");
-                mod = s.ModName;
+                // v2.1.7 (Eric): big title = the mod title; subtitle = the Smash stage name (codename).
+                title = s.ModName;
+                sub = s.StageDisplayName + " (" + s.StageFolder + ")" + (s.TournamentLegal ? "  LEGAL" : "") + (s.InConflict ? (s.Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden") : "");
+                mod = "";
+            }
+            else if (li.Tag is SfxEntryV217)
+            {
+                var sx = (SfxEntryV217)li.Tag;
+                title = sx.ModName;
+                sub = sx.Subtitle;
+                mod = sx.FileCount + " sound file(s)";
             }
             else if (m != null)
             {
-                title = m.TitleOverride.Length > 0 ? m.TitleOverride : (m.SongName.Length > 0 ? m.SongName : m.TrackId);
+                // v2.1.7 (Eric): big title = the mod / track title; subtitle = the replaced Smash BGM / stage info.
+                title = m.ModName;
                 string stage = m.Stage ?? "";
                 if (stage.Length == 0) { var ce = BgmCatalogV1514.Lookup(m.TrackId); if (ce != null && !string.IsNullOrEmpty(ce.Stage)) stage = ce.Stage; }
-                sub = m.TrackId + (stage.Length > 0 ? "  -  " + stage : "") + (m.Series.Length > 0 ? "  -  " + m.Series : "") + (m.InConflict ? (m.Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden") : "");
-                mod = m.ModName;
+                string song = m.TitleOverride.Length > 0 ? m.TitleOverride : m.SongName;
+                sub = (song.Length > 0 ? song + "  " : "") + "[" + m.TrackId + "]" + (stage.Length > 0 ? "  -  " + stage : "") + (m.InConflict ? (m.Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden") : "");
+                mod = m.Series;
             }
             else { title = ""; sub = ""; mod = ""; }
 
@@ -369,20 +368,16 @@ namespace SwitchAutoUpdater
                     e.Handled = true;
                 }
             };
-            card.MouseRightButtonDown += delegate { list.SelectedItem = li; SyncCards(); UpdatePane(); };
+            card.MouseRightButtonDown += delegate { list.SelectedItem = li; SyncCards(); UpdatePane(); UpdateActionsV217(); };
+            card.MouseEnter += delegate { PaintCardV217(card, li, true); };    // v2.1.7: main gallery hover blue
+            card.MouseLeave += delegate { PaintCardV217(card, li, false); };
             cards[li] = card;
             return card;
         }
 
         void SyncCards()
         {
-            var sel = SelectedItem();
-            foreach (var kv in cards)
-            {
-                bool on = ReferenceEquals(kv.Key, sel);
-                kv.Value.BorderBrush = on ? ToolRevampV216.SelEdge : ToolRevampV216.Edge;
-                kv.Value.BorderThickness = new Thickness(on ? 2 : 1);
-            }
+            foreach (var kv in cards) PaintCardV217(kv.Value, kv.Key, false);   // v2.1.7: main gallery selection blue
         }
 
         public void UpdatePane()
@@ -432,6 +427,23 @@ namespace SwitchAutoUpdater
                     + (m.Series.Length > 0 ? "\nSeries: " + m.Series : "") + "\nMod: " + m.ModName
                     + "\nState: " + (m.Enabled ? "Enabled" : "Disabled") + "\nPath: " + pathOf(li);
                 if (m.InConflict) info += "\n\nConflict: multiple enabled mods replace this track" + (m.Winner ? " (this one wins load order)." : " (this one is overridden).");
+            }
+            var sx = li.Tag as SfxEntryV217;
+            if (sx != null)
+            {
+                info = "Sound effect: " + sx.FighterDisplay + "
+Category: " + sx.Category + (sx.Fighter.Length > 0 ? "
+Fighter: " + SfxScannerV217.FighterName(sx.Fighter) + " (" + sx.Fighter + ")" + (sx.Slot.Length > 0 ? " " + sx.Slot : "") : "")
+                    + "
+Mod: " + sx.ModName + "
+Bundled model mod: " + (sx.BundledModel ? "Yes" : "No") + "
+Files: " + sx.FileCount
+                    + "
+State: " + (sx.Enabled ? "Enabled" : "Disabled") + "
+Path: " + pathOf(li);
+                if (sx.InConflict) info += "
+
+Conflict: multiple enabled mods replace this sound" + (sx.Winner ? " (this one wins load order)." : " (this one is overridden).");
             }
             PaneInfo.Text = info;
         }

@@ -588,7 +588,11 @@ namespace SwitchAutoUpdater
                 foreach (var d in Directory.GetDirectories(disRoot).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     scanModDir(d, false);
 
-            // Detect collisions among enabled stage mods
+            // v2.1.7: effective enabled state = main Smash Mods list logic (disabled_mods + selected ARCropolis workspace preset).
+            var wsV217 = WorkspaceStateV217.Read(root, choiceKey);
+            foreach (var it in list) it.Enabled = wsV217.IsEnabled(it.ModPath);
+
+            // Detect collisions among enabled stage mods (only mods effectively enabled in the active workspace)
             foreach (var grp in list.Where(x => x.Enabled).GroupBy(x => x.StageFolder, StringComparer.OrdinalIgnoreCase))
             {
                 var items = grp.OrderBy(x => x.ModName, StringComparer.OrdinalIgnoreCase).ToList();
