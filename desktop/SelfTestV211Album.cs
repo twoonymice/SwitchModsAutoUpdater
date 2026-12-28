@@ -106,6 +106,7 @@ namespace SwitchAutoUpdater
                 }
             }
             finally { try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { } }
+        }
 
 
         // v2.1.2: Emulator Mode Switch Album / Replays (button on both pages, .png support, emulator screenshots + NAND Smash saves).
