@@ -148,7 +148,7 @@ namespace SwitchAutoUpdater
             this.installedRows = homebrew ? (homebrewRows ?? installedRows) : installedRows;
             this.installAction = homebrew ? (homebrewInstallAction ?? installAction) : installAction;
             this.log = log ?? (s => { });
-            Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : smash ? "Popular Smash Mods — live from GameBanana" : "Popular Switch Mods — live from GitHub";
+            Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : smash ? "Browse Mods — Smash, live from GameBanana" : "Browse Mods — Switch, live from GitHub";
             Width = 1040; Height = 720; MinWidth = 820; MinHeight = 480;
             Background = Bg; Foreground = Fg;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 13;
@@ -176,7 +176,7 @@ namespace SwitchAutoUpdater
             var root = new DockPanel { Margin = new Thickness(14) };
 
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
-            var title = new TextBlock { Text = HomebrewModeV17113 ? "🏠 Popular Homebrew" : Smash ? "🔥 Popular Smash Mods" : "🔥 Popular Switch Mods", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
+            var title = new TextBlock { Text = HomebrewModeV17113 ? "🏠 Popular Homebrew" : Smash ? "🔥 Browse Mods · Smash" : "🔥 Browse Mods · Switch", FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center };
             var sub = new TextBlock { Text = (HomebrewModeV17113 ? "Curated popular homebrew apps from GitHub / hb-appstore · installs to switch/ on the SD card" : Smash ? "Live Top 20 Super Smash Bros. Ultimate mods from GameBanana" : "Live Top 20 Switch homebrew, overlays, sysmodules & CFW from GitHub") + " · all categories & rankings in every menu", Foreground = Muted, FontSize = 12 };
             var titleStack = new StackPanel();
             titleStack.Children.Add(title); titleStack.Children.Add(sub);
@@ -290,7 +290,7 @@ namespace SwitchAutoUpdater
             globalClearBtn = MakeBtn("Clear", false);
             globalClearBtn.Tag = "PopularGlobalClearBtnV1427";
             globalClearBtn.Height = 34; globalClearBtn.Margin = new Thickness(0, 0, 0, 0);
-            globalClearBtn.ToolTip = "Clear the search and go back to the Popular Top 20 list.";
+            globalClearBtn.ToolTip = "Clear the search and go back to the Browse Mods list.";
             globalClearBtn.Click += (s, e) => ClearGlobalSearchV1427();
             panel.Children.Add(globalSearchBtn);
             panel.Children.Add(globalClearBtn);
@@ -382,16 +382,16 @@ namespace SwitchAutoUpdater
                 InstallButtonsForTest.Clear(); DetailsButtonsForTestV1762.Clear(); InstallLabelsForTest.Clear();
                 sourceBadge.Text = "Search";
                 sourceBadge.Foreground = Muted;
-                string msg = (res != null && res.Error.Length > 0 ? res.Error : "No results.") + "  Click Clear to go back to the Popular Top 20 list.";
+                string msg = (res != null && res.Error.Length > 0 ? res.Error : "No results.") + "  Click Clear to go back to the Browse Mods list.";
                 statusText.Text = msg;
                 AddListItemV1433(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
                 return;
             }
             sourceBadge.Text = "🔎 Search results";
             sourceBadge.Foreground = Accent;
-            statusText.Text = "\"" + query + "\" · " + res.Items.Count + " result" + (res.Items.Count == 1 ? "" : "s") + " · " + res.Note + " · Clear returns to the Popular Top 20";
+            statusText.Text = "\"" + query + "\" · " + res.Items.Count + " result" + (res.Items.Count == 1 ? "" : "s") + " · " + res.Note + " · Clear returns to Browse Mods";
             Render(res);
-            log("Popular Mods search (" + (listKindV17130 == 1 ? "Smash" : "Switch") + ", \"" + query + "\"): " + res.Items.Count + " result(s).");
+            log("Browse Mods search (" + (listKindV17130 == 1 ? "Smash" : "Switch") + ", \"" + query + "\"): " + res.Items.Count + " result(s).");
         }
 
         public void ClearGlobalSearchV1427()
@@ -430,7 +430,7 @@ namespace SwitchAutoUpdater
             Smash = toHomebrew ? false : returnSmashV17129;
             installedRows = toHomebrew ? (homebrewRowsV17113 ?? popularRowsV17129) : popularRowsV17129;
             installAction = toHomebrew ? (homebrewInstallActionV17113 ?? popularInstallV17129) : popularInstallV17129;
-            Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : Smash ? "Popular Smash Mods — live from GameBanana" : "Popular Switch Mods — live from GitHub";
+            Title = HomebrewModeV17113 ? "Popular Homebrew — GitHub / hb-appstore" : Smash ? "Browse Mods — Smash, live from GameBanana" : "Browse Mods — Switch, live from GitHub";
             SearchActiveV1427 = false; SearchResultV1427 = null; searchSeqV1427++; loadSeq++;
             CurrentResult = null; RenderedCount = 0;
             CurrentMode = DefaultModeV17130();
@@ -577,7 +577,7 @@ namespace SwitchAutoUpdater
                 RenderedCount = 0;
                 sourceBadge.Text = "Unavailable";
                 sourceBadge.Foreground = Muted;
-                string msg = (res != null && res.Error.Length > 0 ? res.Error : "No popular mods available.") + "  Check your internet connection and click Refresh.";
+                string msg = (res != null && res.Error.Length > 0 ? res.Error : "No mods available to browse.") + "  Check your internet connection and click Refresh.";
                 statusText.Text = msg;
                 AddListItemV1433(new TextBlock { Text = msg, Foreground = Muted, Margin = new Thickness(8, 20, 8, 8), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
                 return;
@@ -587,7 +587,7 @@ namespace SwitchAutoUpdater
             else { sourceBadge.Text = "● Curated fallback"; sourceBadge.Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23)); }
             statusText.Text = CurrentMode + " · " + res.Items.Count + " mods · " + res.Note + " · fetched " + res.FetchedAt.ToString("HH:mm");
             Render(res);
-            log("Popular Mods (" + (listKindV17130 == 1 ? "Smash" : listKindV17130 == 2 ? "Homebrew" : "Switch") + ", " + CurrentMode + "): " + res.Items.Count + " entries, source=" + res.Source + ".");
+            log("Browse Mods (" + (listKindV17130 == 1 ? "Smash" : listKindV17130 == 2 ? "Homebrew" : "Switch") + ", " + CurrentMode + "): " + res.Items.Count + " entries, source=" + res.Source + ".");
         }
 
         public void RefreshInstalledBadges() { var d = DisplayedBaseV1427(); if (d != null && d.Ok) Render(d); }

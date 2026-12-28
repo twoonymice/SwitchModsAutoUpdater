@@ -18,7 +18,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SelfTestV1810
+    public static class SelfTestV190
     {
         static void W(string root, string rel, string text)
         {
@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "1.8.10" && typeof(Program).Assembly.GetName().Version.ToString() == "1.8.10.0";
-                    check("1. App version is 1.8.10 (1.8.10.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "1.9.0" && typeof(Program).Assembly.GetName().Version.ToString() == "1.9.0.0";
+                    check("1. App version is 1.9.0 (1.9.0.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 1.8.10 (1.8.10.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 1.9.0 (1.9.0.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -172,7 +172,7 @@ namespace SwitchAutoUpdater
                     var barT = win.ToolbarBarForTest;
                     int popSmashIdx = barT == null ? -1 : barT.Children.IndexOf(win.PopularSmashButtonForTest);
                     int popSwitchIdx = barT == null ? -1 : barT.Children.IndexOf(win.PopularSwitchButtonForTest);
-                    check("7d. Popular Mods immediately after Check button on both pages (toolbar idx 1/2)",
+                    check("7d. Browse Mods immediately after Check button on both pages (toolbar idx 1/2)",
                         popSmashIdx == 1 && popSwitchIdx == 2,
                         "popSmashIdx=" + popSmashIdx + " popSwitchIdx=" + popSwitchIdx);
                 }
@@ -1792,7 +1792,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 1.8.10")
+                        cleanContent = allTxt.Contains("AppVersion: 1.9.0")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2959,7 +2959,7 @@ namespace SwitchAutoUpdater
                     Action pump119 = delegate
                     {
                         var frame = new DispatcherFrame();
-                        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+                        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
                         Dispatcher.PushFrame(frame);
                     };
                     bool idle119 = GalleryThumbLoaderV189.WaitIdleForTest(20000);
@@ -3350,10 +3350,331 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("122. NSM-25 coherent button", false, ex.ToString()); }
 
+            // ---- 123. v1.9.0: Active Profile header control ----
+            try
+            {
+                string base123 = Path.Combine(tmp, "p123");
+                Directory.CreateDirectory(base123);
+                ProfileStoreV190.PathOverrideForTest = Path.Combine(base123, "profiles.json");
+                MainWindow win123 = null;
+                try
+                {
+                    win123 = new MainWindow(true);
+                    win123.Width = 1366 / 1.25; win123.Height = 768 / 1.25;
+                    win123.Show(); win123.UpdateLayout();
+                    var panel = win123.ProfilePanelForTestV190;
+                    var col = win123.HeaderLeftColForTestV1779;
+                    var push = win123.HeaderPushRowForTestV151;
+                    var box = win123.ProfileBoxForTestV190;
+                    bool placed = panel != null && col != null && push != null && col.Children.Contains(panel) && col.Children.IndexOf(panel) > col.Children.IndexOf(push)
+                        && panel.TransformToAncestor(col).Transform(new Point(0, 0)).Y >= push.TransformToAncestor(col).Transform(new Point(0, push.ActualHeight)).Y - 0.5;
+                    bool labels = win123.ProfileLabelForTestV190.Text == "Active Profile:" && Convert.ToString(win123.NewProfileButtonForTestV190.Content) == "New Profile"
+                        && (box.SelectedItem as string) == "Main" && box.Items.Count == 1 && win123.ProfilesForTestV190.ActiveName == "Main"
+                        && win123.ManageProfileButtonForTestV190.Visibility == Visibility.Collapsed;
+                    var bg = panel.Background as SolidColorBrush; var edge = panel.BorderBrush as SolidColorBrush;
+                    bool dark = bg != null && edge != null && bg.Color == Color.FromArgb(0xD9, 0x14, 0x18, 0x24) && edge.Color == Color.FromRgb(0x3A, 0x41, 0x55);
+                    string err123;
+                    win123.ProfilesForTestV190.Create("A very long tournament profile name 123", null, out err123);
+                    win123.RequestProfileSwitchV190(win123.ProfilesForTestV190.ActiveName);
+                    bool fit = true; string fitInfo = "";
+                    foreach (bool smash in new[] { false, true })
+                    {
+                        win123.SwitchPageForTest(smash);
+                        win123.UpdateLayout();
+                        var hdr = win123.HeaderBorderForTestV1437;
+                        var rc = panel.TransformToAncestor(hdr).TransformBounds(new Rect(0, 0, panel.ActualWidth, panel.ActualHeight));
+                        var row = (Panel)panel.Child;
+                        bool inner = row.Children.OfType<FrameworkElement>().Where(c => c.Visibility == Visibility.Visible).All(c =>
+                        {
+                            var r = c.TransformToAncestor(row).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight));
+                            return r.Right <= row.ActualWidth + 0.5;
+                        });
+                        bool ok = panel.ActualWidth > 0 && rc.Left >= -0.5 && rc.Right <= hdr.ActualWidth + 0.5 && rc.Bottom <= hdr.ActualHeight + 0.5
+                            && panel.ActualWidth <= col.ActualWidth + 0.5 && inner && win123.ManageProfileButtonForTestV190.Visibility == Visibility.Visible;
+                        fit = fit && ok;
+                        fitInfo += (smash ? " smash=" : " switch=") + ok + "(" + (int)panel.ActualWidth + "/" + (int)col.ActualWidth + ")";
+                    }
+                    check("123. Active Profile control sits under the main action buttons, defaults to Main and fits 1366x768 @ 125%", placed && labels && dark && fit,
+                        "placed=" + placed + " labels=" + labels + " dark=" + dark + " fit=" + fit + fitInfo);
+                }
+                finally { if (win123 != null) win123.Close(); ProfileStoreV190.PathOverrideForTest = null; }
+            }
+            catch (Exception ex) { check("123. Active Profile header", false, ex.ToString()); }
+
+            // ---- 124-126. v1.9.0: profile creation, switching and per-page sync on a simulated SD card ----
+            {
+                string prevBase124 = Program.BaseDir, prevBk124 = BackupManager.RootOverride;
+                var prevHb124 = DisableToggle.HeartbeatHook;
+                var prevSrc124 = MainWindow.ToggleSourceHookForTest;
+                var prevChoices124 = ArcPresetReader.LastChoices;
+                string prevSel124 = ArcPresetReader.SelectedChoiceKey;
+                bool prevArc124 = ArcPresetToggleV1422.Enabled;
+                MainWindow w = null;
+                try
+                {
+                    string root = Path.Combine(tmp, "p124");
+                    string sd = Path.Combine(root, "sd");
+                    string app = Path.Combine(root, "app");
+                    Directory.CreateDirectory(app);
+                    Program.BaseDir = app;
+                    BackupManager.RootOverride = Path.Combine(root, "backups");
+                    DisableToggle.HeartbeatHook = tg => 0;
+                    ArcPresetToggleV1422.Enabled = true;
+                    ProfileStoreV190.PathOverrideForTest = Path.Combine(app, "profiles.json");
+                    ModConflictDetector.Cache.Clear();
+                    ArcPresetCacheV1426.ClearForTest();
+                    ArcPresetReader.SelectedChoiceKey = null;
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+
+                    string pdir = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins";
+                    string cfg = "ultimate/arcropolis/config/111/222";
+                    Func<string, string> H = f => ArcPresetReader.Hash40("sd:/ultimate/mods/" + f).ToString();
+                    W(sd, pdir + "/libalpha.nro", "a");
+                    W(sd, pdir + "/temporarily disabled/libbeta.nro", "b");
+                    W(sd, "atmosphere/contents/4200000000000ABC/flags/boot2.flag", "");
+                    W(sd, "switch/.overlays/Test.ovl", "o");
+                    W(sd, "ultimate/mods/ModA/info.toml", "");
+                    W(sd, "ultimate/mods/ModB/info.toml", "");
+                    W(sd, cfg + "/workspace", "Default");
+                    W(sd, cfg + "/workspace_list", "{\"Default\":\"presets\",\"Comp\":\"Comp\"}");
+                    W(sd, cfg + "/presets", "[" + H("ModA") + "]");
+                    W(sd, cfg + "/Comp", "[" + H("ModA") + "," + H("ModB") + "]");
+                    W(sd, "emuMMC/emummc.ini", "keep");
+                    var fs = new LocalSdFs(sd);
+                    string kDef = cfg + "|Default", kComp = cfg + "|Comp";
+                    ArcPresetReader.RememberChoicesV1422(fs, ArcPresetReader.ListChoices(fs));
+
+                    w = new MainWindow(true);
+                    w.Show();
+                    ArcPresetReader.RememberChoicesV1422(fs, ArcPresetReader.ListChoices(fs));
+                    ArcPresetReader.SelectedChoiceKey = kDef;
+                    var sys = new ComponentRow { Component = "Test Sysmodule", Category = "Sysmodule", SwitchPath = "atmosphere/contents/4200000000000ABC", OnSwitch = "yes", Installed = "installed", Status = "Installed", StatusKind = "ok" };
+                    var ovl = new ComponentRow { Component = "Test Overlay", Category = "Overlay", SwitchPath = "switch/.overlays/Test.ovl", OnSwitch = "yes", Installed = "installed", Status = "Installed", StatusKind = "ok" };
+                    var core = new ComponentRow { Component = "Atmosphère", Category = "CFW", CatalogId = "atmosphere", SwitchPath = "atmosphere/package3", OnSwitch = "yes", Installed = "1.0", Status = "Installed", StatusKind = "ok" };
+                    var pa = new ComponentRow { Component = "Alpha", Category = "Smash Plugin", SwitchPath = pdir + "/libalpha.nro", OnSwitch = "yes", Installed = "installed", Status = "Installed", StatusKind = "ok" };
+                    var pb = new ComponentRow { Component = "Beta", Category = "Smash Plugin", SwitchPath = pdir + "/temporarily disabled/libbeta.nro", OnSwitch = "yes", Installed = "installed", Status = "Disabled", StatusKind = "disabled", IsDisabled = true };
+                    var ma = new ComponentRow { Component = "ModA", ModFolder = "ModA", Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/ModA", OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    var mb = new ComponentRow { Component = "ModB", ModFolder = "ModB", Category = "Cosmetic Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/ModB", OnSwitch = "yes", Installed = "Installed", Status = "Installed", StatusKind = "ok" };
+                    w.SetPageRowsForTestV17128(false, new List<ComponentRow> { core, sys, ovl });
+                    w.SetPageRowsForTestV1425(true, new List<ComponentRow> { pa, pb, ma, mb });
+                    w.SelectArcProfileV1426(kDef, true);
+                    PumpV190();
+                    var store = w.ProfilesForTestV190;
+                    var main = store.Active;
+                    bool captured = main.Name == "Main" && main.ArcWorkspace == kDef && main.Plugins.Count == 4 && main.CosmeticMods.Count == 2
+                        && main.Find(pdir + "/libalpha.nro").Enabled && !main.Find(pdir + "/libbeta.nro").Enabled
+                        && main.DisabledPlugins.SequenceEqual(new[] { pdir + "/temporarily disabled/libbeta.nro" })
+                        && main.Find("ultimate/mods/ModA").Enabled && !main.Find("ultimate/mods/ModB").Enabled;
+
+                    bool validation = false;
+                    MainWindow.ProfileNameHookForTestV190 = d =>
+                    {
+                        d.NameBox.Text = "   "; bool empty = !d.TryAccept() && d.ErrorText.Text.Length > 0;
+                        d.NameBox.Text = "main"; bool dup = !d.TryAccept() && d.ErrorText.Text.Contains("already");
+                        d.NameBox.Text = "Tournament"; bool good = d.TryAccept();
+                        validation = empty && dup && good;
+                        return d.Result;
+                    };
+                    w.NewProfileButtonForTestV190.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var tour = store.Active;
+                    var disk = ProfileStoreV190.Load(true);
+                    var diskT = disk.Get("Tournament");
+                    bool copied = tour.Name == "Tournament" && (w.ProfileBoxForTestV190.SelectedItem as string) == "Tournament"
+                        && disk.ActiveName == "Tournament" && diskT != null && diskT.ArcWorkspace == kDef
+                        && diskT.Plugins.Count == 4 && diskT.CosmeticMods.Count == 2
+                        && diskT.DisabledPlugins.SequenceEqual(main.DisabledPlugins)
+                        && diskT.Find("ultimate/mods/ModA").Enabled && !diskT.Find("ultimate/mods/ModB").Enabled
+                        && w.LastProfileApplyForTestV190 == null;
+                    string e1, e2;
+                    bool protect = !store.Delete("Main", out e1) && !store.Rename("Main", "X", out e2) && store.Get("Main") != null;
+                    check("124. New Profile validates its name, copies the current setup and persists profiles.json", captured && validation && copied && protect,
+                        "captured=" + captured + " validation=" + validation + " copied=" + copied + " mainProtected=" + protect
+                        + " plugins=" + main.Plugins.Count + " mods=" + main.CosmeticMods.Count + " ws=" + main.ArcWorkspace);
+
+                    // Diverge Tournament: disable Alpha, enable Beta, disable the overlay, switch to Comp, disable ModA.
+                    var target = PushEngine.Wrap(fs, null);
+                    Action<ComponentRow> flip = r =>
+                    {
+                        var res = DisableToggle.Run(r, target, null);
+                        if (!string.IsNullOrEmpty(res.NewPath)) r.SwitchPath = res.NewPath;
+                        r.IsDisabled = res.NowDisabled;
+                        r.Status = res.NowDisabled ? "Disabled" : "Installed";
+                        r.StatusKind = res.NowDisabled ? "disabled" : "ok";
+                    };
+                    flip(pa); flip(pb); flip(ovl);
+                    w.SelectArcProfileV1426(kComp, true);
+                    PumpV190();
+                    bool wsSync = store.Active.ArcWorkspace == kComp && store.Active.Find("ultimate/mods/ModB").Enabled;
+                    var tA = ArcPresetToggleV1422.Run(ma, fs, target, null);
+                    ma.ArcDisabledByPresetV1422 = true; ArcPresetToggleV1422.MarkDisabledKeepInfoV1424(ma);
+                    w.SyncActiveProfileV190();
+                    bool diverged = tA.Ok && !store.Active.Find("ultimate/mods/ModA").Enabled && !store.Active.Find(pdir + "/libalpha.nro").Enabled
+                        && store.Get("Main").Find(pdir + "/libalpha.nro").Enabled && store.Get("Main").ArcWorkspace == kDef;
+
+                    // Offline: preview only, dropdown reverts.
+                    MainWindow.ToggleSourceHookForTest = null;
+                    bool offline = false;
+                    MainWindow.PushProfileHookForTestV190 = d => { offline = !d.Connected && !d.PushButton.IsEnabled && d.Notice.Contains("No Switch SD card"); return true; };
+                    w.ProfileBoxForTestV190.SelectedItem = "Main";
+                    PumpV190();
+                    offline = offline && store.ActiveName == "Tournament" && (w.ProfileBoxForTestV190.SelectedItem as string) == "Tournament";
+
+                    MainWindow.ToggleSourceHookForTest = () => fs;
+                    ProfileDiffV190 seen = null; bool promptOk = false;
+                    MainWindow.PushProfileHookForTestV190 = d =>
+                    {
+                        seen = d.Diff;
+                        promptOk = d.Connected && Convert.ToString(d.PushButton.Content) == "Push Profile to Switch" && Convert.ToString(d.CancelButton.Content) == "Cancel"
+                            && d.PushButton.IsEnabled && d.ChangeLines.Count == d.Diff.Count;
+                        return false;
+                    };
+                    w.ProfileBoxForTestV190.SelectedItem = "Main";
+                    PumpV190();
+                    bool diffOk = seen != null && seen.WorkspaceChanges && seen.PluginChanges.Count == 3 && seen.CosmeticChanges.Count == 2
+                        && seen.Changes.Any(c => c.Item.Path == pdir + "/libalpha.nro" && c.Enable)
+                        && seen.Changes.Any(c => c.Item.Path == pdir + "/libbeta.nro" && !c.Enable)
+                        && seen.Changes.Any(c => c.Item.Path == "switch/.overlays/Test.ovl" && c.Enable)
+                        && seen.Changes.Any(c => c.Item.Path == "ultimate/mods/ModA" && c.Enable)
+                        && seen.Changes.Any(c => c.Item.Path == "ultimate/mods/ModB" && !c.Enable);
+                    bool cancelOk = store.ActiveName == "Tournament" && (w.ProfileBoxForTestV190.SelectedItem as string) == "Tournament"
+                        && E(sd, pdir + "/temporarily disabled/libalpha.nro") && E(sd, "switch/.overlays/disabled/Test.ovl") && R(sd, cfg + "/workspace") == "Default";
+
+                    // Push Tournament's Comp workspace onto the card first by switching Main -> and back.
+                    MainWindow.PushProfileHookForTestV190 = d => true;
+                    w.ProfileBoxForTestV190.SelectedItem = "Main";
+                    PumpV190();
+                    var r1 = w.LastProfileApplyForTestV190;
+                    bool backMain = r1 != null && r1.Ok && store.ActiveName == "Main"
+                        && E(sd, pdir + "/libalpha.nro") && E(sd, pdir + "/temporarily disabled/libbeta.nro") && E(sd, "switch/.overlays/Test.ovl")
+                        && R(sd, cfg + "/workspace") == "Default" && R(sd, cfg + "/presets") == "[" + H("ModA") + "]"
+                        && !pa.IsDisabled && pb.IsDisabled && !ovl.IsDisabled && !ma.IsDisabled && mb.IsDisabled;
+                    // Simulate drift in the Comp preset so the cosmetic toggle write is exercised.
+                    W(sd, cfg + "/Comp", "[" + H("ModA") + "]");
+                    w.ProfileBoxForTestV190.SelectedItem = "Tournament";
+                    PumpV190();
+                    var r2 = w.LastProfileApplyForTestV190;
+                    bool toTour = r2 != null && r2.Ok && store.ActiveName == "Tournament"
+                        && E(sd, pdir + "/temporarily disabled/libalpha.nro") && !E(sd, pdir + "/libalpha.nro") && E(sd, pdir + "/libbeta.nro")
+                        && E(sd, "switch/.overlays/disabled/Test.ovl") && R(sd, cfg + "/workspace") == "Comp"
+                        && R(sd, cfg + "/Comp") == "[" + H("ModB") + "]" && R(sd, cfg + "/presets") == "[" + H("ModA") + "]"
+                        && pa.IsDisabled && !pb.IsDisabled && ovl.IsDisabled && ma.IsDisabled && !mb.IsDisabled
+                        && pa.SwitchPath == pdir + "/temporarily disabled/libalpha.nro" && R(sd, "emuMMC/emummc.ini") == "keep"
+                        && ProfileStoreV190.Load(true).ActiveName == "Tournament";
+                    check("125. Profile switch diff + confirmation: Cancel reverts, Push applies plugins, ARCropolis workspace and cosmetic toggles",
+                        wsSync && diverged && offline && promptOk && diffOk && cancelOk && backMain && toTour,
+                        "wsSync=" + wsSync + " diverged=" + diverged + " offline=" + offline + " prompt=" + promptOk + " diff=" + diffOk + " cancel=" + cancelOk
+                        + " toMain=" + backMain + " toTournament=" + toTour + " lines=" + (seen == null ? "" : string.Join(" | ", seen.Lines().ToArray()))
+                        + " r1=" + (r1 == null ? "" : r1.Message) + " r2=" + (r2 == null ? "" : r2.Message));
+
+                    var arcSel = w.ArcProfileBoxForTest.SelectedItem as ArcWorkspaceChoice;
+                    string smashInd = w.ProfilePageTextForTestV190.Text;
+                    bool smashOk = arcSel != null && arcSel.Key == kComp && smashInd.Contains("ARCropolis: Comp") && smashInd.Contains("1/2 plugins") && smashInd.Contains("1/2 mods on")
+                        && Convert.ToString(w.ArcProfileBoxForTest.ToolTip).Contains("Tournament profile");
+                    w.SwitchPageForTest(false);
+                    PumpV190();
+                    string swInd = w.ProfilePageTextForTestV190.Text;
+                    string swTip = Convert.ToString(w.ProfilePageTextForTestV190.ToolTip);
+                    bool switchOk = swInd == "Switch plugins: 1 on · 1 off" && swTip.Contains("On: Test Sysmodule") && swTip.Contains("Off: Test Overlay");
+                    w.ProfileBoxForTestV190.SelectedItem = "Main";
+                    PumpV190();
+                    bool switchMain = w.ProfilePageTextForTestV190.Text == "Switch plugins: 2 on · 0 off" && R(sd, cfg + "/workspace") == "Default";
+                    w.SwitchPageForTest(true);
+                    PumpV190();
+                    var arcMain = w.ArcProfileBoxForTest.SelectedItem as ArcWorkspaceChoice;
+                    bool smashMain = arcMain != null && arcMain.Key == kDef && w.ProfilePageTextForTestV190.Text.Contains("ARCropolis: Default");
+                    MainWindow.ProfileNameHookForTestV190 = d => { d.NameBox.Text = "Locals"; return d.TryAccept() ? d.Result : null; };
+                    w.RenameProfileV190("Tournament");
+                    bool renamed = store.Get("Locals") != null && store.Get("Tournament") == null;
+                    w.DeleteProfileV190("Locals");
+                    bool deleted = store.Profiles.Count == 1 && w.ManageProfileButtonForTestV190.Visibility == Visibility.Collapsed;
+                    check("126. Smash page shows the profile's ARCropolis workspace and Switch page shows its plugin set", smashOk && switchOk && switchMain && smashMain && renamed && deleted,
+                        "smash=" + smashOk + " [" + smashInd + "] switch=" + switchOk + " [" + swInd + "] switchMain=" + switchMain + " smashMain=" + smashMain + " rename=" + renamed + " delete=" + deleted);
+                }
+                catch (Exception ex) { check("124-126. multi-profile", false, ex.ToString()); }
+                finally
+                {
+                    if (w != null) { try { w.Close(); } catch { } }
+                    MainWindow.PushProfileHookForTestV190 = null;
+                    MainWindow.ProfileNameHookForTestV190 = null;
+                    MainWindow.ToggleSourceHookForTest = prevSrc124;
+                    ProfileStoreV190.PathOverrideForTest = null;
+                    Program.BaseDir = prevBase124;
+                    BackupManager.RootOverride = prevBk124;
+                    DisableToggle.HeartbeatHook = prevHb124;
+                    ArcPresetToggleV1422.Enabled = prevArc124;
+                    ArcPresetReader.LastChoices = prevChoices124;
+                    ArcPresetReader.SelectedChoiceKey = prevSel124;
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    ArcPresetCacheV1426.ReloadForTest();
+                    ModConflictDetector.Cache.Clear();
+                }
+            }
+
+            // ---- 127. v1.9.0: Popular Mods renamed to Browse Mods ----
+            try
+            {
+                var win127 = new MainWindow(true);
+                win127.Show(); win127.UpdateLayout();
+                var stale = new List<string>();
+                Func<string, bool> isStale = s => s != null && (s.IndexOf("Popular Mods", StringComparison.OrdinalIgnoreCase) >= 0
+                    || s.IndexOf("Popular Smash Mods", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("Popular Switch Mods", StringComparison.OrdinalIgnoreCase) >= 0);
+                Action<DependencyObject> scan = rootEl =>
+                {
+                    foreach (var o in LogicalTreeV190(rootEl))
+                    {
+                        var fe = o as FrameworkElement;
+                        var tb = o as TextBlock;
+                        var cc = o as ContentControl;
+                        if (tb != null && isStale(tb.Text)) stale.Add(tb.Text);
+                        if (cc != null && isStale(cc.Content as string)) stale.Add(cc.Content as string);
+                        if (fe != null && isStale(fe.ToolTip as string)) stale.Add(fe.ToolTip as string);
+                    }
+                };
+                Func<Button, string> labelOf = b => { var sp = b.Content as Panel; var t = sp == null ? null : sp.Children.OfType<TextBlock>().FirstOrDefault(); return t != null ? t.Text : Convert.ToString(b.Content); };
+                scan(win127);
+                bool buttons = labelOf(win127.PopularSmashButtonForTest) == "Browse Mods" && labelOf(win127.PopularSwitchButtonForTest) == "Browse Mods"
+                    && Convert.ToString(win127.PopularSmashButtonForTest.ToolTip).StartsWith("Browse Mods") && Convert.ToString(win127.PopularSwitchButtonForTest.ToolTip).StartsWith("Browse Mods");
+                bool titles = true;
+                foreach (bool smash in new[] { true, false })
+                {
+                    var dlg = new PopularModsDialog(win127, smash, () => new List<ComponentRow>(), e => { }, s => { });
+                    scan(dlg);
+                    titles = titles && dlg.Title.StartsWith("Browse Mods") && LogicalTreeV190(dlg).OfType<TextBlock>().Any(t => (t.Text ?? "").Contains("Browse Mods"));
+                    dlg.Close();
+                }
+                var hb = new PopularModsDialog(win127, true, () => new List<ComponentRow>(), e => { }, s => { }, true, e => { }, () => new List<ComponentRow>());
+                scan(hb);
+                bool hbOk = hb.PopularButtonForTestV17129 != null && labelOf(hb.PopularButtonForTestV17129) == "Browse Mods";
+                hb.Close();
+                win127.Close();
+                check("127. Browse Mods replaces Popular Mods across UI controls", buttons && titles && hbOk && stale.Count == 0,
+                    "buttons=" + buttons + " titles=" + titles + " homebrew=" + hbOk + " stale=[" + string.Join(" | ", stale.ToArray()) + "]");
+            }
+            catch (Exception ex) { check("127. Browse Mods rename", false, ex.ToString()); }
+
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v182.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v181.log"), log.ToArray()); } catch { }
             try { File.WriteAllLines(Path.Combine(outDir, "selftest_v172.log"), log.ToArray()); } catch { }
             return failed == 0 ? 0 : 1;
+        }
+        static void PumpV190()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+        }
+        static IEnumerable<DependencyObject> LogicalTreeV190(DependencyObject root)
+        {
+            if (root == null) yield break;
+            yield return root;
+            foreach (var c in LogicalTreeHelper.GetChildren(root))
+            {
+                var d = c as DependencyObject;
+                if (d != null) foreach (var x in LogicalTreeV190(d)) yield return x;
+            }
         }
         static string Sz112(Border b)
         {

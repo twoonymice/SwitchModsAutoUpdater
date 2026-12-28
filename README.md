@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v1.9.0
+
+- **Multi-profile support:** a new **Active Profile** dropdown sits in the header right under the main action buttons, on the same dark gray panel style as the other utility controls. Everyone starts on the **Main** profile.
+  - Each profile remembers your enabled and disabled Switch and Smash plugins, sysmodules, overlays and homebrew apps (including what lives in `skyline/plugins/temporarily disabled/`), your ARCropolis workspace and which cosmetic mods are on. The active profile updates itself whenever you scan, toggle a plugin or mod, or pick another ARCropolis workspace. Profiles are saved on this PC in `profiles.json`.
+  - **New Profile** asks for a name and starts as a copy of your current setup, so nothing has to be pushed. Then toggle whatever should be different.
+  - Picking another profile opens **Push Profile to Switch**, which lists every change: plugins and mods to enable or disable and the ARCropolis workspace switch. **Push Profile to Switch** applies them over your SD card or Wi-Fi FTP connection. **Cancel** keeps your current profile and changes nothing. If no Switch or SD card is connected, you can still review the changes.
+  - **Manage** lets you rename or delete your own profiles. The Main profile is protected.
+  - The Smash page shows the ARCropolis workspace tied to the active profile, and the Switch page shows that profile's plugin set.
+- **Browse Mods:** the Popular Mods button and browser are now called **Browse Mods** everywhere in the app.
+
 ## What's new in v1.8.10
 
 - **Thumbnails for unsourced UI mods:** Smash mods with no GameBanana link that keep their artwork inside `ui/layout/.../layout.arc` now get a real thumbnail instead of the Smash ball. The app reads the layout archive (an uncompressed SARC) and picks the right picture from the combined `timg/__Combined.bntx`, which holds many textures, instead of only the first one:
@@ -162,9 +172,9 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.130
 
-- Full merge of the Popular Mods / Popular Homebrew button
-  groups: every menu -- Popular Switch Mods, Popular Smash
-  Mods and Popular Homebrew -- now shows the same buttons:
+- Full merge of the Browse Mods / Popular Homebrew button
+  groups: every menu -- Browse Mods (Switch), Browse Mods
+  (Smash) and Popular Homebrew -- now shows the same buttons:
   All Homebrew, Essentials, Tools, Emulators, Media, Games &
   Ports, Most Starred (All-Time), Hot / Trending (Recently
   Active), Hot / Trending, Popular (Month), All-Time Popular,
@@ -187,11 +197,11 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.129
 
-- Popular Mods and Popular Homebrew are now a same-window toggle:
+- Browse Mods and Popular Homebrew are now a same-window toggle:
   the Homebrew button swaps the window to Homebrew (no window
   closes), and inside Homebrew there is no Homebrew button -- a
-  Popular Mods button in the same utilities-section design swaps
-  back to the Popular Mods page you came from.
+  Browse Mods button in the same utilities-section design swaps
+  back to the Browse Mods page you came from.
 - Gallery thumbnails are cached persistently, marked by where
   they came from (offline / unsourced / online). Future sessions
   load the marked cache first -- choosing offline vs unsourced
@@ -323,7 +333,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.113
 
-- **Popular Homebrew**: a royal-blue **Homebrew** button along the top of the Popular Mods menu opens a homebrew version of the menu — a curated catalog of popular homebrew apps (Essentials, Tools, Emulators, Media, Games & Ports) from GitHub / hb-appstore, installed to `switch/` on the SD card through the same install flow as Popular Switch Mods.
+- **Popular Homebrew**: a royal-blue **Homebrew** button along the top of the Browse Mods menu opens a homebrew version of the menu — a curated catalog of popular homebrew apps (Essentials, Tools, Emulators, Media, Games & Ports) from GitHub / hb-appstore, installed to `switch/` on the SD card through the same install flow as Browse Mods (Switch).
 
 ## What's new in v1.7.112
 
@@ -440,7 +450,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.86
 
-- **Install menu thumbnail gallery**: in the install dialog (from a link or Popular Mods), clicking the thumbnail now opens the full **image gallery** like Details — GameBanana preview images, or GitHub README images for GitHub installs — with a picture-count badge on the thumbnail when there is more than one image.
+- **Install menu thumbnail gallery**: in the install dialog (from a link or Browse Mods), clicking the thumbnail now opens the full **image gallery** like Details — GameBanana preview images, or GitHub README images for GitHub installs — with a picture-count badge on the thumbnail when there is more than one image.
 - **Slot conflict notice while installing**: if an enabled installed mod already uses the fighter slot you are installing into, an **orange warning naming the conflicting mod** appears next to that slot, with a **Fighter Slots…** button that opens the Fighter Slots manager pre-selected to that fighter. Changing the target slot re-checks instantly. (Needs the SD card connected locally so installed slots can be scanned.)
 
 ## What's new in v1.7.85
@@ -486,7 +496,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.77
 
-- Fixed Details buttons appearing to do nothing (notably in Push Updates): details windows were owned by the main window and could open behind the Push dialog. Every Details button (main list, Push Updates, Popular Mods, both Essentials kits) now opens its window in front of the dialog you clicked it in, immediately with a loading state; load failures and GitHub rate limits are shown inside the dialog, and any failure to open is reported instead of silently ignored.
+- Fixed Details buttons appearing to do nothing (notably in Push Updates): details windows were owned by the main window and could open behind the Push dialog. Every Details button (main list, Push Updates, Browse Mods, both Essentials kits) now opens its window in front of the dialog you clicked it in, immediately with a loading state; load failures and GitHub rate limits are shown inside the dialog, and any failure to open is reported instead of silently ignored.
 
 ## What's new in v1.7.76
 
@@ -519,7 +529,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 ## What's new in v1.7.70
 
 - Smash Ball glow nudged slightly right and made 25% thicker.
-- RAR (and .7z/.tar) extraction fixed everywhere: if 7-Zip isn't installed, the app downloads a portable full 7-Zip into its tools cache automatically — no "install 7-Zip" dead end in Popular Mods, install-from-link/file, drag-drop, Push Updates, kits, firmware, or payloads.
+- RAR (and .7z/.tar) extraction fixed everywhere: if 7-Zip isn't installed, the app downloads a portable full 7-Zip into its tools cache automatically — no "install 7-Zip" dead end in Browse Mods, install-from-link/file, drag-drop, Push Updates, kits, firmware, or payloads.
 
 ## What's new in v1.7.69
 
@@ -529,7 +539,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.68
 
-- Closing Popular Mods details no longer minimizes the app.
+- Closing Browse Mods details no longer minimizes the app.
 - Header details stretch across their column (no left gap) with clearance from Credits.
 
 ## What's new in v1.7.67
@@ -538,7 +548,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.66
 
-- Popular Mods details main image loads full resolution by default (gallery switches too); thumbnail shows first while it loads.
+- Browse Mods details main image loads full resolution by default (gallery switches too); thumbnail shows first while it loads.
 - Top-right header details wrap onto as many lines as needed instead of being cut off.
 
 ## What's new in v1.7.65
@@ -551,19 +561,19 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.7.63
 
-- Popular Mods details and thumbnail viewer support multiple images (arrows, counter, thumbnail strip, arrow keys) when the source provides them.
+- Browse Mods details and thumbnail viewer support multiple images (arrows, counter, thumbnail strip, arrow keys) when the source provides them.
 
 ## What's new in v1.7.62
 
-- Popular Mods entries have a Details button: thumbnail on the left, stats and full description (fetched live from GameBanana/GitHub) on the right, with Install and Open page.
+- Browse Mods entries have a Details button: thumbnail on the left, stats and full description (fetched live from GameBanana/GitHub) on the right, with Install and Open page.
 
 ## What's new in v1.7.61
 
-- Popular Mods / install from link or file now open .7z/.rar without 7-Zip installed (shared extractor: tar, then 7-Zip, then a downloaded 7zr helper).
+- Browse Mods / install from link or file now open .7z/.rar without 7-Zip installed (shared extractor: tar, then 7-Zip, then a downloaded 7zr helper).
 
 ## What's new in v1.7.60
 
-- Popular Mods button sits immediately after Check Smash Updates on the Smash Mods page, matching the Switch page.
+- Browse Mods button sits immediately after Check Smash Updates on the Smash Mods page, matching the Switch page.
 
 ## What's new in v1.7.59
 
@@ -1132,8 +1142,8 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.4.35
 
-- **Fewer grayed-out buttons while a page loads:** on both the Switch Mods and Smash Mods pages, a page load / scan / update check now only grays out **Check for Updates**, **Scan Switch / SD**, **Push Updates to Switch** / **Offline Push**, **Ping Switch Wi-Fi**, **Sync Metadata…** and the category **Link Unlinked** buttons. **Popular Mods**, **Install from File/Folder…**, **Install from Link…** / **Install Mod from Link…**, **Open SD Card**, **How to Connect?**, **Payloads / TegraRcmGUI**, the page switcher, Settings, Backups and **Cancel** stay usable.
-- **During an actual SD/FTP write** (install, update, uninstall, push), competing write buttons and row Update / Uninstall / Toggle buttons are grayed out so two writes never collide, while read-only controls (Popular Mods, Open SD Card, How to Connect?, Payloads / TegraRcmGUI, Settings, page switcher) stay enabled.
+- **Fewer grayed-out buttons while a page loads:** on both the Switch Mods and Smash Mods pages, a page load / scan / update check now only grays out **Check for Updates**, **Scan Switch / SD**, **Push Updates to Switch** / **Offline Push**, **Ping Switch Wi-Fi**, **Sync Metadata…** and the category **Link Unlinked** buttons. **Browse Mods**, **Install from File/Folder…**, **Install from Link…** / **Install Mod from Link…**, **Open SD Card**, **How to Connect?**, **Payloads / TegraRcmGUI**, the page switcher, Settings, Backups and **Cancel** stay usable.
+- **During an actual SD/FTP write** (install, update, uninstall, push), competing write buttons and row Update / Uninstall / Toggle buttons are grayed out so two writes never collide, while read-only controls (Browse Mods, Open SD Card, How to Connect?, Payloads / TegraRcmGUI, Settings, page switcher) stay enabled.
 - **Installing while a scan is running:** the install dialog opens right away; when the SD/FTP access begins, the running background scan is cancelled cleanly (its stale results are ignored) and the main window is marked as writing until the install finishes.
 - **Link Unlinked** category buttons no longer end with an ellipsis (`Link Unlinked (N)`).
 - **How to Connect? → fresh ftpsrv sysmodule:** new **Install ftpsrv to SD Card** (downloads the latest official `ITotalJustice/ftpsrv` Switch sysmodule `switch_sysmod.zip` and extracts `atmosphere/contents/420000000000011B/` onto the detected Switch SD card, or a folder you choose), **Download ftpsrv Zip** (saves the zip plus a ready-to-copy SD card folder), and a link to the ftpsrv releases page. Runs in the background with status shown in the dialog; stock upstream files only, and an existing `sd:/config/ftpsrv/config.ini` is never overwritten.
@@ -1141,15 +1151,15 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.4.34
 
-- **Popular Smash Mods Wi-Fi Safe badges fixed:** in 1.4.33, background GameBanana enrichment updated each card's details line in place but never refreshed the card's Wi-Fi badge, so cards stayed on `Wi-Fi Unknown`. Each card now keeps a reference to its badge, and enrichment updates the badge text, colors and tooltip in place (no list rebuild, scroll position kept). The same in-place refresh applies to the `Online Risk:` badges on Popular Switch Mods.
+- **Browse Mods (Smash) Wi-Fi Safe badges fixed:** in 1.4.33, background GameBanana enrichment updated each card's details line in place but never refreshed the card's Wi-Fi badge, so cards stayed on `Wi-Fi Unknown`. Each card now keeps a reference to its badge, and enrichment updates the badge text, colors and tooltip in place (no list rebuild, scroll position kept). The same in-place refresh applies to the `Online Risk:` badges on Browse Mods (Switch).
 - **Live GameBanana Wi-Fi data:** GameBanana's ProfilePage JSON no longer includes `_bIsWifiSafe`. Wi-Fi safety is now read from GameBanana's `Wifi Safe` tags (`Wifi Safe`, `Wi-Fi safe: Yes`, `Wifi-Safe: No`) and from explicit statements in the mod description (`WiFi Safe`, `NOT wifi safe`; mixed statements are ignored). If nothing explicit is found, mods in cosmetic GameBanana categories (Skins, UI, Music Packs, Effects, Animation, ...) are shown as `Wi-Fi Safe`; movesets / gameplay mods stay `Wi-Fi Unsafe`.
-- **Enriched lists are saved back to the per-mode disk cache**, and cached Smash lists are re-assessed when loaded, so reopening Popular Smash Mods shows the Wi-Fi labels right away instead of flashing `Wi-Fi Unknown`.
+- **Enriched lists are saved back to the per-mode disk cache**, and cached Smash lists are re-assessed when loaded, so reopening Browse Mods (Smash) shows the Wi-Fi labels right away instead of flashing `Wi-Fi Unknown`.
 - New `--test-v1434` self-test suite; all 34 suites pass.
 
 ## What's new in v1.4.33
 
 - **GitHub badge between `Support Me` and `Discord: MoonySB`:** the top-right header on both the Smash Mods and Switch Mods pages now stacks `Support Me` (Ko-fi), then `GitHub: MoonyTwice` with a clean flat white GitHub Octocat vector icon, then `Discord: MoonySB` with the hover-animated MoonySB avatar. Clicking `GitHub: MoonyTwice` opens `https://github.com/twoonymice` in your browser.
-- **Popular Switch Mods opens instantly and stays scrollable:** each sort tab (Most Starred (All-Time), Hot / Trending, Recently Updated) is saved to a per-mode disk cache after a successful live load. Reopening the window, even after restarting the app, shows the saved list right away. A saved list older than its TTL (6 h for Most Starred (All-Time), 45 min for Trending / Recently Updated) is still shown instantly and refreshed silently in the background; `Refresh` always pulls a fresh list.
+- **Browse Mods (Switch) opens instantly and stays scrollable:** each sort tab (Most Starred (All-Time), Hot / Trending, Recently Updated) is saved to a per-mode disk cache after a successful live load. Reopening the window, even after restarting the app, shows the saved list right away. A saved list older than its TTL (6 h for Most Starred (All-Time), 45 min for Trending / Recently Updated) is still shown instantly and refreshed silently in the background; `Refresh` always pulls a fresh list.
 - The card list is now a virtualized `ListBox` (recycling, pixel scrolling, no outer `ScrollViewer`) instead of a `StackPanel` inside a `ScrollViewer`. Cards stream in, in small chunks at background priority, and background enrichment updates each card's details in place instead of rebuilding the list, so the scroll position stays put.
 - New `--test-v1433` self-test suite; all 33 suites pass.
 
@@ -1164,8 +1174,8 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 ## What's new in v1.4.31
 
 - **Row hover highlight fixed (Smash Mods & Switch Mods):** hovering a table row now paints a clearly visible translucent light-blue wash with a light-blue border, and the row returns to its normal / alternating dark background when the pointer leaves. In v1.4.27–v1.4.30 the hover style never showed because WPF's `DataGridRow` lets the grid's `RowBackground` / `AlternatingRowBackground` override style-trigger backgrounds; the hover is now applied as a local value on mouse enter/leave, which takes precedence. Selected rows keep their selection color.
-- **Popular Switch Mods responsiveness:** background enrichment (latest release tags) no longer rebuilds the whole card list after every item. Updates are batched (about once per 400 ms), skipped while you are scrolling, keep the scroll position, and stop when the dialog closes. GameBanana thumbnails use at most 3 concurrent downloads/decodes and are cancelled on close.
-- **Popular Switch Mods risk badges** now read `Online Risk: [Low]`, `Online Risk: [Caution]`, `Online Risk: [High / Offline]` (or `[Unknown]`) with a tooltip explaining the level.
+- **Browse Mods (Switch) responsiveness:** background enrichment (latest release tags) no longer rebuilds the whole card list after every item. Updates are batched (about once per 400 ms), skipped while you are scrolling, keep the scroll position, and stop when the dialog closes. GameBanana thumbnails use at most 3 concurrent downloads/decodes and are cancelled on close.
+- **Browse Mods (Switch) risk badges** now read `Online Risk: [Low]`, `Online Risk: [Caution]`, `Online Risk: [High / Offline]` (or `[Unknown]`) with a tooltip explaining the level.
 - **Support Me** now opens `https://ko-fi.com/moonytwice`.
 - New `--test-v1431` self-test suite (31 suites).
 
@@ -1194,7 +1204,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v1.4.27
 
-- **Two search bars in Popular Mods (both pages):** a prominent global **Search** bar in the top-right of the Popular Mods header (search box + `Search` + `Clear`). Enter or `Search` runs a live online search across all Super Smash Bros. Ultimate mods on GameBanana (not limited to any category) or Switch homebrew/plugins on GitHub, showing up to 20 results with the same thumbnail cards, click-to-expand lightbox, safety badges and `Install`/`Installed` buttons. `Clear` returns to the Popular Top 20 list. A second **filter** box right under the category/sort tabs live-filters the currently displayed list as you type (no network) and has a quick `✕` clear button. All inputs stay dark-themed.
+- **Two search bars in Browse Mods (both pages):** a prominent global **Search** bar in the top-right of the Browse Mods header (search box + `Search` + `Clear`). Enter or `Search` runs a live online search across all Super Smash Bros. Ultimate mods on GameBanana (not limited to any category) or Switch homebrew/plugins on GitHub, showing up to 20 results with the same thumbnail cards, click-to-expand lightbox, safety badges and `Install`/`Installed` buttons. `Clear` returns to the Popular Top 20 list. A second **filter** box right under the category/sort tabs live-filters the currently displayed list as you type (no network) and has a quick `✕` clear button. All inputs stay dark-themed.
 - **Category `Uninstall All`:** a red `Uninstall All` button after `Enable All`, `Disable All` and `Link Unlinked (N)…` on each category header (shown when the category has uninstallable mods; clicking it never collapses the category). It opens a high-contrast warning listing the category name, exact count and mod names before anything is deleted. Cancel changes nothing. Confirm removes only that category's uninstallable mods (protected core CFW items such as Atmosphère and Hekate are kept), removes uninstalled ARCropolis mods' hash40s from the ARCropolis presets, and removes the rows in place without a full rescan.
 - **`Enable All` conflict warning verified:** on Smash Mods, `Enable All` checks the mods it would enable against the active ARCropolis workspace and shows the conflict warning first when conflicts would appear (Cancel enables nothing; Enable Anyway proceeds).
 - **Row hover highlight:** hovering a row on Switch Mods or Smash Mods shows a File Explorer-style translucent light-blue wash (same ~row transparency) with a subtle light-blue accent border; text, badges, icons and buttons stay fully opaque.
@@ -1205,7 +1215,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **Honest `Loading…` ARCropolis toggles:** Smash `/ultimate/mods/` rows show a disabled `Loading…` in `Toggle` (and `Conflicts`) until the selected ARCropolis profile/workspace preset is genuinely known (local preset cache or live Switch read), never a false `Disable`. When the live read finishes, every row's `Toggle` and `Conflicts` reconcile in place without switching profiles.
 - **Instant ARCropolis profile switching:** every profile/workspace preset hash40 set is cached locally in `arc_preset_cache.json` (updated on every live read and after every Enable/Disable). Switching the `ARCropolis:` dropdown never reads the Switch on the UI thread: cached presets apply instantly, then a background refresh updates only if something changed; uncached presets show `Loading…` while fetched in the background. `Cancel` during loading reverts toggles to the last known cached state (or `—` if never loaded).
 - **Category header buttons:** each category header shows `Enable All`, `Disable All` and `Link Unlinked (N)…` right beside the category name. `Enable All` is disabled when everything is already enabled, `Disable All` when everything is already disabled, and both while presets are `Loading…`. For ARCropolis categories, they update only the selected profile/workspace preset in one batched write with one automatic backup (with the conflict warning before `Enable All` when conflicts would appear). Clicking these buttons never collapses the category.
-- **Popular Mods spotlight button:** luminous violet → magenta → amber gradient, gold border, soft glow and a vector sparkle icon next to bold white text, brighter on hover, clean dark disabled state. Moved right after `Install Mod from Link…` (before `Check Conflicts`) on Smash Mods and before `Install from Link…` on Switch Mods.
+- **Browse Mods spotlight button:** luminous violet → magenta → amber gradient, gold border, soft glow and a vector sparkle icon next to bold white text, brighter on hover, clean dark disabled state. Moved right after `Install Mod from Link…` (before `Check Conflicts`) on Smash Mods and before `Install from Link…` on Switch Mods.
 - New `--test-v1426` self-test suite (13 checks); all self-test windows stay hidden off-screen.
 
 ## What's new in v1.4.25
@@ -1244,8 +1254,8 @@ Self-tests: 273/273 passing across all 22 suites (including 7 new v1.4.22 tests)
 
 ## What's new in v1.4.21
 
-- **Popular Mods on Smash Mods (live from GameBanana):** a **Popular Mods** button on the Smash Mods toolbar opens a dark-glass browser with the live Top 20 Super Smash Bros. Ultimate mods from GameBanana API v11. Ranking toggles: **Hot / Trending** (GameBanana Top Subs for today / this week / this month, topped up with the most-liked mods added in the last 7 days), **Popular (Month)** (mods added in the last 30 days, ranked by likes), **All-Time Popular** and **Most Downloaded** (`Mod/Index` `_sSort=Generic_MostDownloaded`), **Most Liked** (`Generic_MostLiked`), **Recently Updated** (`Generic_LatestUpdated`) and **Newest** (`Generic_Newest`). Each card shows a clickable thumbnail (opens the ~90% image lightbox), mod name, creator, likes / views / downloads, category, Wi-Fi Safe badge, open-in-browser link, and **Install** (opens Install Mod from Link with the GameBanana URL pre-filled and fetched, so the usual Wi-Fi safety and conflict warnings apply) or **Installed** when the mod is already on the Switch.
-- **Popular Mods on Switch Mods (live from GitHub):** a **Popular Mods** button on the Switch Mods toolbar opens the live Top 20 Switch homebrew, overlays, sysmodules and CFW tools from the GitHub public API (catalog repos plus discovered Switch homebrew, with PC-only tools and emulators filtered out). Toggles: **Most Starred (All-Time)**, **Hot / Trending (Recently Active)** (repos pushed in the last 120 days first, by stars) and **Recently Updated**. Each card shows stars, latest release tag, category, description, Online Risk badge, open-in-browser GitHub link, and **Install** (existing GitHub install flow with the Online Risk warning) or **Installed**. If the unauthenticated GitHub search API is rate-limited (HTTP 403/429) or offline, the browser shows the last cached GitHub list, or the built-in curated catalog list, and labels it **Cached fallback** / **Curated fallback**.
+- **Browse Mods on Smash Mods (live from GameBanana):** a **Browse Mods** button on the Smash Mods toolbar opens a dark-glass browser with the live Top 20 Super Smash Bros. Ultimate mods from GameBanana API v11. Ranking toggles: **Hot / Trending** (GameBanana Top Subs for today / this week / this month, topped up with the most-liked mods added in the last 7 days), **Popular (Month)** (mods added in the last 30 days, ranked by likes), **All-Time Popular** and **Most Downloaded** (`Mod/Index` `_sSort=Generic_MostDownloaded`), **Most Liked** (`Generic_MostLiked`), **Recently Updated** (`Generic_LatestUpdated`) and **Newest** (`Generic_Newest`). Each card shows a clickable thumbnail (opens the ~90% image lightbox), mod name, creator, likes / views / downloads, category, Wi-Fi Safe badge, open-in-browser link, and **Install** (opens Install Mod from Link with the GameBanana URL pre-filled and fetched, so the usual Wi-Fi safety and conflict warnings apply) or **Installed** when the mod is already on the Switch.
+- **Browse Mods on Switch Mods (live from GitHub):** a **Browse Mods** button on the Switch Mods toolbar opens the live Top 20 Switch homebrew, overlays, sysmodules and CFW tools from the GitHub public API (catalog repos plus discovered Switch homebrew, with PC-only tools and emulators filtered out). Toggles: **Most Starred (All-Time)**, **Hot / Trending (Recently Active)** (repos pushed in the last 120 days first, by stars) and **Recently Updated**. Each card shows stars, latest release tag, category, description, Online Risk badge, open-in-browser GitHub link, and **Install** (existing GitHub install flow with the Online Risk warning) or **Installed**. If the unauthenticated GitHub search API is rate-limited (HTTP 403/429) or offline, the browser shows the last cached GitHub list, or the built-in curated catalog list, and labels it **Cached fallback** / **Curated fallback**.
 - Both browsers load in the background with a loading indicator, keep a session cache per ranking (manual **Refresh**), and show a clear message if the source is unreachable.
 - **Push Updates while Starter Essentials are missing:** when the big primary button reads **Install Starter Essentials (N missing)** / **Install Smash Starter Essentials (N missing)**, a small **Push Updates to Switch** (Smash: **Push Smash Updates to Switch**) button appears beside it so updates can still be pushed. It is hidden when no essentials are missing.
 

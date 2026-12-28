@@ -69,6 +69,7 @@ namespace SwitchAutoUpdater
             if (st.HasPreset) ArcPresetReader.LastSelectedKey = choice.Key;
             ReconcileArcRowsV1426();
             SetArcStatusV1426(null);
+            QueueProfileSyncV190();   // v1.9.0
         }
 
         void ReconcileArcRowsV1426()
@@ -221,6 +222,7 @@ namespace SwitchAutoUpdater
                 AppendLog("ARCropolis profile/workspace switched — loading its preset in the background…");
                 StartArcPresetBackgroundReadV1426(sel, true);
             }
+            QueueProfileSyncV190();   // v1.9.0
         }
 
         // Cancel while presets are loading: revert toggles to the last known cached preset, or "—" if never loaded.

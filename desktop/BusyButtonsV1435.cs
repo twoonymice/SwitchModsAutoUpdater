@@ -205,6 +205,7 @@ namespace SwitchAutoUpdater
             {
                 if (!externalWriteV1435 && !busy && busyText != null && busyText.Text.StartsWith("⏳", StringComparison.Ordinal)) busyText.Text = "";
                 ApplyBusyButtonStatesV1435();
+                QueueProfileSyncV190();   // v1.9.0
             });
         }
     }

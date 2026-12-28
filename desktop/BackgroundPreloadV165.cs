@@ -327,6 +327,7 @@ namespace SwitchAutoUpdater
                     BuildFilterPills(); UpdateSummary(); UpdatePushButton();
                 }
                 bgCompletionsV165++;
+                QueueProfileSyncV190();   // v1.9.0
                 AppendLog("Background preload: " + PageNameV165(page) + " list ready (" + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + "); loading gallery panels.");
             }
             AppendLogsV189(log.Select(l => "[background " + PageNameV165(page) + "] " + l).ToList());

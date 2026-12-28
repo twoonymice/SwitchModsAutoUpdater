@@ -16,7 +16,7 @@ namespace SwitchAutoUpdater
         {
             if (b == null) return;
             b.Tag = "PopularModsV1426";
-            string label = (b.Content as string) ?? "Popular Mods";
+            string label = (b.Content as string) ?? "Browse Mods";
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var star = new Path
             {
@@ -88,7 +88,7 @@ namespace SwitchAutoUpdater
         {
             if (b == null) return;
             b.Tag = "PopularModsV1426";
-            string label = (b.Content as string) ?? "Popular Mods";
+            string label = (b.Content as string) ?? "Browse Mods";
             var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var star = new Path
             {

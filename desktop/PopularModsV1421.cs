@@ -55,9 +55,9 @@ namespace SwitchAutoUpdater
     public static class PopularModsV1421
     {
         public const int TopN = 20;
-        public const string ButtonLabel = "Popular Mods";
-        public const string SmashButtonTip = "Popular Mods: live Top 20 Super Smash Bros. Ultimate mods from GameBanana (Hot / Trending, Popular (Month), All-Time Popular, Most Liked, Most Downloaded, Recently Updated, Newest).";
-        public const string SwitchButtonTip = "Popular Mods: live Top 20 Nintendo Switch homebrew, overlays, sysmodules and CFW from GitHub (Most Starred, Hot / Trending, Recently Updated).";
+        public const string ButtonLabel = "Browse Mods";
+        public const string SmashButtonTip = "Browse Mods: live Top 20 Super Smash Bros. Ultimate mods from GameBanana (Hot / Trending, Popular (Month), All-Time Popular, Most Liked, Most Downloaded, Recently Updated, Newest).";
+        public const string SwitchButtonTip = "Browse Mods: live Top 20 Nintendo Switch homebrew, overlays, sysmodules and CFW from GitHub (Most Starred, Hot / Trending, Recently Updated).";
 
         // Smash ranking modes
         public const string GbHot = "Hot / Trending";
@@ -496,7 +496,7 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex)
             {
-                res.Error = "Could not load popular Smash mods from GameBanana: " + (StatusCode(ex) > 0 ? "HTTP " + StatusCode(ex) : ex.Message);
+                res.Error = "Could not load Smash mods from GameBanana: " + (StatusCode(ex) > 0 ? "HTTP " + StatusCode(ex) : ex.Message);
                 var c = GetCached(true, mode);
                 if (c != null) { var copy = Clone(c); copy.Source = "cached"; copy.Note = "Offline / GameBanana unreachable — showing the list cached earlier this session."; copy.Error = ""; return copy; }
             }
@@ -756,7 +756,7 @@ namespace SwitchAutoUpdater
             res.Items = SortSwitch(all, mode, DateTime.UtcNow);
             if (res.Source == "curated" && mode != GhStars) res.Items = all.Take(TopN).ToList();
             Rank(res.Items);
-            if (res.Items.Count == 0) res.Error = err.Length > 0 ? err : "No popular Switch mods found.";
+            if (res.Items.Count == 0) res.Error = err.Length > 0 ? err : "No Switch mods found.";
             PutCached(false, mode, res);
             return res;
         }

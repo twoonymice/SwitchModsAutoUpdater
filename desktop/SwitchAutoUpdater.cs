@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("1.8.10.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.10.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.9.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -251,7 +251,7 @@ namespace SwitchAutoUpdater
                 || args[0].StartsWith("--selftest-v17", StringComparison.Ordinal)))
             {
                 // v1.8.2: route current & workflow self-test flags to the lean SelfTestV184 suite.
-                return SelfTestV1810.Run(Path.GetFullPath(args[1]));
+                return SelfTestV190.Run(Path.GetFullPath(args[1]));
             }
 
             if (args.Length >= 3 && args[0] == "--bundle")
@@ -647,7 +647,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "1.8.10";
+        public const string AppVersion = "1.9.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1726,6 +1726,7 @@ namespace SwitchAutoUpdater
             busyText.LayoutUpdated += (s, e) => SyncHeaderStatusTipV1437();   // v1.4.37: tooltip always mirrors the full status text
             leftCol.Children.Add(pushRow);
             leftCol.Children.Add(busyText);   // v1.5.1: status line below the big button
+            leftCol.Children.Add(BuildProfilePanelV190());   // v1.9.0: Active Profile right under the main action buttons
             Grid.SetColumn(leftCol, 0);
             hs.Children.Add(leftCol);
 
@@ -1938,6 +1939,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(filterBar);
             BuildFilterPills();
             ApplyToolbarRowGapV1424();   // v1.4.24
+            InitProfileWorkspaceV190();   // v1.9.0
 
             // Live log (bottom): collapsed by default in v1.2.1; slim toggle bar shows the latest log line.
             var logPanel = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -3261,6 +3263,7 @@ namespace SwitchAutoUpdater
                     if (publish && File.Exists(Program.ScriptPath))
                         RunScript("Publish status to Switch overlay", "-Mode Check -PublishStatus", false);
                     OnForegroundScanFinishedV165(targetPage, true);   // v1.6.5: then quietly preload the other page
+                    QueueProfileSyncV190();   // v1.9.0
                 }));
             });
         }
@@ -3659,6 +3662,7 @@ namespace SwitchAutoUpdater
             summaryText.Text = allRows.Count + " components · " + (upd == 0 ? "no updates" : upd + " update" + (upd == 1 ? "" : "s") + " available") + (err > 0 ? " · " + err + " error(s)" : "") + (checking > 0 ? " · " + checking + " checking…" : "");
             summaryText.Foreground = upd > 0 ? Amber : (err > 0 ? Red : Green);
             RefreshRowFilterIfActive();   // v1.3.12
+            QueueProfileSyncV190();   // v1.9.0
         }
 
         // v1.3.12: rows updated in place (progressive resolve, single-row GameBanana link) may change filter membership.
@@ -3737,6 +3741,7 @@ namespace SwitchAutoUpdater
                 StopProgress(null);
                 SetBusy(false, null);
             }
+            UpdateProfileIndicatorV190();   // v1.9.0
             if (skipScanV165) { AfterPageSwitchV165(target, true); return; }   // v1.6.5
             AfterPageSwitchV165(target, false);   // v1.6.5
             if (!hasScanned && autoScanIfNeeded && !busy)
@@ -4213,6 +4218,7 @@ namespace SwitchAutoUpdater
                         ModConflictDetector.ApplyToRows(smashRows, res);
                         if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, res);
                         UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
+                        QueueProfileSyncV190();   // v1.9.0
                     }));
                 }
                 catch { }
@@ -4244,6 +4250,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 ModConflictDetector.ApplyToRows(smashRows, result);
+                QueueProfileSyncV190();   // v1.9.0
                 if (activePage == AppPage.Smash)
                 {
                     ModConflictDetector.ApplyToRows(allRows, result);
