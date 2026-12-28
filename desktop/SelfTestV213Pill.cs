@@ -86,6 +86,8 @@ namespace SwitchAutoUpdater
                         win.UpdateLayout();
                         bool indet = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillIndeterminateForTestV213
                             && win.ProgressPillSourceForTestV213 == "scan" && win.ProgressPillCancelVisibleForTestV213;
+                        Point sA = OriginV213(win.SearchBarForTestV213, win);
+                        Point lA = OriginV213(win.ListHostForTestV213, win);
                         // determinate progress
                         win.SetProgressTotalForTestV213(10);
                         win.SetProgressCountsForTestV213(5, 10, false);
@@ -146,7 +148,7 @@ namespace SwitchAutoUpdater
                         noShift = noShift && SamePosV213(s0, s2) && SamePosV213(l0, l2)
                             && Math.Abs(lh0 - win.ListHostForTestV213.ActualHeight) < 0.5;
 
-                        notes += " SHIFT " + tag + " s0=" + s0 + " s1=" + s1 + " s2=" + s2 + " l0=" + l0 + " l1=" + l1 + " l2=" + l2
+                        notes += " SHIFT " + tag + " scanOnly sA=" + sA + " lA=" + lA + " s0=" + s0 + " s1=" + s1 + " s2=" + s2 + " l0=" + l0 + " l1=" + l1 + " l2=" + l2
                             + " sh=" + sh0 + "/" + win.SearchBarForTestV213.ActualHeight + " lh=" + lh0 + "/" + lh1V213 + "/" + win.ListHostForTestV213.ActualHeight
                             + " gh=" + gh0 + "/" + gh1V213 + "/" + win.ModGridForTestV213.ActualHeight;
                         if (noShift && modeOk) shiftOk++;
