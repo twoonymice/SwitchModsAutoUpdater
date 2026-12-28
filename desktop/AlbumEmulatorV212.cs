@@ -223,7 +223,8 @@ namespace SwitchAutoUpdater
         {
             string r = AlbumBrowserV211.Norm(rel);
             foreach (var m in mounts)
-                if (r.Equals(m.Prefix, StringComparison.OrdinalIgnoreCase) || r.StartsWith(m.Prefix + "/", StringComparison.OrdinalIgnoreCase)) return m.Label;
+                if (r.Equals(m.Prefix, StringComparison.OrdinalIgnoreCase) || r.StartsWith(m.Prefix + "/", StringComparison.OrdinalIgnoreCase))
+                    return m.Prefix.StartsWith(SavesPrefix + "/", StringComparison.OrdinalIgnoreCase) ? AlbumBrowserV211.SourceEmulatorSave : AlbumBrowserV211.SourceEmulatorScreenshots;
             return "";
         }
 
