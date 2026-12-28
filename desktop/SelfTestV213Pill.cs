@@ -117,10 +117,10 @@ namespace SwitchAutoUpdater
                             && win.ProgressPillPercentForTestV213 == "25%" && win.ProgressPillCancelVisibleForTestV213;
                         win.SetDeepScanStripForTestV213(false, "", 0, 0);
                         notes += " STEPD " + OriginV213(win.SearchBarForTestV213, win) + "/" + OriginV213(win.ListHostForTestV213, win);
-                        notes += " PREBUSY " + OriginV213(win.SearchBarForTestV213, win);
+                        notes += " HDR0=" + win.HeaderBorderForTestV1437.ActualHeight + " TB0=" + win.ToolbarBarForTest.ActualHeight + " PREBUSY " + OriginV213(win.SearchBarForTestV213, win);
                         win.SetBusyForTestV213(true, "Installing Test Mod");
                         win.UpdateLayout();
-                        notes += " POSTBUSY " + OriginV213(win.SearchBarForTestV213, win) + " busyTextH=" + (win.BusyTextForTestV1752 != null ? win.BusyTextForTestV1752.ActualHeight.ToString() : "-") + " winH=" + win.ActualHeight;
+                        notes += " POSTBUSY " + OriginV213(win.SearchBarForTestV213, win) + " busyTextH=" + (win.BusyTextForTestV1752 != null ? win.BusyTextForTestV1752.ActualHeight.ToString() : "-") + " winH=" + win.ActualHeight + " HDR1=" + win.HeaderBorderForTestV1437.ActualHeight + " TB1=" + win.ToolbarBarForTest.ActualHeight;
                         bool busyPill = win.ProgressPillForTestV213.Visibility == Visibility.Visible && win.ProgressPillSourceForTestV213 == "busy"
                             && win.ProgressPillIndeterminateForTestV213 && win.ProgressPillTextForTestV213.StartsWith("Installing", StringComparison.Ordinal);
 
