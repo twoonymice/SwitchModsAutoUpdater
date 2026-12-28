@@ -243,7 +243,13 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                if (kind != "sd" && kind != "ftp") return;
+                bool usbV210 = UsbConnectionsV210.IsUsbKind(kind) && !EmulatorModeV200.On;   // v2.1.0
+                if (kind != "sd" && kind != "ftp" && !usbV210) return;
+                if (usbV210 && connCoreV1438 != null && !UsbConnectionsV210.IsUsbState(connCoreV1438.State))
+                {
+                    connCoreV1438.NoteUsbV210(kind);
+                    ApplyUsbHeaderV210(connCoreV1438.State, -2);
+                }
                 if (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Offline)
                 {
                     if (kind == "sd") connCoreV1438.NoteSd(connSdRootV1438 ?? "");

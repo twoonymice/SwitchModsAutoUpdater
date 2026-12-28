@@ -292,6 +292,99 @@ namespace SwitchAutoUpdater
         }
     }
 
+    // v2.1.0: SwitchUpdater.ovl ships with the switchupdater-usb companion sysmodule in twoonymice/SwitchUpdaterOverlay.
+    public static class UsbBridgeBundleV210
+    {
+        public const string Repo = "twoonymice/SwitchUpdaterOverlay";
+        public const string RawBase = "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/";
+        public const string Dir = "atmosphere/contents/0100000000005755";
+        public const string Nsp = Dir + "/exefs.nsp";
+        public const string Toolbox = Dir + "/toolbox.json";
+        public const string BootFlag = Dir + "/flags/boot2.flag";
+        public const string BootOff = Dir + "/flags/boot2.flag.disabled";
+
+        // Returns the bytes at a repo-relative path, or null when that file is not published.
+        public static Func<string, byte[]> FetchHookForTest;
+
+        static byte[] Fetch(string gitRef, string rel)
+        {
+            if (FetchHookForTest != null) return FetchHookForTest(rel);
+            var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(RawBase + gitRef + "/" + rel);
+            System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+            req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+            req.Timeout = 30000; req.ReadWriteTimeout = 120000;
+            try
+            {
+                using (var r = req.GetResponse())
+                using (var s = r.GetResponseStream())
+                using (var ms = new MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
+            }
+            catch (System.Net.WebException we)
+            {
+                var hr = we.Response as System.Net.HttpWebResponse;
+                if (hr != null && hr.StatusCode == System.Net.HttpStatusCode.NotFound) { hr.Close(); return null; }
+                throw;
+            }
+        }
+
+        public static bool IsOverlayItem(BundleItem it)
+        {
+            if (it == null) return false;
+            string repo = it.Repo ?? "";
+            if (repo.Length > 0 && !repo.Equals(Repo, StringComparison.OrdinalIgnoreCase)) return false;
+            return (it.Asset ?? "").Equals("SwitchUpdater.ovl", StringComparison.OrdinalIgnoreCase)
+                || (it.TargetPath ?? "").EndsWith("SwitchUpdater.ovl", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string VersionFrom(string json)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(json ?? "", "\"usb_bridge\"\\s*:\\s*\"([^\"]+)\"");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        // Adds the sysmodule files to an SD-layout staging folder. Does nothing when they are not published.
+        public static List<string> Stage(string bundle, string tagOverride, Action<string> log)
+        {
+            var staged = new List<string>();
+            if (EmulatorModeV200.On) return staged;
+            if (Program.SelfTestRunV1422 && FetchHookForTest == null) return staged;
+            string gitRef = string.IsNullOrEmpty(tagOverride) ? "main" : Uri.EscapeDataString(tagOverride);
+            try
+            {
+                var ver = Fetch(gitRef, "version.json");
+                string version = ver == null ? "" : VersionFrom(Encoding.UTF8.GetString(ver));
+                var nsp = Fetch(gitRef, Nsp);
+                if (nsp == null) return staged;
+                if (nsp.Length < 4 || Encoding.ASCII.GetString(nsp, 0, 4) != "PFS0") throw new IOException("exefs.nsp is not a valid sysmodule");
+                var files = new List<KeyValuePair<string, byte[]>> { new KeyValuePair<string, byte[]>(Nsp, nsp) };
+                var tb = Fetch(gitRef, Toolbox);
+                if (tb != null) files.Add(new KeyValuePair<string, byte[]>(Toolbox, tb));
+                var flag = Fetch(gitRef, BootFlag);
+                if (flag != null) files.Add(new KeyValuePair<string, byte[]>(BootFlag, flag));
+                foreach (var f in files)
+                {
+                    string dst = Path.Combine(bundle, f.Key.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                    File.WriteAllBytes(dst, f.Value);
+                    staged.Add(f.Key);
+                }
+                if (log != null) log("Bundled the USB Bridge sysmodule" + (version.Length > 0 ? " " + version : "") + " (" + staged.Count + " file(s)). " + WinUsbBridgeV210.DriverHint);
+            }
+            catch (Exception ex)
+            {
+                if (log != null) log("USB Bridge sysmodule was not bundled: " + ex.Message);
+            }
+            return staged;
+        }
+
+        // Keep the user's choice when the sysmodule was switched off.
+        public static bool KeepDisabled(IPushTarget t, string rel)
+        {
+            if (t == null || !string.Equals((rel ?? "").Trim('/'), BootFlag, StringComparison.OrdinalIgnoreCase)) return false;
+            try { return t.Exists(BootOff); } catch { return false; }
+        }
+    }
+
     public static class AtomicFtpUploadV1513
     {
         // Uploads localFile to <rel>.tmp_autoupdater, verifies remote size, then atomically renames
@@ -394,7 +487,7 @@ namespace SwitchAutoUpdater
                 {
                     string kind;
                     var fs = SwitchScanner.OpenSource(AppSettings.Load(), modeOverride, log, out kind);
-                    if (fs is FtpFs)
+                    if (fs is FtpFs || fs is UsbBridgeFsV210)   // v2.1.0
                         req = TakeOverlayInstallRequestV1513(fs, log);
                 }
                 catch { }
@@ -472,7 +565,7 @@ namespace SwitchAutoUpdater
                     string kind;
                     var fs = SwitchScanner.OpenSource(AppSettings.Load(), modeOverride, runLog, out kind);
                     var target = PushEngine.Wrap(fs, null);
-                    if (target == null || !(target is FtpPushTarget))
+                    if (target == null || !(target is FtpPushTarget || (fs is UsbBridgeFsV210 && target is RemoteUsbPushTargetV210)))   // v2.1.0
                     {
                         summaryMsg = "Live Wi-Fi FTP connection unavailable for overlay install.";
                         runLog.Add(summaryMsg);

@@ -81,6 +81,14 @@ namespace SwitchAutoUpdater
             string from = "";
             try
             {
+                var usbV210 = fs as UsbBridgeFsV210;   // v2.1.0: live nicknames over the USB Bridge
+                if (usbV210 != null)
+                {
+                    byte[] live = usbV210.Client.LastUsers;
+                    if (live == null) { try { usbV210.Client.SyncUsers(); live = usbV210.Client.LastUsers; } catch { } }
+                    if (live != null) parsed = ParseV202(Encoding.UTF8.GetString(live));
+                    if (parsed.Count > 0) { lock (gate) { names = parsed; LoadedFromV202 = fs.Describe(); } return; }
+                }
                 if (fs != null && fs.Exists(RelPath))
                 {
                     byte[] b = fs.ReadBytes(RelPath, 256 * 1024);
@@ -89,6 +97,11 @@ namespace SwitchAutoUpdater
             }
             catch { parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
             lock (gate) { names = parsed; LoadedFromV202 = from; }
+        }
+
+        public static void SetLiveV210(Dictionary<string, string> n, string from)
+        {
+            lock (gate) { names = n ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); LoadedFromV202 = from ?? ""; }
         }
 
         public static void SetForTestV202(Dictionary<string, string> n)

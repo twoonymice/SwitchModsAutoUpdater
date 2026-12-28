@@ -199,6 +199,8 @@ namespace SwitchAutoUpdater
         {
             var sd = fs as LocalSdFs;
             if (sd != null) return new SdPushTarget(sd.RootPath);
+            var usbV210 = fs as RemoteUsbFsV210;   // v2.1.0: USB Bridge / MTP
+            if (usbV210 != null) return new RemoteUsbPushTargetV210(usbV210);
             var ftp = fs as FtpFs;
             if (ftp != null)
             {
@@ -211,6 +213,14 @@ namespace SwitchAutoUpdater
         // Smash heartbeat guard: reads smash_heartbeat.txt twice, 3 s apart. 1 = running, 0 = not, -1 = unknown.
         public static int HeartbeatState(IPushTarget t)
         {
+            var usbV210 = t as RemoteUsbPushTargetV210;   // v2.1.0: the USB Bridge reports Smash live
+            var bridgeV210 = usbV210 != null ? usbV210.Fs as UsbBridgeFsV210 : null;
+            if (bridgeV210 != null)
+            {
+                try { return bridgeV210.Client.Ping().SmashRunning ? 1 : 0; }
+                catch (UsbBridgeExceptionV210 e) { if (e.Status == SwbuV210.ErrSmashRunning) return 1; return -1; }
+                catch { return -1; }
+            }
             string a = t.ReadText(HeartbeatPath);
             if (a == null) return 0;
             Thread.Sleep(3000);
@@ -302,6 +312,7 @@ namespace SwitchAutoUpdater
                     {
                         if (!SafeRel(f)) return false;
                         if (OfflineBundle.IsProtected(f)) { skippedProtected.Add(f); return false; }
+                        if (UsbBridgeBundleV210.KeepDisabled(target, f)) return false;   // v2.1.0
                         return true;
                     }).ToList();
                     if (o.Ok && files.Count > 0)

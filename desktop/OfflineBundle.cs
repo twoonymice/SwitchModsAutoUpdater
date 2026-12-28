@@ -299,6 +299,11 @@ namespace SwitchAutoUpdater
         public static BundleOutcome BuildOne(BundleItem it, string bundle, string work, List<string> skipped, Action<string> progress)
         {
             var o = BuildOneCore(it, bundle, work, skipped, progress);
+            if (o.Ok && UsbBridgeBundleV210.IsOverlayItem(it))   // v2.1.0: bundled USB Bridge sysmodule
+            {
+                var extra = UsbBridgeBundleV210.Stage(bundle, it.TagOverride, progress);
+                if (extra.Count > 0) { o.Files.AddRange(extra); o.Detail += " + USB Bridge sysmodule"; }
+            }
             // v1.3.5: a parent mod also stages its bundled companion/data files (e.g. MoonyDetect -> geoip.bin at ultimate/moonydetect/).
             if (o.Ok && !(it.Asset.Length > 0 && it.TargetPath.Length > 0))
             {
@@ -561,6 +566,7 @@ namespace SwitchAutoUpdater
                 {
                     if (cancelled != null && cancelled()) break;
                     if (OfflineBundle.IsProtected(rel) || StarterEssentials.IsPersonalConfig(rel)) { res.ProtectedSkipped.Add(rel); continue; }
+                    if (UsbBridgeBundleV210.KeepDisabled(target, rel)) continue;   // v2.1.0
                     string local = Path.Combine(stage, rel.Replace('/', Path.DirectorySeparatorChar));
                     try
                     {

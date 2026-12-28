@@ -52,6 +52,8 @@ namespace SwitchAutoUpdater
                     " are NOT the current connection — this kit installs to " + NormalizeRoot(connRoot) +
                     ", not to " + JoinRoots(others) + ".";
             }
+            if (UsbConnectionsV210.IsUsbKind(kind))   // v2.1.0
+                return "⚠ The app is connected over " + (string.IsNullOrEmpty(connDescribe) ? "USB" : connDescribe) + ". This kit installs to the SD card inside that Switch, not to " + JoinRoots(detected) + ".";
             if (kind == "ftp")
             {
                 string where = string.IsNullOrEmpty(connDescribe) ? "Wi-Fi FTP" : connDescribe;

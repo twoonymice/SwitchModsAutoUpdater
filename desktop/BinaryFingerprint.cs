@@ -378,7 +378,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 r = InspectBytes(data, rel, asset);
-                r.Source = fs is FtpFs ? "Wi-Fi FTP" : "SD card";
+                r.Source = fs is FtpFs ? "Wi-Fi FTP" : fs is RemoteUsbFsV210 ? fs.Describe() : "SD card";
                 return r;
             }
             catch (Exception ex) { r.Error = "could not inspect " + rel + " (" + ex.GetType().Name + ")"; return r; }

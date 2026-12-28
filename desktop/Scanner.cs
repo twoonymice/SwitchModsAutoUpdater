@@ -1318,7 +1318,8 @@ namespace SwitchAutoUpdater
             if (cachedSource != null && cachedKey == cacheKey && (DateTime.UtcNow - cachedAt).TotalMinutes < 30)
             {
                 var sd = cachedSource as LocalSdFs;
-                if (sd == null || LocalSdFs.LooksLikeSwitchSd(sd.RootPath))
+                var usbCachedV210 = cachedSource as RemoteUsbFsV210;   // v2.1.0
+                if (usbCachedV210 != null ? usbCachedV210.Alive() : (sd == null || LocalSdFs.LooksLikeSwitchSd(sd.RootPath)))
                 {
                     kind = cachedKind;
                     log.Add("Reusing the already-connected target: " + cachedSource.Describe() + ".");
@@ -1334,13 +1335,16 @@ namespace SwitchAutoUpdater
             }
             if (mode == "auto")
             {
-                // Auto: prefer the live Switch over Wi-Fi FTP; use a plugged-in SD card only if the Switch is not reachable.
-                var ftpAuto = SwitchConnector.FindFtp(s, log);
-                if (ftpAuto != null) { kind = "ftp"; return CacheSource(ftpAuto, kind, cacheKey); }
+                // v2.1.0: Auto priority: Direct SD Card > USB Bridge (Home Menu) > MTP (Sphaira / DBI) > Wi-Fi FTP.
                 var sdAuto = new List<string>();
                 if (s.SdDrive.Length > 0 && LocalSdFs.LooksLikeSwitchSd(s.SdDrive)) sdAuto.Add(s.SdDrive);
                 else sdAuto.AddRange(LocalSdFs.FindSwitchSdDrives());
-                if (sdAuto.Count > 0) { kind = "sd"; log.Add("Switch not reachable over Wi-Fi; using SD card drive " + sdAuto[0] + "."); return CacheSource(new LocalSdFs(sdAuto[0]), kind, cacheKey); }
+                if (sdAuto.Count > 0) { kind = "sd"; log.Add("Using SD card drive " + sdAuto[0] + "."); return CacheSource(new LocalSdFs(sdAuto[0]), kind, cacheKey); }
+                string usbKindV210;
+                var usbAutoV210 = UsbConnectionsV210.FindBest(out usbKindV210);
+                if (usbAutoV210 != null) { kind = usbKindV210; log.Add("Switch found over " + usbAutoV210.Describe() + "."); return CacheSource(usbAutoV210, kind, cacheKey); }
+                var ftpAuto = SwitchConnector.FindFtp(s, log);
+                if (ftpAuto != null) { kind = "ftp"; return CacheSource(ftpAuto, kind, cacheKey); }
                 return null;
             }
             if (mode == "sd")

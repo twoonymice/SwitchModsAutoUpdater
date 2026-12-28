@@ -232,8 +232,8 @@ namespace SwitchAutoUpdater
             if (sd.Length > 0) { how = "SD card " + sd; return sd; }
             try
             {
-                var fs = OpenSwitchFunc()() as FtpFs;
-                if (fs == null) { how = "No Switch SD card or Wi-Fi FTP connection."; return ""; }
+                ISwitchFs fs = OpenSwitchFunc()();
+                if (!(fs is FtpFs) && !(fs is RemoteUsbFsV210)) { how = "No Switch SD card or Wi-Fi FTP connection."; return ""; }   // v2.1.0
                 string tmp = Path.Combine(Path.GetTempPath(), "sua_crash_mirror_" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(Path.Combine(tmp, "atmosphere"));
                 foreach (var sub in new[] { "crash_reports", "fatal_reports" })
@@ -255,7 +255,7 @@ namespace SwitchAutoUpdater
                     foreach (var e in fs.List(contents))
                         if (e != null && e.IsDir) Directory.CreateDirectory(Path.Combine(tmp, "atmosphere", "contents", e.Name));
                 }
-                how = "Wi-Fi FTP " + fs.Ip + ":" + fs.Port + " (read-only copy)";
+                how = fs.Describe() + " (read-only copy)";
                 return tmp;
             }
             catch (Exception ex) { how = "Could not read crash reports: " + ex.Message; return ""; }

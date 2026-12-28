@@ -20,7 +20,7 @@ namespace SwitchAutoUpdater
         internal bool IsDisconnectedForPayloadDropV166()
         {
             if (connCoreV1438 == null) return true;
-            return connCoreV1438.State != ConnKindV1438.Sd && connCoreV1438.State != ConnKindV1438.Ftp;
+            return connCoreV1438.State != ConnKindV1438.Sd && connCoreV1438.State != ConnKindV1438.Ftp && !UsbConnectionsV210.IsUsbState(connCoreV1438.State);
         }
 
         internal bool IsRcmReadyForPayloadDropV166()

@@ -402,7 +402,7 @@ namespace SwitchAutoUpdater
             // -------- Tab 4: Connection / RCM / SD Card issues --------
             var sp4 = new StackPanel { Margin = new Thickness(12) };
             sp4.Children.Add(new TextBlock { Text = "Connection / RCM / SD Card issues", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 6) });
-            string connSummary = "Current connection: " + (hasSd ? "SD Card (" + root + ")" : (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Ftp ? "Wi-Fi FTP" : "Disconnected"));
+            string connSummary = "Current connection: " + (hasSd ? "SD Card (" + root + ")" : (connCoreV1438 != null && connCoreV1438.State == ConnKindV1438.Ftp ? "Wi-Fi FTP" : connCoreV1438 != null && UsbConnectionsV210.IsUsbState(connCoreV1438.State) ? UsbConnectionsV210.Label(connCoreV1438.State) : "Disconnected"));
             string rcmSummary = "RCM / APX driver: " + (IsRcmReadyForPayloadDropV166() ? "RCM detected (libusbK ready)" : "Not in RCM or libusbK not detected");
             var diagTb = new TextBlock { Text = connSummary + "\n" + rcmSummary, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
             sp4.Children.Add(diagTb);

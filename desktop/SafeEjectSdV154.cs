@@ -515,7 +515,7 @@ namespace SwitchAutoUpdater
                     if (prev != ConnKindV1438.Sd) lastSdEjectedSafelyV154 = false;   // a (re)inserted card starts fresh
                     if (!string.IsNullOrEmpty(r)) lastSdRootSeenV154 = r;
                 }
-                else if (prev == ConnKindV1438.Sd && (now == ConnKindV1438.Offline || now == ConnKindV1438.Ftp))
+                else if (prev == ConnKindV1438.Sd && (now == ConnKindV1438.Offline || now == ConnKindV1438.Ftp || UsbConnectionsV210.IsUsbState(now)))
                 {
                     if (lastSdEjectedSafelyV154)
                     {
@@ -596,6 +596,7 @@ namespace SwitchAutoUpdater
                         var pr = ProbeConnectionV1438(ConnKindV1438.Ftp, "", connCoreV1438.FtpEndpoint, lastKnownIp);
                         ftp = pr != null && pr.FtpTargetKnown && pr.FtpReachable;
                         if (ftp) connCoreV1438.NoteFtp(pr.FtpEndpoint);
+                        else if (pr != null && (pr.UsbBridgePresent || pr.MtpPresent)) { ftp = true; connCoreV1438.NoteUsbV210(pr.UsbBridgePresent ? UsbConnectionsV210.Usb : UsbConnectionsV210.Mtp); }   // v2.1.0
                     }
                     catch { ftp = false; }
                     if (!ftp) connCoreV1438.NoteOffline();

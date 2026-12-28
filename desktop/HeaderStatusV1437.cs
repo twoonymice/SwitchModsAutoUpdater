@@ -72,6 +72,53 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
+        // v2.1.0: header status for the USB Bridge and MTP transports (Hardware Mode only).
+        // smash: 1 running, 0 not running, -1 unknown, -2 use the last known USB Bridge state.
+        internal void ApplyUsbHeaderV210(ConnKindV1438 st, int smash)
+        {
+            if (EmulatorModeV200.On || linkText == null || !UsbConnectionsV210.IsUsbState(st)) return;
+            linkText.Text = "● " + UsbConnectionsV210.Label(st);
+            linkText.ToolTip = st == ConnKindV1438.UsbBridge ? linkText.Text + "\n" + WinUsbBridgeV210.DriverHint : linkText.Text;
+            linkText.Foreground = Green;
+            linkOnline = false;
+            if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
+            if (st == ConnKindV1438.UsbBridge)
+            {
+                if (smash == -2)
+                {
+                    var u = UsbConnectionsV210.CurrentUsb;
+                    var info = u != null ? u.Client.LastInfo : null;
+                    smash = info == null ? -1 : (info.SmashRunning ? 1 : 0);
+                }
+                ApplyUsbHeartbeatV210(smash);
+                try
+                {
+                    var choices = ArcPresetReader.LastChoices;
+                    if (choices != null && choices.Count > 0 && UserNamesV202.CountV202 > 0)
+                    {
+                        UserNamesV202.ApplyV202(choices);
+                        foreach (var c in choices) if (c != null && c.FromCacheV1422) c.CachedLabelV1422 = c.Label;
+                        RefreshArcProfileChoicesV1420();
+                    }
+                }
+                catch { }
+            }
+            else if (hbText != null)
+            {
+                hbText.Text = "Smash heartbeat: safe"; hbText.ToolTip = "MTP is open in Sphaira or DBI"; hbText.Foreground = Green;
+                UpdateSmashBallFlamesV180();
+            }
+        }
+
+        internal void ApplyUsbHeartbeatV210(int smash)
+        {
+            if (EmulatorModeV200.On || hbText == null) return;
+            if (smash == 1) { hbText.Text = "Smash heartbeat: Smash running (USB Bridge)"; hbText.ToolTip = "Smash is running — plugin push paused"; hbText.Foreground = Red; }
+            else if (smash == 0) { hbText.Text = "Smash heartbeat: safe"; hbText.ToolTip = "Home Menu — safe to push (USB Bridge)"; hbText.Foreground = Green; }
+            else { hbText.Text = "Smash heartbeat: unknown"; hbText.ToolTip = "Smash heartbeat unavailable"; hbText.Foreground = Amber; }
+            UpdateSmashBallFlamesV180();
+        }
+
         internal void SyncHeaderStatusTipV1437()
         {
             if (busyText == null) return;

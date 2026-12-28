@@ -111,8 +111,13 @@ namespace SwitchAutoUpdater
             cv.Ams = infoAms;
             cv.ConsoleInfoTime = infoTime;
 
+            var usbV210 = fs as UsbBridgeFsV210;   // v2.1.0: live versions from the USB Bridge
+            var liveV210 = usbV210 != null ? usbV210.Client.LastInfo : null;
+            string liveHosV210 = liveV210 != null ? Clean(liveV210.Fw) : "";
+            if (liveV210 != null && Clean(liveV210.Ams).Length > 0) cv.Ams = Clean(liveV210.Ams);
             string ovHos = Clean(st.SwitchFwOverride);
             if (ovHos.Length > 0) { cv.Hos = ovHos; cv.HosSource = "Settings override"; }
+            else if (liveHosV210.Length > 0) { cv.Hos = liveHosV210; cv.HosSource = "USB Bridge"; }
             else if (infoHos.Length > 0) { cv.Hos = infoHos; cv.HosSource = "console_info.txt from SwitchUpdater.ovl" + (infoTime.Length > 0 ? " (" + infoTime + ")" : ""); }
             else
             {

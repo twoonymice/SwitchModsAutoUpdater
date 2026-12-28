@@ -230,6 +230,7 @@ namespace SwitchAutoUpdater
                     var ftp = fs as FtpFs;
                     var sd = fs as LocalSdFs;
                     if (ftp != null) conn = new StarterTarget { Kind = "ftp", Target = PushEngine.Wrap(ftp, null), Describe = "Wi-Fi FTP — " + ftp.Ip, Root = "" };
+                    else if (fs is RemoteUsbFsV210) conn = new StarterTarget { Kind = ((RemoteUsbFsV210)fs).Kind, Target = PushEngine.Wrap(fs, null), Describe = fs.Describe(), Root = "" };   // v2.1.0
                     else if (sd != null) conn = new StarterTarget { Kind = "sd", Root = sd.RootPath, Target = new SdPushTarget(sd.RootPath), Describe = "USB / SD — " + TrimRoot(sd.RootPath) };
                     // v1.7.69: always look for mounted SD cards so the dialog can warn when a
                     // detected card is not the app's current connection SD card.

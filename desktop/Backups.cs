@@ -436,7 +436,7 @@ namespace SwitchAutoUpdater
                     }
                     catch { r.Items.Add(new PreflightItem { Name = "SD Free Space", Level = "warn", Detail = "Could not read free space." }); }
                 }
-                else r.Items.Add(new PreflightItem { Name = "SD Free Space", Level = "ok", Detail = "Not available over Wi-Fi FTP (check free space on the Switch if an upload fails)." });
+                else r.Items.Add(new PreflightItem { Name = "SD Free Space", Level = "ok", Detail = "Not available over " + (target is RemoteUsbPushTargetV210 ? target.Describe() : "Wi-Fi FTP") + " (check free space on the Switch if an upload fails)." });
 
                 if (checkHeartbeat && ok)
                 {

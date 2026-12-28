@@ -4,10 +4,19 @@ Universal auto-updater for modded Nintendo Switch setups: checks your installed 
 
 It comes in two parts:
 
-- **`SwitchModsAutoUpdater.exe`** - a Windows desktop app that scans your Switch over **Wi-Fi FTP** or from a **plugged-in SD card** and tells you what is up to date and what has an update.
+- **`SwitchModsAutoUpdater.exe`** - a Windows desktop app that scans your Switch from a **plugged-in SD card**, over **USB** (USB Bridge or MTP) or over **Wi-Fi FTP** and tells you what is up to date and what has an update.
 - **`SwitchUpdater.ovl`** - an optional Home Menu overlay (Ultrahand / Tesla) that shows the latest update status right on the Switch.
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
+
+## What's new in v2.1.0
+
+- **USB Bridge from the Home Menu:** the app can now connect to your Switch over USB while it sits on the Home Menu, using the **SwitchUpdater USB Bridge** sysmodule that comes with SwitchUpdater.ovl 1.6.0. Scanning, installing, updating, toggling and reverting mods all work over this connection. The header shows **Switch connected (USB Bridge)**.
+- **One-time WinUSB setup for the USB Bridge:** the Switch cannot tell Windows which driver to use for the USB Bridge, so bind WinUSB to USB device **057E:3010** once, for example with Zadig. The USB Bridge status tooltip repeats this, and the log mentions it when the USB Bridge is plugged in without that driver.
+- **Live Smash status and nicknames over USB:** when you plug in the USB Bridge, the app reads your Switch user nicknames right away and shows them in the ARCropolis dropdown. If Smash is running, the header shows **Smash heartbeat: Smash running (USB Bridge)**, the Smash Ball flames light up, and writes are blocked until Smash is closed.
+- **MTP over USB:** when MTP is open in Sphaira or DBI, the app can scan and push mods to the Switch SD card over USB with no extra sysmodule and no extra driver. The header shows **Switch connected (MTP)**. Only Nintendo Switch MTP devices are used; phones and other MTP devices are ignored.
+- **Connection priority:** in Hardware Mode the app now uses **1. SD card**, then **2. USB Bridge**, then **3. MTP**, then **4. Wi-Fi FTP**. USB connections are never used in Emulator Mode.
+- **USB Bridge installed with the overlay:** installing or updating SwitchUpdater.ovl also installs the bundled USB Bridge sysmodule when SwitchUpdaterOverlay includes it. If you switched the sysmodule off, an update leaves it off.
 
 ## What's new in v2.0.2
 

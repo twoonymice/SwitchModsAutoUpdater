@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.0.2.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.0.2";
+        public const string AppVersion = "2.1.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1746,7 +1746,7 @@ namespace SwitchAutoUpdater
             // v1.5.6: wrap instead of ellipsis so the full connection message is always shown (tooltip keeps the full text too).
             linkText.TextWrapping = TextWrapping.NoWrap;
             linkText.TextTrimming = TextTrimming.None;
-            linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
+            linkText.LayoutUpdated += (s, e) => { try { CapLinkTextWidthV1438(); string t = linkText.Text ?? ""; if (t.Contains("(USB Bridge)")) t += "\n" + WinUsbBridgeV210.DriverHint; else if (UsbConnectionsV210.NeedsDriver && !EmulatorModeV200.On) t += "\n" + WinUsbBridgeV210.DriverHint; if (!Equals(linkText.ToolTip, t)) linkText.ToolTip = t; } catch { } };
             // v1.7.73: one stretched WrapPanel for all header details. The fixed
             // horizontal rows overflowed the star column and clipped on the right;
             // wrapping uses as many lines as necessary above the header lower bound.
@@ -4802,6 +4802,7 @@ namespace SwitchAutoUpdater
         void ApplyLinkFromOutput(string output)
         {
             if (output == null) return;
+            if (UsbConnectionsV210.IsUsbState(connCoreV1438.State)) return;   // v2.1.0: keep the USB transport status
             var m = Regex.Match(output, @"Wi-Fi link:\s+OK \(([^)]+)\)");
             if (m.Success) { SetLink(true, m.Groups[1].Value); return; }
             m = Regex.Match(output, @"Switch:\s+ONLINE at (\S+)");
@@ -4850,6 +4851,23 @@ namespace SwitchAutoUpdater
         {
             if (EmulatorModeV200.On) { UpdateEmulatorRunningV200(); return; }   // v2.0.0
             if (hbBusy) return;
+            var usbStateV210 = connCoreV1438.State;   // v2.1.0
+            if (usbStateV210 == ConnKindV1438.Mtp) return;
+            if (usbStateV210 == ConnKindV1438.UsbBridge)
+            {
+                hbBusy = true;
+                Task.Factory.StartNew(() =>
+                {
+                    int st = -1;
+                    try { var u = UsbConnectionsV210.CurrentUsb; if (u != null) st = u.Client.Ping().SmashRunning ? 1 : 0; } catch { }
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (connCoreV1438.State == ConnKindV1438.UsbBridge) ApplyUsbHeartbeatV210(st);
+                        hbBusy = false;
+                    }));
+                });
+                return;
+            }
             hbBusy = true;
             string ip = lastKnownIp ?? Heartbeat.CachedIp();
             bool online = linkOnline;
@@ -4858,7 +4876,7 @@ namespace SwitchAutoUpdater
                 int r = online ? Heartbeat.Check(ip) : -1;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    ApplyHeartbeatResultV158(linkOnline, r);
+                    if (!UsbConnectionsV210.IsUsbState(connCoreV1438.State)) ApplyHeartbeatResultV158(linkOnline, r);   // v2.1.0
                     hbBusy = false;
                 }));
             });

@@ -208,9 +208,27 @@ namespace SwitchAutoUpdater
             public void Delete(string rel) { try { using (var r = Req(rel, WebRequestMethods.Ftp.DeleteFile).GetResponse()) { } } catch { } }
         }
 
+        // v2.1.0: USB Bridge / MTP
+        class UsbTargetV210 : IStageTarget
+        {
+            public readonly IPushTarget T;
+            public UsbTargetV210(RemoteUsbFsV210 fs) { T = new RemoteUsbPushTargetV210(fs); }
+            public string Describe() { return T.Describe(); }
+            public bool DirExists(string rel) { return T.IsDir(rel); }
+            public bool FileExists(string rel) { return T.Exists(rel) && !T.IsDir(rel); }
+            public List<string> ListFiles(string rel) { return T.List(rel).Where(e => !e.IsDir).Select(e => e.Name).ToList(); }
+            public void MakeDir(string rel) { T.MakeDir(rel); }
+            public void Put(string rel, string localFile) { T.Put(rel, localFile); }
+            public long Size(string rel) { return T.Size(rel); }
+            public string ReadText(string rel) { return T.ReadText(rel); }
+            public void Delete(string rel) { try { T.DeleteFile(rel); } catch { } }
+        }
+
         // Smash heartbeat guard: reads smash_heartbeat.txt twice, 3 s apart. 1 = running, 0 = not, -1 = unknown.
         static int HeartbeatState(IStageTarget t)
         {
+            var usbV210 = t as UsbTargetV210;
+            if (usbV210 != null) return PushEngine.HeartbeatState(usbV210.T);
             const string p = "ultimate/autoupdater/smash_heartbeat.txt";
             string a = t.ReadText(p);
             if (a == null) return 0;
@@ -232,6 +250,7 @@ namespace SwitchAutoUpdater
             var ftp = target as FtpFs;
             if (sd != null) t = new SdTarget(sd.RootPath);
             else if (ftp != null) t = new FtpTarget(ftp);
+            else if (target is RemoteUsbFsV210) t = new UsbTargetV210((RemoteUsbFsV210)target);   // v2.1.0
             else { res.Message = "No Switch target."; return res; }
             res.Log.Add("Firmware staging target: " + t.Describe());
             if (!src.Ok) { res.Message = src.Error.Length > 0 ? src.Error : "No firmware .nca files."; return res; }

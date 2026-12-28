@@ -22,7 +22,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public enum ConnKindV1438 { Unknown, Sd, Ftp, Offline }
+    public enum ConnKindV1438 { Unknown, Sd, Ftp, Offline, UsbBridge, Mtp }   // v2.1.0: USB Bridge + MTP
 
     public sealed class ConnProbeResultV1438
     {
@@ -32,6 +32,9 @@ namespace SwitchAutoUpdater
         public bool FtpReachable;
         public string FtpEndpoint = "";
         public bool FtpProbed;
+        public bool UsbBridgePresent;   // v2.1.0
+        public bool MtpPresent;         // v2.1.0
+        public int UsbSmashState = -1;  // v2.1.0: 1 running, 0 not, -1 unknown
     }
 
     // Pure, deterministic state machine (no UI, no I/O) so the self-test can drive it with an injected probe.
@@ -47,6 +50,7 @@ namespace SwitchAutoUpdater
 
         public void NoteSd(string root) { State = ConnKindV1438.Sd; SdRoot = root ?? ""; ConsecutiveFtpFailures = 0; }
         public void NoteFtp(string endpoint) { State = ConnKindV1438.Ftp; if (!string.IsNullOrEmpty(endpoint)) FtpEndpoint = endpoint; ConsecutiveFtpFailures = 0; }
+        public void NoteUsbV210(string kind) { State = UsbConnectionsV210.StateFor(kind); ConsecutiveFtpFailures = 0; }   // v2.1.0
         public void NoteOffline() { State = ConnKindV1438.Offline; ConsecutiveFtpFailures = 0; }
 
         // Runs one probe (unless busy) and applies its result. Returns true when the connection state changed.
@@ -65,6 +69,16 @@ namespace SwitchAutoUpdater
         {
             var before = State;
             if (!string.IsNullOrEmpty(r.FtpEndpoint)) FtpEndpoint = r.FtpEndpoint;
+            // v2.1.0: SD Card > USB Bridge > MTP > Wi-Fi FTP.
+            if (r.UsbBridgePresent || r.MtpPresent || UsbConnectionsV210.IsUsbState(State))
+            {
+                bool ftpUp = r.FtpTargetKnown && r.FtpReachable;
+                string pick = UsbConnectionsV210.Choose(r.SdPresent, r.UsbBridgePresent, r.MtpPresent, ftpUp);
+                State = UsbConnectionsV210.StateFor(pick);
+                if (State == ConnKindV1438.Sd && !string.IsNullOrEmpty(r.SdRoot)) SdRoot = r.SdRoot;
+                ConsecutiveFtpFailures = 0;
+                return State != before;
+            }
             switch (State)
             {
                 case ConnKindV1438.Sd:
@@ -104,6 +118,7 @@ namespace SwitchAutoUpdater
         DispatcherTimer connTimerV1438;
         int connProbeFlightV1438;                 // single-flight guard (Interlocked)
         bool connMonitorStoppedV1438;
+        bool usbDriverHintShownV210;
         DateTime connLastCheckUtcV1438 = DateTime.MinValue;
         string connSdRootV1438 = "";              // SD root the last SD scan used
         string connSdDescV1438 = "";
@@ -166,6 +181,12 @@ namespace SwitchAutoUpdater
                 {
                     connCoreV1438.NoteFtp(ftpEndpoint);
                 }
+                else if (UsbConnectionsV210.IsUsbKind(kind) && !EmulatorModeV200.On)   // v2.1.0
+                {
+                    connCoreV1438.NoteUsbV210(kind);
+                    ApplyUsbHeaderV210(connCoreV1438.State, -2);
+                    ExitDisconnectedListStateV152(false);
+                }
                 connLastCheckUtcV1438 = DateTime.UtcNow;
                 NoteConnUiStateForEjectV154();   // v1.5.4
                 RefreshSdFreeIndicatorV161();    // v1.6.1: SD scan connected/changed the SD root
@@ -211,7 +232,10 @@ namespace SwitchAutoUpdater
                             // An operation started meanwhile (or the scan changed the state): drop this stale result.
                             if (ConnMonitorBusyV1438() || connCoreV1438.State != startState) return;
                             AdjustProbeForSelectedTargetV151(res);   // v1.5.1: follow the user's chosen source
-                            if (connCoreV1438.Apply(res)) ApplyConnMonitorUiV1438(res);
+                            if (connCoreV1438.Apply(res)) { SwitchScanner.ForgetCachedSource(); ApplyConnMonitorUiV1438(res); }   // v2.1.0: follow the new transport
+                            else if (connCoreV1438.State == ConnKindV1438.UsbBridge) ApplyUsbHeartbeatV210(res.UsbSmashState);
+                            if (UsbConnectionsV210.NeedsDriver && !usbDriverHintShownV210) { usbDriverHintShownV210 = true; AppendLog("A Switch USB Bridge was found, but Windows has no WinUSB driver for it. " + WinUsbBridgeV210.DriverHint); }
+                            else if (!UsbConnectionsV210.NeedsDriver) usbDriverHintShownV210 = false;
                             CheckMultiSourceTargetsV151(true);      // v1.5.1: ask when 2+ sources are available
                         }
                         finally { Interlocked.Exchange(ref connProbeFlightV1438, 0); }
@@ -254,6 +278,25 @@ namespace SwitchAutoUpdater
                 }
             }
 
+            // v2.1.0: USB Bridge, then MTP, ahead of Wi-Fi FTP (Hardware Mode, auto connection only).
+            var selV210 = SwitchTargetPickerV151.Selected;
+            if (mode == "auto" && !r.SdPresent && UsbConnectionsV210.Allowed && !(selV210 != null && selV210.Kind == "ftp"))
+            {
+                try
+                {
+                    var u = UsbConnectionsV210.FindUsb();
+                    if (u != null)
+                    {
+                        r.UsbBridgePresent = true;
+                        var info = u.Client.LastInfo;
+                        if (info != null) r.UsbSmashState = info.SmashRunning ? 1 : 0;
+                    }
+                    else if (UsbConnectionsV210.FindMtp() != null) r.MtpPresent = true;
+                }
+                catch { }
+                if (r.UsbBridgePresent || r.MtpPresent) return r;
+            }
+
             // Wi-Fi FTP: only when the SD card is not the (still present) source.
             bool sdIsSource = state == ConnKindV1438.Sd && r.SdPresent;
             if (!sdIsSource && mode != "sd")
@@ -289,7 +332,7 @@ namespace SwitchAutoUpdater
             }
             else if (sel.Kind == "ftp")
             {
-                if (res.FtpTargetKnown && res.FtpReachable) res.SdPresent = false;   // stay on Wi-Fi while the chosen Switch answers
+                if (res.FtpTargetKnown && res.FtpReachable) { res.SdPresent = false; res.UsbBridgePresent = false; res.MtpPresent = false; }   // stay on Wi-Fi while the chosen Switch answers
             }
         }
 
@@ -403,6 +446,11 @@ namespace SwitchAutoUpdater
                 if (connectBanner != null) connectBanner.Visibility = Visibility.Collapsed;
                 if (!string.IsNullOrEmpty(root)) { connSdRootV1438 = root; connSdDescV1438 = desc; }
                 ExitDisconnectedListStateV152(true);   // v1.5.2: hide disconnected list state & repopulate on reconnect
+            }
+            else if (UsbConnectionsV210.IsUsbState(st))   // v2.1.0
+            {
+                ApplyUsbHeaderV210(st, r != null ? r.UsbSmashState : -2);
+                ExitDisconnectedListStateV152(true);
             }
             else if (st == ConnKindV1438.Ftp)
             {

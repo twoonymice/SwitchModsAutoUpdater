@@ -204,7 +204,7 @@ namespace SwitchAutoUpdater
                 }
 
                 // 2) Heartbeat guard for Wi-Fi FTP targets.
-                if (isFtp)
+                if (isFtp || target is RemoteUsbPushTargetV210)   // v2.1.0
                 {
                     log("Checking the Smash heartbeat guard (two reads, 3 s apart)…");
                     if (PushEngine.HeartbeatState(target) == 1)
@@ -227,6 +227,7 @@ namespace SwitchAutoUpdater
                     foreach (var rel in FilesUnder(kv.Value))
                     {
                         if (rel.Contains("..") || IsPersonalConfig(rel)) { res.ProtectedSkipped.Add(rel); continue; }
+                        if (UsbBridgeBundleV210.KeepDisabled(target, rel)) continue;   // v2.1.0
                         // Never overwrite an existing hekate bootloader config or any existing personal file.
                         string local = Path.Combine(kv.Value, rel.Replace('/', Path.DirectorySeparatorChar));
                         try
