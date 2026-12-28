@@ -16,7 +16,7 @@ namespace SwitchAutoUpdater
             public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             public readonly HashSet<string> Dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public readonly List<byte> WriteFlags = new List<byte>();
-            public bool Smash, Paused, BadRead;
+            public bool Smash, BadRead;
             public ushort ForceStatus;
             public string Users = "{\"1234567890123456789/42\":\"MoonySB\"}";
             byte[] resp; int pos;
@@ -38,7 +38,6 @@ namespace SwitchAutoUpdater
                 Buffer.BlockCopy(data, 16, pl, 0, pl.Length);
                 ushort st = ForceStatus; byte[] o = new byte[0];
                 string arg = Encoding.UTF8.GetString(pl);
-                if (st == 0 && Paused) st = SwbuV210.ErrPaused;
                 if (st == 0) switch (h.Code)
                 {
                     case SwbuV210.Ping: o = Encoding.UTF8.GetBytes("{\"proto\":1,\"ovl\":\"1.6.0\",\"sysmod\":\"1.0.0\",\"fw\":\"23.6.0\",\"ams\":\"1.10.0\",\"smash_running\":" + (Smash ? "true" : "false") + ",\"paused\":false}"); break;
