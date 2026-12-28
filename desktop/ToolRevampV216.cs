@@ -431,19 +431,10 @@ namespace SwitchAutoUpdater
             var sx = li.Tag as SfxEntryV217;
             if (sx != null)
             {
-                info = "Sound effect: " + sx.FighterDisplay + "
-Category: " + sx.Category + (sx.Fighter.Length > 0 ? "
-Fighter: " + SfxScannerV217.FighterName(sx.Fighter) + " (" + sx.Fighter + ")" + (sx.Slot.Length > 0 ? " " + sx.Slot : "") : "")
-                    + "
-Mod: " + sx.ModName + "
-Bundled model mod: " + (sx.BundledModel ? "Yes" : "No") + "
-Files: " + sx.FileCount
-                    + "
-State: " + (sx.Enabled ? "Enabled" : "Disabled") + "
-Path: " + pathOf(li);
-                if (sx.InConflict) info += "
-
-Conflict: multiple enabled mods replace this sound" + (sx.Winner ? " (this one wins load order)." : " (this one is overridden).");
+                info = "Sound effect: " + sx.FighterDisplay + "\nCategory: " + sx.Category + (sx.Fighter.Length > 0 ? "\nFighter: " + SfxScannerV217.FighterName(sx.Fighter) + " (" + sx.Fighter + ")" + (sx.Slot.Length > 0 ? " " + sx.Slot : "") : "")
+                    + "\nMod: " + sx.ModName + "\nBundled model mod: " + (sx.BundledModel ? "Yes" : "No") + "\nFiles: " + sx.FileCount
+                    + "\nState: " + (sx.Enabled ? "Enabled" : "Disabled") + "\nPath: " + pathOf(li);
+                if (sx.InConflict) info += "\n\nConflict: multiple enabled mods replace this sound" + (sx.Winner ? " (this one wins load order)." : " (this one is overridden).");
             }
             PaneInfo.Text = info;
         }
