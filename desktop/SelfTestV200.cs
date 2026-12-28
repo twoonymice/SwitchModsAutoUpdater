@@ -4449,6 +4449,7 @@ namespace SwitchAutoUpdater
                         return sc != null && sc.Color == (Color)ColorConverter.ConvertFromString(hex);
                     };
 
+                    var conflictFocus144 = new List<string>();
                     sd144 = w144.BuildStageManagerDialogV160();
                     sd144.Show();
                     PumpV190();
@@ -4456,6 +4457,7 @@ namespace SwitchAutoUpdater
                     w144.StageRefreshForTestV190();
                     PumpV190();
                     var sr = w144.StageRevampForTestV216;
+                    if (sr.Bridge != null) sr.Bridge.OpenConflicts = delegate(string f) { conflictFocus144.Add(f ?? ""); };   // record focus without opening the detector
                     sr.SetView(true, false);
                     PumpV190();
                     var alphaCard = cardOf(sr, "Stage Alpha");
@@ -4474,7 +4476,7 @@ namespace SwitchAutoUpdater
                     int prevPrev = sr.ThumbPreviewOpensForTestV2110;
                     if (aConf != null) aConf.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     PumpV190();
-                    bool stageConfClick = sr.ConflictOpensForTestV2115 == 1 && sr.LastConflictFocusForTestV2115 == "Stage Alpha" && sr.ThumbPreviewOpensForTestV2110 == prevPrev;
+                    bool stageConfClick = sr.ConflictOpensForTestV2115 == 1 && sr.LastConflictFocusForTestV2115 == "Stage Alpha" && conflictFocus144.Count == 1 && conflictFocus144[0] == "Stage Alpha" && sr.ThumbPreviewOpensForTestV2110 == prevPrev;
                     foreach (Window ow in w144.OwnedWindows.OfType<Window>().ToList()) if (ow is ConflictDetectorDialog) try { ow.Close(); } catch { }
                     foreach (Window ow in Application.Current != null ? Application.Current.Windows.OfType<Window>().ToList() : new List<Window>()) if (ow is ConflictDetectorDialog) try { ow.Close(); } catch { }
                     if (aDet != null) aDet.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
