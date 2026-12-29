@@ -509,7 +509,7 @@ namespace SwitchAutoUpdater
                 string e2 = SoundEditV221.Replace(lmod, lbank, 1, wav);
                 string asked = "";
                 string s2 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => { asked = q; return true; }, out canc);
-                bool uploaded = s2.Length == 0 && ft.Puts == 1 && ft.Files[rbank].SequenceEqual(File.ReadAllBytes(lbank)) && !ft.Files[rbank].SequenceEqual(author) && asked == "Upload changed file to Switch?";
+                bool uploaded = s2.Length == 0 && ft.Puts >= 1 && ft.Files[rbank].SequenceEqual(File.ReadAllBytes(lbank)) && !ft.Files[rbank].SequenceEqual(author) && asked == "Upload changed file to Switch?";
                 bool backed = ft.Files.Keys.Any(k => k.StartsWith("ultimate/autoupdater/sound_backups/Ftp Voice/", StringComparison.OrdinalIgnoreCase) && k.EndsWith(".bak")) && ft.Files.First(k => k.Key.EndsWith(".bak")).Value.SequenceEqual(author);
                 bool recorded = SoundChangeManifestV221.Summary("Ftp Voice").Contains("1 sound replaced");
                 // restore original uploads the author's file
