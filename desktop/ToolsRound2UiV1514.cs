@@ -1947,6 +1947,28 @@ namespace SwitchAutoUpdater
             }
             string path = "";
             string cachedKind29 = "";
+            // v2.2.1 (Eric): modpacks show their own title-screen picture or the Modpack placeholder, unless the user linked a source.
+            if (smashPlaceholder && string.IsNullOrEmpty(hintName) && !string.IsNullOrEmpty(modDir) && Directory.Exists(modDir)
+                && UserLinkedSourceV2118.UrlForFolder(modDir).Length == 0 && ModpackThumbV221.IsModpackDir(modDir, modName))
+            {
+                string mpPath;
+                BitmapSource mpBmp = ModpackThumbV221.PickLocal(modDir, modName, false, out mpPath);
+                if (mpBmp != null)
+                {
+                    var mpg = new Grid();
+                    mpg.Children.Add(new Image { Source = mpBmp, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    var mpBox = new Border
+                    {
+                        Width = w, Height = h, CornerRadius = new CornerRadius(6), ClipToBounds = true, Background = Brushes.Transparent,
+                        BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1), Child = mpg,
+                        Tag = tag + (ModpackThumbV221.IsPlaceholder(mpBmp) ? ":modpack" : ":image"),
+                        ToolTip = ModpackThumbV221.IsPlaceholder(mpBmp) ? "Modpack (no title-screen picture)" : "Modpack title screen: " + Path.GetFileName(mpPath),
+                        Margin = new Thickness(0, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center
+                    };
+                    mpBox.Clip = new RectangleGeometry(new Rect(0, 0, w, h), 6, 6);
+                    return mpBox;
+                }
+            }
             // v1.7.130: in-memory cache first (page/view switch or
             // panel rebuild paints synchronously), then the
             // v1.7.129 persistent marked cache, then a previously

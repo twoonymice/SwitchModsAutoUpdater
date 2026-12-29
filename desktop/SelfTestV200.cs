@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.0" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.0.0";
-                    check("1. App version is 2.2.0 (2.2.0.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.1" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.1.0";
+                    check("1. App version is 2.2.1 (2.2.1.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.0 (2.2.0.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.1 (2.2.1.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.0")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.1")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4722,6 +4722,7 @@ namespace SwitchAutoUpdater
             SelfTestV2124.Run(check);   // v2.1.24 auto-match label, full-size source image, results placeholder, Link Source tabs
             SelfTestV2125.Run(check);   // v2.1.25 shared bulk Link Sources dialog
             SelfTestV2200.Run(check);   // v2.2.0 Link Sources overhaul
+            SelfTestV221.Run(check);    // v2.2.1 FTP Quick/Deep Scan + modpack thumbnails
 
             RunEmulatorTestsV200(check);
 

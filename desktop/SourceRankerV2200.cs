@@ -19,6 +19,7 @@ namespace SwitchAutoUpdater
         public List<string> BgmIds = new List<string>();
         public List<string> Keywords = new List<string>();
         public string Manual = "";
+        public string RemoteError = "";   // v2.2.1: Wi-Fi FTP read problem, if any
     }
 
     public class RankedCandidateV2200
@@ -197,6 +198,12 @@ namespace SwitchAutoUpdater
 
         public static ScanHintsV2200 Inspect(ComponentRow row, bool deep, string dirOverride = null)
         {
+            return Inspect(row, deep, dirOverride, null);
+        }
+
+        // v2.2.1: when the mod folder is not on a local drive, read the same hints from the remote (Wi-Fi FTP) view.
+        public static ScanHintsV2200 Inspect(ComponentRow row, bool deep, string dirOverride, ISwitchFs remoteFs)
+        {
             var h = new ScanHintsV2200();
             if (row == null) return h;
             h.Folder = GbLinkHelper.FolderOf(row);
@@ -207,9 +214,17 @@ namespace SwitchAutoUpdater
             string d = dirOverride ?? ResolveDir(row);
             h.Dir = d ?? "";
             string extra = "";
-            if (h.Dir.Length > 0)
+            IModTreeV221 tree = null;
+            if (h.Dir.Length > 0) tree = new LocalModTreeV221(d);
+            else if (dirOverride == null)
             {
-                string toml = ReadSmall(Path.Combine(d, "info.toml"));
+                var rt = RemoteModScanV221.OpenFor(row, remoteFs);
+                if (rt != null) { tree = rt; h.Dir = "remote:/" + rt.Base; h.RemoteError = rt.Error.Length > 0 ? rt.Error : ""; }
+                else h.RemoteError = RemoteModScanV221.LastError;
+            }
+            if (tree != null)
+            {
+                string toml = tree.ReadSmall("info.toml");
                 if (toml.Length > 0)
                 {
                     var info = GameBananaClient.ParseInfoToml(toml);
@@ -224,15 +239,15 @@ namespace SwitchAutoUpdater
                         if (am.Success) h.Authors = am.Groups[1].Value;
                     }
                 }
-                var fighters = Dirs(Path.Combine(d, "fighter")).Select(Path.GetFileName).Where(f => GbFighter(f).Length > 0).ToList();
-                var stages = Dirs(Path.Combine(d, "stage")).Select(Path.GetFileName).Where(f => !f.Equals("common", StringComparison.OrdinalIgnoreCase)).ToList();
-                bool bgm = Has(d, "stream;", "sound", "bgm") || Has(d, "sound", "bgm");
+                var fighters = tree.Dirs("fighter").Select(Path.GetFileName).Where(f => GbFighter(f).Length > 0).ToList();
+                var stages = tree.Dirs("stage").Select(Path.GetFileName).Where(f => !f.Equals("common", StringComparison.OrdinalIgnoreCase)).ToList();
+                bool bgm = tree.Has("stream;/sound/bgm") || tree.Has("sound/bgm");
                 if (fighters.Count > 0)
                 {
                     h.Kind = "skin";
                     if (fighters.Count <= 2 || fighters.Select(GbFighter).Distinct().Count() == 1) { h.FighterId = fighters[0].ToLowerInvariant(); h.Fighter = GbFighter(h.FighterId); }
                     foreach (var f in fighters.Take(2))
-                        foreach (var s in Dirs(Path.Combine(d, "fighter", f, "model", "body"))) AddSlots(h, Path.GetFileName(s));
+                        foreach (var s in tree.Dirs("fighter/" + f + "/model/body")) AddSlots(h, Path.GetFileName(s));
                 }
                 else if (stages.Count > 0)
                 {
@@ -244,26 +259,26 @@ namespace SwitchAutoUpdater
                         h.Stage = string.Equals(n, h.StageId, StringComparison.OrdinalIgnoreCase) ? "" : n;
                     }
                 }
-                else if (bgm || Has(d, "sound")) h.Kind = "music";
-                else if (Has(d, "ui")) h.Kind = "ui";
-                else if (Has(d, "effect")) h.Kind = "effect";
+                else if (bgm || tree.Has("sound")) h.Kind = "music";
+                else if (tree.Has("ui")) h.Kind = "ui";
+                else if (tree.Has("effect")) h.Kind = "effect";
 
                 if (deep)
                 {
-                    foreach (var f in Files(Path.Combine(d, "stream;", "sound", "bgm")).Concat(Files(Path.Combine(d, "sound", "bgm"))).Take(6))
+                    foreach (var f in tree.Files("stream;/sound/bgm").Concat(tree.Files("sound/bgm")).Take(6))
                     {
                         string id = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
                         if (id.StartsWith("bgm_") && !h.BgmIds.Contains(id)) h.BgmIds.Add(id);
                     }
                     if (h.Slots.Count == 0)
-                        foreach (var f in Files(Path.Combine(d, "sound", "bank", "fighter_voice")).Concat(Files(Path.Combine(d, "sound", "bank", "fighter"))).Take(4)) AddSlots(h, Path.GetFileName(f));
+                        foreach (var f in tree.Files("sound/bank/fighter_voice").Concat(tree.Files("sound/bank/fighter")).Take(4)) AddSlots(h, Path.GetFileName(f));
                     int n = 0;
-                    foreach (var f in Files(d))
+                    foreach (var f in tree.Files(""))
                     {
                         string fn = Path.GetFileName(f).ToLowerInvariant();
                         if (!(fn.EndsWith(".txt") || fn.EndsWith(".md") || fn == "info.ini") || fn.Contains("hash") || fn.Contains("ui_chara")) continue;
                         if (++n > 3) break;
-                        string t = ReadSmall(f);
+                        string t = tree.ReadSmall(Path.GetFileName(f));
                         if (h.DirectId.Length == 0) h.DirectId = GameBananaDiscovery.ExtractGameBananaIdFromText(t);
                         if (h.Authors.Length == 0)
                         {
@@ -683,8 +698,9 @@ namespace SwitchAutoUpdater
         {
             if (!Enabled) return DeepScanEngineV1423.ScanGameBananaMod(row, fs, ct, progress);
             if (progress != null) progress(1, 3, "Reading mod hints…");
-            var h = Inspect(row, true);
-            if (h.Dir.Length == 0 && fs != null && !(fs is LocalSdFs) && !EmulatorModeV200.On) return DeepScanEngineV1423.ScanGameBananaMod(row, fs, ct, progress);   // FTP: keep the ISwitchFs engine
+            var h = Inspect(row, true, null, fs);   // v2.2.1: Wi-Fi FTP uses the same new hint engine as SD/USB
+            if (h.Dir.Length == 0 && fs != null && !(fs is LocalSdFs) && !EmulatorModeV200.On && h.RemoteError.Length == 0 && RemoteModScanV221.RemoteSource(fs) == null)
+                return DeepScanEngineV1423.ScanGameBananaMod(row, fs, ct, progress);
             var res = new DeepScanGbResult { DetectedTitle = h.Display, DetectedAuthors = h.Authors, DetectedFighter = h.FighterId, DetectedStage = h.StageId, DirectGbId = h.DirectId, DetectedSlot = h.Slots.FirstOrDefault() ?? "" };
             res.Queries = Queries(h, true);
             if (h.Kind.Length > 0) res.Signals.Add("type: " + h.Kind);
@@ -692,6 +708,7 @@ namespace SwitchAutoUpdater
             if (h.Stage.Length > 0) res.Signals.Add("stage: " + h.Stage);
             if (h.Slots.Count > 0) res.Signals.Add("slots: " + string.Join(", ", h.Slots.Take(4).ToArray()));
             if (h.Authors.Length > 0) res.Signals.Add("author: " + h.Authors);
+            if (h.RemoteError.Length > 0) res.Signals.Add(h.RemoteError + " Using the mod name only.");
             if (progress != null) progress(2, 3, "Searching GameBanana and comparing hints…");
             try
             {

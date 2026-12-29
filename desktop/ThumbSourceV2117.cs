@@ -368,6 +368,9 @@ namespace SwitchAutoUpdater
         {
             sourcePath = "";
             if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return null;
+            // v2.2.1 (Eric): modpacks show their own title-screen picture or the Modpack placeholder, never one fighter render.
+            if (ModpackThumbV221.IsModpackDir(modDir, Path.GetFileName(modDir.TrimEnd('\\', '/'))))
+                return ModpackThumbV221.PickLocal(modDir, Path.GetFileName(modDir.TrimEnd('\\', '/')), fullRes, out sourcePath);
             var cands = new List<Candidate>();
             int visited = 0;
             CollectCandidates(modDir, modDir, 0, cands, ref visited);

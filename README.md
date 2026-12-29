@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.1
+
+- **Quick Scan and Deep Scan over Wi-Fi FTP.** When the Switch is connected over Wi-Fi FTP, Quick Scan and Deep Scan (for one mod and for all mods in Link Sources) now read the mod the same way they do over SD card or USB: the mod's file and folder names, fighters, slots, stage and music IDs, info.toml and readme text. Only the folder listing and small text files (up to 64 KB each) are downloaded, and each mod's listing and text are kept for the session so scanning all mods does not download them again. Nothing is written, renamed or deleted on the Switch. If the FTP connection fails or times out, the scan says so and uses the mod name only.
+- **Modpack thumbnails.** A modpack such as **SmashWaveV2 ModPack** no longer shows one fighter's character render (for example Bayonetta). A modpack is detected from its name or info.toml (pack, modpack, overhaul and similar) or from spanning several fighters or categories. It shows a title-screen, logo, cover or banner picture from the pack itself, like a title-screen mod, or a Smash Ball placeholder labeled **Modpack** when the pack has none. A Link Source you chose still wins. Single-fighter skins are unchanged. This applies to the main list, Gallery, the mod menu and Sounds Mod Manager, for local and Wi-Fi FTP sources, in Hardware Mode and Emulator Mode.
+- **Emulator Mode coverage check.** Features added since Emulator Mode arrived in 2.0.0 were reviewed for Emulator Mode. They use the same shared code as Hardware Mode, so no missing feature needed porting. The Wi-Fi FTP scan change does not apply to Emulator Mode, which reads the emulator's folders directly.
+
 ## What's new in v2.2.0
 
 - **Linked / Unlinked filters.** The mod list's status filter now has **Linked sources** and **Unlinked sources** on both pages, in Details and Gallery view.

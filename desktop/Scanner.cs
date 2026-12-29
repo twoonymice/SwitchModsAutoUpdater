@@ -316,6 +316,14 @@ namespace SwitchAutoUpdater
 
         public List<FsEntry> List(string relDir)
         {
+            string ignored;
+            return ListCheckedV221(relDir, out ignored);
+        }
+
+        // v2.2.1: same listing as List, but reports why it failed (timeout, login, missing folder) without any credential.
+        public virtual List<FsEntry> ListCheckedV221(string relDir, out string error)
+        {
+            error = "";
             var res = new List<FsEntry>();
             try
             {
@@ -336,7 +344,7 @@ namespace SwitchAutoUpdater
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { error = RemoteModScanV221.DescribeError(ex); }
             return res;
         }
 
@@ -1301,6 +1309,9 @@ namespace SwitchAutoUpdater
             return fs;
         }
         public static void ForgetCachedSource() { cachedSource = null; cachedKind = ""; cachedKey = ""; }
+        // v2.2.1: the target the main scan already connected to (read-only use by Link Source scans).
+        public static ISwitchFs CachedSourceV221 { get { return cachedSource; } }
+        public static string CachedKindV221 { get { return cachedKind ?? ""; } }
 
         public static ISwitchFs OpenSource(AppSettings s, string modeOverride, List<string> log, out string kind)
         {

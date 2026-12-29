@@ -556,6 +556,7 @@ public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, b
             }
             // v2.1.18 (Eric): a user Link Source always wins over cached / local thumbnails.
             string linkedV2118 = UserLinkedSourceV2118.UrlForFolder(modDir);
+            if (linkedV2118.Length == 0 && modDir.Length == 0) linkedV2118 = UserLinkedSourceV2118.UrlForFolder(modName);   // v2.2.1: Wi-Fi FTP has no local folder
             if (linkedV2118.Length > 0)
             {
                 sourceUrl = linkedV2118;
@@ -569,6 +570,18 @@ public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, b
                     RememberThumbV17130(modDir, modName, ThumbKindOnlineV17129, linkedBmp);
                     kind = ThumbKindOnlineV17129;
                     return linkedBmp;
+                }
+            }
+            // v2.2.1: over Wi-Fi FTP a modpack shows its own title-screen picture or the Modpack placeholder
+            // (a user Link Source above still wins).
+            if (smashPlaceholder && modDir.Length == 0 && linkedV2118.Length == 0 && !EmulatorModeV200.On)
+            {
+                string mp;
+                var remotePack = ModpackThumbV221.PickRemote(new ComponentRow { Component = modName ?? "", ModFolder = modName ?? "" }, modName, out mp);
+                if (remotePack != null)
+                {
+                    kind = ModpackThumbV221.IsPlaceholder(remotePack) ? ModpackThumbV221.Kind : ThumbKindUnsourcedV17129;
+                    return remotePack;
                 }
             }
             // v2.1.24 (Eric): with no user Link Source, a picture inside the mod beats any cached auto-matched
