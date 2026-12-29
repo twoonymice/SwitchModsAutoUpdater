@@ -349,9 +349,9 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(DeepScanBtnForTest, Dock.Right);
             tabBar.Children.Add(DeepScanBtnForTest);
             var tabBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            Page1BtnForTest = B("Page 1: Quick Match", true);
+            Page1BtnForTest = B("Quick Match", true);
             Page1BtnForTest.Margin = new Thickness(0, 0, 6, 0);
-            Page2BtnForTest = B(deepResult != null ? ("Page 2: Deep Scan Results (" + deepResult.Candidates.Count + ")") : "Page 2: Deep Scan Results", false);
+            Page2BtnForTest = B(deepResult != null ? ("Deep Scan Results (" + deepResult.Candidates.Count + ")") : "Deep Scan Results", false);
             Page2BtnForTest.Margin = new Thickness(0);
             tabBtns.Children.Add(Page1BtnForTest);
             tabBtns.Children.Add(Page2BtnForTest);
@@ -408,7 +408,7 @@ namespace SwitchAutoUpdater
                 var listStack = new StackPanel();
                 if (deepResult.Candidates.Count == 0)
                 {
-                    listStack.Children.Add(T("No deep scan matches found. Switch back to Page 1 (Quick Match) to search manually.", 12, Muted));
+                    listStack.Children.Add(T("No deep scan matches found. Switch back to Quick Match to search manually.", 12, Muted));
                 }
                 else
                 {

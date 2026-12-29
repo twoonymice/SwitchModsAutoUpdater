@@ -301,6 +301,14 @@ namespace SwitchAutoUpdater
         }
 
         // Raw SSBU search for one query (cached). Throws on network failure.
+        // v2.1.24: Quick Match results reused by Deep Scan (tests can stub the HTTP with SearchHookForTestV2124).
+        public static Func<string, List<GbSearchCandidate>> SearchHookForTestV2124;
+        public static List<GbSearchCandidate> SearchRawForDeepScanV2124(string query)
+        {
+            if (SearchHookForTestV2124 != null) return SearchHookForTestV2124(query) ?? new List<GbSearchCandidate>();
+            return SearchRaw(query);
+        }
+
         public static List<GbSearchCandidate> SearchRaw(string query)
         {
             query = (query ?? "").Trim();

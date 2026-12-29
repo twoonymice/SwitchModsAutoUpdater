@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.24
+
+- **Full-size auto-matched pictures.** When a mod has no Link Source, the expanded viewer now prefers the best picture inside the mod, then the full-size image from the GameBanana page the app matched automatically. Previously a card whose thumbnail came from GameBanana could stay on the small card thumbnail, which is why **Dark Final Destination** still opened low-res. Cards keep their small thumbnails.
+- **Auto-match is not a link.** The viewer caption for an automatic match reads "Auto-matched on GameBanana: <title> (not linked) · Link Source to confirm". Only a source you linked yourself is labeled "Linked source". An automatic match does not change the Link Source button or update checks.
+- **Picture priority.** With no Link Source, a picture inside the mod's own files wins over an auto-matched GameBanana image, including GameBanana thumbnails cached by older versions. Order: your Link Source, in-mod picture, auto-matched GameBanana full-size image, then vanilla stage art or the standard Smash Ball placeholder.
+- **Results-screen mods.** Results-screen mods with no picture of their own and no source, such as **Vaporwave Results 2** and **Night Result Screen**, now show the standard Smash Ball placeholder in the main list, Sounds Mod Manager and the viewer instead of the drawn Results Stage card.
+- **Link Source tabs.** The result tabs are now **Quick Match** and **Deep Scan Results**. Every Deep Scan result row shows the GameBanana preview thumbnail. Deep Scan lists GameBanana Mod results only; it had been listing mod authors because the search parser also read the nested submitter record. Deep Scan also includes the Quick Match mod results, deduplicated, so it is not empty when Quick Match found mods.
+- Everything above works in Hardware Mode and Emulator Mode.
+
 ## What's new in v2.1.23
 
 - **Full-resolution pictures from the main mod list.** Clicking a thumbnail on a Gallery card, in the mod menu or in Mod Details now opens the full-size original instead of the small card thumbnail. The thumbnail appears right away and is replaced by the full image once it loads. Cards and rows keep their small thumbnails to stay light. The viewer uses your linked source, the mod's own artwork (including the largest stage picture), the matched source page, or full-size stage art.

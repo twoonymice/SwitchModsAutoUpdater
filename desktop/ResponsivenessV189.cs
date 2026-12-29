@@ -571,6 +571,21 @@ public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, b
                     return linkedBmp;
                 }
             }
+            // v2.1.24 (Eric): with no user Link Source, a picture inside the mod beats any cached auto-matched
+            // GameBanana thumbnail (including online thumbnails cached by older versions).
+            if (smashPlaceholder && linkedV2118.Length == 0 && modDir.Length > 0 && Directory.Exists(modDir))
+            {
+                string lp2124;
+                BitmapSource local2124 = null;
+                try { local2124 = ModImagePickerV2117.PickBestLocalImage(modDir, false, out lp2124); } catch { lp2124 = ""; }
+                if (local2124 != null && (lp2124 ?? "").IndexOf("layout.arc", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    ThumbSourceLabelV188.Set(local2124, ThumbSourceLabelV188.FromLocalPath(lp2124 ?? ""));
+                    RememberThumbV17130(modDir, modName, ThumbKindUnsourcedV17129, local2124);
+                    kind = ThumbKindUnsourcedV17129;
+                    return local2124;
+                }
+            }
             BitmapSource mem; string memKind;
             if (TryGetMemThumbV17130(modDir, modName, sourceKind, out mem, out memKind))
             {

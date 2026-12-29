@@ -108,7 +108,7 @@ namespace SwitchAutoUpdater
         public static List<GbSearchCandidate> QueryGameBananaSection(string query, string modelName)
         {
             if (GbSectionSearchHookForTest != null)
-                return GbSectionSearchHookForTest(query, modelName) ?? new List<GbSearchCandidate>();
+                return ModsOnlyV2124(GbSectionSearchHookForTest(query, modelName) ?? new List<GbSearchCandidate>());
 
             var res = new List<GbSearchCandidate>();
             if (string.IsNullOrWhiteSpace(query)) return res;
@@ -128,29 +128,34 @@ namespace SwitchAutoUpdater
                     body = sr.ReadToEnd();
 
                 if (string.IsNullOrEmpty(body)) return res;
-                foreach (Match m in Regex.Matches(body, "\\{[^{}]*?\"_idRow\"\\s*:\\s*(\\d+)[^{}]*?\\}"))
+                // v2.1.24 (Eric): parse top-level records only. The old flat regex also matched the nested
+                // _aSubmitter object, so Deep Scan listed mod AUTHORS (member profiles) instead of mods.
+                foreach (var cand in GameBananaMatch.ParseSearchRecords(body))
                 {
-                    string obj = m.Value;
-                    string id = m.Groups[1].Value;
-                    string name = ExtractJsonString(obj, "_sName");
-                    string purl = ExtractJsonString(obj, "_sProfileUrl").Replace("\\/", "/");
-                    if (string.IsNullOrEmpty(name)) continue;
-                    if (string.IsNullOrEmpty(purl))
-                    {
-                        string slug = modelName == "Wip" ? "wips" : modelName == "Sound" ? "sounds" : "mods";
-                        purl = "https://gamebanana.com/" + slug + "/" + id;
-                    }
-                    res.Add(new GbSearchCandidate
-                    {
-                        ModId = id,
-                        Name = name,
-                        ProfileUrl = purl,
-                        MatchedBy = query
-                    });
+                    if (cand == null || string.IsNullOrEmpty(cand.ModId)) continue;
+                    string purl = cand.ProfileUrl ?? "";
+                    if (purl.IndexOf("/members/", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (purl.IndexOf("/mods/", StringComparison.OrdinalIgnoreCase) < 0) continue;   // Mod results only
+                    res.Add(cand);
                 }
             }
             catch { }
-            return res;
+            return ModsOnlyV2124(res);
+        }
+
+        // v2.1.24: Deep Scan lists GameBanana Mod submissions only (never member / author profiles, Wips or Sounds).
+        public static List<GbSearchCandidate> ModsOnlyV2124(List<GbSearchCandidate> list)
+        {
+            var outp = new List<GbSearchCandidate>();
+            foreach (var c in list ?? new List<GbSearchCandidate>())
+            {
+                if (c == null || string.IsNullOrEmpty(c.ModId)) continue;
+                string u = (c.ProfileUrl ?? "").ToLowerInvariant();
+                if (u.IndexOf("/members/", StringComparison.Ordinal) >= 0 || u.IndexOf("/wips/", StringComparison.Ordinal) >= 0 || u.IndexOf("/sounds/", StringComparison.Ordinal) >= 0) continue;
+                if (u.Length > 0 && u.IndexOf("/mods/", StringComparison.Ordinal) < 0) continue;
+                outp.Add(c);
+            }
+            return outp;
         }
 
         public static DeepScanGbResult ScanGameBananaMod(ComponentRow row, ISwitchFs fs, CancellationToken ct, Action<int, int, string> onProgress)
@@ -288,7 +293,7 @@ namespace SwitchAutoUpdater
             res.Queries.AddRange(queries);
 
             // 3. Query across Mod, Wip, Sound
-            var sections = res.HasSoundBank ? new[] { "Sound", "Mod", "Wip" } : new[] { "Mod", "Wip", "Sound" };
+            var sections = new[] { "Mod" };   // v2.1.24 (Eric): Deep Scan returns SSBU Mod results only
             var byId = new Dictionary<string, DeepScanGbCandidate>(StringComparer.OrdinalIgnoreCase);
 
             int step = 2;
@@ -317,6 +322,23 @@ namespace SwitchAutoUpdater
 
             if (ct.IsCancellationRequested) { res.Cancelled = true; return res; }
             if (onProgress != null) onProgress(totalSteps, totalSteps, "Ranking deep scan candidates…");
+
+            // v2.1.24 (Eric): Deep Scan also carries the Quick Match mod results (deduped), so it is never empty
+            // or author-only when Quick Match found mods.
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(res.DetectedTitle) && (GbSectionSearchHookForTest != null || !Program.SelfTestRunV1422 || GameBananaMatch.SearchHookForTestV2124 != null))
+                {
+                    foreach (var qc in GameBananaMatch.SearchRawForDeepScanV2124(res.DetectedTitle))
+                    {
+                        if (qc == null || string.IsNullOrEmpty(qc.ModId) || byId.ContainsKey(qc.ModId)) continue;
+                        string qu = (qc.ProfileUrl ?? "").ToLowerInvariant();
+                        if (qu.IndexOf("/mods/", StringComparison.Ordinal) < 0) continue;
+                        byId[qc.ModId] = new DeepScanGbCandidate { Candidate = qc, Section = "Mod" };
+                    }
+                }
+            }
+            catch { }
 
             // 4. Score & attach match-reason badges
             string titleLow = (res.DetectedTitle ?? "").ToLowerInvariant();
@@ -392,10 +414,11 @@ namespace SwitchAutoUpdater
                 dc.MatchReasons = reasons;
             }
 
-            res.Candidates = byId.Values.OrderByDescending(x => x.DeepScore).ThenBy(x => x.Candidate.Name).Take(10).ToList();
+            res.Candidates = byId.Values.Where(x => ((x.Candidate.ProfileUrl ?? "").Length == 0 || (x.Candidate.ProfileUrl ?? "").IndexOf("/mods/", StringComparison.OrdinalIgnoreCase) >= 0))
+                .OrderByDescending(x => x.DeepScore).ThenBy(x => x.Candidate.Name).Take(12).ToList();
             res.Summary = res.Signals.Count > 0
                 ? ("Inspected " + res.Signals.Count + " signal" + (res.Signals.Count == 1 ? "" : "s") + " (" + string.Join(", ", res.Signals.Take(3).ToArray()) + ") · " + res.Candidates.Count + " deep candidate" + (res.Candidates.Count == 1 ? "" : "s"))
-                : ("Searched Mod/Wip/Sound · " + res.Candidates.Count + " deep candidate" + (res.Candidates.Count == 1 ? "" : "s"));
+                : ("Searched GameBanana Mods · " + res.Candidates.Count + " deep candidate" + (res.Candidates.Count == 1 ? "" : "s"));
             return res;
         }
 

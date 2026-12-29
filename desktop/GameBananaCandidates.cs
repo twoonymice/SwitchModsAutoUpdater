@@ -278,9 +278,9 @@ namespace SwitchAutoUpdater
             tabBar.Children.Add(DeepScanBtnForTest);
 
             var tabs = new StackPanel { Orientation = Orientation.Horizontal };
-            Page1BtnForTest = GbCandidatesPanel.MakeBtn("Page 1: Quick Match", true);
+            Page1BtnForTest = GbCandidatesPanel.MakeBtn("Quick Match", true);
             Page1BtnForTest.Margin = new Thickness(0, 0, 6, 0);
-            Page2BtnForTest = GbCandidatesPanel.MakeBtn(deepResult != null ? ("Page 2: Deep Scan Results (" + deepResult.Candidates.Count + ")") : "Page 2: Deep Scan Results", false);
+            Page2BtnForTest = GbCandidatesPanel.MakeBtn(deepResult != null ? ("Deep Scan Results (" + deepResult.Candidates.Count + ")") : "Deep Scan Results", false);
             tabs.Children.Add(Page1BtnForTest);
             tabs.Children.Add(Page2BtnForTest);
             tabBar.Children.Add(tabs);
@@ -311,7 +311,7 @@ namespace SwitchAutoUpdater
                 var listStack = new StackPanel();
                 if (deepResult.Candidates.Count == 0)
                 {
-                    listStack.Children.Add(new TextBlock { Text = "No deep scan matches found. Switch to Page 1 (Quick Match) to search manually.", Foreground = Muted, Margin = new Thickness(4) });
+                    listStack.Children.Add(new TextBlock { Text = "No deep scan matches found. Switch to Quick Match to search manually.", Foreground = Muted, Margin = new Thickness(4) });
                 }
                 else
                 {
@@ -351,6 +351,11 @@ namespace SwitchAutoUpdater
                         actions.Children.Add(openBtn);
                         DockPanel.SetDock(actions, Dock.Right);
                         dp.Children.Add(actions);
+                        // v2.1.24 (Eric): every Deep Scan result row shows the GameBanana mod preview thumbnail.
+                        var deepThumbV2124 = GbThumbnails.MakeThumbnailBox(candRef, this);
+                        deepThumbV2124.Tag = "DeepScanThumbV2124";
+                        DockPanel.SetDock(deepThumbV2124, Dock.Left);
+                        dp.Children.Add(deepThumbV2124);
 
                         var infoCol = new StackPanel();
                         infoCol.Children.Add(new TextBlock { Text = candRef.Label + "   (" + ((int)dc.DeepScore) + "%)", Foreground = Fg, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });

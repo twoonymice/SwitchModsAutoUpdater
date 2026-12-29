@@ -141,60 +141,70 @@ namespace SwitchAutoUpdater
             if (dir.Length > 0 && q.KnownPath.Length == 0 && q.PreferPath.Length == 0 && !fallbackThumb)
                 ModThumbnailsV161.CachedOriginV2123(dir, q.ModName, q.Kind, out cKind, out cPath, out cUrl);
             if (cKind == ModThumbnailsV161.ThumbKindOnlineV17129 && q.Kind.Length == 0) onlineThumb = true;
-            if (url.Length == 0 && onlineThumb) url = cUrl;
 
-            // 1) A user Link Source, an online thumbnail, or a sourced mod: the source page's original image(s).
-            if (q.GalleryAllowed && url.Length > 0 && !(q.KeepLocal && linked.Length == 0))
+            // v2.1.24 (Eric) priority for every expanded picture:
+            //   1) the user's own Link Source page (full-size images)
+            //   2) the best picture inside the mod's own files
+            //   3) an auto-matched GameBanana page (full-size image, labeled as an auto-match, never as linked)
+            //   4) full-resolution vanilla stage art (results screens: none, the Smash Ball placeholder stays)
+
+            // 1) User Link Source.
+            if (linked.Length > 0 && q.GalleryAllowed)
             {
-                bool localCard = !onlineThumb && linked.Length == 0 && q.Smash && q.Thumb != null && dir.Length > 0 && IsLocalLabel(label);
-                if (localCard)
-                {
-                    // The card shows the mod's own art: keep that picture when it is sharp enough, and keep the page gallery reachable.
-                    var own = Local(q, dir, folder, cPath);
-                    if (own != null && Big(own.Image)) return own;
-                }
-                var g = Online(url, q.Thumb);
-                if (g != null) return g;
+                var lg = Online(linked, q.Thumb, true);
+                if (lg != null) return lg;
             }
-            if (avatar && q.GalleryAllowed) return null;
+            if (avatar && q.GalleryAllowed && linked.Length == 0 && !q.Smash) return null;
+
+            // Same-picture viewers (slot / hover previews) keep the picture the card shows.
+            if (!q.GalleryAllowed) return dir.Length > 0 ? Local(q, dir, folder, cPath) : null;
 
             // 2) The mod's own picture at full size.
-            // A sourced Smash row whose thumbnail came from its page and whose gallery failed keeps that picture.
-            if (onlineThumb && q.GalleryAllowed && q.Smash) return null;
             FullResResultV2123 local = dir.Length > 0 ? Local(q, dir, folder, cPath) : null;
-            if (local != null && (Big(local.Image) || !q.GalleryAllowed)) return local;
-            if (!q.GalleryAllowed) return local;
-            if (dir.Length == 0) return null;
+            if (local != null) return local;   // an in-mod picture always beats an auto-matched GameBanana page
 
-            // 3) Same discovery the card thumbnail used (info.toml, README, exact GameBanana title match).
-            if (url.Length == 0 && q.Smash && !(local != null && q.KeepLocal))
+            // 3) Auto-matched source (row source URL, cached online origin, info.toml / README, exact GameBanana title match).
+            if (q.Smash && linked.Length == 0)
             {
                 string found = "";
-                try { found = ModSourceDiscoveryV2117.ResolveSourceUrlForMod(dir, folder) ?? ""; } catch { }
-                bool hadDiscovery = found.Length > 0;
-                if (local == null)
+                if (url.Length > 0 && !string.Equals(url, linked, StringComparison.OrdinalIgnoreCase)) found = url;
+                if (found.Length == 0 && onlineThumb) found = cUrl ?? "";
+                if (found.Length == 0 && dir.Length > 0)
                 {
-                    try
+                    try { found = ModSourceDiscoveryV2117.ResolveSourceUrlForMod(dir, folder) ?? ""; } catch { found = ""; }
+                    if (found.Length == 0)
                     {
-                        string known = StageThumbnailsV190.SourceUrlFor(dir, folder, found) ?? "";
-                        if (known.Length > 0) found = known;
-                        else if (hadDiscovery) found = ThumbFallbackV217.SearchSourceUrl(folder) ?? "";
+                        try { found = StageThumbnailsV190.SourceUrlFor(dir, folder, "") ?? ""; } catch { }
                     }
-                    catch { }
+                    if (found.Length == 0)
+                    {
+                        try { found = ThumbFallbackV217.SearchSourceUrl(folder) ?? ""; } catch { }
+                    }
                 }
-                if (found.Length > 0)
+                // A source URL that is the user's own link was already handled in step 1.
+                if (found.Length > 0 && UserLinkedSourceV2118.UrlForFolder(dir).Length > 0 && string.Equals(found, UserLinkedSourceV2118.UrlForFolder(dir), StringComparison.OrdinalIgnoreCase))
                 {
-                    var g = Online(found, q.Thumb);
-                    if (g != null && (local == null || Px(g.Image) > Px(local.Image))) return g;
+                    var lg2 = Online(found, q.Thumb, true);
+                    if (lg2 != null) return lg2;
+                }
+                else if (found.Length > 0)
+                {
+                    var g = Online(found, q.Thumb, false);
+                    if (g != null) return g;
                 }
             }
-            if (local != null) return local;
+            else if (!q.Smash && url.Length > 0)
+            {
+                var g2 = Online(url, q.Thumb, false);
+                if (g2 != null) return g2;
+            }
+            if (avatar) return null;
 
             // 4) Full-resolution vanilla stage art.
-            if (q.Smash && (fallbackThumb || q.Thumb == null || url.Length == 0))
+            if (q.Smash && dir.Length > 0 && (fallbackThumb || q.Thumb == null || url.Length == 0 || onlineThumb))
             {
                 string st = q.StageFolder.Length > 0 ? q.StageFolder : ThumbFallbackV217.MainListStageIdV2116(dir);
-                if (st.Length > 0)
+                if (st.Length > 0 && !st.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase))
                 {
                     var v = ThumbFallbackV217.OfficialStageImageFullV2117(st);
                     if (v != null && Px(v) > Px(q.Thumb)) return new FullResResultV2123 { Image = v, Source = "vanilla:" + st, Label = "Base Stage" };
@@ -329,10 +339,12 @@ namespace SwitchAutoUpdater
             catch { return img; }
         }
 
-        static FullResResultV2123 Online(string url, BitmapSource thumb)
+        // v2.1.24: loads the largest full-size image of a source page. Every GameBanana size variant
+        // (100-90_, 220-90_, 530-90_) is upgraded to the original _sFile, and the biggest decoded picture wins.
+        static FullResResultV2123 Online(string url, BitmapSource thumb, bool userLinked)
         {
             var urls = new List<string>();
-            byte[] previewBytes = null;
+            string title = "";
             try
             {
                 if (GalleryHookForTest != null) urls.AddRange(GalleryHookForTest(url) ?? new List<string>());
@@ -340,25 +352,36 @@ namespace SwitchAutoUpdater
                 {
                     var d = EssentialsDetailsFetcherV171.Fetch(url);
                     if (d != null && d.ImageUrls != null) urls.AddRange(d.ImageUrls);
-                    if (d != null) previewBytes = d.PreviewBytes;
+                    if (d != null) title = d.Title ?? "";
                 }
             }
             catch { }
-            urls = urls.Where(u => !string.IsNullOrEmpty(u)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            for (int i = 0; i < urls.Count && i < 4; i++)
+            var fulls = new List<string>();
+            foreach (string u in urls)
+            {
+                if (string.IsNullOrEmpty(u)) continue;
+                string f = ImageLightbox.FullResolutionUrl(u);
+                if (string.IsNullOrEmpty(f)) f = u;
+                if (!fulls.Contains(f, StringComparer.OrdinalIgnoreCase)) fulls.Add(f);
+            }
+            BitmapSource best = null;
+            string bestUrl = "";
+            int bestIndex = 0;
+            for (int i = 0; i < fulls.Count && i < 8; i++)
             {
                 BitmapSource b = null;
-                string full = ImageLightbox.FullResolutionUrl(urls[i]);
-                try { b = ImageLightbox.LoadFull(full); } catch { b = null; }
-                if (b == null && !string.Equals(full, urls[i], StringComparison.OrdinalIgnoreCase))
-                {
-                    try { b = ImageLightbox.LoadFull(urls[i]); } catch { b = null; }
-                }
-                if (b == null && i == 0 && previewBytes != null && previewBytes.Length > 0) b = ImageLightbox.DecodeFull(previewBytes);
+                try { b = ImageLightbox.LoadFull(fulls[i]); } catch { b = null; }
                 if (b == null) continue;
-                return new FullResResultV2123 { Image = b, Source = full, Label = ThumbSourceLabelV188.FromOnlineArtwork(url) ?? "", GalleryUrls = urls, Index = i };
+                if (best == null || Px(b) > Px(best)) { best = b; bestUrl = fulls[i]; bestIndex = i; }
             }
-            return null;
+            if (best == null) return null;
+            string lab;
+            if (userLinked) lab = "Linked source";
+            else if (AvatarThumbFallbackV186.IsGameBanana(url))
+                lab = "Auto-matched on GameBanana" + (title.Length > 0 ? ": " + title : "") + " (not linked) · Link Source to confirm";
+            else
+                lab = "Auto-matched source" + (title.Length > 0 ? ": " + title : "") + " (not linked) · Link Source to confirm";
+            return new FullResResultV2123 { Image = best, Source = bestUrl, Label = lab, GalleryUrls = fulls, Index = bestIndex };
         }
 
         // Coarse 6x6 colour comparison between a card thumbnail and a candidate.

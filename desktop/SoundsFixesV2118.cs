@@ -529,15 +529,15 @@ namespace SwitchAutoUpdater
                 if (st.Length > 0)
                 {
                     var v = ThumbFallbackV217.VanillaStageV217(st);
-                    if (v != null && v.Image != null) { kind = st.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase) ? "neutral-results" : "vanilla"; return v; }
-                    BitmapSource card = st.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase) ? ThumbFallbackV217.NeutralResultsCardV2115() : ThumbFallbackV217.NeutralStageCardV2115(st);
-                    if (card != null) { kind = "neutral"; return new StageThumbV190 { Image = card, SourcePath = "vanilla-card:" + st, Label = "Base Stage" }; }
+                    if (v != null && v.Image != null) { kind = "vanilla"; return v; }
+                    // v2.1.24 (Eric): results-screen mods with no picture keep the standard Smash Ball placeholder.
+                    if (!st.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase))
+                    {
+                        BitmapSource card = ThumbFallbackV217.NeutralStageCardV2115(st);
+                        if (card != null) { kind = "neutral"; return new StageThumbV190 { Image = card, SourcePath = "vanilla-card:" + st, Label = "Base Stage" }; }
+                    }
                 }
-                if (results)
-                {
-                    var nr = ThumbFallbackV217.NeutralResultsCardV2115();
-                    if (nr != null) { kind = "neutral-results"; return new StageThumbV190 { Image = nr, SourcePath = "vanilla-card:resultstage", Label = "Base Stage" }; }
-                }
+                if (results) { kind = "placeholder"; return null; }
             }
             catch { }
             kind = "none";

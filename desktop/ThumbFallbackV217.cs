@@ -190,14 +190,9 @@ namespace SwitchAutoUpdater
             if (id.Length == 0) return null;
             lock (gate) { BitmapSource m; if (baseMem.TryGetValue(id, out m)) return m; }
             BitmapSource bmp = null;
-            // v2.1.15: results stages always get the neutral rendered card (never the cached Palutena victory screenshot).
-            if (id.StartsWith("resultstage", StringComparison.Ordinal))
-            {
-                bmp = NeutralResultsCardV2115();
-                if (bmp != null) ThumbSourceLabelV188.Set(bmp, "Base Stage");
-                lock (gate) baseMem[id] = bmp;
-                return bmp;
-            }
+            // v2.1.24 (Eric): results screens have no vanilla picture; the neutral Results Stage card is gone.
+            // Callers leave the standard Smash Ball placeholder when no mod / source image exists.
+            if (id.StartsWith("resultstage", StringComparison.Ordinal)) return null;
             string disk = Path.Combine(BaseDir(), SafeName(id) + "_v2117.png");
             try { if (File.Exists(disk)) bmp = ImageLightbox.DecodeFull(File.ReadAllBytes(disk)) ?? ModThumbnailsV161.LoadNoLock(disk); } catch { }
             if (bmp == null)
@@ -690,7 +685,7 @@ namespace SwitchAutoUpdater
                 string id = MainListStageIdV2116(modDir);
                 if (id.Length == 0) return null;
                 var t = VanillaStageV217(id);
-                if (t == null)
+                if (t == null && !id.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase))   // v2.1.24: results mods keep the Smash Ball placeholder
                 {
                     var card = NeutralStageCardV2115(id);
                     if (card != null) t = new StageThumbV190 { Image = card, SourcePath = "vanilla-card:" + id, Label = "Base Stage" };

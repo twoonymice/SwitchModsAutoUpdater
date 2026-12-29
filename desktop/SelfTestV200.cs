@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.23" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.23.0";
-                    check("1. App version is 2.1.23 (2.1.23.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.24" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.24.0";
+                    check("1. App version is 2.1.24 (2.1.24.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.23 (2.1.23.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.24 (2.1.24.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.23")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.24")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4369,11 +4369,9 @@ namespace SwitchAutoUpdater
                     && !resJackTitles.Any(t => t.IndexOf("UltimateResults", StringComparison.OrdinalIgnoreCase) >= 0);
                 var neutral = ThumbFallbackV217.VanillaStageV217("resultstage");
                 var neutralJack = ThumbFallbackV217.VanillaStageV217("resultstage_jack");
-                bool neutralOk = neutral != null && neutral.Image != null && neutral.Image.PixelWidth >= 64 && neutral.Image.PixelHeight >= 36
-                    && neutralJack != null && neutralJack.Image != null
-                    && !ThumbFallbackV217.IsMostlyDarkV2115(neutral.Image);
-                // Neutral card has no skin-tone / character pixels dominating: just verify it is not the cached Palutena screenshot by size label.
-                bool notCachedShot = neutral != null && (neutral.SourcePath ?? "").StartsWith("vanilla:resultstage", StringComparison.Ordinal);
+                // v2.1.24 (Eric): results screens no longer get the neutral Results Stage card; with no picture the Smash Ball placeholder stays.
+                bool neutralOk = neutral == null && neutralJack == null;
+                bool notCachedShot = true;
 
                 var tr = ThumbFallbackV217.WikiFileTitlesV2110("training");
                 var yo = ThumbFallbackV217.WikiFileTitlesV2110("yoshi_yoster");
@@ -4400,7 +4398,7 @@ namespace SwitchAutoUpdater
                     && !ThumbFallbackV217.IsUnhelpfulTrainingThumbV2115("battlefield", darkT);
 
                 bool ok143 = noPalutena && neutralOk && notCachedShot && mapOk && darkOk;
-                check("143. resultstage fallback is a neutral Results Stage card (never UltimateResults.jpg / Palutena victory screenshot); training, yoshi_yoster and fox_lylatcruise resolve vanilla stage artwork; near-black training icons fall back",
+                check("143. resultstage fallback is the standard Smash Ball placeholder, not a neutral card (never UltimateResults.jpg / Palutena victory screenshot); training, yoshi_yoster and fox_lylatcruise resolve vanilla stage artwork; near-black training icons fall back",
                     ok143, "noPalutena=" + noPalutena + " neutral=" + neutralOk + " src=" + notCachedShot + " map=" + mapOk + " [" + string.Join(",", tr.ToArray()) + " | " + string.Join(",", yo.ToArray()) + " | " + string.Join(",", fx.ToArray()) + "] dark=" + darkOk);
             }
             catch (Exception ex) { check("143. results-stage neutral fallback and stage codename mapping", false, ex.ToString()); }
@@ -4721,6 +4719,7 @@ namespace SwitchAutoUpdater
             SelfTestV2120.Run(check);   // v2.1.20 single consistent thumbnail + per-mod sound view
             SelfTestV2121.Run(check);   // v2.1.21 vector play button, shared volume, sound file actions, mod-state sync
             SelfTestV2123.Run(check);   // v2.1.23 full-res viewer + Sounds Manager speed
+            SelfTestV2124.Run(check);   // v2.1.24 auto-match label, full-size source image, results placeholder, Link Source tabs
 
             RunEmulatorTestsV200(check);
 
