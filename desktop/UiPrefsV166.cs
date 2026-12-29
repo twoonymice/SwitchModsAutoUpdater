@@ -161,6 +161,9 @@ namespace SwitchAutoUpdater
         public static double MediaVolumeV2121 { get { return ReadDouble("media_volume", -1); } set { WriteDouble("media_volume", value); } }
         public static bool MediaMutedV2121 { get { return ReadBool("media_muted", false); } set { WriteBool("media_muted", value); } }
 
+        // v2.1.25: shared remembered bulk Link Sources confidence threshold (percent) and last bulk-link undo marker.
+        public static double BulkLinkThresholdV2125 { get { return ReadDouble("bulk_link_threshold", 85); } set { WriteDouble("bulk_link_threshold", value); } }
+
         static readonly object prefGateV181 = new object();
         static string cachedPathV181 = null;
         static string cachedRawV181 = null;

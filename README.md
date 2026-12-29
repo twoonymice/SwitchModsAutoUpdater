@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.25
+
+- **Link Sources for All Mods…** A new Utilities button runs Quick Match and then Deep Scan for every unlinked mod in all categories, in Hardware Mode and Emulator Mode.
+- **One shared review dialog.** The per-category **Link Unlinked** button now opens the same dialog, scoped to that category. A confidence threshold slider (50–100%, default 85%) is remembered and shared by both. Matches at or above the threshold are checked automatically; weaker matches stay unchecked for you to review.
+- **Review list.** Each row shows the mod, a thumbnail, the best candidate title and author, the confidence %, and whether it came from Quick Match or Deep Scan, plus a checkbox and **Open on GameBanana** (or **Open on GitHub**). You can filter (All / Above threshold / Below threshold / No match), sort by confidence, and check or uncheck the shown rows. A summary line reads like "23 matched · 7 below threshold · 12 no match".
+- **Progress, Apply, Undo.** Scanning runs in the background with Cancel. **Apply** links only the checked mods, saved on this PC the same way as a manual Link Source, and refreshes thumbnails and the viewer. **Undo last bulk link** restores the link files from just before Apply. Mods that already have a Link Source are skipped.
+
 ## What's new in v2.1.24
 
 - **Full-size auto-matched pictures.** When a mod has no Link Source, the expanded viewer now prefers the best picture inside the mod, then the full-size image from the GameBanana page the app matched automatically. Previously a card whose thumbnail came from GameBanana could stay on the small card thumbnail, which is why **Dark Final Destination** still opened low-res. Cards keep their small thumbnails.

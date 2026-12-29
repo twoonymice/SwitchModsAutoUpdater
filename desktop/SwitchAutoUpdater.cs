@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.24.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.24.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.25.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.25.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.24";
+        public const string AppVersion = "2.1.25";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1193,7 +1193,8 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => CheckMultiSourceTargetsV151(true)));   // v1.5.1
             };
             Loaded += (s, e) => { try { ScheduleSwitchCyberLinesV185(); } catch { } };   // v1.8.5: lazy cyber blue-line pulse (after first frame)
-            Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };   // v1.5.14: optional tray mode
+            Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };
+            Loaded += (s, e) => { try { InstallBulkLinkAllButtonV2125(); } catch { } };   // v2.1.25: universal Link Sources for All Mods   // v1.5.14: optional tray mode
             Loaded += (s, e) => { try { StartMoonyModsSiteCheckV171(); } catch { } };   // v1.7.1: background MoonyMods.com live + ownership check
             Loaded += (s, e) => { if (!isTestMode) StartSdDirtyWarningV171(); };   // v1.7.1: SD card dirty-bit warning with Scan and Repair
 

@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.24" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.24.0";
-                    check("1. App version is 2.1.24 (2.1.24.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.25" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.25.0";
+                    check("1. App version is 2.1.25 (2.1.25.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.24 (2.1.24.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.25 (2.1.25.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.24")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.25")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4720,6 +4720,7 @@ namespace SwitchAutoUpdater
             SelfTestV2121.Run(check);   // v2.1.21 vector play button, shared volume, sound file actions, mod-state sync
             SelfTestV2123.Run(check);   // v2.1.23 full-res viewer + Sounds Manager speed
             SelfTestV2124.Run(check);   // v2.1.24 auto-match label, full-size source image, results placeholder, Link Source tabs
+            SelfTestV2125.Run(check);   // v2.1.25 shared bulk Link Sources dialog
 
             RunEmulatorTestsV200(check);
 

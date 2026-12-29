@@ -659,6 +659,8 @@ namespace SwitchAutoUpdater
 
         public BulkLinkProgressV1420 StartCategoryBulkLinkV1420(string category, List<ComponentRow> rows, bool showUi)
         {
+            // v2.1.25 (Eric): the per-category bulk link uses the same shared dialog as "Link Sources for All Mods…", scoped to this category.
+            if (showUi) { OpenBulkLinkSourcesV2125(category, true); return null; }
             var prog = new BulkLinkProgressV1420(this, category);
             var results = new List<BulkLinkCandidateV1420>();
             bool allowNetwork = true;
@@ -725,6 +727,7 @@ namespace SwitchAutoUpdater
                 r.RaiseBrowserLinkChanged();
                 AppendLog("  Bulk link: " + r.Component + " → " + c.Url);
                 RefreshRowSourceInPlace(r);   // per-row in-place refresh (no full rescan)
+                try { ModStateBusV2121.PublishFiles(r, "bulk-link"); } catch { }   // v2.1.25: thumbnails and viewer follow the new link
             }
             BulkLinksSavedForTest += saved;
             UpdateSummary();
