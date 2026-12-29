@@ -37,7 +37,7 @@ namespace SwitchAutoUpdater
             var prevDl = ImageLightbox.DownloadHook;
             var prevSearch = ModSourceDiscoveryV2117.SearchHttpHookForTestV2117;
             var prevGb = DeepScanEngineV1423.GbSectionSearchHookForTest;
-            var prevQuick = GameBananaMatch.SearchHookForTestV2124;
+            var prevQuick = GameBananaDiscovery.SearchHookForTestV2124;
             try
             {
                 string mods = Path.Combine(tmp, "ultimate", "mods");
@@ -129,7 +129,7 @@ namespace SwitchAutoUpdater
                     new GbSearchCandidate { ModId = "1491583", Name = "kalomaze", ProfileUrl = "https://gamebanana.com/members/1491583" },
                     new GbSearchCandidate { ModId = "145515", Name = "Dark Rainbow Final Destination", Author = "kalomaze", ProfileUrl = "https://gamebanana.com/mods/145515" }
                 };
-                GameBananaMatch.SearchHookForTestV2124 = q => new List<GbSearchCandidate>
+                GameBananaDiscovery.SearchHookForTestV2124 = q => new List<GbSearchCandidate>
                 {
                     new GbSearchCandidate { ModId = "145514", Name = "Dark Final Destination v0.91", Author = "BruhLookAtThis", ProfileUrl = "https://gamebanana.com/mods/145514" }
                 };
@@ -148,7 +148,7 @@ namespace SwitchAutoUpdater
                 ImageLightbox.DownloadHook = prevDl;
                 ModSourceDiscoveryV2117.SearchHttpHookForTestV2117 = prevSearch;
                 DeepScanEngineV1423.GbSectionSearchHookForTest = prevGb;
-                GameBananaMatch.SearchHookForTestV2124 = prevQuick;
+                GameBananaDiscovery.SearchHookForTestV2124 = prevQuick;
                 try { Directory.Delete(tmp, true); } catch { }
             }
         }

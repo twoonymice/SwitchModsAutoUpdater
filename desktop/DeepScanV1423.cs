@@ -130,7 +130,7 @@ namespace SwitchAutoUpdater
                 if (string.IsNullOrEmpty(body)) return res;
                 // v2.1.24 (Eric): parse top-level records only. The old flat regex also matched the nested
                 // _aSubmitter object, so Deep Scan listed mod AUTHORS (member profiles) instead of mods.
-                foreach (var cand in GameBananaMatch.ParseSearchRecords(body))
+                foreach (var cand in GameBananaDiscovery.ParseSearchRecords(body))
                 {
                     if (cand == null || string.IsNullOrEmpty(cand.ModId)) continue;
                     string purl = cand.ProfileUrl ?? "";
@@ -327,9 +327,9 @@ namespace SwitchAutoUpdater
             // or author-only when Quick Match found mods.
             try
             {
-                if (!string.IsNullOrWhiteSpace(res.DetectedTitle) && (GbSectionSearchHookForTest != null || !Program.SelfTestRunV1422 || GameBananaMatch.SearchHookForTestV2124 != null))
+                if (!string.IsNullOrWhiteSpace(res.DetectedTitle) && (GbSectionSearchHookForTest != null || !Program.SelfTestRunV1422 || GameBananaDiscovery.SearchHookForTestV2124 != null))
                 {
-                    foreach (var qc in GameBananaMatch.SearchRawForDeepScanV2124(res.DetectedTitle))
+                    foreach (var qc in GameBananaDiscovery.SearchRawForDeepScanV2124(res.DetectedTitle))
                     {
                         if (qc == null || string.IsNullOrEmpty(qc.ModId) || byId.ContainsKey(qc.ModId)) continue;
                         string qu = (qc.ProfileUrl ?? "").ToLowerInvariant();
