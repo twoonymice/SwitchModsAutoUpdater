@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.5" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.5.0";
-                    check("1. App version is 2.2.5 (2.2.5.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.6" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.6.0";
+                    check("1. App version is 2.2.6 (2.2.6.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.5 (2.2.5.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.6 (2.2.6.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1321,7 +1321,7 @@ namespace SwitchAutoUpdater
                     e => smashInstall92 = e, () => new List<ComponentRow>());
                 var bar92 = dlg92.ModeBarForTestV1427.Children.Cast<Button>()
                     .Select(b => Convert.ToString(b.Content)).ToList();
-                bool barOk92 = bar92.SequenceEqual(merged92);
+                bool barOk92 = bar92.SequenceEqual(PopularModsV1421.SmashModes);   // v2.2.6: Smash page shows only Smash rankings
                 dlg92.Load("Emulators", false);
                 var frame92 = new DispatcherFrame();
                 Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame92.Continue = false));
@@ -1337,9 +1337,7 @@ namespace SwitchAutoUpdater
                 dlg92.OpenHomebrewV17113();
                 var barHb92 = dlg92.ModeBarForTestV1427.Children.Cast<Button>()
                     .Select(b => Convert.ToString(b.Content)).ToList();
-                bool hbBar92 = barHb92.SequenceEqual(merged92)
-                    && barHb92.Contains(PopularModsV1421.GhStars)
-                    && barHb92.Contains(PopularModsV1421.GbHot);
+                bool hbBar92 = barHb92.SequenceEqual(HomebrewPopularV17113.Modes);   // v2.2.6: Homebrew page shows only homebrew categories
                 dlg92.Close();
                 // Switch-origin menu gets GameBanana rankings too.
                 var dlg92b = new PopularModsDialog(owner92, false, () => new List<ComponentRow>(),
@@ -1347,8 +1345,7 @@ namespace SwitchAutoUpdater
                     e => { }, () => new List<ComponentRow>());
                 var barSw92 = dlg92b.ModeBarForTestV1427.Children.Cast<Button>()
                     .Select(b => Convert.ToString(b.Content)).ToList();
-                bool swBar92 = barSw92.SequenceEqual(merged92)
-                    && barSw92.Contains("Essentials") && barSw92.Contains("All-Time Popular");
+                bool swBar92 = barSw92.SequenceEqual(PopularModsV1421.SwitchModes) && !barSw92.Contains("Essentials");   // v2.2.6
                 dlg92b.Load("Tools", false);
                 bool tools92 = dlg92b.ListKindForTestV17130 == 2 && dlg92b.CurrentResult != null
                     && dlg92b.CurrentResult.Items.All(e => e.Category == "Tools");
@@ -4726,6 +4723,7 @@ namespace SwitchAutoUpdater
             SelfTestSoundsV221.Run(check);    // v2.2.1 sounds editing, update protection, page bar
             SelfTestV222.Run(check);    // v2.2.2 audio input + slot conflict
             SelfTestV223.Run(check);    // v2.2.3 OGG, OPUS, FTP sound editing
+            SelfTestV223.RunBrowseV226(check);    // v2.2.6
 
             RunEmulatorTestsV200(check);
 

@@ -99,7 +99,16 @@ namespace SwitchAutoUpdater
         // v1.7.130 (Eric): full merge -- every menu shows the same
         // buttons (homebrew categories + GitHub rankings +
         // GameBanana rankings), Smash page version included.
-        public IEnumerable<string> Modes { get { return EmulatorModeV200.On ? EmulatorBrowseV200.Modes : PopularModsV1421.MergedModesV17130; } }
+        public IEnumerable<string> Modes
+        {
+            get
+            {
+                if (EmulatorModeV200.On) return EmulatorBrowseV200.Modes;   // v2.0.0: no homebrew page in Emulator Mode
+                // v2.2.6 (Eric): each page shows only its own categories.
+                if (HomebrewModeV17113) return HomebrewPopularV17113.Modes;
+                return Smash ? PopularModsV1421.SmashModes : PopularModsV1421.SwitchModes;
+            }
+        }
         public string SourceBadgeTextForTest { get { return sourceBadge != null ? sourceBadge.Text : ""; } }
         public string StatusTextForTest { get { return statusText != null ? statusText.Text : ""; } }
 

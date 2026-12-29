@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Controls;
 // v2.2.1 lean self-tests: Wi-Fi FTP Quick/Deep Scan hints and modpack thumbnails (in-memory fake FTP, no network, no dialogs).
 using System;
 using System.Collections.Generic;
@@ -438,6 +440,34 @@ namespace SwitchAutoUpdater
             var a = new PcmAudioV221 { SampleRate = 48000, Channels = 1, Samples = new short[samples] };
             for (int i = 0; i < samples; i++) a.Samples[i] = (short)(Math.Sin(2 * Math.PI * 440 * i / 48000.0) * 10000);
             return a;
+        }
+
+        // v2.2.6: homebrew category buttons only on the Homebrew page.
+        public static void RunBrowseV226(Action<string, bool, string> check)
+        {
+            Window owner = null; PopularModsDialog dlg = null;
+            try
+            {
+                owner = new Window { Width = 300, Height = 200 };
+                dlg = new PopularModsDialog(owner, true, () => new List<ComponentRow>(), e => { }, s => { }, false, e => { }, () => new List<ComponentRow>(), e => { }, () => new List<ComponentRow>());
+                Func<List<string>> bar = () => dlg.ModeBarForTestV1427.Children.Cast<Button>().Where(b => b.Visibility == Visibility.Visible).Select(b => Convert.ToString(b.Content)).ToList();
+                Func<List<string>, bool> hasHb = l => l.Any(m => HomebrewPopularV17113.Modes.Contains(m));
+                bool smashHidden = !hasHb(bar()) && dlg.CurrentMode == PopularModsV1421.GbHot;
+                dlg.SwitchBrowsePageV2200();
+                bool switchHidden = !dlg.Smash && !hasHb(bar()) && bar().SequenceEqual(PopularModsV1421.SwitchModes) && dlg.CurrentMode == PopularModsV1421.GhStars;
+                dlg.OpenHomebrewV17113();
+                bool hbShown = bar().SequenceEqual(HomebrewPopularV17113.Modes) && dlg.CurrentMode == HomebrewPopularV17113.Modes[0];
+                dlg.Load("Tools", false);
+                dlg.OpenPopularV17129();
+                bool backReset = !hasHb(bar()) && dlg.CurrentMode != "Tools" && (dlg.CurrentMode == PopularModsV1421.GhStars || dlg.CurrentMode == PopularModsV1421.GbHot);
+                dlg.SwitchBrowsePageV2200();
+                bool toggleReset = !hasHb(bar());
+                check("193. Browse Mods shows homebrew category buttons only on the Homebrew page, not on the Switch or Smash pages, and switching pages resets to that page's default category",
+                    smashHidden && switchHidden && hbShown && backReset && toggleReset,
+                    "smash=" + smashHidden + " switch=" + switchHidden + " hb=" + hbShown + " back=" + backReset + " toggle=" + toggleReset + " mode=" + dlg.CurrentMode);
+            }
+            catch (Exception ex) { check("193. Browse Mods homebrew buttons", false, ex.ToString()); }
+            finally { try { if (dlg != null) dlg.Close(); } catch { } try { if (owner != null) owner.Close(); } catch { } }
         }
 
         public static void Run(Action<string, bool, string> check)

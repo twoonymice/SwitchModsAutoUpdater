@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.6
+
+- **Homebrew categories only on the Homebrew page in Browse Mods.** The homebrew category buttons (All Homebrew, Essentials, Tools, Emulators, Media, Games & Ports) no longer appear on the Switch and Smash pages. The Switch page shows only the GitHub Switch rankings, the Smash page shows only the GameBanana Smash rankings, and the Homebrew page shows only the homebrew categories.
+- **Switching pages resets the category.** Moving between the Switch, Smash and Homebrew pages rebuilds the category row for that page and selects that page's default category, so a homebrew category can no longer stay selected on the Switch or Smash pages.
+- **Search stays on the current page.** Search follows the page you are on: Smash on the Smash page, Switch on the Switch page, and the curated homebrew catalog on the Homebrew page.
+- The same Browse Mods window is used from the Switch page, the Smash page and Emulator Mode. Emulator Mode keeps its existing behavior: it has no Homebrew button and shows Emulator Favorites plus the Smash rankings.
+
 ## What's new in v2.2.5
 
 - **Thumbnails in Sounds Manager over Wi-Fi FTP.** After the listing-only pass, the app downloads only the one image each mod's thumbnail would use, picked from the listing with the same priority as on the SD card: a mod with a Link Source whose picture is already cached from the web needs no download; otherwise the mod's own preview picture, then its best in-mod picture or portrait; modpacks use their title-screen picture. Sound files are never downloaded at this stage.
