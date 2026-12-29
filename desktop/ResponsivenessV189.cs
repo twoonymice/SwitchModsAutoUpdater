@@ -574,9 +574,23 @@ public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, b
             BitmapSource mem; string memKind;
             if (TryGetMemThumbV17130(modDir, modName, sourceKind, out mem, out memKind))
             {
-                EnsurePersistedV189(modDir, modName, memKind, mem);
-                kind = memKind;
-                return mem;
+                bool staleLayout = false;
+                if (smashPlaceholder && HasUndecodablePreviewWebpV2118(modDir))
+                {
+                    string memPath, memCachedKind;
+                    if (TryGetCachedThumbV17129(modDir, modName, sourceKind, out memPath, out memCachedKind))
+                    {
+                        string sideM = "";
+                        try { if (File.Exists(memPath + ".json")) sideM = File.ReadAllText(memPath + ".json"); } catch { }
+                        if (sideM.IndexOf("layout.arc", StringComparison.OrdinalIgnoreCase) >= 0) staleLayout = true;
+                    }
+                }
+                if (!staleLayout)
+                {
+                    EnsurePersistedV189(modDir, modName, memKind, mem);
+                    kind = memKind;
+                    return mem;
+                }
             }
             string path, cachedKind;
             if (TryGetCachedThumbV17129(modDir, modName, sourceKind, out path, out cachedKind))
@@ -623,6 +637,7 @@ public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, b
             {
                 string pickedPath;
                 var picked = ModImagePickerV2117.PickBestLocalImage(modDir, false, out pickedPath);
+                if (picked != null && HasUndecodablePreviewWebpV2118(modDir) && (pickedPath ?? "").IndexOf("layout.arc", StringComparison.OrdinalIgnoreCase) >= 0) picked = null;
                 if (picked != null) { bmp = picked; path = pickedPath; }
             }
             // v2.1.16/v2.1.17: stage mod / unsourced mod with no local preview -> source discovery / GameBanana exact match / vanilla stage fallback.

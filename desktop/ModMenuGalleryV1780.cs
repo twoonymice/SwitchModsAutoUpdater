@@ -2153,7 +2153,7 @@ namespace SwitchAutoUpdater
             // applied to every compact panel regardless of its buttons.
             var card = new Border
             {
-                Width = compact ? 254 : 356, MinHeight = compact ? 132 : 178,
+                Width = compact ? 254 : 356, Height = compact ? 132 : 178,
                 Margin = new Thickness(compact ? 3 : 4), Padding = new Thickness(compact ? 7 : 10),
                 CornerRadius = new CornerRadius(compact ? 8 : 10), Tag = "GalleryCardV1780",
                 Background = GalleryCardBgV17119,
@@ -2264,6 +2264,8 @@ namespace SwitchAutoUpdater
             var cardOverlay = new Grid();
             cardOverlay.Children.Add(dock);
             cardOverlay.Children.Add(menuBtn);
+            // v2.1.18: cards with a Conflicts row under the thumbnail grow by that row instead of clipping it.
+            if (rr.IsConflictClickable) card.Height = (compact ? 132 : 178) + (compact ? 22 : 26);
             card.Child = cardOverlay;
 
             // v1.7.108: thumbnail click = picture viewer/gallery, never

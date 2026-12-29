@@ -3803,6 +3803,7 @@ namespace SwitchAutoUpdater
                     w129.Show();
                     ArcPresetReader.SelectedChoiceKey = cfg + "|Empty";
                     var dlg129 = w129.BuildMusicDialogV1514();
+                    if (w129.MusicRevampForTestV216 != null && w129.MusicRevampForTestV216.StateBox != null) w129.MusicRevampForTestV216.StateBox.SelectedIndex = 0;   // v2.1.18 default is Enabled; this check inspects disabled rows
                     w129.MusicRefreshForTestV190();
                     var list129 = LogicalTreeV190(dlg129).OfType<ListBox>().First();
                     var rows129 = list129.Items.OfType<ListBoxItem>().ToList();

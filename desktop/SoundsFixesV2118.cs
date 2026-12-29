@@ -73,6 +73,104 @@ namespace SwitchAutoUpdater
             b.FontSize = 11.5;
         }
 
+
+        static Brush HoverBrush(string hex)
+        {
+            var br = (Brush)new BrushConverter().ConvertFromString(hex);
+            br.Freeze();
+            return br;
+        }
+
+        static Style detailsRowStyle;
+        static Style detailsToggleStyle;
+
+        // Details-view row buttons (ActionButtonCol): radius 5, height 23, padding 8,2, font 11.5.
+        public static Style DetailsRowStyle()
+        {
+            if (detailsRowStyle != null) return detailsRowStyle;
+            var st = new Style(typeof(Button));
+            var tpl = new ControlTemplate(typeof(Button));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.Name = "bd";
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            st.Setters.Add(new Setter(Button.TemplateProperty, tpl));
+            detailsRowStyle = st;
+            return st;
+        }
+
+        // Details-view Toggle column: pill radius 9, height 20, padding 7,0, font 10.5, hover border #9AA6BF.
+        public static Style DetailsToggleStyle()
+        {
+            if (detailsToggleStyle != null) return detailsToggleStyle;
+            string xaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>" +
+                "<Border CornerRadius='9' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'>" +
+                "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate></Setter.Value></Setter>" +
+                "<Style.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='BorderBrush' Value='#9AA6BF'/></Trigger></Style.Triggers>" +
+                "</Style>";
+            detailsToggleStyle = (Style)System.Windows.Markup.XamlReader.Parse(xaml);
+            return detailsToggleStyle;
+        }
+
+        public static void ApplyDetailsRow(Button b, string kind)
+        {
+            if (b == null) return;
+            Brush bg, bo, fg;
+            Colors(kind, out bg, out bo, out fg);
+            bool toggle = kind == "toggle-disable" || kind == "toggle-enable";
+            b.Style = toggle ? DetailsToggleStyle() : DetailsRowStyle();
+            b.Background = bg; b.BorderBrush = bo; b.Foreground = fg;
+            b.BorderThickness = new Thickness(1);
+            b.FontWeight = FontWeights.SemiBold;
+            b.Cursor = Cursors.Hand;
+            if (!toggle)
+            {
+                string hoverKind = kind ?? "";
+                Brush baseBg = bg, baseBorder = bo, baseFg = fg;
+                b.MouseEnter += delegate
+                {
+                    if (hoverKind == "uninstall")
+                    {
+                        b.Background = HoverBrush("#5A262E");
+                        b.Foreground = Brushes.White;
+                    }
+                    else if (hoverKind == "link")
+                    {
+                        b.Background = HoverBrush("#F97316");
+                        b.BorderBrush = HoverBrush("#F97316");
+                    }
+                    else
+                    {
+                        b.Background = HoverBrush("#4C8DFF");
+                        b.Foreground = Brushes.White;
+                    }
+                };
+                b.MouseLeave += delegate { b.Background = baseBg; b.BorderBrush = baseBorder; b.Foreground = baseFg; };
+            }
+            if (toggle)
+            {
+                b.Padding = new Thickness(7, 0, 7, 0);
+                b.Height = 20;
+                b.MinWidth = 54;
+                b.FontSize = 10.5;
+            }
+            else
+            {
+                b.Padding = new Thickness(8, 2, 8, 2);
+                b.Height = 23;
+                b.FontSize = 11.5;
+            }
+        }
         public static string KindForLabel(string label)
         {
             string t = (label ?? "").Trim();
@@ -295,6 +393,7 @@ namespace SwitchAutoUpdater
     public static class SoundsThumbResolverV2118
     {
         public static string LastKindForTest = "";
+        public static readonly DependencyProperty KindProperty = DependencyProperty.RegisterAttached("KindV2118", typeof(string), typeof(SoundsThumbResolverV2118), new PropertyMetadata(""));
 
 
         public static string StageForSfx(SfxEntryV217 e)
@@ -316,9 +415,9 @@ namespace SwitchAutoUpdater
         }
         public static Border MakeThumb(string modDir, string modName, string stageFolder, bool perTrack, double w, double h)
         {
-            var box = ModThumbnailsV161.MakeStageBoxV190(w, h, "SoundsThumbV2118");
+            var box = ModThumbnailsV161.MakeStageBoxV190(w, h, "StageModThumbV161");
             box.Width = w; box.Height = h;
-            box.Tag = "SoundsThumbV2118:pending";
+            box.Tag = "StageModThumbV161:fallback";
             var job = new Job { Box = box, ModDir = modDir ?? "", ModName = modName ?? "", Stage = stageFolder ?? "", PerTrack = perTrack };
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { Work(job); });
             return box;
@@ -340,7 +439,7 @@ namespace SwitchAutoUpdater
 
                 bool results = (stageFolder ?? "").StartsWith("resultstage", StringComparison.OrdinalIgnoreCase);
 
-                if (!string.IsNullOrEmpty(stageFolder))
+                if (!string.IsNullOrEmpty(stageFolder) && !results)
                 {
                     var scoped = StageThumbnailsV190.ResolveScopedOnlyV217(modDir, stageFolder);
                     if (scoped != null && scoped.Image != null && !ThumbFallbackV217.IsMostlyDarkV2115(scoped.Image))
@@ -431,14 +530,17 @@ namespace SwitchAutoUpdater
                     if (bmp != null)
                     {
                         ThumbFallbackV217.PutImage(job.Box, bmp, ":image");
-                        job.Box.Tag = "SoundsThumbV2118:" + kind;
+                        job.Box.Tag = "StageModThumbV161:image";
+                        job.Box.DataContext = t;
+                        job.Box.SetValue(SoundsThumbResolverV2118.KindProperty, kind);
                         if (t != null && t.Label == "Base Stage") ThumbFallbackV217.AddBaseBadge(job.Box);
                     }
                     else
                     {
                         var card = ThumbFallbackV217.StyledCard(job.ModName, "", "\u266A");
                         job.Box.Child = card.Child;
-                        job.Box.Tag = "SoundsThumbV2118:musiccard";
+                        job.Box.Tag = "StageModThumbV161:stageplaceholder";
+                        job.Box.SetValue(SoundsThumbResolverV2118.KindProperty, "musiccard");
                     }
                 });
             }

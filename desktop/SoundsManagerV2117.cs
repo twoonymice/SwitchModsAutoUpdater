@@ -273,7 +273,7 @@ namespace SwitchAutoUpdater
 
                         shownTrackMods.Add(st.ModName);
                         var row = new DockPanel { Tag = "StageSoundRowV2117" };
-                        var thumb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, false, 52, 34);
+                        var thumb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, true, 52, 34);
                         if (!st.Enabled) thumb.Opacity = 0.65;
                         StageFullViewV171.AttachStageFullView(thumb, win, st.Display(), st.ModPath, st.ModName, st.StageFolder);
                         FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
@@ -455,7 +455,7 @@ namespace SwitchAutoUpdater
                     var st = li.Tag as StageModEntryV160;
                     if (st != null)
                     {
-                        var tb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, false, 160, 90);
+                        var tb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, true, 160, 90);
                         if (!st.Enabled) tb.Opacity = 0.8;
                         FullResViewerV2117.TagThumb(tb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
                         return tb;

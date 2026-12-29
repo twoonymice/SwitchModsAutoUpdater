@@ -123,6 +123,7 @@ namespace SwitchAutoUpdater
                 w.Show();
                 var md = w.BuildMusicDialogV1514();
                 md.Show();
+                if (w.StagesTabRevampForTestV2117 != null && w.StagesTabRevampForTestV2117.StateBox != null) w.StagesTabRevampForTestV2117.StateBox.SelectedIndex = 0;   // v2.1.18 default Enabled; title check uses disabled Indigo Plateau
                 PumpV216(500);
                 bool titleOk = md.Title == "Sounds Mod Manager";
                 var tabs = w.SoundsTabsForTestV217;

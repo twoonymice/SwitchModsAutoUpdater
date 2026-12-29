@@ -1,5 +1,6 @@
 // v2.1.18 lean self-tests (headless, non-modal, no audio device, no network).
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -59,10 +60,10 @@ namespace SwitchAutoUpdater
                 string sSen = stageOf("crs2_02_senjyou");
                 bool perTrack = sPoke == "poke_stadium" && sPupu == "kirby_pupupu64" && sMenu == "" && sSen == "battlefield";
                 bool notAllDk = !(sPoke == "75m" && sPupu == "75m" && sSen == "75m");
-                string k1, k2;
+                string k1;
                 var r1 = SoundsThumbResolverV2118.Resolve(results, "Vaporwave Results 2", "resultstage", false, out k1);
                 var tb = SoundsThumbResolverV2118.MakeThumb(pack, "SmashWaveV2 ModPack", sPoke, true, 44, 30);
-                bool shared = tb != null && Convert.ToString(tb.Tag).StartsWith("SoundsThumbV2118", StringComparison.Ordinal);
+                bool shared = tb != null && Convert.ToString(tb.GetValue(SoundsThumbResolverV2118.KindProperty)).Length > 0 || Convert.ToString(tb.Tag).StartsWith("StageModThumbV161", StringComparison.Ordinal);
                 bool resultsNeutral = r1 != null && (k1 == "neutral-results" || k1 == "neutral" || k1 == "vanilla");
                 check("152. Sounds Manager thumbnails use the shared resolver; multi-stage pack tracks map to their own stage (Pokemon Stadium, Dream Land, Battlefield) and menu tracks get no stage, never the first stage 75m",
                     perTrack && notAllDk && shared, "poke=" + sPoke + " pupu=" + sPupu + " menu=" + sMenu + " sen=" + sSen + " shared=" + shared + " results=" + k1 + "/" + resultsNeutral);
@@ -98,7 +99,26 @@ namespace SwitchAutoUpdater
                     MainListButtonStyleV2118.Colors("uninstall", out bg, out bo, out fg);
                     if (un != null)
                     {
-                        styleOk = Same(un.Background, bg) && Same(un.BorderBrush, bo) && Same(un.Foreground, fg) && un.Style == UiThemeV1423.CreateDarkButtonStyle();
+                        styleOk = Same(un.Background, bg) && Same(un.BorderBrush, bo) && Same(un.Foreground, fg) && un.Style == UiThemeV1423.CreateDarkButtonStyle()
+                            && un.Padding == new Thickness(9, 3, 9, 3);
+                        foreach (string key in new[] { "Revert", "Location", "Toggle" })
+                        {
+                            Button ab;
+                            if (!host.ActionButtonsV217.TryGetValue(key, out ab) || ab == null) { styleOk = false; continue; }
+                            string kind = MainListButtonStyleV2118.KindForLabel(Convert.ToString(ab.Content));
+                            if (key == "Toggle" && kind == "default") kind = "default";
+                            Brush kb, ko, kf;
+                            MainListButtonStyleV2118.Colors(kind, out kb, out ko, out kf);
+                            if (!(Same(ab.Background, kb) && Same(ab.BorderBrush, ko) && Same(ab.Foreground, kf) && ReferenceEquals(ab.Style, un.Style))) styleOk = false;
+                        }
+                        var galBtn = host.Gallery.Children.OfType<Border>().SelectMany(c => FindButtons(c)).FirstOrDefault(b => Convert.ToString(b.Content) == "Details");
+                        if (galBtn != null)
+                        {
+                            Brush db, dbo, df;
+                            MainListButtonStyleV2118.Colors("details", out db, out dbo, out df);
+                            if (!(Same(galBtn.Background, db) && Same(galBtn.BorderBrush, dbo) && Same(galBtn.Foreground, df) && ReferenceEquals(galBtn.Style, UiThemeV1423.CreateDarkButtonStyle()))) styleOk = false;
+                        }
+                        else styleOk = false;
                         styleDetail = "bg=" + un.Background + " style=" + (un.Style == UiThemeV1423.CreateDarkButtonStyle());
                     }
                 }
@@ -134,6 +154,15 @@ namespace SwitchAutoUpdater
                 MainWindow.ToolRootOverrideForTestV1514 = prevRoot;
                 try { Directory.Delete(tmp, true); } catch { }
             }
+        }
+
+        static IEnumerable<Button> FindButtons(DependencyObject root)
+        {
+            if (root == null) yield break;
+            var b = root as Button;
+            if (b != null) yield return b;
+            foreach (object child in LogicalTreeHelper.GetChildren(root))
+                foreach (var x in FindButtons(child as DependencyObject)) yield return x;
         }
 
         static bool Same(Brush a, Brush b)

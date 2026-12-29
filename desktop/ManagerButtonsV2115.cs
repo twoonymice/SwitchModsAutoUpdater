@@ -208,6 +208,11 @@ namespace SwitchAutoUpdater
             if (row == null) return;
             if (row.Children.OfType<WrapPanel>().Any(p => Convert.ToString(p.Tag) == "ManagerButtonsV2115")) return;
             var panel = MakeManagerButtonsV2115(li);
+            foreach (var rb in panel.Children.OfType<Button>())
+            {
+                string lab = Convert.ToString(rb.Content);
+                MainListButtonStyleV2118.ApplyDetailsRow(rb, MainListButtonStyleV2118.KindForLabel(lab));
+            }
             panel.Margin = new Thickness(6, 0, 6, 0);
             panel.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(panel, Dock.Right);

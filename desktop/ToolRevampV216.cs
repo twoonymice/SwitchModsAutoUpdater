@@ -467,6 +467,6 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow
     {
-        internal ToolRevampHostV216 StageRevampForTestV216, MusicRevampForTestV216;
+        internal ToolRevampHostV216 MusicRevampForTestV216;
     }
 }
