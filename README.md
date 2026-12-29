@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.2
+
+- **Includes the 2.2.1 follow-up changes.** The page-loading progress bar, Sounds Manager editing (Replace..., Add sound..., Restore original sounds, Show mods without sounds), protecting your changes when mods update, and the unlinked-mods notice in Push Updates were finished after 2.2.1 was published. They ship here.
+- **MP3, OGG and FLAC input.** Replace... and Add sound... accept MP3, OGG and FLAC as well as WAV. The files are decoded with the built-in Windows Media Foundation, so no extra tools are installed. If Windows cannot decode one format (for example OGG without an OGG codec), the message names only that format.
+- **Slot conflict check before keeping slot changes.** When keeping your slot changes would move a mod into a slot that clashes with another enabled mod, **Keep my slot changes** is greyed out and names the clashing mod.
+- **Emulator Mode coverage audit.** Every change from 2.0.0, when Emulator Mode was introduced, through 2.2.1 was checked for Emulator Mode. The features use shared code, and the items that do not apply are Switch hardware, USB, FTP, SD card and overlay features.
+- **Known limit.** Sounds stored as OPUS/lopus inside nus3audio cannot be replaced yet. The app says so and changes nothing.
+
 ## What's new in v2.2.1
 
 - **Quick Scan and Deep Scan over Wi-Fi FTP.** When the Switch is connected over Wi-Fi FTP, Quick Scan and Deep Scan (for one mod and for all mods in Link Sources) now read the mod the same way they do over SD card or USB: the mod's file and folder names, fighters, slots, stage and music IDs, info.toml and readme text. Only the folder listing and small text files (up to 64 KB each) are downloaded, and each mod's listing and text are kept for the session so scanning all mods does not download them again. Nothing is written, renamed or deleted on the Switch. If the FTP connection fails or times out, the scan says so and uses the mod name only.

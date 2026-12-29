@@ -425,7 +425,7 @@ namespace SwitchAutoUpdater
 
                 // v2.2.1: review changes made in the app before anything is written.
                 ModUpdateChoiceV221 choiceV221; string reviewMsgV221;
-                if (!ModUpdateProtectV221.BeforeUpdate(modFolder, srcRoot, log, out choiceV221, out reviewMsgV221))
+                if (!ModUpdateProtectV221.BeforeUpdate(modFolder, srcRoot, target, log, out choiceV221, out reviewMsgV221))
                 {
                     res.Ok = false;
                     res.Message = reviewMsgV221;

@@ -49,7 +49,7 @@ namespace SwitchAutoUpdater
         {
             if (ReplaceSoundButtonV221 != null || fileBarV2121 == null) return;
             ReplaceSoundButtonV221 = ActionBtn("Replace...", "SoundReplaceV221", "default", ReplaceSoundV221);
-            ReplaceSoundButtonV221.ToolTip = "Replace the selected sound with your own WAV file. The original is backed up first.";
+            ReplaceSoundButtonV221.ToolTip = "Replace the selected sound with your own audio file (WAV, MP3, OGG or FLAC). The original is backed up first.";
             AddSoundButtonV221 = ActionBtn("Add sound...", "SoundAddV221", "default", AddSoundV221);
             AddSoundButtonV221.ToolTip = "Add your own sound to this mod at the correct ARCropolis path.";
             RestoreSoundsButtonV221 = ActionBtn("Restore original sounds", "SoundRestoreV221", "default", RestoreSoundsV221);
@@ -63,7 +63,7 @@ namespace SwitchAutoUpdater
         string PickWavV221(string title)
         {
             if (PickAudioForTestV221 != null) return PickAudioForTestV221;
-            var d = new OpenFileDialog { Title = title, Filter = "WAV audio (*.wav)|*.wav|All audio (*.wav;*.mp3;*.ogg;*.flac)|*.wav;*.mp3;*.ogg;*.flac" };
+            var d = new OpenFileDialog { Title = title, Filter = "Audio (*.wav;*.mp3;*.ogg;*.flac)|*.wav;*.mp3;*.ogg;*.flac|All files (*.*)|*.*" };
             return d.ShowDialog() == true ? d.FileName : "";
         }
 
@@ -78,7 +78,7 @@ namespace SwitchAutoUpdater
             var e = Selected;
             var g = SelectedGroupV2121();
             if (g == null) { Say("Select a sound first.", true); return; }
-            string src = PickWavV221("Choose a WAV file to replace " + (e != null ? e.Name : g.FileName));
+            string src = PickWavV221("Choose an audio file to replace " + (e != null ? e.Name : g.FileName));
             if (string.IsNullOrEmpty(src)) return;
             int idx = e != null && string.Equals(e.FilePath, g.FilePath, StringComparison.OrdinalIgnoreCase) ? e.Index : (g.Entries.Count > 0 ? g.Entries[0].Index : 1);
             string what = e != null ? e.Name : g.FileName;
@@ -103,7 +103,7 @@ namespace SwitchAutoUpdater
                 sp.Children.Add(new TextBlock { Text = "Where should the new sound go? (ARCropolis path inside the mod)", Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 6) });
                 var cb = new ComboBox { IsEditable = true, ItemsSource = targets, SelectedIndex = 0 };
                 sp.Children.Add(cb);
-                var ok = new Button { Content = "Next: choose WAV...", Width = 170, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true };
+                var ok = new Button { Content = "Next: choose audio...", Width = 170, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true };
                 ok.Click += delegate { w.DialogResult = true; };
                 sp.Children.Add(ok);
                 w.Content = sp;
@@ -112,7 +112,7 @@ namespace SwitchAutoUpdater
             }
             if (string.IsNullOrEmpty(rel) || rel.Contains("..") || Path.IsPathRooted(rel)) { Say("Choose a path inside the mod.", true); return; }
             if (!Path.HasExtension(rel)) rel += ".nus3audio";
-            string src = PickWavV221("Choose a WAV file to add");
+            string src = PickWavV221("Choose an audio file to add");
             if (string.IsNullOrEmpty(src)) return;
             if (!AskV221("Add " + Path.GetFileName(src) + " to " + ModName + " as\n" + rel + "?")) return;
             string relF = rel;

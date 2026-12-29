@@ -35,6 +35,11 @@ namespace SwitchAutoUpdater
 
         public static List<ModChangeReviewV221> BuildReview(IEnumerable<string> mods, string updatedSourceDir, string updatedMod)
         {
+            return BuildReview(mods, updatedSourceDir, updatedMod, null);
+        }
+
+        public static List<ModChangeReviewV221> BuildReview(IEnumerable<string> mods, string updatedSourceDir, string updatedMod, IPushTarget target)
+        {
             var res = new List<ModChangeReviewV221>();
             foreach (string mod in mods.Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -67,6 +72,11 @@ namespace SwitchAutoUpdater
                         if (!SlotPresent(updatedSourceDir, fighter, from) && !SlotPresent(updatedSourceDir, fighter, to)) { r.SlotBlocked = "The updated mod no longer uses slot " + from + " for " + fighter + "."; break; }
                     }
                 }
+                if (target != null && r.HasSlots && r.SlotBlocked.Length == 0 && same)
+                {
+                    string clash = SlotConflict(target, mod, updatedSourceDir, ch.Where(x => x[1] == "slot").ToList());
+                    if (clash.Length > 0) r.SlotBlocked = clash;
+                }
                 res.Add(r);
             }
             return res;
@@ -82,6 +92,62 @@ namespace SwitchAutoUpdater
                     || Directory.GetFiles(f, "*" + slot + "*", SearchOption.AllDirectories).Length > 0;
             }
             catch { return false; }
+        }
+
+        // v2.2.2: other enabled mods whose files the updated mod would share after re-targeting the slot.
+        public static string SlotConflict(IPushTarget target, string modFolder, string updatedSourceDir, List<string[]> slotChanges)
+        {
+            try
+            {
+                if (target == null || string.IsNullOrEmpty(updatedSourceDir) || !Directory.Exists(updatedSourceDir)) return "";
+                var mine = ModConflictDetector.ScanLocalDirectory(updatedSourceDir, System.Threading.CancellationToken.None);
+                var remapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string f in mine)
+                {
+                    string g = f;
+                    foreach (var c in slotChanges)
+                    {
+                        string fighter, from, to;
+                        if (!ParseSlot(c[2], out fighter, out from, out to)) continue;
+                        g = SwapSlotToken(g, from, to);
+                    }
+                    remapped.Add(g);
+                }
+                if (remapped.Count == 0) return "";
+                var clash = new List<string>();
+                foreach (var e in target.List("ultimate/mods") ?? new List<FsEntry>())
+                {
+                    if (!e.IsDir || e.Name == "." || e.Name == ".." || string.Equals(e.Name, modFolder, StringComparison.OrdinalIgnoreCase)) continue;
+                    var other = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    CollectRemote(target, "ultimate/mods/" + e.Name, "", other, 0);
+                    if (remapped.Overlaps(other)) clash.Add(e.Name);
+                }
+                return clash.Count == 0 ? "" : "Conflicts with " + string.Join(", ", clash.ToArray()) + " after moving the slot.";
+            }
+            catch { return ""; }
+        }
+
+        static string SwapSlotToken(string rel, string from, string to)
+        {
+            var parts = rel.Split('/');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (string.Equals(parts[i], from, StringComparison.OrdinalIgnoreCase)) { parts[i] = to; continue; }
+                parts[i] = System.Text.RegularExpressions.Regex.Replace(parts[i], "_" + from + "(?=[_.]|$)", "_" + to, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            }
+            return string.Join("/", parts);
+        }
+
+        static void CollectRemote(IPushTarget target, string rel, string sub, HashSet<string> outp, int depth)
+        {
+            if (depth > 24) return;
+            foreach (var e in target.List(rel) ?? new List<FsEntry>())
+            {
+                if (e.Name == "." || e.Name == "..") continue;
+                string s = sub.Length == 0 ? e.Name : sub + "/" + e.Name;
+                if (e.IsDir) CollectRemote(target, rel + "/" + e.Name, s, outp, depth + 1);
+                else if (!ModConflictDetector.IsIgnoredMetadataPath(s)) outp.Add(ModConflictDetector.NormalizeRelPath(s));
+            }
         }
 
         public static bool ParseSlot(string detail, out string fighter, out string from, out string to)
@@ -288,10 +354,15 @@ namespace SwitchAutoUpdater
         // Called by the cosmetic mod updater before it writes anything. Returns false to abort (skip or cancel).
         public static bool BeforeUpdate(string modFolder, string updatedSourceDir, Action<string> log, out ModUpdateChoiceV221 choice, out string message)
         {
+            return BeforeUpdate(modFolder, updatedSourceDir, null, log, out choice, out message);
+        }
+
+        public static bool BeforeUpdate(string modFolder, string updatedSourceDir, IPushTarget target, Action<string> log, out ModUpdateChoiceV221 choice, out string message)
+        {
             choice = null; message = "";
             try
             {
-                var review = BuildReview(new[] { modFolder }, updatedSourceDir, modFolder);
+                var review = BuildReview(new[] { modFolder }, updatedSourceDir, modFolder, target);
                 if (review.Count == 0) return true;
                 var choices = Review(review);
                 if (choices == null) { message = "Update cancelled in the review of mods changed in the app. Nothing was written."; return false; }

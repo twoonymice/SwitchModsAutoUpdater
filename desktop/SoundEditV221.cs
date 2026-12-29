@@ -57,6 +57,26 @@ namespace SwitchAutoUpdater
             throw new InvalidDataException("WAV file has no data chunk.");
         }
 
+        public static readonly string[] InputExtsV222 = { ".wav", ".mp3", ".ogg", ".flac", ".wma", ".m4a", ".aac" };
+
+        public static PcmAudioV221 ReadAudio(string path, out string error)
+        {
+            error = "";
+            string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            if (ext == ".wav")
+            {
+                try { return ReadWav(path); }
+                catch (Exception ex)
+                {
+                    var d = MediaFoundationDecodeV222.Decode(path, out error);
+                    if (d == null && error.Length == 0) error = "Could not read the WAV file: " + ex.Message;
+                    return d;
+                }
+            }
+            if (Array.IndexOf(InputExtsV222, ext) < 0) { error = "Choose a WAV, MP3, OGG or FLAC file."; return null; }
+            return MediaFoundationDecodeV222.Decode(path, out error);
+        }
+
         public static byte[] WriteWav(PcmAudioV221 a)
         {
             var ms = new MemoryStream();
@@ -307,8 +327,9 @@ namespace SwitchAutoUpdater
             try
             {
                 if (!File.Exists(sourceWav)) return "The chosen audio file was not found.";
-                if (!sourceWav.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return "Only WAV files can be converted in this version. Convert mp3/ogg/flac to WAV first.";
-                var pcm = ReadWav(sourceWav);
+                string decErr;
+                var pcm = ReadAudio(sourceWav, out decErr);   // v2.2.2: wav, or mp3/ogg/flac via Windows Media Foundation
+                if (pcm == null) return decErr;
                 string ext = (Path.GetExtension(targetFile) ?? "").ToLowerInvariant();
                 BackupOriginal(modDir, targetFile);
                 if (ext == ".nus3audio")
@@ -341,10 +362,10 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                if (!sourceWav.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return "Only WAV files can be converted in this version. Convert mp3/ogg/flac to WAV first.";
+                if (!File.Exists(sourceWav)) return "The chosen audio file was not found.";
                 string dst = Path.Combine(modDir, relPath.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(dst)) return Path.GetFileName(dst) + " already exists. Use Replace instead.";
-                var pcm = ReadWav(sourceWav);
+                string decErr; var pcm = ReadAudio(sourceWav, out decErr); if (pcm == null) return decErr;
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
                 BackupOriginal(modDir, dst);
                 string ext = (Path.GetExtension(dst) ?? "").ToLowerInvariant();
