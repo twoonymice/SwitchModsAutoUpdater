@@ -186,6 +186,13 @@ namespace SwitchAutoUpdater
             var win = soundWinV2120;
             string path = host.ModPathOfV217(li);
             if ((string.IsNullOrEmpty(path) || !Directory.Exists(path)) && m != null && !string.IsNullOrEmpty(m.FilePath)) path = GuessModDirV2120(m.FilePath);
+            if (FtpSoundEditV223.IsMirrorPath(path))   // v2.2.4: download only this mod's sound files over Wi-Fi FTP
+            {
+                try { PageLoadBarV221.Begin(win, 0); } catch { }
+                string ftpErrV224 = FtpSoundEditV223.EnsureMod(path);
+                try { PageLoadBarV221.End(win); } catch { }
+                if (ftpErrV224.Length > 0) host.HoldStatusV2121(ftpErrV224);
+            }
             var v = new SoundSubmenuV2120(host.ModNameOfV217(li), path, pref, SoundsThumbV2120.SourceOf(ToolRevampHostV216.RowThumbV2120(li)), soundPlayerV2120, () => EnsureDecoderV2120(win), CloseSoundViewV2120);
             SoundViewV2120 = v;
             if (SoundsThumbV2120.MirrorOf(ToolRevampHostV216.RowThumbV2120(li)) != null) v.FrameArtLikeMainListV2121();

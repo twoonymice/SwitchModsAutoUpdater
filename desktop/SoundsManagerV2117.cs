@@ -351,6 +351,7 @@ namespace SwitchAutoUpdater
             Action<ListBoxItem> triggerPlay = li =>
             {
                 if (li == null) return;
+                FtpSoundEditV223.EnsureTrackForPlayV224(li);   // v2.2.4
                 string modName = "";
                 string audioPath = "";
                 string display = "";

@@ -45,6 +45,8 @@ namespace SwitchAutoUpdater
         string FtpEditV223(Func<string> edit)
         {
             if (!FtpSoundEditV223.IsMirrorPath(ModPath)) return edit();
+            string lazyV224 = FtpSoundEditV223.EnsureMod(ModPath);   // v2.2.4: make sure this mod's files are real, not placeholders
+            if (lazyV224.Length > 0) return lazyV224;
             var before = FtpSoundEditV223.Snapshot(ModPath);
             string err = edit();
             if (err.Length > 0) return err;

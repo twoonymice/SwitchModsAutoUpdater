@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.4
+
+- **Sounds Manager over Wi-Fi FTP no longer copies every mod when it opens.** Opening Sounds Mod Manager now reads only the folder listing of ultimate/mods and ultimate/disabled_mods. The mod list, categories and sound counts by file name are built from that listing, and no files are downloaded.
+- **One mod at a time.** When you open a mod's sound list, the app downloads only that mod's sound files, its info.toml and its preview image into a local cache for that mod. The page-loading progress bar is shown while this happens. Entry counts inside nus3audio files and silent-sound detection are read once those files are there.
+- **Cache reuse.** A cached file is used again when its size and modified time on the Switch have not changed. After the app uploads a change, the cache is updated so the next open does not use an old copy.
+- **Single track playback.** Playing one track from the list downloads only that file (and its mod's info.toml).
+- Editing, the "Upload changed file to Switch?" confirmation, backups, Restore original sounds and the change manifest work as in 2.2.3, limited to the mod you opened.
+- This does not apply to Emulator Mode, which reads the emulator folders directly.
+
 ## What's new in v2.2.3
 
 - **Sound editing over Wi-Fi FTP.** When the Switch is connected over Wi-Fi FTP, Sounds Mod Manager can be opened and used. The mods are copied into a local folder in the app folder, and Replace..., Add sound..., Restore original sounds, Disable File and Delete File edit that copy. Before anything is sent, the app asks "Upload changed file to Switch?". If you decline, nothing on the Switch changes. The original file is backed up first in the app folder and as a .bak under ultimate/autoupdater/sound_backups/, outside the mods folder. Restore original sounds uploads the backed-up original. Changes are recorded so the review before a mod update also covers FTP mods. FTP errors and timeouts are shown without any login details. This does not apply to Emulator Mode, which edits the emulator folders directly.

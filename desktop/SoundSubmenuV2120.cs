@@ -467,6 +467,11 @@ namespace SwitchAutoUpdater
             Current = e;
             int gen = ++generation;
             if (player != null) player.StopAndClose();
+            if (FtpSoundEditV223.IsMirrorPath(e.FilePath))   // v2.2.4: fetch just this track over Wi-Fi FTP
+            {
+                string feV224 = FtpSoundEditV223.EnsureFile(e.FilePath);
+                if (feV224.Length > 0) { Say(feV224, true); return; }
+            }
             if (!DecoderReady(e)) return;
             Say("Decoding " + e.Name + "\u2026", false);
             string wav = "", err = "";

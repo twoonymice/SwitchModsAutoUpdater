@@ -404,6 +404,8 @@ namespace SwitchAutoUpdater
         public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> Dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "" };
         public int Puts;
+        public int Gets;   // v2.2.4
+        public readonly List<string> Got = new List<string>();
         public bool FailPuts;
         public void Add(string rel, byte[] b) { rel = rel.Trim('/'); Files[rel] = b; string d = rel; while (d.Contains("/")) { d = d.Substring(0, d.LastIndexOf('/')); Dirs.Add(d); } }
         public string Describe() { return "fake Wi-Fi FTP"; }
@@ -413,7 +415,7 @@ namespace SwitchAutoUpdater
         public string ReadText(string rel) { byte[] b; return Files.TryGetValue(rel.Trim('/'), out b) ? Encoding.UTF8.GetString(b) : null; }
         public bool Exists(string rel) { rel = rel.Trim('/'); return Files.ContainsKey(rel) || Dirs.Contains(rel); }
         public bool IsDir(string rel) { return Dirs.Contains(rel.Trim('/')); }
-        public bool Get(string rel, string localFile) { byte[] b; if (!Files.TryGetValue(rel.Trim('/'), out b)) return false; Directory.CreateDirectory(Path.GetDirectoryName(localFile)); File.WriteAllBytes(localFile, b); return true; }
+        public bool Get(string rel, string localFile) { Gets++; Got.Add(rel.Trim('/')); byte[] b; if (!Files.TryGetValue(rel.Trim('/'), out b)) return false; Directory.CreateDirectory(Path.GetDirectoryName(localFile)); File.WriteAllBytes(localFile, b); return true; }
         public List<FsEntry> List(string rel)
         {
             rel = (rel ?? "").Trim('/');
@@ -494,10 +496,22 @@ namespace SwitchAutoUpdater
                 FtpSoundEditV223.FsOverrideForTest = fake;
                 FtpSoundEditV223.TargetOverrideForTest = ft;
                 FtpSoundEditV223.MirrorOverrideForTest = Path.Combine(tmp, "mirror");
+                string rbank2 = "ultimate/mods/Other Voice/sound/bank/fighter_voice/vc_mario_c00.nus3audio";
+                ft.Add(rbank2, author); fake.Add(rbank2, author);
+                byte[] toml = Encoding.UTF8.GetBytes("display_name = 'Ftp Voice'");
+                ft.Add("ultimate/mods/Ftp Voice/info.toml", toml); fake.Add("ultimate/mods/Ftp Voice/info.toml", toml);
                 string mirror = FtpSoundEditV223.PrepareMirror();
                 string lmod = Path.Combine(mirror, "ultimate", "mods", "Ftp Voice");
                 string lbank = Path.Combine(lmod, "sound", "bank", "fighter_voice", "vc_captain_c00.nus3audio");
-                bool mirrored = mirror.Length > 0 && File.Exists(lbank);
+                string lbank2 = Path.Combine(mirror, "ultimate", "mods", "Other Voice", "sound", "bank", "fighter_voice", "vc_mario_c00.nus3audio");
+                // v2.2.4: opening the manager lists files only
+                bool lazyOpen = mirror.Length > 0 && File.Exists(lbank) && File.Exists(lbank2) && ft.Gets == 0 && fake.Reads == 0 && new FileInfo(lbank).Length == 0;
+                string lazyErr = FtpSoundEditV223.EnsureMod(lmod);
+                bool lazyMod = lazyErr.Length == 0 && ft.Gets == 2 && ft.Got.All(g => g.StartsWith("ultimate/mods/Ftp Voice/", StringComparison.OrdinalIgnoreCase))
+                    && File.ReadAllBytes(lbank).SequenceEqual(author) && new FileInfo(lbank2).Length == 0;
+                FtpSoundEditV223.EnsureMod(lmod);
+                bool lazyReuse = ft.Gets == 2;
+                bool mirrored = lazyOpen && lazyMod && lazyReuse && File.ReadAllBytes(lbank).SequenceEqual(author);
                 // decline upload
                 var before = FtpSoundEditV223.Snapshot(lmod);
                 string e1 = SoundEditV221.Replace(lmod, lbank, 1, wav);
@@ -523,9 +537,9 @@ namespace SwitchAutoUpdater
                 SoundEditV221.Replace(lmod, lbank, 1, wav);
                 string s4 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => true, out canc);
                 bool failClean = s4.StartsWith("Could not upload the change over Wi-Fi FTP") && !s4.Contains("@");
-                check("192. Sound edits over Wi-Fi FTP use a local mirror, ask 'Upload changed file to Switch?', back up the original, upload or undo on decline, restore the original, and report FTP errors cleanly",
+                check("192. Opening Sounds Manager over Wi-Fi FTP downloads nothing and opening one mod downloads only that mod (reused on reopen); sound edits over Wi-Fi FTP use a local mirror, ask 'Upload changed file to Switch?', back up the original, upload or undo on decline, restore the original, and report FTP errors cleanly",
                     mirrored && e1.Length == 0 && declined && e2.Length == 0 && uploaded && backed && recorded && restored && failClean,
-                    "mirror=" + mirrored + " declined=" + declined + " uploaded=" + uploaded + " backed=" + backed + " recorded=" + recorded + " restored=" + restored + " fail=" + s4);
+                    "lazyOpen=" + lazyOpen + " lazyMod=" + lazyMod + " gets=" + ft.Gets + " mirror=" + mirrored + " declined=" + declined + " uploaded=" + uploaded + " backed=" + backed + " recorded=" + recorded + " restored=" + restored + " fail=" + s4);
             }
             catch (Exception ex) { check("190. v2.2.3 sound editing", false, ex.ToString()); }
             finally
