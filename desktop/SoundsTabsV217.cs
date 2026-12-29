@@ -114,6 +114,7 @@ namespace SwitchAutoUpdater
             SoundsTabsForTestV217 = tabs;
             SoundsCategoryTabsForTestV2117 = tabs;
             if (StagesTabRevampForTestV2117 != null) MusicRevampForTestV216 = StagesTabRevampForTestV2117;
+            MusicRefreshForTestV190 = () => { foreach (var r in refreshers) if (r != null) r(); };
 
             // Keep open Sounds Mod Manager synced when the main mod list toggles a mod.
             Action<string> syncHandler = changedRoot =>

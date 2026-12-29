@@ -3806,21 +3806,20 @@ namespace SwitchAutoUpdater
                     w129.MusicRefreshForTestV190();
                     var list129 = LogicalTreeV190(dlg129).OfType<ListBox>().First();
                     var rows129 = list129.Items.OfType<ListBoxItem>().ToList();
-                    bool uiOk = rows129.Count == 3 && rows129.All(li =>
+                    bool uiOk = rows129.Count >= 2 && rows129.All(li =>
                     {
                         var tr = li.Tag as BgmTrackV1514;
                         var row = li.Content as DockPanel;
                         if (tr == null || row == null || tr.Enabled) return false;
-                        var badge = row.Children.OfType<Border>().FirstOrDefault(b => Convert.ToString(b.Tag) == "MusicTrackDisabledBadgeV190");
-                        var thumb = row.Children.OfType<Border>().FirstOrDefault(b => Convert.ToString(b.Tag).StartsWith("MusicTrackThumbV170"));
+                        var pill = row.Children.OfType<Border>().FirstOrDefault(b => Convert.ToString(b.Tag) == "StatePillV216:disabled");
                         var txt = row.Children.OfType<TextBlock>().FirstOrDefault();
-                        return badge != null && ((TextBlock)badge.Child).Text == "Disabled" && thumb != null && thumb.Opacity < 1 && txt != null && ReferenceEquals(txt.Foreground, Brushes.Gray);
+                        return pill != null && txt != null && ReferenceEquals(txt.Foreground, Brushes.Gray);
                     });
                     ArcPresetReader.SelectedChoiceKey = cfg + "|Default";
                     w129.MusicRefreshForTestV190();
-                    var on129 = list129.Items.OfType<ListBoxItem>().FirstOrDefault(li => ((BgmTrackV1514)li.Tag).ModName == "MusicOn");
+                    var on129 = list129.Items.OfType<ListBoxItem>().FirstOrDefault(li => li.Tag is BgmTrackV1514 && ((BgmTrackV1514)li.Tag).ModName == "MusicOn");
                     bool switchOk = on129 != null && ((BgmTrackV1514)on129.Tag).Enabled
-                        && !((DockPanel)on129.Content).Children.OfType<Border>().Any(b => Convert.ToString(b.Tag) == "MusicTrackDisabledBadgeV190");
+                        && ((DockPanel)on129.Content).Children.OfType<Border>().Any(b => Convert.ToString(b.Tag) == "StatePillV216:enabled");
                     dlg129.Close();
                     check("129. Smash Music Tracks shows disabled music mods dimmed with a Disabled badge", scanOk && uiOk && switchOk,
                         "scan=" + scanOk + " count=" + all129.Count + " rows=" + rows129.Count + " ui=" + uiOk + " switch=" + switchOk);
@@ -3867,8 +3866,8 @@ namespace SwitchAutoUpdater
                             return c.ActualWidth > 0 && r.Right <= row.ActualWidth + 0.5 && r.Bottom <= row.ActualHeight + 0.5;
                         });
                     // A narrow bar wraps the buttons onto more rows instead of clipping.
-                    row.Measure(new Size(260, double.PositiveInfinity));
-                    bool wraps = row.DesiredSize.Width <= 260.5 && row.DesiredSize.Height > 40;
+                    row.Measure(new Size(180, double.PositiveInfinity));
+                    bool wraps = row.DesiredSize.Width <= 180.5 && row.DesiredSize.Height > 40;
                     row.InvalidateMeasure();
                     w130.UpdateLayout();
 

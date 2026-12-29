@@ -50,6 +50,10 @@ namespace SwitchAutoUpdater
             string id = (t.TrackId ?? "").ToLowerInvariant();
             string song = (t.SongName ?? "").ToLowerInvariant();
             string stage = (t.Stage ?? "").ToLowerInvariant();
+            if (stage.Length == 0 && !string.IsNullOrEmpty(t.TrackId))
+            {
+                try { var ce = BgmCatalogV1514.Lookup(t.TrackId); if (ce != null && !string.IsNullOrEmpty(ce.Stage)) stage = ce.Stage.ToLowerInvariant(); } catch { }
+            }
             string mod = (t.ModName ?? "").Trim();
             string series = (t.Series ?? "").ToLowerInvariant();
 
@@ -250,7 +254,7 @@ namespace SwitchAutoUpdater
                 string f = (filter.Text ?? "").Trim();
                 var allStages = StageModManagerV160.Scan(root) ?? new List<StageModEntryV160>();
                 var stageModNames = new HashSet<string>(allStages.Select(x => (x.ModName ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
-                var allTracks = MusicManagerV1514.Scan(root) ?? new List<BgmTrackV1514>();
+                var allTracks = MusicManagerV1514.ScanAllV190(root, null) ?? new List<BgmTrackV1514>();
                 var allSfx = SfxScannerV217.Scan(root) ?? new List<SfxEntryV217>();
 
                 int added = 0;
@@ -272,6 +276,7 @@ namespace SwitchAutoUpdater
                         var thumb = StageThumbnailsV190.MakeBox(st.ModPath, st.ModName, st.StageFolder, "", null);
                         thumb.Width = 52; thumb.Height = 34;
                         if (!st.Enabled) thumb.Opacity = 0.65;
+                        StageFullViewV171.AttachStageFullView(thumb, win, st.Display(), st.ModPath, st.ModName, st.StageFolder);
                         FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, "");
                         DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
 

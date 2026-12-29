@@ -263,7 +263,8 @@ namespace SwitchAutoUpdater
             var st = ActiveState();
             foreach (var row in rows.Distinct())
             {
-                if (row == null || !row.ArcDisabledByPresetV1422) continue;
+                if (row == null) continue;
+                if (!row.ArcDisabledByPresetV1422 && !(row.IsDisabled && st != null && IsArcModsRow(row))) continue;
                 bool stillDisabled = false;
                 if (st != null && IsArcModsRow(row))
                 {
