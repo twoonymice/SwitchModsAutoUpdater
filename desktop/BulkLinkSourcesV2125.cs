@@ -331,7 +331,7 @@ namespace SwitchAutoUpdater
             Title = category == null ? "Link Sources for All Mods" : "Link Sources — " + category;
             Width = 980; Height = 680; MinWidth = 760; MinHeight = 480;
             WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
-            if (owner != null) Owner = owner;
+            if (owner != null && owner.IsVisible) Owner = owner;
             Background = B(0x14, 0x17, 0x1F); Foreground = Fg;
 
             var root = new DockPanel { Margin = new Thickness(16) };
