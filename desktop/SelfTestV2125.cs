@@ -27,10 +27,10 @@ namespace SwitchAutoUpdater
                 File.WriteAllText(mapPath, "{\"mods\":[{\"folder\":\"Already Linked 2125\",\"mod_id\":\"1\",\"url\":\"https://gamebanana.com/mods/1\"}]}");
                 string before = File.ReadAllText(mapPath);
 
-                Func<string, string, bool, ComponentRow> mk = (name, section, linked) => new ComponentRow
+                Func<string, string, bool, ComponentRow> mk = (name, section, isLinked) => new ComponentRow
                 {
                     Component = name, ModFolder = name, IsCosmeticMod = true, SwitchPath = "ultimate/mods/" + name,
-                    GameBananaId = linked ? "1" : ""
+                    GameBananaId = isLinked ? "1" : ""
                 };
                 var strong = mk("Strong Match 2125", "Stages", false);
                 var weak = mk("Weak Match 2125", "Stages", false);
