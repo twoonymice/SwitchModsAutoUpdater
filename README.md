@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.22
+
+- **Video frames in the Album / Replays preview.** Selecting a clip or replay video now shows a frame from it in the Preview pane, scaled to fit, with the same play badge used on the Gallery cards. Click the badge to play the video. The hint now sits in a small caption below the preview, and a styled placeholder appears when no frame is available. Works in Hardware Mode and Emulator Mode.
+- The **Source** line in the Album / Replays details now starts on its own line.
+
 ## What's new in v2.1.21
 
 - **Clearer Play button.** The sound player's Play button is larger and always shows a vector play or pause icon. Starting playback used to replace the icon with clipped text. The other transport buttons and the per-sound play buttons use vector icons too.

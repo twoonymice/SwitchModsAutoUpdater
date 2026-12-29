@@ -63,6 +63,32 @@ namespace SwitchAutoUpdater
             lock (gate) { return failed.Contains(k); }
         }
 
+        // Larger frame for the right-side Preview pane. Falls back to the card-size frame.
+        public const int PreviewWidth = 768, PreviewHeight = 432;
+        static readonly Dictionary<string, BitmapSource> largeCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        public static Func<string, BitmapSource> PreviewHookForTest;
+
+        public static BitmapSource TryGetCachedPreview(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            string k = KeyFor(path);
+            lock (gate) { BitmapSource b; return largeCache.TryGetValue(k, out b) ? b : null; }
+        }
+
+        public static BitmapSource GetPreview(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            var hook = PreviewHookForTest;
+            if (hook != null) return hook(path);
+            var hit = TryGetCachedPreview(path);
+            if (hit != null) return hit;
+            try { if (!File.Exists(path) || new FileInfo(path).Length == 0) return null; } catch { return null; }
+            if (KnownFailed(path)) return null;
+            var bmp = ExtractOnSta(path, PreviewWidth, PreviewHeight) ?? Get(path);
+            if (bmp != null) lock (gate) { if (largeCache.Count > 40) largeCache.Clear(); largeCache[KeyFor(path)] = bmp; }
+            return bmp;
+        }
+
         // Blocking extraction (call from a background thread). Returns a frozen BitmapSource or null.
         public static BitmapSource Get(string path)
         {
@@ -75,7 +101,7 @@ namespace SwitchAutoUpdater
                 if (cache.TryGetValue(k, out hit)) return hit;
                 if (failed.Contains(k)) return null;
             }
-            BitmapSource bmp = ExtractOnSta(path);
+            BitmapSource bmp = ExtractOnSta(path, 320, 180);
             lock (gate)
             {
                 if (bmp != null)
@@ -92,14 +118,14 @@ namespace SwitchAutoUpdater
             return bmp;
         }
 
-        static BitmapSource ExtractOnSta(string path)
+        static BitmapSource ExtractOnSta(string path, int w, int h)
         {
             BitmapSource result = null;
             try
             {
                 var t = new Thread(delegate()
                 {
-                    try { result = ExtractShell(path); } catch { result = null; }
+                    try { result = ExtractShell(path, w, h); } catch { result = null; }
                 });
                 t.IsBackground = true;
                 t.SetApartmentState(ApartmentState.STA);
@@ -110,7 +136,7 @@ namespace SwitchAutoUpdater
             return result;
         }
 
-        static BitmapSource ExtractShell(string path)
+        static BitmapSource ExtractShell(string path, int w, int h)
         {
             IntPtr hbm = IntPtr.Zero;
             IShellItemImageFactory factory = null;
@@ -119,7 +145,7 @@ namespace SwitchAutoUpdater
                 Guid iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
                 SHCreateItemFromParsingName(Path.GetFullPath(path), IntPtr.Zero, ref iid, out factory);
                 if (factory == null) return null;
-                int hr = factory.GetImage(new SIZE(320, 180), SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, out hbm);
+                int hr = factory.GetImage(new SIZE(w, h), SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, out hbm);
                 if (hr != 0 || hbm == IntPtr.Zero) return null;
                 BitmapSource src = Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                 if (src == null) return null;

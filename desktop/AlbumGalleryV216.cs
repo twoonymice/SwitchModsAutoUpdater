@@ -522,6 +522,7 @@ namespace SwitchAutoUpdater
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
                         videoThumbPendingV2111.Remove(rel);
+                        VideoThumbDoneV2122(rel, b);
                         if (b == null) return;   // graceful fallback: styled dark card / play badge stays
                         if (videoThumbCacheV2111.Count > 400) videoThumbCacheV2111.Clear();
                         videoThumbCacheV2111[rel] = b;

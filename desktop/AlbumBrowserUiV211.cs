@@ -313,6 +313,7 @@ namespace SwitchAutoUpdater
             imgHost.Child = imgGrid;
             DockPanel.SetDock(imgHost, Dock.Top);
             paneStack.Children.Add(imgHost);
+            BuildVideoPreviewV2122(imgGrid, paneStack);
             previewInfo = new TextBlock { Text = "", FontSize = 11.5, Foreground = Fg, TextWrapping = TextWrapping.Wrap };
             paneStack.Children.Add(new ScrollViewer { Content = previewInfo, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             pane.Child = paneStack;
@@ -571,10 +572,11 @@ namespace SwitchAutoUpdater
             var sel = Selected();
             previewImage.Source = null;
             loadPreviewBtn.Visibility = Visibility.Collapsed;
+            ResetVideoPreviewV2122();
             if (sel.Count == 0) { previewHint.Text = "Select an item"; previewHint.Visibility = Visibility.Visible; previewInfo.Text = ""; return; }
             var it = sel[0];
             string info = "Name: " + it.Name + "\nType: " + it.TypeLabel + "\nDate taken: " + (it.HasTaken ? it.DateText : "unknown")
-                + "\nSize: " + it.SizeText + (it.SourceLabel.Length > 0 ? "\\nSource: " + it.SourceLabel : "") + "\nSwitch path: " + it.SwitchPath;
+                + "\nSize: " + it.SizeText + (it.SourceLabel.Length > 0 ? "\nSource: " + it.SourceLabel : "") + "\nSwitch path: " + it.SwitchPath;
             if (it.User.Length > 0)
             {
                 info += "\nUser profile: " + it.User;
@@ -583,7 +585,8 @@ namespace SwitchAutoUpdater
             if (sel.Count > 1) info += "\n\n" + sel.Count + " items selected (" + AlbumBrowserV211.FormatSize(sel.Sum(x => Math.Max(0, x.Size))) + ")";
             previewInfo.Text = info;
             if (it.IsPicture) LoadPreview(it, false);
-            else { previewHint.Text = it.IsVideo ? "Video — double-click to play" : "Save data — no preview"; previewHint.Visibility = Visibility.Visible; }
+            else if (it.IsVideo) ShowVideoPreviewV2122(it);
+            else { previewHint.Text = "Save data — no preview"; previewHint.Visibility = Visibility.Visible; }
         }
 
         void LoadPreview(AlbumEntryV211 it, bool force)

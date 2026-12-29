@@ -52,7 +52,7 @@ namespace SwitchAutoUpdater
             var prevSrc = MainWindow.ToggleSourceHookForTest; var prevConfirm = MainWindow.ConfirmHookForTestV1514;
             bool prevArc = ArcPresetToggleV1422.Enabled;
             var prevHb = DisableToggle.HeartbeatHook;
-            MainWindow w = null; Window dlg = null; ConflictDetectorDialog det = null; AlbumVideoPlayerV216 vid = null; MusicPreviewPlayerV161 other = null;
+            MainWindow w = null; Window dlg = null; ConflictDetectorDialog det = null; AlbumVideoPlayerV216 vid = null; AlbumBrowserWindowV211 album = null; MusicPreviewPlayerV161 other = null;
             try
             {
                 string sd = Path.Combine(tmp, "sd"), app = Path.Combine(tmp, "app");
@@ -199,14 +199,35 @@ namespace SwitchAutoUpdater
                 check("163. One mod-state notifier refreshes conflicts in the main list, Gallery, detector and Sounds Manager; fighter thumbnails match the main list",
                     thumbSame && conf0 && confGone && detOpen && gal0 && moved && extSync && back && detSync,
                     "thumb=" + thumbSame + " conf0=" + conf0 + " confGone=" + confGone + " detOpen=" + detOpen + " gal0=" + gal0 + " moved=" + moved + " ext=" + extSync + " back=" + back + " det=" + detSync + (det != null ? " " + det.LastErrorForTestV2121 : ""));
+                // 164: Album Preview pane for videos.
+                Put(Path.Combine(sd, "Nintendo", "Album", "2026", "12", "26"), "2026122610000000-00112233445566778899AABBCCDDEEFF.mp4", new byte[] { 0, 0, 0, 0 });
+                album = new AlbumBrowserWindowV211(null, delegate(out string k) { k = "sd"; return new LocalSdFs(sd); }, "Main", "", null);
+                album.Show();
+                Pump(() => album.ShownForTestV216.Any(x => x.IsVideo));
+                var clip = album.ShownForTestV216.First(x => x.IsVideo);
+                AlbumEntryV211 playedClip = null;
+                AlbumBrowserWindowV211.VideoPreviewPlayHookForTest = x => playedClip = x;
+                AlbumVideoThumbV2111.PreviewHookForTest = p => art;
+                album.SelectForTestV2122(clip);
+                bool frameOk = album.VideoPreviewShownForTestV2122 && ReferenceEquals(album.PreviewImageForTestV2122.Source, art) && album.PreviewImageForTestV2122.Stretch == Stretch.Uniform
+                    && !album.VideoFallbackShownForTestV2122 && album.PreviewHintForTestV2122.Visibility == Visibility.Collapsed && album.VideoCaptionForTestV2122.Visibility == Visibility.Visible;
+                album.PlayVideoPreviewV2122();
+                AlbumVideoThumbV2111.PreviewHookForTest = p => null;
+                album.SelectForTestV2122(clip);
+                bool fallbackOk = album.PreviewImageForTestV2122.Source == null && album.VideoFallbackShownForTestV2122 && album.VideoPreviewShownForTestV2122;
+                album.SelectForTestV2122(null);
+                bool cleared = !album.VideoPreviewShownForTestV2122 && album.VideoCaptionForTestV2122.Visibility == Visibility.Collapsed;
+                check("164. Album Preview pane shows the selected video's frame with a clickable play badge, a caption below and a styled fallback",
+                    frameOk && playedClip == clip && fallbackOk && cleared, "frame=" + frameOk + " play=" + (playedClip == clip) + " fallback=" + fallbackOk + " cleared=" + cleared);
             }
-            catch (Exception ex) { check("161-163. v2.1.21", false, ex.ToString()); }
+            catch (Exception ex) { check("161-164. v2.1.21 / v2.1.22", false, ex.ToString()); }
             finally
             {
                 MainWindow.ModSyncInSelfTestV2121 = false; MainWindow.MirrorInSelfTestV2121 = false;
                 SoundDecodeCacheV2120.DecodeHookForTest = null; SoundSubmenuV2120.PlayHookForTest = null; SoundSubmenuV2120.OpenLocationHookForTestV2121 = null;
+                AlbumVideoThumbV2111.PreviewHookForTest = null; AlbumBrowserWindowV211.VideoPreviewPlayHookForTest = null;
                 if (other != null) other.Dispose();
-                foreach (Window x in new Window[] { vid, det, dlg, w }) if (x != null) try { x.Close(); } catch { }
+                foreach (Window x in new Window[] { album, vid, det, dlg, w }) if (x != null) try { x.Close(); } catch { }
                 UiPrefsV166.OverridePathForTest = prevPrefs;
                 MediaVolumeV2121.ReloadForTest(-1, false);
                 MainWindow.ToolRootOverrideForTestV1514 = prevRoot; MainWindow.ToggleSourceHookForTest = prevSrc; MainWindow.ConfirmHookForTestV1514 = prevConfirm;
