@@ -91,10 +91,10 @@ namespace SwitchAutoUpdater
         static string CleanModTitle(string raw)
         {
             string s = (raw ?? "").Trim();
-            s = Regex.Replace(s, @"^[[^]]+]s*", "");
-            s = Regex.Replace(s, @"s*((?:cd{2}|slots*d+|v?d+(?:.d+)*|custom|local)[^)]*)s*$", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"^\[[^\]]+\]\s*", "");
+            s = Regex.Replace(s, @"\s*\((?:c\d{2}|slot\s*\d+|v?\d+(?:\.\d+)*|custom|local)[^)]*\)\s*$", "", RegexOptions.IgnoreCase);
             s = s.Replace('_', ' ').Replace('-', ' ');
-            s = Regex.Replace(s, @"s+", " ").Trim();
+            s = Regex.Replace(s, @"\s+", " ").Trim();
             return s;
         }
 

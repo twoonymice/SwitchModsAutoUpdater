@@ -54,7 +54,7 @@ namespace SwitchAutoUpdater
                 ImageLightbox.ClearCache();
                 ModSourceDiscoveryV2117.ClearCacheForTest();
                 ModSourceDiscoveryV2117.SearchHttpHookForTestV2117 = url =>
-                    url.IndexOf("Dark%20Final%20Destination%202124", StringComparison.OrdinalIgnoreCase) >= 0
+                    url.IndexOf("Dark%20Final%20Destination", StringComparison.OrdinalIgnoreCase) >= 0
                         ? "{\"_aRecords\":[{\"_idRow\":145514,\"_sModelName\":\"Mod\",\"_sName\":\"Dark Final Destination v0.91\",\"_aSubmitter\":{\"_sName\":\"BruhLookAtThis\"}}]}"
                         : "{\"_aRecords\":[]}";
                 var asked = new List<string>();
