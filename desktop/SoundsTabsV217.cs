@@ -95,6 +95,7 @@ namespace SwitchAutoUpdater
             SoundViewTabsV2120 = tabs;
             body.Children.Add(svHost);
             SoundsTabsForTestV217 = tabs;
+            tabs.SelectionChanged += (ts, te) => { if (ReferenceEquals(te.OriginalSource, tabs)) PageLoadBarV221.Pulse(win); };   // v2.2.1
             SoundsCategoryTabsForTestV2117 = tabs;
             if (StagesTabRevampForTestV2117 != null) MusicRevampForTestV216 = StagesTabRevampForTestV2117;
             MusicRefreshForTestV190 = () => { foreach (var r in refreshers) if (r != null) r(); };

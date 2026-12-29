@@ -1202,6 +1202,7 @@ namespace SwitchAutoUpdater
 
         internal void SetGalleryModeV1780(bool on, bool save)
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1: thin top loading bar
             // v1.7.99 (Eric): exclusive List Views - turning Gallery on
             // turns Details off, so both never show as enabled (Details
             // did nothing while gallery panels were showing). Startup

@@ -96,6 +96,7 @@ namespace SwitchAutoUpdater
             try
             {
                 foreach (var f in files) { File.Move(f, Toggled(f, disable)); moved.Add(f); }
+                foreach (var f in files) SoundChangeManifestV221.Record(modDir, disable ? "sound-disabled" : "sound-enabled", Rel(modDir, f).Replace('\\', '/'));   // v2.2.1
                 newPath = Toggled(g.FilePath, disable);
                 SoundBankV2120.ClearCache();
                 return "";
@@ -113,7 +114,7 @@ namespace SwitchAutoUpdater
             if (Rel(modDir, g.FilePath).Length == 0 || !SoundBankV2120.IsAudio(g.FilePath)) return "Refusing to delete a file that is not audio inside this mod.";
             try
             {
-                foreach (var f in FilesOf(g)) { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); }
+                foreach (var f in FilesOf(g)) { SoundEditV221.BackupOriginal(modDir, f); File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); SoundChangeManifestV221.Record(modDir, "sound-deleted", Rel(modDir, f).Replace('\\', '/')); }   // v2.2.1 backup + manifest
                 SoundBankV2120.ClearCache();
                 return "";
             }

@@ -187,4 +187,147 @@ namespace SwitchAutoUpdater
             }
         }
     }
+
+    public static class SelfTestSoundsV221
+    {
+        static PcmAudioV221 Tone(int hz, int samples)
+        {
+            var a = new PcmAudioV221 { SampleRate = 24000, Channels = 1, Samples = new short[samples] };
+            for (int i = 0; i < samples; i++) a.Samples[i] = (short)(Math.Sin(2 * Math.PI * hz * i / 24000.0) * 12000);
+            return a;
+        }
+
+        static byte[] Entry(string nus3, int index)
+        {
+            byte[] f = File.ReadAllBytes(nus3);
+            // ADOF table
+            int pos = 12;
+            while (pos + 8 <= f.Length)
+            {
+                string id = Encoding.ASCII.GetString(f, pos, 4);
+                int size = BitConverter.ToInt32(f, pos + 4);
+                if (id == "ADOF")
+                {
+                    int off = BitConverter.ToInt32(f, pos + 8 + (index - 1) * 8), sz = BitConverter.ToInt32(f, pos + 12 + (index - 1) * 8);
+                    return f.Skip(off).Take(sz).ToArray();
+                }
+                pos += 8 + size;
+            }
+            return new byte[0];
+        }
+
+        static void CopyDir(string src, string dst)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+            {
+                string d = Path.Combine(dst, f.Substring(src.Length).TrimStart('\\', '/'));
+                Directory.CreateDirectory(Path.GetDirectoryName(d));
+                File.Copy(f, d, true);
+            }
+        }
+
+        public static void Run(Action<string, bool, string> check)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_v221_snd_" + Guid.NewGuid().ToString("N"));
+            string prevBk = SoundEditV221.BackupRootOverrideForTest, prevMan = SoundChangeManifestV221.PathOverrideForTest, prevBm = BackupManager.RootOverride;
+            var prevHook = ModUpdateProtectV221.ReviewHookForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                SoundEditV221.BackupRootOverrideForTest = Path.Combine(tmp, "bk");
+                SoundChangeManifestV221.PathOverrideForTest = Path.Combine(tmp, "manifest.txt");
+                BackupManager.RootOverride = Path.Combine(tmp, "autobk");
+                string sd = Path.Combine(tmp, "sd");
+                string mod = Path.Combine(sd, "ultimate", "mods", "Captain Voice");
+                string bank = Path.Combine(mod, "sound", "bank", "fighter_voice", "vc_captain_c00.nus3audio");
+                Directory.CreateDirectory(Path.GetDirectoryName(bank));
+                Directory.CreateDirectory(Path.Combine(mod, "fighter", "captain", "model", "body", "c00"));
+                byte[] author = SoundBankV2120.SyntheticNus3(new[] { "vc_one", "vc_two", "vc_three" }, new[] { 1.0, 1.0, 1.0 });
+                File.WriteAllBytes(bank, author);
+                string wav = Path.Combine(tmp, "mine.wav");
+                File.WriteAllBytes(wav, SoundEditV221.WriteWav(Tone(440, 2400)));
+
+                // 181: replace round-trip
+                byte[] other2 = Entry(bank, 2);
+                string err = SoundEditV221.Replace(mod, bank, 2, wav);
+                var parsed = SoundBankV2120.ParseNus3(bank);
+                byte[] clip = Entry(bank, 2);
+                short[] dec = clip.Length > 4 && Encoding.ASCII.GetString(clip, 0, 4) == "IDSP" ? SoundEditV221.DecodeIdspMono(clip) : new short[0];
+                double maxErr = 0;
+                var tone = Tone(440, 2400);
+                for (int i = 0; i < Math.Min(dec.Length, tone.Samples.Length); i++) maxErr = Math.Max(maxErr, Math.Abs(dec[i] - tone.Samples[i]));
+                bool others = other2.SequenceEqual(Entry(bank, 1)) && parsed != null && parsed.Count == 3;
+                bool round = err.Length == 0 && dec.Length == 2400 && maxErr < 1200 && others;
+                check("181. Replace sound: a WAV replaces one nus3audio entry (encoded as IDSP), decodes back close to the source, and other entries are untouched",
+                    round, "err=" + err + " entries=" + (parsed == null ? -1 : parsed.Count) + " samples=" + dec.Length + " maxErr=" + maxErr + " others=" + others);
+
+                // 182: backup / restore
+                bool backed = SoundEditV221.HasBackup(mod) && SoundChangeManifestV221.Summary("Captain Voice").Contains("1 sound replaced");
+                string rerr = SoundEditV221.RestoreOriginal(mod);
+                bool restored = rerr.Length == 0 && File.ReadAllBytes(bank).SequenceEqual(author) && SoundChangeManifestV221.For("Captain Voice").Count == 0;
+                check("182. Sound edits back up the original outside the mods folder, and Restore original brings the author's file back",
+                    backed && restored, "backed=" + backed + " restore=" + rerr + " restored=" + restored);
+
+                // 183: show mods without sounds
+                string quiet = Path.Combine(sd, "ultimate", "mods", "Texture Only");
+                Directory.CreateDirectory(Path.Combine(quiet, "fighter", "mario", "model", "body", "c00"));
+                File.WriteAllText(Path.Combine(quiet, "fighter", "mario", "model", "body", "c00", "model.numdlb"), "x");
+                var snap = SoundsScanCacheV2123.Build(sd, false);
+                SoundsFilterV221.ShowWithoutSounds = false;
+                int off = SoundsFilterV221.SoundlessRows(snap, SoundCategoryV2117.Fighters, "").Count;
+                bool hiddenByDefault = !SoundsFilterV221.Include(snap.Find(quiet));
+                SoundsFilterV221.ShowWithoutSounds = true;
+                var rows = SoundsFilterV221.SoundlessRows(snap, SoundCategoryV2117.Fighters, "");
+                bool shown = rows.Any(x => x.ModName == "Texture Only") && !rows.Any(x => x.ModName == "Captain Voice") && SoundsFilterV221.Include(snap.Find(quiet));
+                SoundsFilterV221.ShowWithoutSounds = false;
+                check("183. Show mods without sounds is off by default and lists sound-less mods when turned on",
+                    off == 0 && hiddenByDefault && shown, "off=" + off + " hidden=" + hiddenByDefault + " shown=" + shown + " rows=" + rows.Count);
+
+                // 184: manifest + review lists the mod
+                err = SoundEditV221.Replace(mod, bank, 2, wav);
+                SoundChangeManifestV221.Record(mod, "slot", "captain:c00>c03");
+                string upd = Path.Combine(tmp, "update", "Captain Voice");
+                CopyDir(mod, upd);
+                File.WriteAllBytes(Path.Combine(upd, "sound", "bank", "fighter_voice", "vc_captain_c00.nus3audio"), author);   // author's new version
+                var review = ModUpdateProtectV221.BuildReview(new[] { "Captain Voice", "Texture Only" }, upd, "Captain Voice");
+                bool listed = review.Count == 1 && review[0].Mod == "Captain Voice" && review[0].Summary.Contains("1 sound replaced") && review[0].Summary.Contains("slot moved c00 to c03") && review[0].HasSlots && review[0].HasSounds;
+                check("184. Changes made in the app are recorded per mod, and the update review lists each changed mod with a summary",
+                    err.Length == 0 && listed, "err=" + err + " listed=" + listed + " n=" + review.Count + " sum=" + (review.Count > 0 ? review[0].Summary : ""));
+
+                // 185: keep sounds vs revert by default
+                byte[] mine = File.ReadAllBytes(bank);
+                bool asked = false;
+                ModUpdateProtectV221.ReviewHookForTest = items => { asked = items.Count == 1; return items.Select(i => new ModUpdateChoiceV221 { Mod = i.Mod, KeepSounds = true }).ToList(); };
+                var target = new SdPushTarget(sd);
+                var res = CosmeticModUpdater.ReplaceMod("Captain Voice", upd, target, null);
+                bool kept = asked && res.Ok && File.ReadAllBytes(bank).SequenceEqual(mine);
+                ModUpdateProtectV221.ReviewHookForTest = items => items.Select(i => new ModUpdateChoiceV221 { Mod = i.Mod }).ToList();
+                var res2 = CosmeticModUpdater.ReplaceMod("Captain Voice", upd, target, null);
+                bool reverted = res2.Ok && File.ReadAllBytes(bank).SequenceEqual(author);
+                check("185. Keeping sound changes re-applies the replaced sound after a mod update; the default restores the author's files",
+                    kept && reverted, "asked=" + asked + " kept=" + kept + " (" + res.Message + ") reverted=" + reverted + " (" + res2.Message + ")");
+
+                // 187: push dialog notice for mods without a linked source
+                var lr = new List<ComponentRow> { new ComponentRow { Component = "A", IsCosmeticMod = true }, new ComponentRow { Component = "B", IsCosmeticMod = true }, new ComponentRow { Component = "C", IsCosmeticMod = true, GameBananaId = "123" } };
+                int un = PushUnlinkedNoticeV221.CountUnlinked(lr);
+                bool txt = un == 2 && PushUnlinkedNoticeV221.Text(un).StartsWith("2 mods have no linked source") && PushUnlinkedNoticeV221.Text(0) == "All mods linked";
+                check("187. Push Updates notice counts mods without a linked source and says All mods linked when there are none", txt, "unlinked=" + un + " text=" + PushUnlinkedNoticeV221.Text(un));
+
+                // 186: page loading bar
+                check("186. Page-loading progress bar waits about 150 ms before showing and uses the Details-blue accent",
+                    PageLoadBarV221.DelayMs == 150 && PageLoadBarV221.Accent == System.Windows.Media.Color.FromRgb(0x3B, 0x5B, 0xDB), "delay=" + PageLoadBarV221.DelayMs);
+            }
+            catch (Exception ex) { check("181. v2.2.1 sounds / update protection", false, ex.ToString()); }
+            finally
+            {
+                SoundsFilterV221.ShowWithoutSounds = false;
+                SoundEditV221.BackupRootOverrideForTest = prevBk;
+                SoundChangeManifestV221.PathOverrideForTest = prevMan;
+                BackupManager.RootOverride = prevBm;
+                ModUpdateProtectV221.ReviewHookForTest = prevHook;
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+    }
 }

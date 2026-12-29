@@ -332,6 +332,7 @@ namespace SwitchAutoUpdater
 
         public void EnterEmulatorModeV200(EmulatorTargetV200 t)
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1: thin top loading bar
             string err = EmulatorModeV200.Validate(t);
             if (err != null) { AppendLog("Emulator Mode: " + err); if (!ProfileTestModeV190) MessageBox.Show(this, err, "Emulator Mode", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             StopModeWorkV200();
@@ -374,6 +375,7 @@ namespace SwitchAutoUpdater
 
         public void EnterHardwareModeV200()
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1: thin top loading bar
             if (!EmulatorModeV200.On) return;
             StopModeWorkV200();
             EmulatorModeV200.Leave();

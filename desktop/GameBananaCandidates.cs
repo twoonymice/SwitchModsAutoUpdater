@@ -410,6 +410,7 @@ namespace SwitchAutoUpdater
 
         public void SwitchPageForTest(int pageIndex)
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1
             ActivePageIndexForTest = pageIndex == 1 ? 1 : 0;
             page1View.Visibility = ActivePageIndexForTest == 0 ? Visibility.Visible : Visibility.Collapsed;
             page2View.Visibility = ActivePageIndexForTest == 1 ? Visibility.Visible : Visibility.Collapsed;

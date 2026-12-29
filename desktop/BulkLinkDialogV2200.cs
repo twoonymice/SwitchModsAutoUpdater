@@ -266,6 +266,7 @@ namespace SwitchAutoUpdater
             var rows = scopeRows.ToList();
             foreach (var it in items) it.Busy = false;
             scanning = true; cancel.Content = "Cancel";
+            PageLoadBarV221.Begin(this, rows.Count);   // v2.2.1: determinate, mods scanned out of total
             bar.Maximum = Math.Max(1, rows.Count); bar.Value = 0; bar.Visibility = Visibility.Visible;
             string label = mode == BulkLinkEngineV2125.Auto ? (unlink ? "Checking links" : "Scanning") : mode;
             status.Text = label + " 0 / " + rows.Count + "…";
@@ -275,6 +276,7 @@ namespace SwitchAutoUpdater
                 if (gen != generation) return;
                 done++;
                 bar.Value = done;
+                PageLoadBarV221.Report(this, done, rows.Count);
                 status.Text = label + " " + done + " / " + rows.Count + "  ·  " + (r.Component ?? "");
                 Accept(it, false);
                 QueueRender();
@@ -282,6 +284,7 @@ namespace SwitchAutoUpdater
             Action finish = () => OnUi(() =>
             {
                 if (gen != generation) return;
+                PageLoadBarV221.End(this);   // v2.2.1
                 scanning = false;
                 bar.Visibility = Visibility.Collapsed;
                 status.Text = ct.IsCancellationRequested ? "Scan cancelled — " + done + " of " + rows.Count + " mod(s) scanned." : (unlink ? "Links checked." : "Scan complete.");
@@ -367,6 +370,7 @@ namespace SwitchAutoUpdater
 
         public void LoadMore(BulkLinkItemV2125 it)
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1
             if (!it.Expanded) { it.Expanded = true; it.MoreShown = 5; }
             else it.MoreShown += 5;
             cards.Remove(it);
@@ -378,16 +382,18 @@ namespace SwitchAutoUpdater
         {
             if (it.Busy) return;
             it.Busy = true; it.Expanded = true; it.Pinned = true; cards.Remove(it); Render();
+            PageLoadBarV221.Begin(this, 0);   // v2.2.1
             int pg = mode == BulkLinkEngineV2125.Deep ? it.DeepPage + 1 : it.QuickPage + 1;
             int gen = generation; var ct = life.Token;
             Run(() =>
             {
                 List<BulkCandV2200> more = null; string err = null;
                 try { more = BulkLinkEngineV2125.Candidates(it.Row, mode, pg, ct); }
-                catch (OperationCanceledException) { return; }
+                catch (OperationCanceledException) { OnUi(() => PageLoadBarV221.End(this)); return; }
                 catch (Exception ex) { err = ex.Message; }
                 OnUi(() =>
                 {
+                    PageLoadBarV221.End(this);   // v2.2.1
                     if (gen != generation) return;
                     it.Busy = false;
                     if (err != null) status.Text = "Could not load more candidates: " + err;

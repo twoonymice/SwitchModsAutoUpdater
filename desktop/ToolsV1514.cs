@@ -412,7 +412,12 @@ namespace SwitchAutoUpdater
                 if (mine.Contains(from)) reqs.Add(new SlotRemapRequest { Fighter = fighter, FromSlot = from, ToSlot = to });
                 if (mine.Contains(to)) reqs.Add(new SlotRemapRequest { Fighter = fighter, FromSlot = to, ToSlot = from });
                 var r = ModLinkEngine.ApplySlotRemaps(m, reqs, progress);
-                if (r != null && r.Ok) { ok++; foreach (var w in r.Warnings) warns.Add(Path.GetFileName(m) + ": " + w); }
+                if (r != null && r.Ok)
+                {
+                    ok++; foreach (var w in r.Warnings) warns.Add(Path.GetFileName(m) + ": " + w);
+                    if (mine.Contains(from)) SoundChangeManifestV221.Record(m, "slot", fighter + ":" + from + ">" + to);   // v2.2.1
+                    else if (mine.Contains(to)) SoundChangeManifestV221.Record(m, "slot", fighter + ":" + to + ">" + from);
+                }
                 else errs.Add(Path.GetFileName(m) + ": " + (r != null ? r.Error : "failed"));
             }
             return "Swapped " + DisplayName(fighter) + " " + from + " <-> " + to + " in " + ok + " mod(s)."

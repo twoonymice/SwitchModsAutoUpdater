@@ -306,6 +306,7 @@ namespace SwitchAutoUpdater
 
         public void SwitchPageForTest(int pageIndex)
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1
             ActivePageIndexForTest = pageIndex == 1 ? 1 : 0;
             if (quickMatchContainer != null) quickMatchContainer.Visibility = ActivePageIndexForTest == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (deepScanContainer != null) deepScanContainer.Visibility = ActivePageIndexForTest == 1 ? Visibility.Visible : Visibility.Collapsed;

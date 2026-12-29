@@ -311,6 +311,13 @@ namespace SwitchAutoUpdater
 
     public partial class MainWindow
     {
+        static string PathOfRowV221(SoundsRowV2123 r)
+        {
+            var st = r.Item as StageModEntryV160; if (st != null) return st.ModPath ?? "";
+            var t = r.Item as BgmTrackV1514; if (t != null) return t.ModPath ?? "";
+            var e = r.Item as SfxEntryV217; return e != null ? (e.ModPath ?? "") : "";
+        }
+
         internal SoundsSessionV2123 SoundsSessionV2123Field;
         SoundsSessionV2123 buildingSessionV2123;
         internal static bool SoundsAsyncInSelfTestV2123;
@@ -350,7 +357,7 @@ namespace SwitchAutoUpdater
                 {
                     if (onlyConf && !st.InConflict) continue;
                     var m = s.Mod(st.ModPath);
-                    if (!m.HasAudio) continue;
+                    if (!SoundsFilterV221.Include(m)) continue;   // v2.2.1 toggle
                     int nt = s.TracksByMod[st.ModName ?? ""].Count(), ns = s.SfxByMod[st.ModName ?? ""].Count();
                     if (f.Length > 0)
                     {
@@ -399,6 +406,15 @@ namespace SwitchAutoUpdater
                             Sig = text + "|" + e.FileCount + "|" + e.Key + "|" + e.SampleFile + state("", e.Enabled, e.InConflict, n) + e.Winner + ThumbSigV2123(s, e.ModPath, MirrorSigV2123(e.ModPath, e.ModName)) });
                     }
                 }
+            }
+
+            foreach (var e in SoundsFilterV221.SoundlessRows(s, category, f))   // v2.2.1
+            {
+                if (onlyConf && !e.InConflict) continue;
+                if (!host.PassesState(e.Enabled, e.InConflict)) continue;
+                if (rows.Any(x => string.Equals(PathOfRowV221(x), e.ModPath, StringComparison.OrdinalIgnoreCase))) continue;
+                string text = e.ModName + "   (no sounds yet - open it and use Add sound...)";
+                rows.Add(new SoundsRowV2123 { Key = "n|" + e.ModPath, Item = e, Enabled = e.Enabled, Text = text, Sig = text + "|" + e.Enabled + ThumbSigV2123(s, e.ModPath, "") });
             }
 
             Func<SoundsRowV2123, ListBoxItem> make = r =>

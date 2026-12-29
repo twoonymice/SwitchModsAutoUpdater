@@ -4723,6 +4723,7 @@ namespace SwitchAutoUpdater
             SelfTestV2125.Run(check);   // v2.1.25 shared bulk Link Sources dialog
             SelfTestV2200.Run(check);   // v2.2.0 Link Sources overhaul
             SelfTestV221.Run(check);    // v2.2.1 FTP Quick/Deep Scan + modpack thumbnails
+            SelfTestSoundsV221.Run(check);    // v2.2.1 sounds editing, update protection, page bar
 
             RunEmulatorTestsV200(check);
 

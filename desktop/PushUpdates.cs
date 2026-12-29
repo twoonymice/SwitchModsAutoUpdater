@@ -433,7 +433,7 @@ namespace SwitchAutoUpdater
         }
     }
 
-    public class PushDialog : Window
+    public partial class PushDialog : Window
     {
         static string CompatWarningFor(List<PushItem> items)
         {
@@ -503,6 +503,7 @@ namespace SwitchAutoUpdater
 
             var root = new DockPanel { Margin = new Thickness(16) };
             var head = new StackPanel();
+            AddUnlinkedNoticeV221(head);   // v2.2.1: mods without a linked source
             head.Children.Add(new TextBlock { Text = EmulatorModeV200.Words("Push Updates to Switch"), FontSize = 20, FontWeight = FontWeights.Bold, Foreground = Fg });
             head.Children.Add(new TextBlock
             {

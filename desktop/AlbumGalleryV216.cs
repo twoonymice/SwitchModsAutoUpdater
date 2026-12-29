@@ -91,6 +91,7 @@ namespace SwitchAutoUpdater
 
         public void SetAlbumViewV216(bool gallery, bool persist)
         {
+            PageLoadBarV221.Pulse(PageLoadBarV221.WindowOf(this));   // v2.2.1
             galleryViewV216 = gallery;
             galleryScrollV216.Visibility = gallery ? Visibility.Visible : Visibility.Collapsed;
             grid.Visibility = gallery ? Visibility.Collapsed : Visibility.Visible;

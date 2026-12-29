@@ -423,6 +423,16 @@ namespace SwitchAutoUpdater
                 }
                 log("Smash heartbeat guard: OK.");
 
+                // v2.2.1: review changes made in the app before anything is written.
+                ModUpdateChoiceV221 choiceV221; string reviewMsgV221;
+                if (!ModUpdateProtectV221.BeforeUpdate(modFolder, srcRoot, log, out choiceV221, out reviewMsgV221))
+                {
+                    res.Ok = false;
+                    res.Message = reviewMsgV221;
+                    log(reviewMsgV221);
+                    return res;
+                }
+
                 string remoteBase = (installDisabled ? DisableToggle.CosmeticDisabledDir : "ultimate/mods") + "/" + modFolder;
                 if (target.Exists(remoteBase))
                 {
@@ -450,6 +460,12 @@ namespace SwitchAutoUpdater
                     long actual = target.Size(remoteFile);
                     if (actual == expected) res.VerifiedFiles++;
                     else log("Size mismatch on " + remoteFile + " (expected " + expected + ", got " + actual + ")");
+                }
+
+                if (choiceV221 != null && res.UploadedFiles == files.Count)
+                {
+                    string noteV221 = ModUpdateProtectV221.AfterUpdate(modFolder, remoteBase, target, choiceV221, log);
+                    if (noteV221.Length > 0) log(noteV221);
                 }
 
                 res.Ok = res.UploadedFiles == files.Count && res.VerifiedFiles == files.Count;

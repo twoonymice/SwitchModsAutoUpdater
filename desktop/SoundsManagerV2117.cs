@@ -205,6 +205,9 @@ namespace SwitchAutoUpdater
             var filter = new TextBox { Width = 200, Margin = new Thickness(0, 0, 8, 4), ToolTip = "Filter by mod, stage, song, or fighter" };
             var onlyConf = new CheckBox { Content = "Conflicts only", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) };
             top.Children.Add(filterLabel); top.Children.Add(filter); top.Children.Add(onlyConf);
+            var showNoSndV221 = new CheckBox { Content = "Show mods without sounds", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4), IsChecked = SoundsFilterV221.ShowWithoutSounds, Tag = "ShowModsWithoutSoundsV221", ToolTip = "Also list mods that have no sound files, so you can open one and use Add sound..." };   // v2.2.1
+            SoundsFilterV221.ToggleForTest = showNoSndV221;
+            top.Children.Add(showNoSndV221);
             DockPanel.SetDock(top, Dock.Top); body.Children.Add(top);
 
             var status = ToolTextV1514(""); DockPanel.SetDock(status, Dock.Bottom); body.Children.Add(status);
@@ -249,7 +252,7 @@ namespace SwitchAutoUpdater
                     {
                         if (onlyConf.IsChecked == true && !st.InConflict) continue;
                         // v2.1.19 (Eric): mods with no sound files are not listed in Sounds Mod Manager (no "No audio" rows).
-                        if (!SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(st.ModPath)) continue;
+                        if (!SoundsFilterV221.ShowWithoutSounds && !SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(st.ModPath)) continue;   // v2.2.1 toggle
                         var modTracks = allTracks.Where(t => string.Equals(t.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                         var modSfx = allSfx.Where(x => string.Equals(x.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                         string searchHay = st.ModName + " " + st.StageDisplayName + " " + st.StageFolder + " " + string.Join(" ", modTracks.Select(t => t.SongName + " " + t.TrackId).ToArray());
@@ -503,6 +506,8 @@ namespace SwitchAutoUpdater
                 btnMusic.Click += (s, e) => { activeSub = SoundSubTabV2117.Music; syncSubButtons(); refilter(); };
                 btnSfx.Click += (s, e) => { activeSub = SoundSubTabV2117.SoundEffects; syncSubButtons(); refilter(); };
                 filter.TextChanged += (s, e) => { if (sessionV2123.Sync) refilter(); else typing.Request(); };
+                showNoSndV221.Checked += (s, e) => { SoundsFilterV221.ShowWithoutSounds = true; refilter(); };
+                showNoSndV221.Unchecked += (s, e) => { SoundsFilterV221.ShowWithoutSounds = false; refilter(); };
                 onlyConf.Checked += (s, e) => refilter();
                 onlyConf.Unchecked += (s, e) => refilter();
                 syncSubButtons();
@@ -517,6 +522,8 @@ namespace SwitchAutoUpdater
             btnMusic.Click += (s, e) => { activeSub = SoundSubTabV2117.Music; syncSubButtons(); refresh(); };
             btnSfx.Click += (s, e) => { activeSub = SoundSubTabV2117.SoundEffects; syncSubButtons(); refresh(); };
             filter.TextChanged += (s, e) => refresh();
+            showNoSndV221.Checked += (s, e) => { SoundsFilterV221.ShowWithoutSounds = true; refresh(); };
+            showNoSndV221.Unchecked += (s, e) => { SoundsFilterV221.ShowWithoutSounds = false; refresh(); };
             onlyConf.Checked += (s, e) => refresh();
             onlyConf.Unchecked += (s, e) => refresh();
 

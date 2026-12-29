@@ -78,6 +78,7 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(p, Dock.Right);
             headV2121.Children.Insert(headV2121.Children.Count - 1, p);
             fileBarV2121.Visibility = Visibility.Visible;
+            AddEditButtonsV221();   // v2.2.1: Replace..., Add sound..., Restore original sounds
             UpdateModButtonsV2121();
             UpdateFileBarV2121();
         }

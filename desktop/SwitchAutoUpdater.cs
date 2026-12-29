@@ -1309,7 +1309,7 @@ namespace SwitchAutoUpdater
         }
 
         // v1.7.52: modeless show with focus-existing dedupe by type+title.
-        void ShowModelessV1736(Window w)
+        internal void ShowModelessV1736(Window w)
         {
             if (Application.Current != null)   // v2.1.13: self-tests run without an Application; still show the window
                 foreach (Window open in Application.Current.Windows)
@@ -2209,6 +2209,7 @@ namespace SwitchAutoUpdater
             bgRoot.Children.Add(root);
             InitConsoleStatusV167(bgRoot);   // v1.6.7: big status lettering on the background console screen
             SetupDragDropV1428(bgRoot);   // v1.4.28: full-window blue-glowing drag-and-drop overlay + file drop handler
+            PageLoadBarV221.Install();   // v2.2.1
             Content = bgRoot;
             ApplyPageBackground();
         }
@@ -3726,6 +3727,7 @@ namespace SwitchAutoUpdater
 
         void SwitchPage(AppPage target, bool autoScanIfNeeded)
         {
+            PageLoadBarV221.Pulse(this);   // v2.2.1: thin top loading bar
             ShowPageProgressV17135(target);   // v1.7.135: page-load bar, any view
             activePage = target;
             RefreshSwitchDetailsButtonsV171();   // v1.7.1: Details button on every Switch Mods page row
