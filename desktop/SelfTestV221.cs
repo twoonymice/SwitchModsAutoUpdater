@@ -442,6 +442,46 @@ namespace SwitchAutoUpdater
             return a;
         }
 
+        // v2.2.6: variant-aware scoring and content-evidence caps.
+        public static void RunScoreV226(Action<string, bool, string> check)
+        {
+            var prevHook = ArchiveMatchV226.ListHookForTest;
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_score226_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string mod = Path.Combine(tmp, "Dark Transparent Menu (Omega Mode)");
+                Directory.CreateDirectory(Path.Combine(mod, "ui"));
+                var files = new Dictionary<string, int> { { "ui/menu.arc", 300 }, { "ui/font.bfotf", 200 }, { "ui/icon.bntx", 100 } };
+                foreach (var kv in files) File.WriteAllBytes(Path.Combine(mod, kv.Key.Replace('/', Path.DirectorySeparatorChar)), new byte[kv.Value]);
+                var row = new ComponentRow { Component = "Dark Transparent Menu (Omega Mode)", ModFolder = "Dark Transparent Menu (Omega Mode)", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Dark Transparent Menu (Omega Mode)" };
+                Func<string, string, RankedCandidateV2200> cand = (id, name) => new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = id, Name = name, Author = "Omegah" } };
+                var hq = SourceRankerV2200.Inspect(row, false, mod);
+                var omegaQ = cand("27760", "Dark Transparent Menu (Omega Mode)");
+                var alphaQ = cand("27762", "Dark Transparent Menu (Alpha Mode)");
+                SourceRankerV2200.Score(hq, omegaQ);
+                SourceRankerV2200.Score(hq, alphaQ);
+                bool quick = omegaQ.Confidence <= 90 && omegaQ.Confidence >= 85 && alphaQ.Confidence < 85 && omegaQ.Order > alphaQ.Order;
+
+                ArchiveMatchV226.ListHookForTest = id => files.Select(kv => new KeyValuePair<string, long>(kv.Key, kv.Value)).ToList();
+                var hd = SourceRankerV2200.Inspect(row, true, mod);
+                var omegaD = cand("27760", "Dark Transparent Menu (Omega Mode)");
+                omegaD.Profile = new GbModProfile { ModId = "27760", Name = omegaD.Gb.Name };
+                SourceRankerV2200.Score(hd, omegaD);
+                bool deep = omegaD.Confidence == 100 && omegaD.HintText.Contains("3/3 files match archive");
+
+                File.WriteAllText(Path.Combine(mod, "info.toml"), "display_name = \"Dark Transparent Menu\"\ngamebanana_id = 27760\n");
+                var hi = SourceRankerV2200.Inspect(row, false, mod);
+                var omegaI = cand("27760", "Dark Transparent Menu (Omega Mode)");
+                SourceRankerV2200.Score(hi, omegaI);
+                bool idQuick = hi.DirectId == "27760" && omegaI.Confidence == 99 && omegaI.HintText.Contains("GameBanana ID in info.toml");
+                check("194. Scan scoring: Omega mod ranks Omega above Alpha and Alpha is below 85%, a name-only exact match is at most 90%, a GameBanana ID in info.toml gives 99% in Quick Scan, and a Deep Scan file-list match reaches 100%",
+                    quick && deep && idQuick,
+                    "omegaQ=" + omegaQ.Confidence + " alphaQ=" + alphaQ.Confidence + " deep=" + omegaD.Confidence + " [" + omegaD.HintText + "] id=" + hi.DirectId + " idQuick=" + omegaI.Confidence);
+            }
+            catch (Exception ex) { check("194. scan scoring", false, ex.ToString()); }
+            finally { ArchiveMatchV226.ListHookForTest = prevHook; try { Directory.Delete(tmp, true); } catch { } }
+        }
+
         // v2.2.6: homebrew category buttons only on the Homebrew page.
         public static void RunBrowseV226(Action<string, bool, string> check)
         {

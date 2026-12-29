@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
         public List<string> Keywords = new List<string>();
         public string Manual = "";
         public string RemoteError = "";   // v2.2.1: Wi-Fi FTP read problem, if any
+        public IModTreeV221 TreeV226; public bool DeepV226; public string DirectSourceV226 = "";
     }
 
     public class RankedCandidateV2200
@@ -215,6 +216,7 @@ namespace SwitchAutoUpdater
             h.Dir = d ?? "";
             string extra = "";
             IModTreeV221 tree = null;
+            h.DeepV226 = deep;   // v2.2.6
             if (h.Dir.Length > 0) tree = new LocalModTreeV221(d);
             else if (dirOverride == null)
             {
@@ -232,6 +234,7 @@ namespace SwitchAutoUpdater
                     if (info.Authors.Length > 0) h.Authors = info.Authors;
                     if (Regex.IsMatch(info.Version, @"\d")) h.Version = info.Version.TrimStart('v', 'V');
                     h.DirectId = info.GameBananaId;
+                    if (h.DirectId.Length > 0) h.DirectSourceV226 = "info.toml";
                     extra = toml;
                     if (h.Authors.Length == 0)
                     {
@@ -279,7 +282,7 @@ namespace SwitchAutoUpdater
                         if (!(fn.EndsWith(".txt") || fn.EndsWith(".md") || fn == "info.ini") || fn.Contains("hash") || fn.Contains("ui_chara")) continue;
                         if (++n > 3) break;
                         string t = tree.ReadSmall(Path.GetFileName(f));
-                        if (h.DirectId.Length == 0) h.DirectId = GameBananaDiscovery.ExtractGameBananaIdFromText(t);
+                        if (h.DirectId.Length == 0) { h.DirectId = GameBananaDiscovery.ExtractGameBananaIdFromText(t); if (h.DirectId.Length > 0) h.DirectSourceV226 = "readme"; }
                         if (h.Authors.Length == 0)
                         {
                             var am = Regex.Match(t, @"(?im)^\s*(?:authors?|creator|(?:mod\s+)?(?:made|created)\s+by)\s*[:=\-]?\s*([A-Za-z0-9_.\-]{2,30})");
@@ -315,6 +318,7 @@ namespace SwitchAutoUpdater
                 h.Keywords = Words(extra).Where(w => w.Length >= 5 && !own.Contains(w) && !skip.Contains(w) && !Stop.Contains(w) && !Generic.Contains(w) && !char.IsDigit(w[0]))
                     .GroupBy(w => w).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).Take(6).Select(g => g.Key).ToList();
             }
+            h.TreeV226 = tree;
             return h;
         }
 
@@ -669,9 +673,47 @@ namespace SwitchAutoUpdater
             }
             // Hints alone never make an unrelated title look certain.
             if (!exact && sim < 0.45) score = Math.Min(score, c.Gb.AuthorMatch ? 78 : 70);
-            if (h.DirectId.Length > 0 && h.DirectId == c.Gb.ModId) { score = 120; c.Hints.Insert(0, "GameBanana link in mod files ✓"); }
+            // v2.2.6: variant / edition words (Omega vs Alpha, v2, c05...) decide between versions of the same mod.
+            var tgV226 = TargetNames(h);
+            int varV226 = 0;
+            foreach (var t in titles)
+            {
+                int cmp = VariantTokensV226.Compare(VariantTokensV226.Of(t, tgV226), VariantTokensV226.Of(cname, tgV226));
+                if (t == titles[0] || cmp > varV226) varV226 = cmp;
+                if (cmp == 0) { varV226 = 0; break; }
+            }
+            if (exact && titles.All(t => !VariantTokensV226.SameVariantTitle(t, cname)) && varV226 != 0) { exact = false; c.Hints.Remove("exact title ✓"); }
+            if (varV226 == 2) { score = Math.Min(score, VariantTokensV226.ConflictCap); c.Hints.Add("variant differs ✗"); }
+            else if (varV226 == 1) { score = Math.Min(score, VariantTokensV226.MissingCap); c.Hints.Add("variant missing ✗"); }
 
-            c.Order = score + (c.BrowseRank > 0 ? 0.5 / c.BrowseRank : 0);
+            double orderV226 = score;   // ranking keeps the uncapped evidence; only the shown confidence is capped
+            // v2.2.6 (Eric): names can be renamed, so name evidence alone never goes above 90%.
+            bool idV226 = h.DirectId.Length > 0 && h.DirectId == c.Gb.ModId;
+            if (titles.Any(t => VariantTokensV226.SameVariantTitle(t, cname)) && varV226 == 0) score = Math.Max(score, 90);   // exact title including variants: 90%, the name-only cap
+            score = Math.Min(score, 90);
+            if (idV226)
+            {
+                string src = h.DirectSourceV226.Length > 0 ? h.DirectSourceV226 : "mod files";
+                if (h.DeepV226) { score = Math.Max(score, 99); c.Hints.Insert(0, "GameBanana ID in " + src + " ✓"); }
+                else { score = 99; c.Hints.Insert(0, "GameBanana ID in " + src + " ✓"); }
+            }
+            if (h.DeepV226 && c.Profile != null && varV226 != 2 && score >= 60)
+            {
+                int matched, total;
+                if (ArchiveMatchV226.Compare(h, c, out matched, out total) >= 0 && total > 0)
+                {
+                    double frac = (double)matched / total;
+                    string hint = matched + "/" + total + " files match archive";
+                    if (frac >= 0.9 && matched >= 2) { score = 100; c.Hints.Insert(0, hint + " ✓"); }
+                    else if (frac >= 0.5) { score = Math.Max(Math.Min(score, 90), Math.Round(90 + 9 * (frac - 0.5) / 0.4)); c.Hints.Insert(0, hint); }
+                    else c.Hints.Add(hint);
+                }
+            }
+            if (varV226 == 2) score = Math.Min(score, VariantTokensV226.ConflictCap);
+
+            c.Order = Math.Max(score, orderV226) + (c.BrowseRank > 0 ? 0.5 / c.BrowseRank : 0);
+            if (varV226 == 2) c.Order = Math.Min(c.Order, VariantTokensV226.ConflictCap);
+            else if (varV226 == 1) c.Order = Math.Min(c.Order, VariantTokensV226.MissingCap);
             c.Confidence = (int)Math.Max(0, Math.Min(100, Math.Round(score)));
             c.Gb.ExactTitle = exact;
             c.Gb.Score = c.Confidence / 100.0;

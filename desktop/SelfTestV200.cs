@@ -4724,6 +4724,7 @@ namespace SwitchAutoUpdater
             SelfTestV222.Run(check);    // v2.2.2 audio input + slot conflict
             SelfTestV223.Run(check);    // v2.2.3 OGG, OPUS, FTP sound editing
             SelfTestV223.RunBrowseV226(check);    // v2.2.6
+            SelfTestV223.RunScoreV226(check);     // v2.2.6 scoring
 
             RunEmulatorTestsV200(check);
 
