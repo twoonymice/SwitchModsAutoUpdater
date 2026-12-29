@@ -445,6 +445,14 @@ namespace SwitchAutoUpdater
             var me = GetMod(modId);
             if (me != null && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && me.Uploads.All(u => u.Raw != null)) return me;
             string prof = GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
+            // v2.2.8: remember a candidate with no profile / no uploads too, so a warm run does not ask again.
+            if (string.IsNullOrEmpty(prof) && me == null)
+            {
+                var none = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };
+                lock (mods) mods[modId] = none;
+                WriteMod(none);
+                return none;
+            }
             if (string.IsNullOrEmpty(prof)) return me;
             var nme = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };
             foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(prof, "_aFiles") ?? ""))
