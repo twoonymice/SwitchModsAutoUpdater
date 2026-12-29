@@ -40,6 +40,7 @@ namespace SwitchAutoUpdater
 
         public static List<List<string>> ArchiveLists(string modId)
         {
+            if (ListsHookForTest == null) return RawFromIndexV228(modId);
             if (ListsHookForTest != null) { var t = ListsHookForTest(modId); return t == null ? null : t.Select(l => l.Select(kv => kv.Key).ToList()).ToList(); }
             lock (mem) { List<List<string>> hit; if (mem.TryGetValue(modId, out hit)) return hit; }
             string cf = null;
@@ -361,6 +362,7 @@ namespace SwitchAutoUpdater
                 if (t == null) return null;
                 return t.Select(l => l.Select(kv => new KeyValuePair<string, long>(Normalize(kv.Key) ?? "", kv.Value)).Where(kv => kv.Key.Length > 0 && !Ignored(kv.Key)).ToList()).ToList();
             }
+            return SizedFromIndexV228(modId);
             lock (sized) { List<List<KeyValuePair<string, long>>> hit; if (sized.TryGetValue(modId, out hit)) return hit; }
             string cf = Path.Combine(CacheDir, modId + ".sizes");
             try
@@ -406,6 +408,163 @@ namespace SwitchAutoUpdater
             }
             catch { }
             return res;
+        }
+
+        // v2.2.8: list a remote .7z without downloading it. The 32-byte start header points to the next header at the tail;
+        // when that is an encoded header (0x17), its PackInfo gives where the compressed header starts. Fetch the start header
+        // plus everything from there to the end, rebuild a sparse temp file and let the embedded SharpCompress (MIT) decode
+        // the header (LZMA and the other standard coders). Null when not possible (-> path-only).
+        public static List<KeyValuePair<string, long>> SevenZipListV228(string url, long knownSize)
+        {
+            string tmp = null;
+            try
+            {
+                long total;
+                byte[] head = SkinIndexV228.GetRange(url, 0, 32, out total);
+                if (head == null || head.Length < 32) return null;
+                if (!(head[0] == 0x37 && head[1] == 0x7A && head[2] == 0xBC && head[3] == 0xAF && head[4] == 0x27 && head[5] == 0x1C)) return null;
+                long nhOff = BitConverter.ToInt64(head, 12), nhSize = BitConverter.ToInt64(head, 20);
+                long size = total > 0 ? total : knownSize;
+                if (size <= 0 || nhOff < 0 || nhSize <= 0 || 32 + nhOff + nhSize > size || nhSize > 16L * 1024 * 1024) return null;
+                long tailStart = 32 + nhOff;
+                byte[] tail = SkinIndexV228.GetRange(url, tailStart, size - tailStart, out total);
+                if (tail == null || tail.Length < nhSize) return null;
+                if (tail[0] == 0x17)
+                {
+                    long packPos = EncodedHeaderPackPosV228(tail, (int)nhSize);
+                    if (packPos < 0) return null;
+                    long packedStart = 32 + packPos;
+                    if (packedStart < tailStart)
+                    {
+                        if (tailStart - packedStart > 32L * 1024 * 1024) return null;
+                        byte[] more = SkinIndexV228.GetRange(url, packedStart, tailStart - packedStart, out total);
+                        if (more == null) return null;
+                        var all = new byte[more.Length + tail.Length];
+                        Array.Copy(more, all, more.Length); Array.Copy(tail, 0, all, more.Length, tail.Length);
+                        tail = all; tailStart = packedStart;
+                    }
+                }
+                else if (tail[0] != 0x01) return null;
+                tmp = Path.Combine(Path.GetTempPath(), "sua_skin228_" + Guid.NewGuid().ToString("N") + ".7z");
+                using (var o = File.Create(tmp))
+                {
+                    o.SetLength(size);
+                    o.Write(head, 0, 32);
+                    o.Position = tailStart;
+                    o.Write(tail, 0, (int)Math.Min(tail.Length, size - tailStart));
+                }
+                return EmbeddedSharpCompressV1771.ListEntriesV226(tmp);
+            }
+            catch { return null; }
+            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+
+        static long SevenZNumV228(byte[] b, ref int i, int end)
+        {
+            if (i >= end) return -1;
+            int first = b[i++];
+            int mask = 0x80;
+            long v = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                if ((first & mask) == 0) return v | ((long)(first & (mask - 1)) << (8 * k));
+                if (i >= end) return -1;
+                v |= (long)b[i++] << (8 * k);
+                mask >>= 1;
+            }
+            return v;
+        }
+
+        // Encoded header: 0x17 0x06 (PackInfo) PackPos NumPackStreams ... -> PackPos (relative to end of start header).
+        public static long EncodedHeaderPackPosV228(byte[] tail, int nhSize)
+        {
+            int i = 0, end = Math.Min(tail.Length, nhSize);
+            if (end < 3 || tail[i++] != 0x17) return -1;
+            if (tail[i++] != 0x06) return -1;
+            return SevenZNumV228(tail, ref i, end);
+        }
+
+        static List<List<string>> RawFromIndexV228(string modId)
+        {
+            var me = SkinIndexV228.EnsureRaw(modId);
+            if (me == null) return null;
+            return me.Uploads.Select(u => u.Raw ?? new List<string>()).ToList();
+        }
+
+        // v2.2.8: size-confirming read for one candidate, cached in the shared index.
+        static List<List<KeyValuePair<string, long>>> SizedFromIndexV228(string modId)
+        {
+            var me = SkinIndexV228.EnsureRaw(modId);
+            if (me == null) return null;
+            bool changed = false;
+            var res = new List<List<KeyValuePair<string, long>>>();
+            foreach (var u in me.Uploads)
+            {
+                string ext = Path.GetExtension(u.Name ?? "").ToLowerInvariant();
+                if (u.Sized == null && !u.SizedTried)
+                {
+                    List<KeyValuePair<string, long>> got = null;
+                    if (u.Url.Length > 0 && u.Size <= MaxArchiveBytes)
+                    {
+                        if (ext == ".zip") { var cd = ZipCentralDirectoryV227(u.Url); if (cd != null) got = NormListV227(cd); }
+                        else if (ext == ".7z") { var z = SevenZipListV228(u.Url, u.Size); if (z != null) got = NormListV227(z); }
+                    }
+                    u.SizedTried = true;
+                    if (got != null && got.Count > 0) u.Sized = got;
+                    changed = true;
+                }
+                if (u.Sized != null) res.Add(u.Sized);
+                else if (u.Raw != null && u.Raw.Count > 0) res.Add(NormListV227(u.Raw.Select(pth => new KeyValuePair<string, long>(pth, -1))));
+            }
+            if (changed) SkinIndexV228.SaveMod(me);
+            return res;
+        }
+
+        // Cheap path lists (RawFileList) from the shared index, normalized.
+        public static List<List<string>> CheapListsV228(string modId)
+        {
+            if (ListsHookForTest != null) { var t = ListsHookForTest(modId); return t == null ? null : t.Select(l => l.Select(kv => Normalize(kv.Key)).Where(x => x != null).ToList()).ToList(); }
+            var me = SkinIndexV228.EnsureRaw(modId);
+            if (me == null) return null;
+            return me.Uploads.Select(u => (u.Raw ?? new List<string>()).Select(Normalize).Where(x => x != null && !Ignored(x)).ToList()).ToList();
+        }
+
+        public static double CheapPathFracV228(List<KeyValuePair<string, long>> local, string modId)
+        {
+            var arcs = CheapListsV228(modId);
+            if (arcs == null) return -1;
+            var lp = local.Select(kv => Slotless(kv.Key)).Distinct().ToList();
+            double best = 0;
+            foreach (var a in arcs)
+            {
+                var set = new HashSet<string>(a.Select(Slotless));
+                if (set.Count == 0) continue;
+                best = Math.Max(best, (double)lp.Count(x => set.Contains(x)) / Math.Max(1, lp.Count));
+            }
+            return best;
+        }
+
+        // Path-only comparison (no size reads), for candidates outside the top ~8.
+        public static Result ComparePathsV228(List<KeyValuePair<string, long>> local, string modId)
+        {
+            if (local == null || local.Count == 0) return null;
+            var arcs = CheapListsV228(modId);
+            if (arcs == null || arcs.Count == 0) return null;
+            Result best = null;
+            foreach (var a in arcs)
+            {
+                if (a.Count == 0) continue;
+                var exact = new HashSet<string>(a);
+                var slot = new HashSet<string>(a.Select(Slotless));
+                var r = new Result { Local = local.Count, SizesKnown = false };
+                foreach (var kv in local)
+                {
+                    if (exact.Contains(kv.Key)) r.Matched++;
+                    if (slot.Contains(Slotless(kv.Key))) { r.SlotlessMatched++; r.PathMatched++; }
+                }
+                if (best == null || r.SlotlessMatched > best.SlotlessMatched || (r.SlotlessMatched == best.SlotlessMatched && r.Matched > best.Matched)) best = r;
+            }
+            return best;
         }
 
         static List<List<KeyValuePair<string, long>>> ReadSized(string cf)

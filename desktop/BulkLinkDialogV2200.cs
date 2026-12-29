@@ -45,6 +45,7 @@ namespace SwitchAutoUpdater
         readonly ComboBox filter = new ComboBox();
         readonly CheckBox sortConf = new CheckBox();
         readonly Button apply, undo, cancel, modeBtn, quickAll, deepAll;
+        Button deepSelV228;   // v2.2.8
         int threshold, linkThreshold, unlinkThreshold = 100;
         bool scanning, unlinkMode, syncing, closed, renderQueued;
         BulkLinkItemV2125 selected;
@@ -99,6 +100,10 @@ namespace SwitchAutoUpdater
             quickAll.ToolTip = "Fast scan of every mod in this list: a few name variants plus fighter / category hints.";
             deepAll = Btn("Deep Scan All", "update", () => StartScan(BulkLinkEngineV2125.Deep));
             deepAll.ToolTip = "Thorough scan of every mod in this list: more name variants, info.toml, readme, slots, version and candidate pages.";
+            deepSelV228 = Btn("Deep Scan Selected (0)", "update", () => DeepScanSelectedV228());
+            deepSelV228.ToolTip = "Deep Scan only the checked mods. Deep Scan runs only when you ask for it.";
+            deepSelV228.Height = 30; deepSelV228.Margin = new Thickness(0, 0, 8, 0); deepSelV228.Padding = new Thickness(14, 0, 14, 0);
+            scans.Children.Add(deepSelV228);
             var rescanAllV226 = Btn("Rescan all (ignore cache)", "update", () => { ScanResultCacheV226.IgnoreCacheV226 = true; StartScan(BulkLinkEngineV2125.Deep); });
             rescanAllV226.ToolTip = "Deep Scan every mod again, ignoring saved scan results.";
             rescanAllV226.Height = 30; rescanAllV226.Margin = new Thickness(0, 0, 8, 0); rescanAllV226.Padding = new Thickness(14, 0, 14, 0);
@@ -280,7 +285,17 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { return new BulkLinkItemV2125 { Row = r, ModName = r.Component ?? "", Category = r.Section ?? "", Note = "Scan failed: " + ex.Message }; }
         }
 
-        public void StartScan(string mode)
+        public void StartScan(string mode) { StartScanV228(mode, null); }
+
+        // v2.2.8: Deep Scan only the checked mods.
+        public void DeepScanSelectedV228()
+        {
+            var rows = items.Where(i => i.Checked && i.Row != null).Select(i => i.Row).Distinct().ToList();
+            if (rows.Count == 0) { status.Text = "Check the mods you want to Deep Scan first."; return; }
+            StartScanV228(BulkLinkEngineV2125.Deep, rows);
+        }
+
+        void StartScanV228(string mode, List<ComponentRow> only)
         {
             if (ScanResultCacheV226.BackgroundRefreshV226 == null)
                 ScanResultCacheV226.BackgroundRefreshV226 = (r226, m226) =>
@@ -302,7 +317,7 @@ namespace SwitchAutoUpdater
             var ct = cts.Token;
             int gen = ++generation;
             bool unlink = unlinkMode;
-            var rows = scopeRows.ToList();
+            var rows = only ?? scopeRows.ToList();
             foreach (var it in items) it.Busy = false;
             scanning = true; cancel.Content = "Cancel";
             PageLoadBarV221.Begin(this, rows.Count);   // v2.2.1: determinate, mods scanned out of total
@@ -520,6 +535,7 @@ namespace SwitchAutoUpdater
         void UpdateFooter()
         {
             int n = items.Count(i => i.Checked && i.HasMatch);
+            if (deepSelV228 != null) deepSelV228.Content = "Deep Scan Selected (" + items.Count(i => i.Checked) + ")";
             summary.Text = unlinkMode
                 ? items.Count + " linked · " + items.Count(i => i.HasMatch && i.Confidence <= threshold) + " at or below " + threshold + "% · " + n + " selected"
                 : BulkLinkEngineV2125.Summary(items, threshold);
@@ -636,7 +652,7 @@ namespace SwitchAutoUpdater
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Action<UIElement, int> put = (u, col) => { Grid.SetColumn(u, col); g.Children.Add(u); };
 
-            var cb = new CheckBox { IsChecked = it.Checked, IsEnabled = it.HasMatch, VerticalAlignment = VerticalAlignment.Center };
+            var cb = new CheckBox { IsChecked = it.Checked, IsEnabled = true, VerticalAlignment = VerticalAlignment.Center };   // v2.2.8: mods without a match can be checked for Deep Scan Selected
             cb.Checked += (s, e) => { if (!it.Checked) { it.Checked = true; UpdateFooter(); } };
             cb.Unchecked += (s, e) => { if (it.Checked) { it.Checked = false; UpdateFooter(); } };
             card.DataContext = cb;

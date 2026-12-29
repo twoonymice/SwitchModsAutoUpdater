@@ -169,10 +169,13 @@ namespace SwitchAutoUpdater
             try
             {
                 var list = Candidates(row, mode == Auto ? Quick : mode, 1, ct);
-                if (mode == Auto && ScanHookForTestV2200 == null && LookupHookForTest == null && (list.Count == 0 || list[0].Confidence < 90))
+                // v2.2.8: opening the multi-mod Link Sources dialogs runs only Quick Scan. Deep Scan runs only when asked.
+                // Earlier Deep Scan results already in the scan cache are shown instead of a new Quick Scan.
+                if (mode == Auto && ScanHookForTestV2200 == null && LookupHookForTest == null && row != null)
                 {
-                    var more = Candidates(row, Deep, 1, ct);
-                    if (more.Count > 0) list = more;
+                    bool staleDeepV228;
+                    var deepHitV228 = ScanResultCacheV226.TryGet(row, Deep, 1, out staleDeepV228);
+                    if (deepHitV228 != null && deepHitV228.Count > 0) { foreach (var c in deepHitV228) c.CachedV226 = true; list = deepHitV228; }
                 }
                 it.Candidates = list;
                 if (list.Count > 0) Choose(it, list[0]);

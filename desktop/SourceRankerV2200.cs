@@ -552,14 +552,8 @@ namespace SwitchAutoUpdater
                     // add the fighter's whole Skins category so the file-list comparison can find the source.
                     if (h.Kind == "skin" && h.Fighter.Length > 0 && cid.Length > 0 && cid != "3330")
                     {
-                        for (int cp = 1; cp <= 8; cp++)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            List<RankedCandidateV2200> got;
-                            try { got = Parse(Get("https://gamebanana.com/apiv11/Mod/Index?_nPage=" + cp + "&_nPerpage=50&_aFilters[Generic_Category]=" + cid)); } catch { break; }
-                            Merge(pool, got, false, 8);
-                            if (got.Count < 50) break;
-                        }
+                        // v2.2.8: shared per-fighter category index (cached in the app folder).
+                        try { Merge(pool, SkinIndexV228.Category(cid, ct).Select(m => SkinIndexV228.ToCandidate(m)).ToList(), false, 8); } catch (OperationCanceledException) { throw; } catch { }
                     }
                     if (h.DirectId.Length > 0 && !pool.ContainsKey(h.DirectId))
                     {
@@ -585,21 +579,52 @@ namespace SwitchAutoUpdater
                     var local = SkinFileMatchV226.LocalFiles(h);
                     if (local != null && local.Count >= 2)
                     {
-                        SkinFileMatchV226.BeginModV227();   // v2.2.7: fallback download budget per mod
-                        int budget = 0;
-                        foreach (var c in ranked)
+                        SkinFileMatchV226.BeginModV227();
+                        // v2.2.8 cheap-first: path overlap from cached RawFileList for every candidate (parallel, cached).
+                        var todo = ranked.Where(c => !c.SkinCheckedV226).Take(300).ToList();
+                        foreach (var c in todo) c.SkinCheckedV226 = true;
+                        var cheap = new Dictionary<string, double>();
+                        SkinIndexV228.ForEachParallel(todo, c =>
+                        {
+                            double pf = SkinFileMatchV226.CheapPathFracV228(local, c.Gb.ModId);
+                            lock (cheap) cheap[c.Gb.ModId] = pf;
+                        }, ct);
+                        var plausible = new List<RankedCandidateV2200>();
+                        foreach (var c in todo)
+                        {
+                            double pf; if (!cheap.TryGetValue(c.Gb.ModId, out pf)) pf = -1;
+                            c.SkinFracV226 = pf;
+                            if (pf >= 0 && pf < 0.5)
+                            {
+                                if (pf < 0.3 && c.Confidence > 60 && !c.HintText.Contains("GameBanana ID")) { c.Confidence = 60; c.Hints.Add("file list differs ✗"); c.Gb.HintsV2200 = c.HintText; }
+                                continue;
+                            }
+                            plausible.Add(c);
+                        }
+                        // rank plausible candidates by path overlap, then name score
+                        plausible = plausible.OrderByDescending(c => c.SkinFracV226).ThenByDescending(c => c.Order).ToList();
+                        int confirm = 0;
+                        foreach (var c in plausible)
                         {
                             ct.ThrowIfCancellationRequested();
-                            if (c.SkinCheckedV226) continue;
-                            if (++budget > 250) break;
-                            c.SkinCheckedV226 = true;
-                            // cheap path pre-filter (RawFileList); only plausible candidates get their archives downloaded for path + size comparison
-                            double pf = SkinFileMatchV226.PathFrac(local, c.Gb.ModId);
-                            if (pf >= 0 && pf < 0.5) { c.SkinFracV226 = pf; if (pf < 0.3 && c.Confidence > 60 && !c.HintText.Contains("GameBanana ID")) { c.Confidence = 60; c.Hints.Add("file list differs ✗"); c.Gb.HintsV2200 = c.HintText; } continue; }
-                            var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
+                            bool top = confirm < 8;
+                            if (top) confirm++;
+                            var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
                             if (fr == null) continue;
                             c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
                             ApplySkinV226(c, fr);
+                            // v2.2.8 early exit: a size-confirmed 100% match on the same slot ends the size reads.
+                            if (top && fr.SizesKnown && fr.SlotlessFrac >= 0.9 && fr.Frac >= 0.9 && fr.SlotlessMatched >= 3 && c.Confidence == 100)
+                            {
+                                foreach (var rest in plausible.Skip(confirm))
+                                {
+                                    var pr = SkinFileMatchV226.ComparePathsV228(local, rest.Gb.ModId);
+                                    if (pr == null) continue;
+                                    rest.SkinFracV226 = pr.SlotlessFrac; rest.SkinExactV226 = pr.Frac;
+                                    ApplySkinV226(rest, pr);
+                                }
+                                break;
+                            }
                         }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     }
@@ -804,7 +829,7 @@ namespace SwitchAutoUpdater
                 if (h.DeepV226) { score = Math.Max(score, 99); c.Hints.Insert(0, "GameBanana ID in " + src + " ✓"); }
                 else { score = 99; c.Hints.Insert(0, "GameBanana ID in " + src + " ✓"); }
             }
-            if (h.DeepV226 && c.Profile != null && varV226 != 2 && score >= 60)
+            if (h.DeepV226 && c.Profile != null && varV226 != 2 && score >= 60 && h.Kind != "skin")   // v2.2.8: skins use the shared index instead of downloading archives
             {
                 int matched, total;
                 if (ArchiveMatchV226.Compare(h, c, out matched, out total) >= 0 && total > 0)
