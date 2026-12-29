@@ -452,11 +452,6 @@ namespace SwitchAutoUpdater
             }
             t = StageThumbnailsV190.ResolveBlockingV2120(modDir, modName, stageFolder, linked);
             if (t != null && t.Image != null) { kind = t.Online ? "discovered" : (t.Label == "Base Stage" ? "vanilla" : "scoped"); return t; }
-            if (stageFolder.Length > 0)
-            {
-                string k2; var v = Resolve(modDir, modName, stageFolder, true, out k2);
-                if (v != null && v.Image != null) { kind = k2; return v; }
-            }
             kind = "musiccard";
             return null;
         }

@@ -39,6 +39,8 @@ namespace SwitchAutoUpdater
 
         public static Func<string, StageThumbV190> HookForTest;
 
+        public static bool Idle() { lock (gate) return workers == 0 && queue.Count == 0; }
+
         public static void ClearCache() { lock (gate) entries.Clear(); }
 
         public static Border Make(string modDir, string modName, string stage, bool perTrack, double w, double h)
@@ -107,6 +109,7 @@ namespace SwitchAutoUpdater
                     if (queue.Count == 0) { workers--; return; }
                     e = queue.First.Value; queue.RemoveFirst();
                 }
+                StageThumbnailsV190.LastWorkerThreadForTest = System.Threading.Thread.CurrentThread.ManagedThreadId;
                 StageThumbV190 t = null; string kind = "musiccard";
                 try
                 {
@@ -138,12 +141,16 @@ namespace SwitchAutoUpdater
             if (s == null || token != s.Token) return false;
             var g = box.Child as Grid;
             if (g == null) { g = new Grid(); box.Child = g; }
-            g.Children.Clear();
+            for (int i = g.Children.Count - 1; i >= 0; i--)   // keep only the (non-image) hover eye overlay of stage rows
+            {
+                var fe = g.Children[i] as FrameworkElement;
+                if (fe == null || Convert.ToString(fe.Tag) != "ModThumbPreviewHoverV170") g.Children.RemoveAt(i);
+            }
             if (t != null && t.Image != null)
             {
                 var img = new Image { Source = t.Image, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "SoundThumbImageV2120" };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                g.Children.Add(img);
+                g.Children.Insert(0, img);
                 box.Background = Brushes.Transparent;
                 box.BorderBrush = Brushes.Transparent;
                 box.Tag = "StageModThumbV161:image";
@@ -152,14 +159,15 @@ namespace SwitchAutoUpdater
                 if (t.Label == "Base Stage") tip = "Base Stage: the default art for this stage";
                 else if (t.Online) tip = t.Label;
                 else { string fn = ""; try { fn = Path.GetFileName(t.SourcePath ?? ""); } catch { } tip = "Mod thumbnail: " + fn; }
-                box.ToolTip = tip + " - click to preview";
+                box.ToolTip = tip + " \u2014 click to preview";
+                box.Cursor = System.Windows.Input.Cursors.Hand;
             }
             else
             {
                 string title = !string.IsNullOrEmpty(stage) ? StageThumbnailsV190.PlaceholderTextV216(stage) : s.Name;
                 var card = ThumbFallbackV217.StyledCard(s.Small ? "" : title, "", "\u266A");
                 var inner = card.Child; card.Child = null;
-                g.Children.Add(s.Small ? (UIElement)new TextBlock { Text = "\u266A", FontSize = 16, Foreground = ToolRevampV216.B(0x7F, 0xA8, 0xF0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : inner);
+                g.Children.Insert(0, s.Small ? (UIElement)new TextBlock { Text = "\u266A", FontSize = 16, Foreground = ToolRevampV216.B(0x7F, 0xA8, 0xF0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : inner);
                 box.Tag = "StageModThumbV161:stageplaceholder";
                 box.DataContext = null;
                 box.ToolTip = "No thumbnail found for " + title;

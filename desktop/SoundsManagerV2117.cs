@@ -277,7 +277,7 @@ namespace SwitchAutoUpdater
                         var row = new DockPanel { Tag = "StageSoundRowV2117" };
                         var thumb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, true, 52, 34);
                         if (!st.Enabled) thumb.Opacity = 0.65;
-                        // v2.1.20: row preview is attached by the host (keeps exactly one image in the box).
+                        StageFullViewV171.AttachStageFullView(thumb, win, st.Display(), st.ModPath, st.ModName, st.StageFolder);
                         FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
                         DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
 

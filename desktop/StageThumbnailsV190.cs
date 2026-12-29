@@ -740,7 +740,9 @@ namespace SwitchAutoUpdater
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < timeoutMs)
             {
-                lock (gate) if (inFlight.Count == 0 && localWorkers == 0 && onlineWorkers == 0) return true;
+                bool idleHereV2120;
+                lock (gate) idleHereV2120 = inFlight.Count == 0 && localWorkers == 0 && onlineWorkers == 0;
+                if (idleHereV2120 && SoundsThumbV2120.Idle()) return true;
                 Thread.Sleep(10);
             }
             return false;

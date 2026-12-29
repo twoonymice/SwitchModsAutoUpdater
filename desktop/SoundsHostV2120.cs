@@ -53,7 +53,7 @@ namespace SwitchAutoUpdater
             if (OpenSoundsV2120 == null) return;
             var tb = RowThumbV2120(li);
             var row = li.Content as DockPanel;
-            if (tb != null && Convert.ToString(row.Uid) != "v2120") { row.Uid = "v2120"; AttachThumbPreviewV2110(tb, li); }
+            if (tb != null && !(li.Tag is StageModEntryV160) && Convert.ToString(row.Uid) != "v2120") { row.Uid = "v2120"; AttachThumbPreviewV2110(tb, li); }
             if (!WantsCountV2120(li) || row == null) return;
             var txt = row.Children.OfType<TextBlock>().LastOrDefault();
             if (txt == null) return;
