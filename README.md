@@ -13,6 +13,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 - **Sounds Mod Manager selection crash fixed.** Selecting a mod whose thumbnail falls back to the neutral music card (for example menu or title tracks with no stage and no preview) could raise "Specified element is already the logical child of another element. Disconnect it first." The placeholder card content is now detached before it is placed in the thumbnail box.
 - **No more stacked error dialogs.** If the same error repeats while its dialog is open, or within a few seconds after it was shown, it is written to the error log instead of opening another dialog. Different errors still show their own dialog.
+- **Mods without sound files are hidden in Sounds Mod Manager.** A mod that contains no audio file the scanner recognizes (`.nus3audio`, `.nus3bank`, `.bfstm`, `.bwav`, `.lopus`, `.idsp`, `.wav` and similar, including renamed stream folders, root `.wav` files and bank companions) is not listed in any tab (Stages, Fighters, Menus / UI, Other) or sub-tab, including All. The "No audio" rows are gone. Mods that do have audio files but cannot be played still show "No playable audio in this mod" or the unsupported-format message.
 - Works in Hardware Mode and Emulator Mode.
 
 ## What's new in v2.1.18

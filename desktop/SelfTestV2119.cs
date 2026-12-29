@@ -204,6 +204,78 @@ namespace SwitchAutoUpdater
                     "afterRepeats=" + afterRepeats + " afterDistinct=" + afterDistinct + " window=" + windowOk);
             }
             catch (Exception ex) { check("156. Error dialog dedupe", false, ex.ToString()); }
+
+            // 157: mods with no sound files are not listed anywhere in Sounds Mod Manager.
+            string tmp2 = Path.Combine(Path.GetTempPath(), "sua_v2119_audio_" + Guid.NewGuid().ToString("N"));
+            MainWindow w2 = null;
+            string prevRoot2 = MainWindow.ToolRootOverrideForTestV1514;
+            try
+            {
+                string sd = Path.Combine(tmp2, "sd");
+                string mods = Path.Combine(sd, "ultimate", "mods");
+                Action<string, string> wf = delegate(string rel, string text)
+                {
+                    string pth = Path.Combine(sd, rel.Replace('/', '\\'));
+                    Directory.CreateDirectory(Path.GetDirectoryName(pth));
+                    File.WriteAllText(pth, text);
+                };
+                wf("ultimate/mods/Texture Only Stage/stage/battlefield/normal/model/bg.nutexb", "x");
+                wf("ultimate/mods/Texture Only Stage/ui/replace/stage/stage_2/stage_2_battlefield.bntx", "x");
+                wf("ultimate/mods/Texture Only Stage/preview.png", "x");
+                wf("ultimate/mods/Root Wav Stage/stage/end/model/a.numshb", "x");
+                wf("ultimate/mods/Root Wav Stage/song.wav", "x");
+                wf("ultimate/mods/Bank Stage/stage/poke_kalos/model/a.numshb", "x");
+                wf("ultimate/mods/Bank Stage/sound/bank/stage/se_stage.nus3bank", "x");
+                wf("ultimate/mods/Renamed Stream Stage/stage/battlefield/model/a.numshb", "x");
+                wf("ultimate/mods/Renamed Stream Stage/stream;/sound/bgm/bgm_a01_battlefield.nus3audio", "x");
+                MainWindow.ToolRootOverrideForTestV1514 = sd;
+                w2 = new MainWindow(true);
+                w2.Show();
+                var dlg = w2.BuildMusicDialogV1514();
+                dlg.Show();
+                var tabs = w2.SoundsCategoryTabsForTestV2117;
+                bool textureExcluded = true, keptListed = false, noAudioText = true;
+                int seen = 0;
+                string detail = "";
+                var names = new List<string>();
+                for (int ti = 0; ti < (tabs != null ? tabs.Items.Count : 0); ti++)
+                {
+                    tabs.SelectedIndex = ti;
+                    Pump(w2.Dispatcher, 1);
+                    var tab = tabs.Items[ti] as TabItem;
+                    foreach (var lb in FindAll<ListBox>(tab))
+                    {
+                        foreach (var li in lb.Items.OfType<ListBoxItem>())
+                        {
+                            seen++;
+                            var st = li.Tag as StageModEntryV160;
+                            var m = li.Tag as BgmTrackV1514;
+                            var sx = li.Tag as SfxEntryV217;
+                            string mod = st != null ? st.ModName : (m != null ? m.ModName : (sx != null ? sx.ModName : ""));
+                            names.Add(ti + ":" + mod);
+                            if (mod == "Texture Only Stage") textureExcluded = false;
+                            if (mod == "Root Wav Stage" || mod == "Bank Stage" || mod == "Renamed Stream Stage") keptListed = true;
+                            foreach (var tb in FindAll<TextBlock>(li.Content as DependencyObject))
+                                if ((tb.Text ?? "").IndexOf("No audio", StringComparison.OrdinalIgnoreCase) >= 0) noAudioText = false;
+                        }
+                    }
+                }
+                bool helper = !SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(Path.Combine(mods, "Texture Only Stage"))
+                    && SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(Path.Combine(mods, "Root Wav Stage"))
+                    && SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(Path.Combine(mods, "Bank Stage"))
+                    && SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(Path.Combine(mods, "Renamed Stream Stage"));
+                detail = "seen=" + seen + " rows=" + string.Join(",", names.Distinct().ToArray()) + " helper=" + helper;
+                dlg.Close();
+                check("157. Sounds Mod Manager lists no mod without sound files in any tab (texture-only stage mod excluded, no 'No audio' rows); mods with root .wav, .nus3bank or renamed stream audio stay listed",
+                    textureExcluded && keptListed && noAudioText && helper && tabs != null && tabs.Items.Count == 4, detail + " noAudioText=" + noAudioText);
+            }
+            catch (Exception ex) { check("157. Sounds Mod Manager hides mods without sound files", false, ex.ToString()); }
+            finally
+            {
+                if (w2 != null) try { w2.Close(); } catch { }
+                MainWindow.ToolRootOverrideForTestV1514 = prevRoot2;
+                try { Directory.Delete(tmp2, true); } catch { }
+            }
         }
     }
 }

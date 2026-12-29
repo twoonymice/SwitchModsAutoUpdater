@@ -31,6 +31,9 @@ namespace SwitchAutoUpdater
                     File.WriteAllBytes(Path.Combine(pack, "stream;", "sound", "bgm", id + ".nus3audio"), new byte[] { 1, 2, 3 });
                 string silent = Path.Combine(sd, "ultimate", "mods", "SilentStage");
                 Directory.CreateDirectory(Path.Combine(silent, "stage", "end"));
+                // v2.1.19: mods with no sound files are no longer listed; a .nus3bank-only mod has audio files but nothing playable.
+                Directory.CreateDirectory(Path.Combine(silent, "sound", "bank", "stage"));
+                File.WriteAllBytes(Path.Combine(silent, "sound", "bank", "stage", "se_stage.nus3bank"), new byte[] { 1 });
                 File.WriteAllText(Path.Combine(silent, "stage", "end", "x.numdlb"), "1");
                 string results = Path.Combine(sd, "ultimate", "mods", "Vaporwave Results 2");
                 Directory.CreateDirectory(Path.Combine(results, "stage", "resultstage"));

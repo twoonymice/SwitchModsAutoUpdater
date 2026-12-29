@@ -266,6 +266,8 @@ namespace SwitchAutoUpdater
                     foreach (var st in allStages)
                     {
                         if (onlyConf.IsChecked == true && !st.InConflict) continue;
+                        // v2.1.19 (Eric): mods with no sound files are not listed in Sounds Mod Manager (no "No audio" rows).
+                        if (!SoundAudioDiscoveryV2118.ModHasAnyAudioV2119(st.ModPath)) continue;
                         var modTracks = allTracks.Where(t => string.Equals(t.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                         var modSfx = allSfx.Where(x => string.Equals(x.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                         string searchHay = st.ModName + " " + st.StageDisplayName + " " + st.StageFolder + " " + string.Join(" ", modTracks.Select(t => t.SongName + " " + t.TrackId).ToArray());
@@ -291,7 +293,7 @@ namespace SwitchAutoUpdater
                         {
                             string noNote;
                             if (SoundAudioDiscoveryV2118.FindBestAudioInMod(st.ModPath, out noNote).Length == 0)
-                                trackNote = "  ·  No audio";
+                                trackNote = "  ·  " + (noNote.StartsWith("Unsupported", StringComparison.Ordinal) ? noNote : "audio files found");
                         }
                         var txt = ToolTextV1514(st.ModName + "   " + st.StageDisplayName + " (" + st.StageFolder + ")" + trackNote, 12.5, st.Enabled ? Brushes.White : Brushes.Gray);
                         txt.VerticalAlignment = VerticalAlignment.Center;

@@ -329,6 +329,25 @@ namespace SwitchAutoUpdater
     {
         public static readonly string[] PlayableExts = { ".nus3audio", ".wav", ".mp3", ".ogg", ".lopus", ".bfstm", ".bwav", ".idsp", ".brstm" };
 
+        // v2.1.19 (Eric): audio file types the scanner recognizes, including .nus3bank companion banks.
+        public static readonly string[] RecognizedAudioExtsV2119 = { ".nus3audio", ".nus3bank", ".wav", ".mp3", ".ogg", ".lopus", ".bfstm", ".bwav", ".idsp", ".brstm", ".bcstm" };
+
+        // True when the mod folder contains at least one recognized audio file anywhere (renamed stream folders, root .wav, bank companions).
+        public static bool ModHasAnyAudioV2119(string modDir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return false;
+                foreach (string f in Directory.GetFiles(modDir, "*", SearchOption.AllDirectories))
+                {
+                    string e = (Path.GetExtension(f) ?? "").ToLowerInvariant();
+                    for (int i = 0; i < RecognizedAudioExtsV2119.Length; i++) if (e == RecognizedAudioExtsV2119[i]) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static bool IsPlayableAudioFile(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;

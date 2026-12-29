@@ -66,7 +66,10 @@ namespace SwitchAutoUpdater
                 string mods = Path.Combine(sd, "ultimate", "mods");
                 Action<string, string> wf = (rel, text) => { string p = Path.Combine(sd, rel.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, text); };
                 foreach (string k in new[] { "Bowser Dark World Kalos", "Indigo Plateau" })
+                {
                     wf("ultimate/mods/" + k + "/stage/poke_kalos/normal/model/bg.nutexb", "x");
+                    wf("ultimate/mods/" + k + "/stream;/sound/bgm/bgm_a01_poke_kalos.nus3audio", "x");   // v2.1.19: listed only if the mod has audio
+                }
                 wf("ultimate/mods/Music A/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "x");
                 wf("ultimate/mods/Music B/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "x");
                 // Sound effects: bundled with a Mario model mod (slot c03) and a sound-only Mario SFX mod.

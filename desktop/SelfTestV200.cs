@@ -4417,6 +4417,7 @@ namespace SwitchAutoUpdater
                     W(sd, "ultimate/mods/Stage Alpha/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "a");
                     W(sd, "ultimate/mods/Stage Beta/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "b");
                     W(sd, "ultimate/mods/Stage Gamma/stage/end/model/only.numshb", "g");
+                    W(sd, "ultimate/mods/Stage Gamma/sound/bank/stage/se_stage_gamma.nus3bank", "g");   // v2.1.19: listed only if the mod has audio
                     MainWindow.ToolRootOverrideForTestV1514 = sd;
                     ManagerConflictCountsV2115.ScanHookForTest = delegate(string root)
                     {
