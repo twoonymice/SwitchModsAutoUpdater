@@ -469,7 +469,7 @@ namespace SwitchAutoUpdater
                 SourceRankerV2200.Score(hd, omegaD);
                 bool deep = omegaD.Confidence == 100 && omegaD.HintText.Contains("3/3 files match archive");
 
-                File.WriteAllText(Path.Combine(mod, "info.toml"), "display_name = \"Dark Transparent Menu\"\ngamebanana_id = 27760\n");
+                File.WriteAllText(Path.Combine(mod, "info.toml"), "display_name = \"Dark Transparent Menu\"\nurl = 'https://gamebanana.com/mods/27760'\n");
                 var hi = SourceRankerV2200.Inspect(row, false, mod);
                 var omegaI = cand("27760", "Dark Transparent Menu (Omega Mode)");
                 SourceRankerV2200.Score(hi, omegaI);
