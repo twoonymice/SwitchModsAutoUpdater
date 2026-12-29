@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.18.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.18.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.19.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.19.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -467,7 +467,7 @@ namespace SwitchAutoUpdater
             app.DispatcherUnhandledException += (s, e) =>
             {
                 try { File.AppendAllText(Path.Combine(BaseDir, "desktop_app_error.log"), DateTime.Now + " " + e.Exception + "\r\n"); } catch { }
-                MessageBox.Show("Switch Mods Auto-Updater hit an error:\n" + e.Exception.Message, "Switch Mods Auto-Updater");
+                ErrorDialogDedupeV2119.Show(e.Exception.Message);   // v2.1.19: no stacked identical error dialogs
                 e.Handled = true;
             };
             return app.Run(new MainWindow());
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.18";
+        public const string AppVersion = "2.1.19";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();

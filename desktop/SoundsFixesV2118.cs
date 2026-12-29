@@ -545,7 +545,11 @@ namespace SwitchAutoUpdater
                     else
                     {
                         var card = ThumbFallbackV217.StyledCard(job.ModName, "", "\u266A");
-                        job.Box.Child = card.Child;
+                        // v2.1.19: detach the card content first; assigning card.Child while it still belongs to the card
+                        // threw "Specified element is already the logical child of another element".
+                        var inner = card.Child;
+                        card.Child = null;
+                        if (inner != null) job.Box.Child = inner;
                         job.Box.Tag = "StageModThumbV161:stageplaceholder";
                         job.Box.SetValue(SoundsThumbResolverV2118.KindProperty, "musiccard");
                     }

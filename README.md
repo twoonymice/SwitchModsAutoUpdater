@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.19
+
+- **Sounds Mod Manager selection crash fixed.** Selecting a mod whose thumbnail falls back to the neutral music card (for example menu or title tracks with no stage and no preview) could raise "Specified element is already the logical child of another element. Disconnect it first." The placeholder card content is now detached before it is placed in the thumbnail box.
+- **No more stacked error dialogs.** If the same error repeats while its dialog is open, or within a few seconds after it was shown, it is written to the error log instead of opening another dialog. Different errors still show their own dialog.
+- Works in Hardware Mode and Emulator Mode.
+
 ## What's new in v2.1.18
 
 - **Sounds Mod Manager opens on Enabled mods.** The Show dropdown still offers All, Disabled and Conflicts.
