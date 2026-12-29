@@ -3684,6 +3684,9 @@ namespace SwitchAutoUpdater
                     foreach (string st in new[] { "battlefield", "battlefield_s", "end", "poke_kalos", "yoshi_story", "animal_village" })
                         BinV190(pack, "stage/" + st + "/normal/model/bg_set/bg_col.nutexb", NutV190(128, 128, 1));
                     BinV190(pack, "preview.png", PngV190(320, 180, 9));
+                    // v2.1.19: Sounds Mod Manager lists only stage mods that contain audio files.
+                    foreach (string am128 in new[] { "Smash Wave V2", "RawStage", "LayoutStage", "GitStage" })
+                        W(sd128, "ultimate/mods/" + am128 + "/sound/bank/stage/se_stage.nus3bank", "a");
                     BinV190(pack, "ui/replace/chara/chara_1/chara_1_bayonetta_00.bntx", BntxV190(256, 256, 8));
                     BinV190(pack, "ui/replace/stage/stage_2/stage_2_battlefield.bntx", BntxV190(128, 72, 2));
                     BinV190(pack, "ui/replace/stage/stage_0/stage_0_battlefield.bntx", BntxV190(64, 64, 2));

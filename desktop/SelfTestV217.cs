@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
                 foreach (string k in new[] { "Bowser Dark World Kalos", "Indigo Plateau" })
                 {
                     wf("ultimate/mods/" + k + "/stage/poke_kalos/normal/model/bg.nutexb", "x");
-                    wf("ultimate/mods/" + k + "/stream;/sound/bgm/bgm_a01_poke_kalos.nus3audio", "x");   // v2.1.19: listed only if the mod has audio
+                    wf("ultimate/mods/" + k + "/sound/bank/stage/se_stage_kalos.nus3bank", "x");   // v2.1.19: listed only if the mod has audio
                 }
                 wf("ultimate/mods/Music A/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "x");
                 wf("ultimate/mods/Music B/stream;/sound/bgm/bgm_z_01_menu.nus3audio", "x");

@@ -200,6 +200,13 @@ namespace SwitchAutoUpdater
                 try
                 {
                     string sd = Path.Combine(tmp, "sd");
+                    // v2.1.19: Sounds Mod Manager lists only stage mods that contain audio files.
+                    foreach (string sdDir216 in Directory.GetDirectories(Path.Combine(tmp, "sd", "ultimate", "mods")))
+                    {
+                        string bank216 = Path.Combine(sdDir216, "sound", "bank", "stage");
+                        Directory.CreateDirectory(bank216);
+                        File.WriteAllBytes(Path.Combine(bank216, "se_stage.nus3bank"), new byte[] { 1 });
+                    }
                     string music = Path.Combine(sd, "ultimate", "mods", "Music Pack", "sound", "bgm");
                     Directory.CreateDirectory(music);
                     File.WriteAllBytes(Path.Combine(music, "bgm_z_01_menu.nus3audio"), new byte[] { 1, 2, 3 });

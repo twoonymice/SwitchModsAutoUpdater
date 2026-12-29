@@ -132,7 +132,7 @@ namespace SwitchAutoUpdater
                 string note;
                 string found = SoundAudioDiscoveryV2118.FindBestAudioInMod(silent, out note);
                 var mp = w.MediaPlayerBarV161;
-                bool msgOk = found.Length == 0 && note == "No playable audio in this mod";
+                bool msgOk = found.Length == 0 && note.StartsWith("Unsupported format: .nus3bank", StringComparison.Ordinal);   // v2.1.19: bank-only mod stays listed
                 if (mp != null && host != null)
                 {
                     foreach (var item in host.ListForTest.Items.OfType<ListBoxItem>())

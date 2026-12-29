@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
                 string sd = Path.Combine(tmp, "sd");
                 string mods = Path.Combine(sd, "ultimate", "mods");
                 // Stage mod that hits the placeholder music-card path: menu-only tracks, no stage folder, no preview.
-                string menuPack = Path.Combine(mods, "Menu Music Pack");
+                string menuPack = Path.Combine(mods, "zzqxv unlinked menu audio 9f3a");
                 Directory.CreateDirectory(Path.Combine(menuPack, "stream;", "sound", "bgm"));
                 File.WriteAllBytes(Path.Combine(menuPack, "stream;", "sound", "bgm", "bgm_crs2_01_menu.nus3audio"), new byte[] { 1, 2, 3 });
                 File.WriteAllBytes(Path.Combine(menuPack, "stream;", "sound", "bgm", "bgm_z99_title.nus3audio"), new byte[] { 1, 2, 3 });
@@ -141,8 +141,8 @@ namespace SwitchAutoUpdater
 
                 // Directly exercise the placeholder music-card path (per-track, no stage, no preview) and a real thumbnail.
                 var direct = new List<Border>();
-                direct.Add(SoundsThumbResolverV2118.MakeThumb(menuPack, "Menu Music Pack", "", true, 52, 34));
-                direct.Add(SoundsThumbResolverV2118.MakeThumb(menuPack, "Menu Music Pack", "", true, 160, 90));
+                direct.Add(SoundsThumbResolverV2118.MakeThumb(menuPack, "zzqxv unlinked menu audio 9f3a", "", true, 52, 34));
+                direct.Add(SoundsThumbResolverV2118.MakeThumb(menuPack, "zzqxv unlinked menu audio 9f3a", "", true, 160, 90));
                 direct.Add(SoundsThumbResolverV2118.MakeThumb(cbb, "CBB Ring (Punchout)", "punchoutsb", false, 160, 90));
                 var holder = new StackPanel();
                 foreach (var b in direct) holder.Children.Add(b);
@@ -152,7 +152,7 @@ namespace SwitchAutoUpdater
                 foreach (var b in direct)
                 {
                     string kind = Convert.ToString(b.GetValue(SoundsThumbResolverV2118.KindProperty));
-                    if (kind == "musiccard") placeholderCards++;
+                    if (kind == "musiccard" || (Convert.ToString(b.Tag) ?? "").EndsWith(":stageplaceholder", StringComparison.Ordinal)) placeholderCards++;
                     if (FindAll<Image>(b).Any(im => im.Source != null)) imageCards++;
                 }
                 hw.Close();
