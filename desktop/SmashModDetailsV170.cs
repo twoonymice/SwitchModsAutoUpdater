@@ -456,6 +456,7 @@ namespace SwitchAutoUpdater
         readonly Func<string> downloadVgmstream;
 
         readonly Button metadataTabBtn, soundsTabBtn;
+        internal Panel contentHostForTabsV226;
         readonly Border metadataPanel, soundsPanel, loadingPanel, thumbBorder;
         readonly Image thumbImage;
         readonly TextBlock thumbFallback, thumbSourceText, loadingText, descText, metaSourceText;
@@ -769,6 +770,8 @@ namespace SwitchAutoUpdater
             var contentHost = new Grid();
             contentHost.Children.Add(metadataPanel);
             contentHost.Children.Add(soundsPanel);
+            contentHostForTabsV226 = contentHost;
+            try { SourceCandidatesTabV226.AttachSmash(this, row, modDir, tabRowV171, contentHost, MakeTabButtonV171, StyleTabButtonV171, null); } catch { }   // v2.2.6
             root.Children.Add(contentHost);
             Content = root;
 
@@ -827,6 +830,7 @@ namespace SwitchAutoUpdater
 
         public void SwitchView(bool showSounds)
         {
+            SourceCandidatesTabV226.HideIn(contentHostForTabsV226);   // v2.2.6
             metadataPanel.Visibility = showSounds ? Visibility.Collapsed : Visibility.Visible;
             soundsPanel.Visibility = showSounds ? Visibility.Visible : Visibility.Collapsed;
             StyleTabButtonV171(metadataTabBtn, !showSounds);

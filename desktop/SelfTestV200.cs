@@ -4727,6 +4727,7 @@ namespace SwitchAutoUpdater
             SelfTestV223.RunScoreV226(check);     // v2.2.6 scoring
             SelfTestV223.RunCacheV226(check);     // v2.2.6 cache
             SelfTestV223.RunReviewV226(check);    // v2.2.6 review
+            SelfTestV223.RunCandidatesTabV226(check);   // v2.2.6 candidates tab
 
             RunEmulatorTestsV200(check);
 

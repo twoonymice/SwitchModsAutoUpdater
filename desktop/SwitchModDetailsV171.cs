@@ -284,6 +284,7 @@ namespace SwitchAutoUpdater
             notesText = new TextBlock { Foreground = B(0xD6, 0xDB, 0xE6), TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas, Segoe UI") };
             body.Children.Add(notesText);
             root.Children.Add(new Border { Background = B(0x17, 0x1C, 0x2A), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
+            try { SourceCandidatesTabV226.AttachSwitch(this, row, root); } catch { }   // v2.2.6
             Content = root;
 
             if (url.Length == 0) return;

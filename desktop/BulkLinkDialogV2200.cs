@@ -742,6 +742,7 @@ namespace SwitchAutoUpdater
         void OpenDetails(BulkLinkItemV2125 it)
         {
             if (ownerWin == null) return;
+            SourceCandidatesTabV226.RegisterBulk(it.Row, it, () => OnUi(() => { Render(); SyncWithMain(); }));   // v2.2.6
             ownerWin.OpenBulkDetailsV2200(this, it.Row, () => OnUi(SyncWithMain));
         }
 

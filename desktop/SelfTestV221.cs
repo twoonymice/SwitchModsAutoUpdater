@@ -1,3 +1,4 @@
+using System.Windows.Controls.Primitives;
 using System.Windows;
 using System.Windows.Controls;
 // v2.2.1 lean self-tests: Wi-Fi FTP Quick/Deep Scan hints and modpack thumbnails (in-memory fake FTP, no network, no dialogs).
@@ -532,6 +533,48 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { check("196. review button", false, ex.ToString()); }
             finally { try { if (w != null) w.Close(); } catch { } }
+        }
+
+        public static void RunCandidatesTabV226(Action<string, bool, string> check)
+        {
+            try
+            {
+                var row = new ComponentRow { Component = "Tab Mod", ModFolder = "Tab Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Tab Mod" };
+                var item = new BulkLinkItemV2125 { Row = row };
+                item.Candidates.Add(new BulkCandV2200 { Title = "Tab Mod A", Confidence = 90, Url = "https://gamebanana.com/mods/1" });
+                item.Candidates.Add(new BulkCandV2200 { Title = "Tab Mod B", Confidence = 70, Url = "https://gamebanana.com/mods/2" });
+                SourceCandidatesTabV226.RegisterBulk(row, item, null);
+                SourceCandidatesTabV226.LastTabForTest = null;
+                var dlg = new SmashModDetailsDialogV170(null, "", row, () => "");
+                var tab = SourceCandidatesTabV226.LastTabForTest;
+                bool shown = tab != null && Convert.ToString(tab.Content) == "Source Candidates (2)";
+                var panel = SourceCandidatesTabV226.Build(row, "", SourceCandidatesTabV226.For(row));
+                Button link = FindLinkV226(panel);
+                if (link != null) link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                bool linked = item.Checked && item.Title == "Tab Mod A";
+                dlg.Close();
+                var none = new ComponentRow { Component = "No Cands", ModFolder = "No Cands", IsCosmeticMod = true, SwitchPath = "ultimate/mods/No Cands" };
+                SourceCandidatesTabV226.LastTabForTest = null;
+                var dlg2 = new SmashModDetailsDialogV170(null, "", none, () => "");
+                bool hidden = SourceCandidatesTabV226.LastTabForTest == null;
+                dlg2.Close();
+                check("197. Details shows a 'Source Candidates (N)' tab when the mod has candidates, hides it when there are none, and Select / Link selects that candidate in the Link Sources row",
+                    shown && linked && hidden, "shown=" + shown + " linked=" + linked + " title=" + item.Title + " hidden=" + hidden);
+            }
+            catch (Exception ex) { check("197. source candidates tab", false, ex.ToString()); }
+        }
+
+        static Button FindLinkV226(DependencyObject o)
+        {
+            var b = o as Button;
+            if (b != null && Equals(b.Tag, "SourceCandidateLinkV226")) return b;
+            var p = o as Panel;
+            if (p != null) foreach (UIElement c in p.Children) { var f = FindLinkV226(c); if (f != null) return f; }
+            var cc = o as ContentControl;
+            if (cc != null && cc.Content is DependencyObject) return FindLinkV226((DependencyObject)cc.Content);
+            var d = o as Decorator;
+            if (d != null && d.Child != null) return FindLinkV226(d.Child);
+            return null;
         }
 
         // v2.2.6: homebrew category buttons only on the Homebrew page.
