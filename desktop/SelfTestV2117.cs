@@ -101,12 +101,12 @@ authors = "Omegah"
                     var fullImg = FullResViewerV2117.ResolveBestFullResLocal(modDir, "", cardImg, out fullLabel);
 
                     bool ok148 = cardImg != null
-                        && pickedPath.EndsWith("art\preview.png", StringComparison.OrdinalIgnoreCase)
+                        && pickedPath.EndsWith("art\\preview.png", StringComparison.OrdinalIgnoreCase)
                         && cardImg.PixelWidth <= 320
                         && fullImg != null
                         && fullImg.PixelWidth == 800
                         && fullImg.PixelHeight == 450
-                        && fullLabel.EndsWith("art\preview.png", StringComparison.OrdinalIgnoreCase);
+                        && fullLabel.EndsWith("art\\preview.png", StringComparison.OrdinalIgnoreCase);
                     check("148. In-mod image picker skips near-black images, finds subfolder previews, and full-res viewer loads full 800x450 resolution instead of downscaled card thumbnail",
                         ok148, "picked=" + pickedPath + " cardW=" + (cardImg != null ? cardImg.PixelWidth : 0) + " full=" + (fullImg != null ? fullImg.PixelWidth + "x" + fullImg.PixelHeight : "null"));
                 }
