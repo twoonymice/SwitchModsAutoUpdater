@@ -240,7 +240,7 @@ namespace SwitchAutoUpdater
             string name = SoundFileActionsV2121.BaseName(g.FilePath), moved = "";
             int idx = Selected != null && Selected.FilePath == g.FilePath ? Selected.Index : -1;
             HaltV2121();
-            string err = Guarded((disable ? "Disabling" : "Enabling") + " sound file", () => SoundFileActionsV2121.SetDisabled(ModPath, g, disable, out moved));
+            string err = FtpEditV223(() => Guarded((disable ? "Disabling" : "Enabling") + " sound file", () => SoundFileActionsV2121.SetDisabled(ModPath, g, disable, out moved)));
             if (err.Length > 0) { Say(err, true); return; }
             FilesChangedV2121(moved, idx, (disable ? "Disabled " : "Enabled ") + name + (disable ? ". The game will no longer use it; you can still preview it here." : "."));
         }
@@ -256,7 +256,7 @@ namespace SwitchAutoUpdater
                 + (SoundFileActionsV2121.CannotToggleReason(ModPath, g.FilePath).Length == 0 ? "\n\nTo keep the file but stop the game from using it, choose No and use Disable File." : "");
             if (!ActionsV2121.Confirm(ask)) return;
             HaltV2121();
-            string err = Guarded("Deleting sound file", () => SoundFileActionsV2121.Delete(ModPath, g));
+            string err = FtpEditV223(() => Guarded("Deleting sound file", () => SoundFileActionsV2121.Delete(ModPath, g)));
             if (err.Length > 0) { Say(err, true); if (!File.Exists(g.FilePath)) FilesChangedV2121("", -1, err); return; }
             FilesChangedV2121("", -1, "Deleted " + name + ".");
         }

@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.3
+
+- **Sound editing over Wi-Fi FTP.** When the Switch is connected over Wi-Fi FTP, Sounds Mod Manager can be opened and used. The mods are copied into a local folder in the app folder, and Replace..., Add sound..., Restore original sounds, Disable File and Delete File edit that copy. Before anything is sent, the app asks "Upload changed file to Switch?". If you decline, nothing on the Switch changes. The original file is backed up first in the app folder and as a .bak under ultimate/autoupdater/sound_backups/, outside the mods folder. Restore original sounds uploads the backed-up original. Changes are recorded so the review before a mod update also covers FTP mods. FTP errors and timeouts are shown without any login details. This does not apply to Emulator Mode, which edits the emulator folders directly.
+- **OGG files without a Windows codec.** OGG Vorbis files are decoded inside the app with NVorbis, so no codec install is needed. A real OGG decode test runs in CI.
+- **OPUS/lopus replacement.** Replacing a sound stored as OPUS (lopus) inside nus3audio now works. The new audio is encoded to Opus with Concentus and written in the same Bandai Namco OPUS layout, keeping the original channel count, sample rate and loop points. Entries the app cannot match, such as multistream or fixed-frame-size entries it cannot reproduce, or a looping sound replaced by shorter audio, are refused with a clear message and left unchanged.
+- OGG decoding and OPUS replacement use the same shared code in Emulator Mode.
+- **Credits.** NVorbis (MIT, Andrew Ward) and Concentus (BSD-3-Clause, Logan Stromberg and the Opus authors) are listed in Credits. Their support assemblies System.Memory, System.Buffers, System.Runtime.CompilerServices.Unsafe and System.Numerics.Vectors (MIT, .NET Foundation) are included too.
+
 ## What's new in v2.2.2
 
 - **Includes the 2.2.1 follow-up changes.** The page-loading progress bar, Sounds Manager editing (Replace..., Add sound..., Restore original sounds, Show mods without sounds), protecting your changes when mods update, and the unlinked-mods notice in Push Updates were finished after 2.2.1 was published. They ship here.

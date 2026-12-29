@@ -59,6 +59,11 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(btns, Dock.Bottom); body.Children.Add(btns);
             var list = ToolListV1514(); body.Children.Add(list);
             string root = ToolRootOrWarnV1514(status);
+            if (root.Length == 0 && !EmulatorModeV200.On && FtpSoundEditV223.FtpAvailable())   // v2.2.3: edit sounds over Wi-Fi FTP via a local mirror
+            {
+                root = FtpSoundEditV223.PrepareMirror();
+                status.Text = root.Length > 0 ? "Connected over Wi-Fi FTP. Sound edits are uploaded to the Switch only after you confirm." : FtpSoundEditV223.LastError;
+            }
             var tracks = new List<BgmTrackV1514>();
             ToolRevampHostV216 revampMusicV216 = null;   // v2.1.6
             // v1.6.1: built-in media player bar (WPF MediaPlayer over the vgmstream-decoded .wav).

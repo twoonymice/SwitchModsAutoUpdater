@@ -41,6 +41,20 @@ namespace SwitchAutoUpdater
 
     public sealed partial class SoundSubmenuV2120
     {
+        // v2.2.3: over Wi-Fi FTP the edit happens in the local mirror, then is uploaded after confirmation.
+        string FtpEditV223(Func<string> edit)
+        {
+            if (!FtpSoundEditV223.IsMirrorPath(ModPath)) return edit();
+            var before = FtpSoundEditV223.Snapshot(ModPath);
+            string err = edit();
+            if (err.Length > 0) return err;
+            bool cancelled;
+            Func<string, bool> confirm = FtpSoundEditV223.ConfirmUploadForTest;
+            if (confirm == null) confirm = q => ActionsV2121 != null && ActionsV2121.Confirm != null ? ActionsV2121.Confirm(q + "\n\nThe original file is backed up first.") : true;
+            string up = FtpSoundEditV223.SyncAfterEdit(ModPath, before, confirm, out cancelled);
+            return up;
+        }
+
         public Button ReplaceSoundButtonV221, AddSoundButtonV221, RestoreSoundsButtonV221;
         public static string PickAudioForTestV221;      // tests: chosen source file
         public static string PickTargetForTestV221;     // tests: chosen add target
@@ -85,7 +99,7 @@ namespace SwitchAutoUpdater
             if (!AskV221("Replace \"" + what + "\" in " + ModName + " with " + Path.GetFileName(src) + "?\n\nThe original file is backed up first, and Restore original sounds can undo this.")) return;
             HaltV2121();
             string target = g.FilePath;
-            string err = Guarded("Replacing sound", () => SoundEditV221.Replace(ModPath, target, idx, src));
+            string err = FtpEditV223(() => Guarded("Replacing sound", () => SoundEditV221.Replace(ModPath, target, idx, src)));
             if (err.Length > 0) { Say(err, true); return; }
             FilesChangedV2121(target, idx, "Replaced " + what + " with " + Path.GetFileName(src) + ".");
         }
@@ -116,7 +130,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(src)) return;
             if (!AskV221("Add " + Path.GetFileName(src) + " to " + ModName + " as\n" + rel + "?")) return;
             string relF = rel;
-            string err = Guarded("Adding sound", () => SoundEditV221.Add(ModPath, relF, src));
+            string err = FtpEditV223(() => Guarded("Adding sound", () => SoundEditV221.Add(ModPath, relF, src)));
             if (err.Length > 0) { Say(err, true); return; }
             FilesChangedV2121(Path.Combine(ModPath, rel.Replace('/', Path.DirectorySeparatorChar)), -1, "Added " + rel + ".");
         }
@@ -126,7 +140,7 @@ namespace SwitchAutoUpdater
             if (!SoundEditV221.HasBackup(ModPath)) { Say("No sound edits to restore for this mod.", true); return; }
             if (!AskV221("Restore the original sounds of " + ModName + "?\n\nSound edits made in the app (replaced, added or deleted sounds) will be undone.")) return;
             HaltV2121();
-            string err = Guarded("Restoring original sounds", () => SoundEditV221.RestoreOriginal(ModPath));
+            string err = FtpEditV223(() => Guarded("Restoring original sounds", () => SoundEditV221.RestoreOriginal(ModPath)));
             if (err.Length > 0) { Say(err, true); return; }
             FilesChangedV2121("", -1, "Restored the original sounds of " + ModName + ".");
         }

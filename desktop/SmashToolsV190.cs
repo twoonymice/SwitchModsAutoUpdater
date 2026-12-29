@@ -68,7 +68,7 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                if (ToolSdRootV1514().Length == 0)
+                if (ToolSdRootV1514().Length == 0 && !(text == MusicTracksLabelV190 && FtpSoundEditV223.FtpAvailable()))   // v2.2.3: Sounds Mod Manager works over Wi-Fi FTP
                 {
                     string msg = text + " needs the Switch SD card connected to this PC. Wi-Fi FTP is read-only for this tool.";
                     LastSmashToolNoticeForTestV190 = msg;

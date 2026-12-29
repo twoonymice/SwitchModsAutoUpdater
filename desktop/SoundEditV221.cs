@@ -74,6 +74,16 @@ namespace SwitchAutoUpdater
                 }
             }
             if (Array.IndexOf(InputExtsV222, ext) < 0) { error = "Choose a WAV, MP3, OGG or FLAC file."; return null; }
+            if (ext == ".ogg")
+            {
+                // v2.2.3: built-in NVorbis decoder first, so no Windows codec is needed.
+                var ogg = OggVorbisDecodeV223.Decode(path, out error);
+                if (ogg != null) return ogg;
+                string mfErr;
+                var mf = MediaFoundationDecodeV222.Decode(path, out mfErr);
+                if (mf != null) { error = ""; return mf; }
+                return null;
+            }
             return MediaFoundationDecodeV222.Decode(path, out error);
         }
 
@@ -163,6 +173,30 @@ namespace SwitchAutoUpdater
 
         static uint U32(byte[] b, long o) { return (uint)(b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)); }
         static void W32(byte[] b, long o, uint v) { b[o] = (byte)v; b[o + 1] = (byte)(v >> 8); b[o + 2] = (byte)(v >> 16); b[o + 3] = (byte)(v >> 24); }
+
+        // v2.2.3: bytes of one nus3audio entry (1-based).
+        public static byte[] ExtractNus3Entry(byte[] file, int index)
+        {
+            int pos = 12;
+            while (pos + 8 <= file.Length)
+            {
+                string id = Encoding.ASCII.GetString(file, pos, 4);
+                int size = BitConverter.ToInt32(file, pos + 4);
+                if (id == "ADOF")
+                {
+                    int o = pos + 8 + (index - 1) * 8;
+                    if (index < 1 || o + 8 > file.Length) return null;
+                    int off = BitConverter.ToInt32(file, o), sz = BitConverter.ToInt32(file, o + 4);
+                    if (off < 0 || sz <= 0 || off + sz > file.Length) return null;
+                    var b = new byte[sz];
+                    Array.Copy(file, off, b, 0, sz);
+                    return b;
+                }
+                if (size < 0) return null;
+                pos += 8 + size;
+            }
+            return null;
+        }
 
         // Replaces entry index (1-based) inside a nus3audio with a new clip. Returns new file bytes.
         public static byte[] ReplaceNus3Entry(byte[] file, int index, byte[] clip)
@@ -338,6 +372,14 @@ namespace SwitchAutoUpdater
                     byte[] clip;
                     if (fmt == "IDSP" || fmt == "empty" || fmt == "") clip = EncodeIdsp(pcm);
                     else if (fmt == "WAV") clip = WriteWav(pcm);
+                    else if (fmt == "OPUS" || fmt == "lopus")
+                    {
+                        // v2.2.3: encode with Concentus into the entry's own Namco OPUS layout.
+                        byte[] orig = ExtractNus3Entry(File.ReadAllBytes(targetFile), index);
+                        string oerr;
+                        clip = OpusEditV223.EncodeLike(orig, pcm, out oerr);
+                        if (clip == null) return oerr;
+                    }
                     else return "This sound uses " + fmt + ", which this version cannot encode. Nothing was changed.";
                     byte[] outb = ReplaceNus3Entry(File.ReadAllBytes(targetFile), index, clip);
                     string tmp = targetFile + ".tmp221";

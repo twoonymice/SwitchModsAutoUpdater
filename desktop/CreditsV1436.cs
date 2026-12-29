@@ -138,6 +138,12 @@ namespace SwitchAutoUpdater
             E("shofel2 RCM jig photo", "fail0verflow — RCM jig reference photo", "https://github.com/fail0verflow/shofel2/tree/master/rcm-jig"),
         };
 
+        public static readonly CreditsEntryV1436[] AudioCreditsV223 = new[]
+        {
+            E("NVorbis 0.8.6 (MIT)", "Andrew Ward and contributors - built-in OGG Vorbis decoder", "https://github.com/NVorbis/NVorbis"),
+            E("Concentus 2.2.3 (BSD-3-Clause)", "Logan Stromberg and the Opus/Skype/Xiph.Org authors - built-in Opus encoder and decoder", "https://github.com/lostromb/concentus"),
+        };
+
         static CreditsEntryV1436 E(string n, string a, string u) { return new CreditsEntryV1436 { Name = n, Author = a, Url = u }; }
 
         readonly List<string> openedUrls = new List<string>();
@@ -194,6 +200,7 @@ namespace SwitchAutoUpdater
             content.Children.Add(BuildSection("Switch CFW, Sysmodules & Overlays", SwitchCreditsV1436));
             content.Children.Add(BuildSection("Super Smash Bros. Ultimate Modding & Ecosystem", SmashCreditsV1436));
             content.Children.Add(BuildSection("RCM Payload Injection & Driver (Start from Unmodded)", RcmCreditsV150));
+            content.Children.Add(BuildSection("Audio libraries (Sounds Manager editing)", AudioCreditsV223));   // v2.2.3
             content.Children.Add(BuildDisclaimerV215());   // v2.1.5: non-affiliation disclaimer at the bottom of the Credits dialog
 
             ScrollForTest = new ScrollViewer

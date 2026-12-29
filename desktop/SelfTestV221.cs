@@ -398,4 +398,157 @@ namespace SwitchAutoUpdater
             }
         }
     }
+
+    public sealed class FakeFtpTargetV223 : IPushTarget
+    {
+        public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "" };
+        public int Puts;
+        public bool FailPuts;
+        public void Add(string rel, byte[] b) { rel = rel.Trim('/'); Files[rel] = b; string d = rel; while (d.Contains("/")) { d = d.Substring(0, d.LastIndexOf('/')); Dirs.Add(d); } }
+        public string Describe() { return "fake Wi-Fi FTP"; }
+        public void MakeDir(string rel) { string d = (rel ?? "").Trim('/'); while (d.Length > 0) { Dirs.Add(d); int i = d.LastIndexOf('/'); d = i < 0 ? "" : d.Substring(0, i); } }
+        public void Put(string rel, string localFile) { if (FailPuts) throw new IOException("The Wi-Fi FTP connection timed out."); Puts++; Add(rel, File.ReadAllBytes(localFile)); }
+        public long Size(string rel) { byte[] b; return Files.TryGetValue(rel.Trim('/'), out b) ? b.Length : -1; }
+        public string ReadText(string rel) { byte[] b; return Files.TryGetValue(rel.Trim('/'), out b) ? Encoding.UTF8.GetString(b) : null; }
+        public bool Exists(string rel) { rel = rel.Trim('/'); return Files.ContainsKey(rel) || Dirs.Contains(rel); }
+        public bool IsDir(string rel) { return Dirs.Contains(rel.Trim('/')); }
+        public bool Get(string rel, string localFile) { byte[] b; if (!Files.TryGetValue(rel.Trim('/'), out b)) return false; Directory.CreateDirectory(Path.GetDirectoryName(localFile)); File.WriteAllBytes(localFile, b); return true; }
+        public List<FsEntry> List(string rel)
+        {
+            rel = (rel ?? "").Trim('/');
+            var res = new List<FsEntry>();
+            string pre = rel.Length == 0 ? "" : rel + "/";
+            foreach (var d in Dirs) if (d.Length > pre.Length && d.StartsWith(pre, StringComparison.OrdinalIgnoreCase) && !d.Substring(pre.Length).Contains("/")) res.Add(new FsEntry { Name = d.Substring(pre.Length), IsDir = true });
+            foreach (var f in Files) if (f.Key.Length > pre.Length && f.Key.StartsWith(pre, StringComparison.OrdinalIgnoreCase) && !f.Key.Substring(pre.Length).Contains("/")) res.Add(new FsEntry { Name = f.Key.Substring(pre.Length), Size = f.Value.Length });
+            return res;
+        }
+        public void DeleteFile(string rel) { Files.Remove(rel.Trim('/')); }
+        public void DeleteDir(string rel) { Dirs.Remove(rel.Trim('/')); }
+    }
+
+    public static class SelfTestV223
+    {
+        const string Ogg = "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";
+
+        static PcmAudioV221 Tone(int samples)
+        {
+            var a = new PcmAudioV221 { SampleRate = 48000, Channels = 1, Samples = new short[samples] };
+            for (int i = 0; i < samples; i++) a.Samples[i] = (short)(Math.Sin(2 * Math.PI * 440 * i / 48000.0) * 10000);
+            return a;
+        }
+
+        public static void Run(Action<string, bool, string> check)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_v223_" + Guid.NewGuid().ToString("N"));
+            string prevBk = SoundEditV221.BackupRootOverrideForTest, prevMan = SoundChangeManifestV221.PathOverrideForTest;
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                SoundEditV221.BackupRootOverrideForTest = Path.Combine(tmp, "bk");
+                SoundChangeManifestV221.PathOverrideForTest = Path.Combine(tmp, "manifest.txt");
+
+                // 190: built-in OGG decode
+                string ogg = Path.Combine(tmp, "in.ogg");
+                File.WriteAllBytes(ogg, Convert.FromBase64String(Ogg));
+                string oerr;
+                var pcm = OggVorbisDecodeV223.Decode(ogg, out oerr);
+                string aerr;
+                var pcm2 = SoundEditV221.ReadAudio(ogg, out aerr);
+                double secs = pcm == null ? 0 : pcm.Samples.Length / (double)pcm.Channels / pcm.SampleRate;
+                bool oggOk = pcm != null && pcm2 != null && Math.Abs(secs - 0.3) < 0.05;
+                check("190. OGG Vorbis decodes inside the app with the built-in NVorbis decoder (no Windows codec needed)", oggOk,
+                    "err=" + oerr + " secs=" + secs.ToString("0.000") + " rate=" + (pcm == null ? 0 : pcm.SampleRate) + " ch=" + (pcm == null ? 0 : pcm.Channels));
+
+                // 191: OPUS replace round trip
+                string mod = Path.Combine(tmp, "sd", "ultimate", "mods", "Opus Voice");
+                string bank = Path.Combine(mod, "sound", "bank", "fighter_voice", "vc_captain_c00.nus3audio");
+                Directory.CreateDirectory(Path.GetDirectoryName(bank));
+                string oerr2;
+                byte[] origClip = OpusEditV223.EncodeLike(MakeTemplate(2, 0, 0), Tone(4800), out oerr2);
+                byte[] origClip2 = OpusEditV223.EncodeLike(MakeTemplate(2, 2400, 9600), Tone(12000), out oerr2);
+                File.WriteAllBytes(bank, SoundBankV2120.SyntheticNus3(new[] { "vc_a", "vc_b" }, new[] { 1.0, 1.0 }, new[] { origClip, origClip2 }));
+                string wav = Path.Combine(tmp, "new.wav");
+                File.WriteAllBytes(wav, SoundEditV221.WriteWav(Tone(9600)));
+                string rerr = SoundEditV221.Replace(mod, bank, 1, wav);
+                string fmt = SoundEditV221.ClipFormatOf(bank, 1);
+                byte[] newClip = SoundEditV221.ExtractNus3Entry(File.ReadAllBytes(bank), 1);
+                int ch = 0;
+                short[] dec = newClip == null ? null : OpusEditV223.Decode(newClip, out ch);
+                double dsec = dec == null ? 0 : dec.Length / 2.0 / 48000.0;
+                var info = newClip == null ? null : OpusEditV223.ReadInfo(newClip);
+                byte[] kept2 = SoundEditV221.ExtractNus3Entry(File.ReadAllBytes(bank), 2);
+                var info2 = kept2 == null ? null : OpusEditV223.ReadInfo(kept2);
+                bool loopKept = info2 != null && info2.LoopStart == 2400 && info2.LoopEnd == 9600;
+                bool opusOk = rerr.Length == 0 && fmt == "OPUS" && dec != null && ch == 2 && Math.Abs(dsec - 0.2) < 0.03 && info != null && info.Channels == 2 && kept2.SequenceEqual(origClip2) && loopKept;
+                check("191. Replacing an OPUS/lopus nus3audio entry encodes Opus in the Namco OPUS layout, decodes back with the same duration and channels, keeps loop points and leaves other entries untouched",
+                    opusOk, "err=" + rerr + oerr2 + " fmt=" + fmt + " ch=" + ch + " secs=" + dsec.ToString("0.000") + " loop=" + loopKept);
+
+                // 192: FTP sound editing with fake FTP
+                var fake = new FakeFtpFsV221();
+                var ft = new FakeFtpTargetV223();
+                string rbank = "ultimate/mods/Ftp Voice/sound/bank/fighter_voice/vc_captain_c00.nus3audio";
+                byte[] author = SoundBankV2120.SyntheticNus3(new[] { "a", "b" }, new[] { 1.0, 1.0 });
+                ft.Add(rbank, author);
+                fake.Add(rbank, author);
+                FtpSoundEditV223.FsOverrideForTest = fake;
+                FtpSoundEditV223.TargetOverrideForTest = ft;
+                FtpSoundEditV223.MirrorOverrideForTest = Path.Combine(tmp, "mirror");
+                string mirror = FtpSoundEditV223.PrepareMirror();
+                string lmod = Path.Combine(mirror, "ultimate", "mods", "Ftp Voice");
+                string lbank = Path.Combine(lmod, "sound", "bank", "fighter_voice", "vc_captain_c00.nus3audio");
+                bool mirrored = mirror.Length > 0 && File.Exists(lbank);
+                // decline upload
+                var before = FtpSoundEditV223.Snapshot(lmod);
+                string e1 = SoundEditV221.Replace(lmod, lbank, 1, wav);
+                bool canc;
+                string s1 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => false, out canc);
+                bool declined = canc && ft.Puts == 0 && ft.Files[rbank].SequenceEqual(author) && File.ReadAllBytes(lbank).SequenceEqual(author);
+                // accept upload
+                before = FtpSoundEditV223.Snapshot(lmod);
+                string e2 = SoundEditV221.Replace(lmod, lbank, 1, wav);
+                string asked = "";
+                string s2 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => { asked = q; return true; }, out canc);
+                bool uploaded = s2.Length == 0 && ft.Puts == 1 && ft.Files[rbank].SequenceEqual(File.ReadAllBytes(lbank)) && !ft.Files[rbank].SequenceEqual(author) && asked == "Upload changed file to Switch?";
+                bool backed = ft.Files.Keys.Any(k => k.StartsWith("ultimate/autoupdater/sound_backups/Ftp Voice/", StringComparison.OrdinalIgnoreCase) && k.EndsWith(".bak")) && ft.Files.First(k => k.Key.EndsWith(".bak")).Value.SequenceEqual(author);
+                bool recorded = SoundChangeManifestV221.Summary("Ftp Voice").Contains("1 sound replaced");
+                // restore original uploads the author's file
+                before = FtpSoundEditV223.Snapshot(lmod);
+                string e3 = SoundEditV221.RestoreOriginal(lmod);
+                string s3 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => true, out canc);
+                bool restored = e3.Length == 0 && s3.Length == 0 && ft.Files[rbank].SequenceEqual(author);
+                // FTP failure reported cleanly
+                ft.FailPuts = true;
+                before = FtpSoundEditV223.Snapshot(lmod);
+                SoundEditV221.Replace(lmod, lbank, 1, wav);
+                string s4 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => true, out canc);
+                bool failClean = s4.StartsWith("Could not upload the change over Wi-Fi FTP") && !s4.Contains("@");
+                check("192. Sound edits over Wi-Fi FTP use a local mirror, ask 'Upload changed file to Switch?', back up the original, upload or undo on decline, restore the original, and report FTP errors cleanly",
+                    mirrored && e1.Length == 0 && declined && e2.Length == 0 && uploaded && backed && recorded && restored && failClean,
+                    "mirror=" + mirrored + " declined=" + declined + " uploaded=" + uploaded + " backed=" + backed + " recorded=" + recorded + " restored=" + restored + " fail=" + s4);
+            }
+            catch (Exception ex) { check("190. v2.2.3 sound editing", false, ex.ToString()); }
+            finally
+            {
+                FtpSoundEditV223.FsOverrideForTest = null;
+                FtpSoundEditV223.TargetOverrideForTest = null;
+                FtpSoundEditV223.MirrorOverrideForTest = null;
+                SoundEditV221.BackupRootOverrideForTest = prevBk;
+                SoundChangeManifestV221.PathOverrideForTest = prevMan;
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        static byte[] MakeTemplate(int channels, int loopStart, int loopEnd)
+        {
+            var o = new byte[0x68];
+            o[0] = (byte)'O'; o[1] = (byte)'P'; o[2] = (byte)'U'; o[3] = (byte)'S';
+            Action<int, int> be = (off, v) => { o[off] = (byte)(v >> 24); o[off + 1] = (byte)(v >> 16); o[off + 2] = (byte)(v >> 8); o[off + 3] = (byte)v; };
+            Action<int, int> le = (off, v) => { o[off] = (byte)v; o[off + 1] = (byte)(v >> 8); o[off + 2] = (byte)(v >> 16); o[off + 3] = (byte)(v >> 24); };
+            be(0x0C, channels); be(0x10, 48000); be(0x14, loopStart); be(0x18, loopEnd); be(0x1C, loopEnd > 0 ? 0x10 : 0); be(0x20, 0x40);
+            le(0x40, unchecked((int)0x80000001)); le(0x44, 0x18); o[0x49] = (byte)channels;
+            le(0x4C, 48000); le(0x50, 0x20); le(0x60, unchecked((int)0x80000004));
+            return o;
+        }
+    }
 }

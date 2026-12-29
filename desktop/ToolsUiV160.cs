@@ -26,7 +26,7 @@ namespace SwitchAutoUpdater
                 parent.Items.Add(mi);
             };
             addSub(smashSub, "Fighter Slots (c00–c07+)…", () => ShowToolWindowV1514(BuildFighterSlotsDialogV1514()), hasSd);
-            addSub(smashSub, "Sounds Mod Manager (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd);
+            addSub(smashSub, "Sounds Mod Manager (.nus3audio)…", () => ShowToolWindowV1514(BuildMusicDialogV1514()), hasSd || FtpSoundEditV223.FtpAvailable());   // v2.2.3
             addSub(smashSub, "Wi-Fi Safe Mode…", () => ShowToolWindowV1514(BuildWifiSafeDialogV1514()), hasSd);
             addSub(smashSub, "Export / Import Loadout…", () => ShowToolWindowV1514(BuildLoadoutDialogV1514()), hasSd);
             smashSub.Items.Add(new Separator());
