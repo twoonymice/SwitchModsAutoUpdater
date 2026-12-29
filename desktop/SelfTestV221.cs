@@ -448,7 +448,7 @@ namespace SwitchAutoUpdater
             Window owner = null; PopularModsDialog dlg = null;
             try
             {
-                owner = new Window { Width = 300, Height = 200 };
+                owner = new Window { Width = 300, Height = 200 }; owner.Show();
                 dlg = new PopularModsDialog(owner, true, () => new List<ComponentRow>(), e => { }, s => { }, false, e => { }, () => new List<ComponentRow>(), e => { }, () => new List<ComponentRow>());
                 Func<List<string>> bar = () => dlg.ModeBarForTestV1427.Children.Cast<Button>().Where(b => b.Visibility == Visibility.Visible).Select(b => Convert.ToString(b.Content)).ToList();
                 Func<List<string>, bool> hasHb = l => l.Any(m => HomebrewPopularV17113.Modes.Contains(m));
