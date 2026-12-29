@@ -293,7 +293,6 @@ namespace SwitchAutoUpdater
     }
 }
 
-
     // Shared dialog. category == null means "All mods"; otherwise the dialog is scoped to that category.
     public class BulkLinkSourcesDialogV2125 : Window
     {
