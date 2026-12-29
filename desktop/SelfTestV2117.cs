@@ -41,19 +41,17 @@ namespace SwitchAutoUpdater
                     ModSourceDiscoveryV2117.SearchHttpHookForTestV2117 = url =>
                     {
                         if (url.IndexOf("Dark%20Transparent%20Menu", StringComparison.OrdinalIgnoreCase) >= 0)
-                            return "{"_aRecords":[{"_idRow":27762,"_sModelName":"Mod","_sName":"Dark Transparent Menu (Alpha Mode)","_aSubmitter":{"_sName":"Omegah"}},{"_idRow":27760,"_sModelName":"Mod","_sName":"Dark Transparent Menu (Omega Mode)","_aSubmitter":{"_sName":"Omegah"}}]}";
+                            return "{\"_aRecords\":[{\"_idRow\":27762,\"_sModelName\":\"Mod\",\"_sName\":\"Dark Transparent Menu (Alpha Mode)\",\"_aSubmitter\":{\"_sName\":\"Omegah\"}},{\"_idRow\":27760,\"_sModelName\":\"Mod\",\"_sName\":\"Dark Transparent Menu (Omega Mode)\",\"_aSubmitter\":{\"_sName\":\"Omegah\"}}]}";
                         if (url.IndexOf("Dark%20Final%20Destination", StringComparison.OrdinalIgnoreCase) >= 0)
-                            return "{"_aRecords":[{"_idRow":145515,"_sModelName":"Mod","_sName":"Dark Rainbow Final Destination","_aSubmitter":{"_sName":"kalomaze"}},{"_idRow":145514,"_sModelName":"Mod","_sName":"Dark Final Destination v0.91","_aSubmitter":{"_sName":"BruhLookAtThis"}}]}";
+                            return "{\"_aRecords\":[{\"_idRow\":145515,\"_sModelName\":\"Mod\",\"_sName\":\"Dark Rainbow Final Destination\",\"_aSubmitter\":{\"_sName\":\"kalomaze\"}},{\"_idRow\":145514,\"_sModelName\":\"Mod\",\"_sName\":\"Dark Final Destination v0.91\",\"_aSubmitter\":{\"_sName\":\"BruhLookAtThis\"}}]}";
                         if (url.IndexOf("Vaporwave%20Results", StringComparison.OrdinalIgnoreCase) >= 0)
-                            return "{"_aRecords":[{"_idRow":145569,"_sModelName":"Mod","_sName":"Synthwave Results 2","_aSubmitter":{"_sName":"PK_"}}]}";
-                        return "{"_aRecords":[]}";
+                            return "{\"_aRecords\":[{\"_idRow\":145569,\"_sModelName\":\"Mod\",\"_sName\":\"Synthwave Results 2\",\"_aSubmitter\":{\"_sName\":\"PK_\"}}]}";
+                        return "{\"_aRecords\":[]}";
                     };
 
                     string dtmDir = Path.Combine(tmp, "Dark Transparent Menu Blue Wifi Glow");
                     Directory.CreateDirectory(dtmDir);
-                    File.WriteAllText(Path.Combine(dtmDir, "info.toml"), "display_name = "Dark Transparent Menu (Omega Mode)"
-authors = "Omegah"
-");
+                    File.WriteAllText(Path.Combine(dtmDir, "info.toml"), "display_name = \"Dark Transparent Menu (Omega Mode)\"\nauthors = \"Omegah\"\n");
 
                     string dfdDir = Path.Combine(tmp, "Dark Final Destination");
                     Directory.CreateDirectory(dfdDir);
@@ -129,7 +127,7 @@ authors = "Omegah"
                     string cfgDir = Path.Combine(sd, "ultimate", "arcropolis", "config", "111", "222");
                     Directory.CreateDirectory(cfgDir);
                     File.WriteAllText(Path.Combine(cfgDir, "workspace"), "Default");
-                    File.WriteAllText(Path.Combine(cfgDir, "workspace_list"), "{"Default":"presets"}");
+                    File.WriteAllText(Path.Combine(cfgDir, "workspace_list"), "{\"Default\":\"presets\"}");
                     ulong hashB = ArcPresetReader.Hash40("sd:/ultimate/mods/Tabuu FD");
                     File.WriteAllText(Path.Combine(cfgDir, "presets"), "[" + hashB + "]");
 
