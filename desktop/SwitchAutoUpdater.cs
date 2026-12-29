@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.25.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.25.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.25";
+        public const string AppVersion = "2.2.0";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1194,7 +1194,8 @@ namespace SwitchAutoUpdater
             };
             Loaded += (s, e) => { try { ScheduleSwitchCyberLinesV185(); } catch { } };   // v1.8.5: lazy cyber blue-line pulse (after first frame)
             Loaded += (s, e) => { try { InitTrayV1514(); } catch { } };
-            Loaded += (s, e) => { try { InstallBulkLinkAllButtonV2125(); } catch { } };   // v2.1.25: universal Link Sources for All Mods   // v1.5.14: optional tray mode
+            Loaded += (s, e) => { try { InstallBulkLinkAllButtonV2125(); } catch { } };
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) { try { LinkProfilesV2200.EnsureBaseline(); } catch { } } };   // v2.2.0: original link profile   // v2.1.25: universal Link Sources for All Mods   // v1.5.14: optional tray mode
             Loaded += (s, e) => { try { StartMoonyModsSiteCheckV171(); } catch { } };   // v1.7.1: background MoonyMods.com live + ownership check
             Loaded += (s, e) => { if (!isTestMode) StartSdDirtyWarningV171(); };   // v1.7.1: SD card dirty-bit warning with Scan and Repair
 
@@ -3493,7 +3494,7 @@ namespace SwitchAutoUpdater
 
                 object resultObj = null;
                 bool cancelled = false;
-                if (isGameBanana) { var r = DeepScanEngineV1423.ScanGameBananaMod(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
+                if (isGameBanana) { var r = SourceRankerV2200.DeepForDialog(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
                 else { var r = DeepScanEngineV1423.ScanGitHubMod(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
 
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -4099,6 +4100,7 @@ namespace SwitchAutoUpdater
                     AppendLog("  " + r.Component + ": source " + (r.ShowLinkSource ? "unlinked" : (r.Repo ?? "")) + " — " + r.Status + " (row refreshed in place).");
                     UpdateSummary();
                     UpdatePushButton();
+                    if (statusFilter == RowSearch.Linked || statusFilter == RowSearch.Unlinked) RefreshRowFilterIfActive();   // v2.2.0
                 }));
             });
             t.IsBackground = true; t.Start();

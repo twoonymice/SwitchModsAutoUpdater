@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.25" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.25.0";
-                    check("1. App version is 2.1.25 (2.1.25.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.0" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.0.0";
+                    check("1. App version is 2.2.0 (2.2.0.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.25 (2.1.25.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.0 (2.2.0.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.25")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.0")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -2437,7 +2437,7 @@ namespace SwitchAutoUpdater
                     box113.UpdateLayout();
                     if (im113 != null) ThumbCenterCropV185.ApplyShift(im113);
                     Point sh = ThumbCenterCropV185.CurrentShift(im113);
-                    boxOk = im113 != null && sh.X < -1 && ThumbCenterCropV185.CenteredBrushActiveV185(im113);
+                    boxOk = im113 != null && im113.Stretch == Stretch.Uniform && Math.Abs(im113.Height - 26) < 0.5 && !ThumbCenterCropV185.CenteredBrushActiveV185(im113);   // v2.2.0: whole picture fits
                     var bgB = box113.Background as SolidColorBrush;
                     slotOk = bgB != null && bgB.Color.A == 0;
 
@@ -2453,8 +2453,8 @@ namespace SwitchAutoUpdater
                     int yMid = 52;
                     int xl = (yMid * 104 + 3) * 4;
                     int xr = (yMid * 104 + 100) * 4;
-                    bool leftGreen = px[xl + 1] > 150 && px[xl + 2] < 100 && px[xl] < 100;
-                    bool rightGreen = px[xr + 1] > 150 && px[xr + 2] < 100 && px[xr] < 100;
+                    bool leftGreen = px[xl + 2] > 150 && px[xl + 1] < 100 && px[xl] < 100;   // red left edge stays visible
+                    bool rightGreen = px[xr] > 150 && px[xr + 1] < 100 && px[xr + 2] < 100;   // blue right edge stays visible
                     renderOk = leftGreen && rightGreen;
                     detail113 = "shiftX=" + sh.X.ToString("0.0") + " leftBGRA=" + px[xl] + "," + px[xl + 1] + "," + px[xl + 2] + "," + px[xl + 3]
                         + " rightBGRA=" + px[xr] + "," + px[xr + 1] + "," + px[xr + 2] + "," + px[xr + 3];
@@ -2471,11 +2471,11 @@ namespace SwitchAutoUpdater
                     ph113.Arrange(new Rect(0, 0, 200, 200));
                     ph113.UpdateLayout();
                     if (im2 != null) ThumbCenterCropV185.ApplyShift(im2);
-                    swapOk = im2 != null && ThumbCenterCropV185.CurrentShift(im2).X < -1 && ThumbCenterCropV185.CenteredBrushActiveV185(im2);
+                    swapOk = im2 != null && im2.Stretch == Stretch.Uniform && !ThumbCenterCropV185.CenteredBrushActiveV185(im2);
                 }
                 finally { BntxDecoderV166.CacheDirOverrideForTest = prevCache113; }
                 bool ok113 = wideOk && tallOk && lbOk && sqOk && boxOk && renderOk && swapOk && slotOk;
-                check("113. cropped wide/tall thumbnails are center-cropped; 16:9 letterbox and transparent slot unchanged", ok113,
+                check("113. wide/tall thumbnails fit without cropping; 16:9 letterbox and transparent slot unchanged", ok113,
                     "wideCentered=" + wideOk + " tallCentered=" + tallOk + " letterboxNoShift=" + lbOk + " squareNoShift=" + sqOk
                     + " galleryShift=" + boxOk + " renderedCentered=" + renderOk + " asyncSwapCentered=" + swapOk + " transparentSlot=" + slotOk + " " + detail113);
             }
@@ -4721,6 +4721,7 @@ namespace SwitchAutoUpdater
             SelfTestV2123.Run(check);   // v2.1.23 full-res viewer + Sounds Manager speed
             SelfTestV2124.Run(check);   // v2.1.24 auto-match label, full-size source image, results placeholder, Link Source tabs
             SelfTestV2125.Run(check);   // v2.1.25 shared bulk Link Sources dialog
+            SelfTestV2200.Run(check);   // v2.2.0 Link Sources overhaul
 
             RunEmulatorTestsV200(check);
 

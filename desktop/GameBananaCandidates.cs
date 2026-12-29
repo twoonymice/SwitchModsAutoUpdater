@@ -79,6 +79,7 @@ namespace SwitchAutoUpdater
         readonly StackPanel list;
         readonly TextBlock info;
         int searchSeq = 0;
+        string initialQueryV2200 = "";
         public bool Linked { get; private set; }
 
         public GbCandidatesPanel(ComponentRow row, Action<string> log, Action<GbSearchCandidate, GbModProfile> onLinked)
@@ -103,6 +104,7 @@ namespace SwitchAutoUpdater
                 BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x42, 0x54)), Padding = new Thickness(6, 4, 6, 4),
                 ToolTip = "Edit the search text and click Search GameBanana"
             };
+            initialQueryV2200 = (initial ?? "").Trim();
             searchBox.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; SearchAsync(searchBox.Text); } };
             head.Children.Add(searchBox);
             Children.Add(head);
@@ -116,6 +118,8 @@ namespace SwitchAutoUpdater
             if (cached != null && cached.Count > 0)
             {
                 Show(cached);
+                // v2.2.0: replace the scanner's cached guesses with the Browse-aligned ranking.
+                if (SourceRankerV2200.Enabled) Loaded += (s, e) => { if (searchSeq == 0 && !Linked) SearchAsync(searchBox.Text); };
                 info.Text = "Top " + cached.Count + " likely GameBanana match" + (cached.Count == 1 ? "" : "es") + " for this mod. Use Link to connect one, or Open Page to verify first.";
             }
             else
@@ -161,9 +165,10 @@ namespace SwitchAutoUpdater
                 dp.Children.Add(btns);
 
                 var txt = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                txt.Children.Add(new TextBlock { Text = (i++) + ". " + cand.Name, Foreground = Fg, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = cand.Name });
+                txt.Children.Add(new TextBlock { Text = (i++) + ". " + cand.Name, Foreground = Fg, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = cand.Name + (string.IsNullOrEmpty(cand.HintsV2200) ? "" : "\n" + cand.HintsV2200) });
                 string meta = (string.IsNullOrEmpty(cand.Author) ? "" : "by " + cand.Author + "  ·  ") + "#" + cand.ModId + "  ·  " + cand.Confidence + " confidence (" + Math.Round(cand.Score * 100) + "%)" + (cand.AuthorMatch ? "  ·  author matches" : "");
                 txt.Children.Add(new TextBlock { Text = meta, Foreground = cand.Confidence == "high" ? Green : Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
+                if (!string.IsNullOrEmpty(cand.HintsV2200)) txt.Children.Add(new TextBlock { Text = cand.HintsV2200, Foreground = Muted, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = cand.HintsV2200 });
                 dp.Children.Add(txt);
                 list.Children.Add(new Border { Background = RowBg, CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 5, 6, 5), Margin = new Thickness(0, 0, 0, 4), Child = dp });
             }
@@ -181,7 +186,7 @@ namespace SwitchAutoUpdater
             string authors = row != null ? (row.ModAuthors ?? "") : "";
             var t = new Thread(() =>
             {
-                var res = GameBananaDiscovery.SearchManual(query, titles, authors);
+                var res = SourceRankerV2200.Enabled && row != null ? SourceRankerV2200.ForDialog(row, query == initialQueryV2200 ? "" : query) : GameBananaDiscovery.SearchManual(query, titles, authors);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (seq != searchSeq) return;

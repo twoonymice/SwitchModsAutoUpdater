@@ -178,6 +178,7 @@ namespace SwitchAutoUpdater
             try
             {
                 var src = img.Source as BitmapSource;
+                if (src != null && img.Stretch == Stretch.Uniform) { PaintCenteredBrush(img, src, 0, 0, false); return; }   // v2.2.0
                 if (src == null || img.Stretch != Stretch.UniformToFill) return;
                 // The Image arranges itself to the scaled artwork size (larger than its slot on the
                 // overflowing axis), so ActualWidth/ActualHeight are NOT the slot. Use the explicit

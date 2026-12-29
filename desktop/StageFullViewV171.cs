@@ -401,7 +401,7 @@ namespace SwitchAutoUpdater
     {
         public void SetImageV171(ImageSource src)
         {
-            if (src != null && image != null) image.Source = src;
+            if (src != null && image != null) { image.Source = src; ApplyEnclosureSizing(src); }
         }
     }
 }

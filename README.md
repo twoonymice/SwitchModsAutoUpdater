@@ -9,6 +9,21 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.0
+
+- **Linked / Unlinked filters.** The mod list's status filter now has **Linked sources** and **Unlinked sources** on both pages, in Details and Gallery view.
+- **Choose what to link.** **Link Sources for All Mods…** first asks for **Switch Mods**, **Smash Mods** or **All Mods**.
+- **Clearer review list.** Each row shows the mod's own thumbnail, an arrow, and then the candidate's thumbnail. Missing pictures use the standard placeholder for that page. Rows highlight on hover and stay highlighted when selected.
+- **Details for every mod.** The **Details** button opens the usual Mod Details window with the mod's full set of actions, including Open File Location, Enable/Disable, Update, Uninstall and Link Source.
+- **Shown means checked.** Every mod in view is checked. A mod loses its check only when it leaves the list, and comes back checked if it reappears. The list starts on **Above threshold**.
+- **More scan control.** **Quick Scan All** and **Deep Scan All** sit at the top, and each mod has its own **Quick Scan** and **Deep Scan**. **Load more candidates** expands alternatives you can select, with Quick and Deep buttons to fetch further pages.
+- **Smarter matching.** Scans now use the same GameBanana search and relevance order as Browse Mods, try several cleaned-up versions of the name, and weigh the mod's type, fighter, stage, author, slots and version. Deep Scan also reads info.toml and readme files and checks the top candidates' pages. Matched hints are shown under each candidate.
+- **Unlink All Mode.** A button at the top switches the dialog to your existing links. It shows links whose match confidence is at or below the slider (100% shows all), and Apply removes the checked ones.
+- **Undo/Switch to Previous Links.** Replaces Undo. The app keeps the last 10 link profiles, saved before each bulk link or unlink, plus an **Original (first install)** profile. Switching saves your current links first, so you can always go back.
+- **Browse Mods toggle.** A button beside the Browse Mods title switches between Switch mods and Smash mods in the same window.
+- **Thumbnails without zoom.** Main-list cards show the whole picture instead of cropping it. Fighter skins use preview images first, then the full-body render (chara_3), then chara_1 and chara_0, ahead of face close-ups.
+- **Bounded image viewer.** The expanded viewer takes at most 85% of its window, so there is always room to click outside and close it.
+
 ## What's new in v2.1.25
 
 - **Link Sources for All Mods…** A new Utilities button runs Quick Match and then Deep Scan for every unlinked mod in all categories, in Hardware Mode and Emulator Mode.

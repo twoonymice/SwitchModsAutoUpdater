@@ -20,7 +20,17 @@ namespace SwitchAutoUpdater
         public const string Unmatched = "Unmatched / Unknown";
         public const string UpToDate = "Installed / Up to date";
         public const string Disabled = "Disabled";   // v1.4.12
-        public static readonly string[] StatusFilters = { All, Updates, Unmatched, UpToDate, Disabled };
+        public const string Linked = "Linked sources";   // v2.2.0
+        public const string Unlinked = "Unlinked sources";
+        public static readonly string[] StatusFilters = { All, Updates, Unmatched, UpToDate, Disabled, Linked, Unlinked };
+
+        // v2.2.0: a row has a source when it is linked on GameBanana, or (homebrew / plugins) has a known repo or custom source.
+        public static bool HasSource(ComponentRow r)
+        {
+            if (r == null || r.ShowLinkSource) return false;
+            if (r.IsCosmeticMod) return true;
+            return r.SourceLinked && (!string.IsNullOrEmpty(r.Repo) || r.SourceOverridden || r.ShowBrowserLink);
+        }
 
         public static string[] Terms(string query)
         {
@@ -66,6 +76,8 @@ namespace SwitchAutoUpdater
             if (status == Updates) return IsUpdate(r);
             if (status == Unmatched) return IsUnmatched(r);
             if (status == UpToDate) return IsUpToDate(r);
+            if (status == Linked) return HasSource(r);
+            if (status == Unlinked) return !HasSource(r);
             return true;
         }
 

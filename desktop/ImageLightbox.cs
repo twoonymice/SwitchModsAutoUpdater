@@ -190,6 +190,26 @@ namespace SwitchAutoUpdater
             return new EnclosureSize { ImageWidth = drawW, ImageHeight = drawH, FrameWidth = fw, FrameHeight = fh };
         }
 
+        // v2.2.0 (Eric): the panel takes at most 85% of the owner, upscales at most 2x, and never shrinks below
+        // min(320 px, 35% of the owner), so a clickable margin always surrounds it.
+        public const double MaxOwnerShareV2200 = 0.85, MaxUpscaleV2200 = 2.0;
+        public static EnclosureSize ComputeBoundedSizeV2200(double imgWidth, double imgHeight, double ownerW, double ownerH, double chromeW, double chromeH)
+        {
+            double aw = Math.Floor(ownerW * MaxOwnerShareV2200), ah = Math.Floor(ownerH * MaxOwnerShareV2200);
+            bool known = imgWidth > 0 && imgHeight > 0;
+            double iw = known ? imgWidth : 16.0, ih = known ? imgHeight : 9.0;
+            double fit = Math.Min(Math.Max(1.0, aw - chromeW) / iw, Math.Max(1.0, ah - chromeH) / ih);
+            double scale = fit;
+            if (known)
+            {
+                double minW = Math.Min(320.0, ownerW * 0.35), minH = Math.Min(320.0, ownerH * 0.35);
+                double floorScale = Math.Min(minW / iw, minH / ih);
+                scale = Math.Min(fit, Math.Max(MaxUpscaleV2200, floorScale));
+            }
+            double dw = Math.Max(1.0, Math.Floor(iw * scale)), dh = Math.Max(1.0, Math.Floor(ih * scale));
+            return new EnclosureSize { ImageWidth = dw, ImageHeight = dh, FrameWidth = Math.Min(aw, dw + chromeW), FrameHeight = Math.Min(ah, dh + chromeH) };
+        }
+
         // Makes any thumbnail container click-to-expand. Marks the click handled so row / link actions never fire.
         public static void AttachExpand(FrameworkElement thumbBox, Func<string> caption, Func<string> thumbUrl, Func<ImageSource> preview)
         {
@@ -528,9 +548,7 @@ namespace SwitchAutoUpdater
             double chromeW = 14.0;   // 6px left + 6px right padding + 2px border
             double chromeH = (hasCaption ? 46.0 : 12.0) + 12.0;   // caption bar + top/bottom padding + border
             if (ownerPfpTextV187 != null && ownerPfpTextV187.Visibility == Visibility.Visible) chromeH += 22.0;   // v1.8.7
-            double availW = Math.Max(200.0, Width - 24.0);
-            double availH = Math.Max(160.0, Height - 24.0);
-            var sz = ImageLightbox.ComputeEnclosureSize(iw, ih, availW, availH, chromeW, chromeH);
+            var sz = ImageLightbox.ComputeBoundedSizeV2200(iw, ih, Width, Height, chromeW, chromeH);
             image.Width = sz.ImageWidth;
             image.Height = sz.ImageHeight;
             frame.Width = sz.FrameWidth;

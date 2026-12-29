@@ -188,7 +188,11 @@ namespace SwitchAutoUpdater
             var sub = new TextBlock { Text = (HomebrewModeV17113 ? "Curated popular homebrew apps from GitHub / hb-appstore · installs to switch/ on the SD card" : Smash ? "Live Top 20 Super Smash Bros. Ultimate mods from GameBanana" : "Live Top 20 Switch homebrew, overlays, sysmodules & CFW from GitHub") + " · all categories & rankings in every menu", Foreground = Muted, FontSize = 12 };
             if (EmulatorModeV200.On) { title.Text = "🔥 Browse Mods · Emulator"; sub.Text = "Emulator-friendly GitHub Smash mods and live GameBanana Smash mods"; }   // v2.0.0
             var titleStack = new StackPanel();
-            titleStack.Children.Add(title); titleStack.Children.Add(sub);
+            var titleRowV2200 = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };   // v2.2.0: Switch / Smash toggle beside the title
+            BrowseSwitchForTestV2200 = MainWindow.MakeBrowseSwitchV2200(Smash);
+            BrowseSwitchForTestV2200.Click += (s, e) => SwitchBrowsePageV2200();
+            titleRowV2200.Children.Add(title); titleRowV2200.Children.Add(BrowseSwitchForTestV2200);
+            titleStack.Children.Add(titleRowV2200); titleStack.Children.Add(sub);
             var gsearch = BuildGlobalSearchV1427();
             DockPanel.SetDock(gsearch, Dock.Right);
             head.Children.Add(gsearch);   // v1.4.27: prominent global search, top-right of the header

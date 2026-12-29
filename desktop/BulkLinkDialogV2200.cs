@@ -1,0 +1,1070 @@
+// v2.2.0 (Eric): reworked bulk Link Sources dialog (shared by the universal and per-category buttons).
+// Scope picker, per-mod Details, hover / selection, default-checked shown mods, link profiles, Unlink mode,
+// original -> candidate thumbnails, per-mod and global Quick / Deep scans and expandable candidates.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace SwitchAutoUpdater
+{
+    // Shared dialog. category == null means every category; page narrows it to one page (null = all).
+    public class BulkLinkSourcesDialogV2125 : Window
+    {
+        public const string FilterAbove = "Above threshold", FilterBelow = "Below threshold", FilterAtOrBelow = "At or below threshold", FilterAll = "All", FilterNone = "No match";
+        public const string ProfilesLabel = "Undo/Switch to Previous Links";
+
+        readonly MainWindow ownerWin;
+        readonly string category;
+        readonly string page;
+        List<ComponentRow> scopeRows;
+        readonly List<ComponentRow> givenRows;
+        readonly List<BulkLinkItemV2125> items = new List<BulkLinkItemV2125>();
+        readonly Dictionary<BulkLinkItemV2125, Border> cards = new Dictionary<BulkLinkItemV2125, Border>();
+        readonly Dictionary<ComponentRow, Border> ownThumbs = new Dictionary<ComponentRow, Border>();
+        readonly Dictionary<string, FrameworkElement> candThumbs = new Dictionary<string, FrameworkElement>();
+        CancellationTokenSource cts = new CancellationTokenSource();
+        readonly CancellationTokenSource life = new CancellationTokenSource();
+        int generation;
+        readonly StackPanel list = new StackPanel { Margin = new Thickness(6) };
+        readonly TextBlock heading = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        readonly TextBlock intro = new TextBlock();
+        readonly TextBlock status = new TextBlock();
+        readonly TextBlock summary = new TextBlock();
+        readonly TextBlock thresholdLabel = new TextBlock();
+        readonly TextBlock empty = new TextBlock();
+        readonly ProgressBar bar = new ProgressBar();
+        readonly Slider slider = new Slider();
+        readonly ComboBox filter = new ComboBox();
+        readonly CheckBox sortConf = new CheckBox();
+        readonly Button apply, undo, cancel, modeBtn, quickAll, deepAll;
+        int threshold, linkThreshold, unlinkThreshold = 100;
+        bool scanning, unlinkMode, syncing, closed, renderQueued;
+        BulkLinkItemV2125 selected;
+        Action<ModStateChangeV2121> busHook;
+        DispatcherTimer busTimer;
+
+        public int AppliedCount { get; private set; }
+        public bool Undone { get; private set; }
+        public bool UnlinkMode { get { return unlinkMode; } }
+        public List<BulkLinkItemV2125> ItemsForTest { get { return items; } }
+        public string SummaryForTest { get { return summary.Text; } }
+        public List<BulkLinkItemV2125> ShownForTest { get { return Shown(); } }
+        public void SetThresholdForTest(int v) { slider.Value = v; }
+        public void SetFilterForTest(string f) { filter.SelectedItem = f; }
+
+        static SolidColorBrush B(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
+        static readonly SolidColorBrush Fg = B(0xEC, 0xEF, 0xF4), Dim = B(0x9A, 0xA1, 0xB2), Panel = B(0x25, 0x29, 0x33),
+            Good = B(0x3D, 0xD6, 0x8C), Warn = B(0xFF, 0xB8, 0x4D), HintFg = B(0x8F, 0xB8, 0xF0);
+
+        public BulkLinkSourcesDialogV2125(MainWindow owner, string category, List<ComponentRow> rows) : this(owner, category, rows, null) { }
+
+        public BulkLinkSourcesDialogV2125(MainWindow owner, string category, List<ComponentRow> rows, string page)
+        {
+            ownerWin = owner;
+            this.category = category;
+            this.page = page;
+            givenRows = rows ?? new List<ComponentRow>();
+            scopeRows = givenRows;
+            threshold = linkThreshold = BulkLinkEngineV2125.Threshold;
+            Title = TitleFor(false);
+            Width = 1180; Height = 760; MinWidth = 900; MinHeight = 520;
+            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
+            if (owner != null && owner.IsVisible) Owner = owner;
+            Background = B(0x14, 0x17, 0x1F); Foreground = Fg;
+            UiThemeV1423.ApplyToWindow(this);
+
+            var root = new DockPanel { Margin = new Thickness(16) };
+            var head = new StackPanel();
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            modeBtn = Btn("Unlink All Mode", "uninstall", () => SetUnlinkMode(!unlinkMode));
+            modeBtn.Height = 40; modeBtn.FontSize = 15; modeBtn.FontWeight = FontWeights.Bold; modeBtn.Padding = new Thickness(18, 0, 18, 0); modeBtn.MinWidth = 190;
+            modeBtn.ToolTip = "Switch between linking new sources and removing existing links.";
+            DockPanel.SetDock(modeBtn, Dock.Right);
+            top.Children.Add(modeBtn);
+            top.Children.Add(heading);
+            head.Children.Add(top);
+            intro.Foreground = Dim; intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 8);
+            head.Children.Add(intro);
+
+            var scans = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            quickAll = Btn("Quick Scan All", "update", () => StartScan(BulkLinkEngineV2125.Quick));
+            quickAll.ToolTip = "Fast scan of every mod in this list: a few name variants plus fighter / category hints.";
+            deepAll = Btn("Deep Scan All", "update", () => StartScan(BulkLinkEngineV2125.Deep));
+            deepAll.ToolTip = "Thorough scan of every mod in this list: more name variants, info.toml, readme, slots, version and candidate pages.";
+            foreach (var b in new[] { quickAll, deepAll }) { b.Height = 30; b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(14, 0, 14, 0); scans.Children.Add(b); }
+            thresholdLabel.VerticalAlignment = VerticalAlignment.Center; thresholdLabel.Margin = new Thickness(10, 0, 8, 0); thresholdLabel.MinWidth = 190;
+            scans.Children.Add(thresholdLabel);
+            slider.Minimum = BulkLinkEngineV2125.MinThreshold; slider.Maximum = BulkLinkEngineV2125.MaxThreshold; slider.Value = threshold;
+            slider.TickFrequency = 5; slider.IsSnapToTickEnabled = true; slider.Width = 220; slider.VerticalAlignment = VerticalAlignment.Center;
+            slider.ValueChanged += (s, e) => OnThresholdChanged();
+            scans.Children.Add(slider);
+            head.Children.Add(scans);
+
+            var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            controls.Children.Add(new TextBlock { Text = "Show:", Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            filter.Width = 170; filter.VerticalAlignment = VerticalAlignment.Center;
+            filter.SelectionChanged += (s, e) => { if (syncing) return; foreach (var it in items) it.Pinned = false; Render(); };
+            controls.Children.Add(filter);
+            sortConf.Content = "Sort by confidence"; sortConf.Foreground = Fg; sortConf.VerticalAlignment = VerticalAlignment.Center; sortConf.Margin = new Thickness(14, 0, 4, 0);
+            sortConf.Checked += (s, e) => Render(); sortConf.Unchecked += (s, e) => Render();
+            controls.Children.Add(sortConf);
+            controls.Children.Add(Btn("Check shown", "default", () => SetShownChecks(true)));
+            controls.Children.Add(Btn("Uncheck shown", "default", () => SetShownChecks(false)));
+            head.Children.Add(controls);
+
+            status.Foreground = Dim; status.Margin = new Thickness(0, 0, 0, 4); status.TextWrapping = TextWrapping.Wrap;
+            head.Children.Add(status);
+            bar.Height = 6; bar.Minimum = 0; bar.Maximum = Math.Max(1, scopeRows.Count);
+            bar.Foreground = B(0x4C, 0x8D, 0xFF); bar.Background = Panel; bar.BorderThickness = new Thickness(0); bar.Margin = new Thickness(0, 0, 0, 6);
+            head.Children.Add(bar);
+            DockPanel.SetDock(head, Dock.Top);
+            root.Children.Add(head);
+
+            var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            undo = Btn(ProfilesLabel, "revert", OpenProfiles);
+            undo.ToolTip = "Switch to one of the last 10 saved link profiles, or back to the original links.";
+            apply = Btn("Apply", "link", DoApply);
+            apply.IsEnabled = false;
+            cancel = Btn("Cancel", "default", () => { if (scanning) { cts.Cancel(); status.Text = "Cancelling…"; } else Close(); });
+            foreach (var b in new[] { undo, apply, cancel }) { b.MinWidth = 100; b.Height = 32; b.Padding = new Thickness(14, 0, 14, 0); buttons.Children.Add(b); }
+            DockPanel.SetDock(buttons, Dock.Right);
+            foot.Children.Add(buttons);
+            summary.VerticalAlignment = VerticalAlignment.Center; summary.FontWeight = FontWeights.SemiBold; summary.TextTrimming = TextTrimming.CharacterEllipsis;
+            foot.Children.Add(summary);
+            DockPanel.SetDock(foot, Dock.Bottom);
+            root.Children.Add(foot);
+
+            empty.Foreground = Dim; empty.Margin = new Thickness(12); empty.TextWrapping = TextWrapping.Wrap;
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Background = B(0x0F, 0x11, 0x17) };
+            root.Children.Add(new Border { BorderBrush = Panel, BorderThickness = new Thickness(1), Child = scroll });
+            Content = root;
+            ApplyModeChrome();
+            Closing += (s, e) => { closed = true; try { cts.Cancel(); life.Cancel(); } catch { } if (busHook != null) ModStateBusV2121.Unsubscribe(busHook); if (busTimer != null) busTimer.Stop(); };
+            Loaded += (s, e) =>
+            {
+                try { LinkProfilesV2200.EnsureBaseline(); } catch { }
+                HookBus();
+                StartScan(BulkLinkEngineV2125.Auto);
+            };
+        }
+
+        string TitleFor(bool unlink)
+        {
+            string scope = category ?? (page ?? "All Mods");
+            if (unlink) return "Unlink Sources – " + scope;
+            return category == null && page == null ? "Link Sources for All Mods" : "Link Sources — " + scope;
+        }
+
+        internal static Button Btn(string text, string kind, Action act)
+        {
+            var b = new Button { Content = text, Height = 24, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(9, 0, 9, 0), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+            MainListButtonStyleV2118.Apply(b, kind);
+            b.Click += (s, e) => act();
+            return b;
+        }
+
+        void ApplyModeChrome()
+        {
+            Title = TitleFor(unlinkMode);
+            heading.Text = Title + "  ·  " + scopeRows.Count + (unlinkMode ? " linked mod" : " unlinked mod") + (scopeRows.Count == 1 ? "" : "s");
+            intro.Text = unlinkMode
+                ? "Current links are re-scored against each mod. Links at or below the threshold are shown and checked (100% shows every link). Apply removes the checked links from this PC only."
+                : "Every mod shown is checked. Lower the threshold or change the filter to see more. Review before applying; links are saved on this PC only.";
+            modeBtn.Content = unlinkMode ? "Back to Link Mode" : "Unlink All Mode";
+            MainListButtonStyleV2118.Apply(modeBtn, unlinkMode ? "link" : "uninstall");
+            modeBtn.FontWeight = FontWeights.Bold;
+            MainListButtonStyleV2118.Apply(apply, unlinkMode ? "uninstall" : "link");
+            slider.ToolTip = unlinkMode ? "Shows links whose match confidence is at or below this value. 100% shows every link."
+                : "Shows matches at or above this confidence. Remembered for both the all-mods and category dialogs.";
+            syncing = true;
+            try
+            {
+                slider.Value = threshold;
+                filter.Items.Clear();
+                foreach (var f in unlinkMode ? new[] { FilterAtOrBelow, FilterAbove, FilterAll } : new[] { FilterAbove, FilterBelow, FilterNone, FilterAll }) filter.Items.Add(f);
+                filter.SelectedIndex = 0;
+            }
+            finally { syncing = false; }
+            UpdateThresholdLabel();
+        }
+
+        void UpdateThresholdLabel() { thresholdLabel.Text = (unlinkMode ? "Show links at or below: " : "Confidence threshold: ") + threshold + "%"; }
+
+        void OnThresholdChanged()
+        {
+            if (syncing) return;
+            int v = (int)Math.Round(slider.Value);
+            if (v == threshold) return;
+            threshold = v;
+            if (unlinkMode) unlinkThreshold = v; else { linkThreshold = v; BulkLinkEngineV2125.Threshold = v; }
+            UpdateThresholdLabel();
+            foreach (var it in items) it.Pinned = false;
+            Render();
+        }
+
+        List<ComponentRow> CurrentScope()
+        {
+            if (ownerWin == null) return givenRows.Where(r => unlinkMode ? BulkLinkEngineV2125.IsUserLinked(r) : CategoryBulkLinkV1420.IsUnlinked(r)).ToList();
+            var all = ownerWin.BulkRowsV2200(category, page);
+            return unlinkMode ? all.Where(BulkLinkEngineV2125.IsUserLinked).ToList() : BulkLinkEngineV2125.Scope(all, null);
+        }
+
+        public void SetUnlinkMode(bool on)
+        {
+            if (on == unlinkMode) return;
+            unlinkMode = on;
+            threshold = on ? unlinkThreshold : linkThreshold;
+            ResetList();
+        }
+
+        void ResetList()
+        {
+            SourceLinkSnapshotV189.Invalidate();
+            dropped.Clear(); items.Clear(); cards.Clear(); ownThumbs.Clear(); candThumbs.Clear(); selected = null;
+            scopeRows = CurrentScope();
+            ApplyModeChrome();
+            Render();
+            StartScan(BulkLinkEngineV2125.Auto);
+        }
+
+        // ---------------- scanning ----------------
+        void OnUi(Action a)
+        {
+            if (Dispatcher.CheckAccess()) { if (!closed) a(); return; }
+            try { Dispatcher.BeginInvoke(new Action(() => { if (!closed) a(); })); } catch { }
+        }
+
+        static void Run(Action a)
+        {
+            if (Program.SelfTestRunV1422) { a(); return; }
+            var t = new Thread(() => a()); t.IsBackground = true; t.Start();
+        }
+
+        BulkLinkItemV2125 ScanOne(ComponentRow r, string mode, bool unlink, CancellationToken ct)
+        {
+            try { return unlink ? BulkLinkEngineV2125.LinkedItem(r, mode, ct) : BulkLinkEngineV2125.ScanItem(r, mode, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { return new BulkLinkItemV2125 { Row = r, ModName = r.Component ?? "", Category = r.Section ?? "", Note = "Scan failed: " + ex.Message }; }
+        }
+
+        public void StartScan(string mode)
+        {
+            try { cts.Cancel(); } catch { }
+            cts = new CancellationTokenSource();
+            var ct = cts.Token;
+            int gen = ++generation;
+            bool unlink = unlinkMode;
+            var rows = scopeRows.ToList();
+            foreach (var it in items) it.Busy = false;
+            scanning = true; cancel.Content = "Cancel";
+            bar.Maximum = Math.Max(1, rows.Count); bar.Value = 0; bar.Visibility = Visibility.Visible;
+            string label = mode == BulkLinkEngineV2125.Auto ? (unlink ? "Checking links" : "Scanning") : mode;
+            status.Text = label + " 0 / " + rows.Count + "…";
+            int done = 0;
+            Action<ComponentRow, BulkLinkItemV2125> deliver = (r, it) => OnUi(() =>
+            {
+                if (gen != generation) return;
+                done++;
+                bar.Value = done;
+                status.Text = label + " " + done + " / " + rows.Count + "  ·  " + (r.Component ?? "");
+                Accept(it, false);
+                QueueRender();
+            });
+            Action finish = () => OnUi(() =>
+            {
+                if (gen != generation) return;
+                scanning = false;
+                bar.Visibility = Visibility.Collapsed;
+                status.Text = ct.IsCancellationRequested ? "Scan cancelled — " + done + " of " + rows.Count + " mod(s) scanned." : (unlink ? "Links checked." : "Scan complete.");
+                cancel.Content = "Close";
+                Render();
+            });
+            if (Program.SelfTestRunV1422)
+            {
+                foreach (var r in rows) deliver(r, ScanOne(r, mode, unlink, ct));
+                finish();
+                return;
+            }
+            Run(() =>
+            {
+                int next = -1;
+                var workers = new List<Thread>();
+                for (int w = 0; w < Math.Min(2, Math.Max(1, rows.Count)); w++)
+                {
+                    var th = new Thread(() =>
+                    {
+                        while (!ct.IsCancellationRequested)
+                        {
+                            int i = Interlocked.Increment(ref next);
+                            if (i >= rows.Count) return;
+                            try { deliver(rows[i], ScanOne(rows[i], mode, unlink, ct)); }
+                            catch (OperationCanceledException) { return; }
+                        }
+                    });
+                    th.IsBackground = true; workers.Add(th); th.Start();
+                }
+                foreach (var th in workers) th.Join();
+                finish();
+            });
+        }
+
+        void Accept(BulkLinkItemV2125 fresh, bool manual)
+        {
+            if (dropped.Contains(fresh.Row)) return;
+            var it = items.FirstOrDefault(x => x.Row == fresh.Row);
+            if (it == null) { items.Add(fresh); return; }
+            it.Busy = false;
+            bool had = it.HasMatch;
+            if (fresh.HasMatch)
+            {
+                var keep = it.Candidates;
+                BulkLinkEngineV2125.Choose(it, new BulkCandV2200 { Save = fresh.Save, Gb = fresh.Gb, Title = fresh.Title, Author = fresh.Author, Url = fresh.Url, Confidence = fresh.Confidence, MatchType = fresh.MatchType, Hints = fresh.Hints });
+                it.Candidates = manual ? MergeCands(fresh.Candidates, keep) : fresh.Candidates;
+                if (!manual) { it.QuickPage = 1; it.DeepPage = 1; it.MoreShown = 5; }
+                if (!had && it.WasShown) it.Checked = true;
+            }
+            else if (!had) it.Note = fresh.Note;
+            else if (manual) status.Text = it.ModName + ": " + fresh.Note + ". Kept the previous match.";
+            if (manual) it.Pinned = true; else it.Pinned = false;
+            cards.Remove(it);
+        }
+
+        static List<BulkCandV2200> MergeCands(List<BulkCandV2200> first, List<BulkCandV2200> rest)
+        {
+            var res = new List<BulkCandV2200>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in first.Concat(rest)) if (c != null && seen.Add(c.Key ?? "")) res.Add(c);
+            return res;
+        }
+
+        public void RescanItem(BulkLinkItemV2125 it, string mode)
+        {
+            if (it.Busy) return;
+            it.Busy = true; it.Pinned = true; cards.Remove(it); Render();
+            int gen = generation; bool unlink = unlinkMode; var ct = life.Token;
+            Run(() =>
+            {
+                BulkLinkItemV2125 fresh;
+                try { fresh = ScanOne(it.Row, mode, unlink, ct); } catch (OperationCanceledException) { return; }
+                OnUi(() => { if (gen != generation) return; status.Text = mode + " finished for " + it.ModName + "."; Accept(fresh, true); Render(); });
+            });
+        }
+
+        List<BulkCandV2200> Others(BulkLinkItemV2125 it)
+        {
+            string cur = it.Save != null ? it.Save.LinkTarget : "";
+            return it.Candidates.Where(c => !string.Equals(c.Key, cur, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        public void LoadMore(BulkLinkItemV2125 it)
+        {
+            if (!it.Expanded) { it.Expanded = true; it.MoreShown = 5; }
+            else it.MoreShown += 5;
+            cards.Remove(it);
+            if (Others(it).Count <= it.MoreShown - 5) { FetchPage(it, BulkLinkEngineV2125.Quick); return; }
+            Render();
+        }
+
+        public void FetchPage(BulkLinkItemV2125 it, string mode)
+        {
+            if (it.Busy) return;
+            it.Busy = true; it.Expanded = true; it.Pinned = true; cards.Remove(it); Render();
+            int pg = mode == BulkLinkEngineV2125.Deep ? it.DeepPage + 1 : it.QuickPage + 1;
+            int gen = generation; var ct = life.Token;
+            Run(() =>
+            {
+                List<BulkCandV2200> more = null; string err = null;
+                try { more = BulkLinkEngineV2125.Candidates(it.Row, mode, pg, ct); }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex) { err = ex.Message; }
+                OnUi(() =>
+                {
+                    if (gen != generation) return;
+                    it.Busy = false;
+                    if (err != null) status.Text = "Could not load more candidates: " + err;
+                    else
+                    {
+                        if (mode == BulkLinkEngineV2125.Deep) it.DeepPage = pg; else it.QuickPage = pg;
+                        int before = Others(it).Count;
+                        it.Candidates = MergeCands(it.Candidates, more);
+                        if (!it.HasMatch && it.Candidates.Count > 0) { BulkLinkEngineV2125.Choose(it, it.Candidates[0]); it.Checked = true; }
+                        int added = Others(it).Count - before;
+                        it.MoreShown = Math.Max(it.MoreShown, before + 5);
+                        status.Text = added > 0 ? added + " more candidate(s) for " + it.ModName + "." : "No further candidates on that page for " + it.ModName + ".";
+                    }
+                    cards.Remove(it); Render();
+                });
+            });
+        }
+
+        public void SelectCandidate(BulkLinkItemV2125 it, BulkCandV2200 c)
+        {
+            BulkLinkEngineV2125.Choose(it, c);
+            it.Pinned = true; it.Checked = true;
+            cards.Remove(it); Render();
+        }
+
+        // ---------------- list ----------------
+        List<BulkLinkItemV2125> Shown()
+        {
+            string f = filter.SelectedItem as string ?? FilterAll;
+            IEnumerable<BulkLinkItemV2125> l = items.OrderBy(i => scopeRows.IndexOf(i.Row));
+            if (f == FilterAbove) l = l.Where(i => i.Pinned || (i.HasMatch && (unlinkMode ? i.Confidence > threshold : i.Confidence >= threshold)));
+            else if (f == FilterAtOrBelow) l = l.Where(i => i.Pinned || (i.HasMatch && i.Confidence <= threshold));
+            else if (f == FilterBelow) l = l.Where(i => i.Pinned || (i.HasMatch && i.Confidence < threshold));
+            else if (f == FilterNone) l = l.Where(i => i.Pinned || !i.HasMatch);
+            if (sortConf.IsChecked == true) l = unlinkMode ? l.OrderBy(i => i.Confidence) : l.OrderByDescending(i => i.HasMatch).ThenByDescending(i => i.Confidence);
+            return l.ToList();
+        }
+
+        void SetShownChecks(bool on)
+        {
+            foreach (var it in Shown()) { it.Checked = on && it.HasMatch; cards.Remove(it); }
+            Render();
+        }
+
+        void QueueRender()
+        {
+            if (Program.SelfTestRunV1422 || renderQueued) return;
+            renderQueued = true;
+            var t = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(350) };
+            t.Tick += (s, e) => { t.Stop(); renderQueued = false; if (!closed) Render(); };
+            t.Start();
+        }
+
+        void Render()
+        {
+            var shown = Shown();
+            BulkLinkEngineV2125.SyncChecks(items, shown);
+            var want = new List<UIElement>();
+            foreach (var it in shown)
+            {
+                Border c;
+                if (!cards.TryGetValue(it, out c)) { c = RowUi(it); cards[it] = c; }
+                var cb = c.DataContext as CheckBox;
+                if (cb != null && (cb.IsChecked == true) != it.Checked) cb.IsChecked = it.Checked;
+                want.Add(c);
+            }
+            if (want.Count == 0)
+            {
+                empty.Text = scanning ? "Looking for matches…" : items.Count == 0 ? (unlinkMode ? "No linked mods here." : "No unlinked mods here.")
+                    : "Nothing matches this filter. Move the threshold slider or set Show to \"All\".";
+                want.Add(empty);
+            }
+            // Only touch what changed, so hover and scroll position survive.
+            for (int i = 0; i < want.Count; i++)
+            {
+                if (i < list.Children.Count && ReferenceEquals(list.Children[i], want[i])) continue;
+                list.Children.Remove(want[i]);
+                list.Children.Insert(i, want[i]);
+            }
+            while (list.Children.Count > want.Count) list.Children.RemoveAt(list.Children.Count - 1);
+            UpdateFooter();
+        }
+
+        void UpdateFooter()
+        {
+            int n = items.Count(i => i.Checked && i.HasMatch);
+            summary.Text = unlinkMode
+                ? items.Count + " linked · " + items.Count(i => i.HasMatch && i.Confidence <= threshold) + " at or below " + threshold + "% · " + n + " selected"
+                : BulkLinkEngineV2125.Summary(items, threshold);
+            apply.IsEnabled = n > 0;
+            apply.Content = (unlinkMode ? "Unlink (" : "Apply (") + n + ")";
+        }
+
+        bool IsSmash(ComponentRow r) { return ownerWin != null ? ownerWin.IsSmashRowV2200(r) : r != null && r.IsCosmeticMod; }
+
+        static T Detach<T>(T e) where T : FrameworkElement
+        {
+            var p = e.Parent as Panel;
+            if (p != null) p.Children.Remove(e);
+            return e;
+        }
+
+        static Border PlainThumb(bool smash, double size)
+        {
+            var g = new Grid();
+            g.Children.Add(ModThumbnailsV161.PlaceholderV1785(smash));
+            return new Border { Width = size, Height = size, MinHeight = size, CornerRadius = new CornerRadius(6), Background = Panel, BorderBrush = MainWindow.GalleryCardBorderV17119,
+                BorderThickness = new Thickness(1), Child = g, Tag = "BulkThumbV2200:fallback", VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
+        }
+
+        FrameworkElement OwnThumb(BulkLinkItemV2125 it)
+        {
+            Border b;
+            if (ownThumbs.TryGetValue(it.Row, out b)) return Detach(b);
+            bool smash = IsSmash(it.Row);
+            try { b = ownerWin != null ? ownerWin.BulkOwnThumbV2200(this, it.Row, smash, unlinkMode) : null; } catch { b = null; }
+            if (b == null) b = PlainThumb(smash, 72);
+            b.Margin = new Thickness(0); b.VerticalAlignment = VerticalAlignment.Center;
+            ownThumbs[it.Row] = b;
+            return b;
+        }
+
+        FrameworkElement CandThumb(BulkLinkItemV2125 it, GbSearchCandidate gb, string url, bool big)
+        {
+            string key = (big ? "b|" : "s|") + (it.Row != null ? it.Row.GetHashCode() : 0) + "|" + url;
+            FrameworkElement e;
+            if (candThumbs.TryGetValue(key, out e)) return Detach(e);
+            bool smash = IsSmash(it.Row);
+            double w = big ? 112 : 64, h = big ? 72 : 40;
+            if (gb != null)
+            {
+                var host = new Grid { Width = w, Height = h, VerticalAlignment = VerticalAlignment.Center };
+                host.Children.Add(PlainThumb(smash, Math.Min(w, h)));
+                Border box = null;
+                try { box = GbThumbnails.MakeThumbnailBox(gb, this) as Border; } catch { }
+                if (box != null)
+                {
+                    box.Width = w; box.Height = h; box.Margin = new Thickness(0); box.Clip = null; box.Background = Brushes.Transparent; box.BorderThickness = new Thickness(0);
+                    var img = box.Child as Image;
+                    if (img != null)
+                    {
+                        img.Stretch = Stretch.Uniform;
+                        var under = host.Children[0];
+                        if (img.Source != null) under.Visibility = Visibility.Hidden;
+                        else
+                        {
+                            var dpd = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(Image.SourceProperty, typeof(Image));
+                            EventHandler hnd = null;
+                            hnd = (s, a) => { if (img.Source != null) { under.Visibility = Visibility.Hidden; dpd.RemoveValueChanged(img, hnd); } };
+                            dpd.AddValueChanged(img, hnd);
+                            Closed += (s, a) => dpd.RemoveValueChanged(img, hnd);
+                        }
+                    }
+                    host.Children.Add(box);
+                }
+                e = host;
+            }
+            else
+            {
+                var b = PlainThumb(smash, h);
+                if (big && !string.IsNullOrEmpty(url) && !Program.SelfTestRunV1422)
+                {
+                    try { MainWindow.EnsureRemoteThumbV1784(b, url); } catch { }
+                    ImageLightbox.AttachExpand(b, () => url, () => "", () => ModThumbnailsV161.ExtractImageSource(b));
+                }
+                e = b;
+            }
+            candThumbs[key] = e;
+            return e;
+        }
+
+        static TextBlock Line(string text, double size, Brush fg, bool bold)
+        {
+            return new TextBlock { Text = text ?? "", FontSize = size, Foreground = fg, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = string.IsNullOrEmpty(text) ? null : text };
+        }
+
+        Brush ConfBrush(int c) { return unlinkMode ? (c >= 85 ? Good : Warn) : (c >= threshold ? Good : Warn); }
+
+        static void Open(string url) { try { BrowserLinks.Open(url); } catch { } }
+
+        Border RowUi(BulkLinkItemV2125 it)
+        {
+            var card = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 6), Tag = "BulkLinkCardV2200" };
+            Paint(card, it, false);
+            card.MouseEnter += (s, e) => Paint(card, it, true);
+            card.MouseLeave += (s, e) => Paint(card, it, false);
+            card.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                var prev = selected; selected = it;
+                Border pc; if (prev != null && prev != it && cards.TryGetValue(prev, out pc)) Paint(pc, prev, false);
+                Paint(card, it, true);
+            };
+
+            var outer = new StackPanel();
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Action<UIElement, int> put = (u, col) => { Grid.SetColumn(u, col); g.Children.Add(u); };
+
+            var cb = new CheckBox { IsChecked = it.Checked, IsEnabled = it.HasMatch, VerticalAlignment = VerticalAlignment.Center };
+            cb.Checked += (s, e) => { if (!it.Checked) { it.Checked = true; UpdateFooter(); } };
+            cb.Unchecked += (s, e) => { if (it.Checked) { it.Checked = false; UpdateFooter(); } };
+            card.DataContext = cb;
+            put(cb, 0);
+
+            var mod = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            var name = Line(it.ModName, 13, Fg, true); name.TextWrapping = TextWrapping.Wrap; name.MaxHeight = 54;
+            mod.Children.Add(name);
+            mod.Children.Add(Line(it.Category, 11, Dim, false));
+            put(mod, 1);
+
+            var pair = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            pair.Children.Add(OwnThumb(it));
+            pair.Children.Add(new TextBlock { Text = "→", FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0), Tag = "BulkArrowV2200" });
+            if (it.HasMatch) pair.Children.Add(CandThumb(it, it.Gb, it.Url, true));
+            else pair.Children.Add(new Grid { Width = 112, Height = 72, Children = { PlainThumb(IsSmash(it.Row), 72) } });
+            put(pair, 2);
+
+            var cand = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            if (it.HasMatch)
+            {
+                cand.Children.Add(Line(it.Title, 13, Fg, true));
+                cand.Children.Add(Line(it.Author.Length > 0 ? "by " + it.Author : (it.IsGameBanana ? "GameBanana" : "GitHub"), 11.5, Dim, false));
+                var conf = new TextBlock { Margin = new Thickness(0, 3, 0, 0) };
+                conf.Inlines.Add(new System.Windows.Documents.Run(it.Confidence + "%") { Foreground = ConfBrush(it.Confidence), FontWeight = FontWeights.Bold, FontSize = 13 });
+                conf.Inlines.Add(new System.Windows.Documents.Run("   " + it.MatchType) { Foreground = Dim, FontSize = 11.5 });
+                cand.Children.Add(conf);
+                if (it.Hints.Length > 0) { var hn = Line(it.Hints, 11, HintFg, false); hn.TextWrapping = TextWrapping.Wrap; hn.MaxHeight = 32; cand.Children.Add(hn); }
+            }
+            else cand.Children.Add(new TextBlock { Text = it.Note.Length > 0 ? it.Note : "No match", Foreground = Dim, FontStyle = FontStyles.Italic, TextWrapping = TextWrapping.Wrap });
+            if (it.Busy) cand.Children.Add(Line("Scanning…", 11.5, Warn, true));
+            put(cand, 3);
+
+            var acts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            Func<Button[], WrapPanel> row = bs =>
+            {
+                var wp = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 2) };
+                foreach (var b in bs) { b.Margin = new Thickness(5, 0, 0, 0); wp.Children.Add(b); }
+                acts.Children.Add(wp); return wp;
+            };
+            var det = Btn("Details", "details", () => OpenDetails(it));
+            det.Tag = "BulkDetailsV2200";
+            string url = it.Url;
+            var open = Btn(it.IsGameBanana ? "Open on GameBanana" : "Open on GitHub", "default", () => Open(url));
+            if (it.HasMatch && url.Length > 0) row(new[] { open, det }); else row(new[] { det });
+            var q = Btn("Quick Scan", "update", () => RescanItem(it, BulkLinkEngineV2125.Quick));
+            var d = Btn("Deep Scan", "update", () => RescanItem(it, BulkLinkEngineV2125.Deep));
+            q.IsEnabled = d.IsEnabled = !it.Busy;
+            row(new[] { q, d });
+            if (!unlinkMode)
+            {
+                if (it.Expanded) row(new[] { Btn("Hide candidates", "default", () => { it.Expanded = false; cards.Remove(it); Render(); }) });
+                else row(new[] { Btn("Load more candidates", "default", () => LoadMore(it)) });
+            }
+            put(acts, 4);
+            outer.Children.Add(g);
+            if (it.Expanded && !unlinkMode) outer.Children.Add(MoreUi(it));
+            card.Child = outer;
+            return card;
+        }
+
+        void Paint(Border c, BulkLinkItemV2125 it, bool hover)
+        {
+            bool sel = selected == it;
+            c.Background = hover ? MainWindow.GalleryCardHoverBgV17119 : sel ? MainWindow.GalleryCardSelectedBgV17127 : MainWindow.GalleryCardBgV17119;
+            c.BorderBrush = hover || sel ? MainWindow.RowHoverBorderV1431 : MainWindow.GalleryCardBorderV17119;
+        }
+
+        FrameworkElement MoreUi(BulkLinkItemV2125 it)
+        {
+            var sp = new StackPanel { Margin = new Thickness(28, 8, 0, 0), Tag = "BulkMoreV2200" };
+            var others = Others(it);
+            foreach (var c in others.Take(it.MoreShown))
+            {
+                var cc = c;
+                var dp = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+                var th = CandThumb(it, cc.Gb, cc.Url, false);
+                DockPanel.SetDock(th, Dock.Left); dp.Children.Add(th);
+                var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                right.Children.Add(new TextBlock { Text = cc.Confidence + "%", Foreground = ConfBrush(cc.Confidence), FontWeight = FontWeights.Bold, Width = 44, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center });
+                right.Children.Add(Btn("Open", "default", () => Open(cc.Url)));
+                right.Children.Add(Btn("Select", "link", () => SelectCandidate(it, cc)));
+                DockPanel.SetDock(right, Dock.Right); dp.Children.Add(right);
+                var tx = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                tx.Children.Add(Line(cc.Title, 12.5, Fg, true));
+                tx.Children.Add(Line((cc.Author.Length > 0 ? "by " + cc.Author + " · " : "") + cc.MatchType + (cc.Hints.Length > 0 ? " · " + cc.Hints : ""), 11, Dim, false));
+                dp.Children.Add(tx);
+                sp.Children.Add(dp);
+            }
+            if (others.Count == 0 && !it.Busy) sp.Children.Add(Line("No other candidates yet.", 11.5, Dim, false));
+            var foot = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            if (others.Count > it.MoreShown) { var m = Btn("Load more candidates (" + (others.Count - it.MoreShown) + " left)", "default", () => LoadMore(it)); m.Margin = new Thickness(0, 0, 8, 0); foot.Children.Add(m); }
+            foot.Children.Add(new TextBlock { Text = it.Busy ? "Fetching…" : "Fetch next page:", Foreground = Dim, VerticalAlignment = VerticalAlignment.Center });
+            var q = Btn("Quick Scan", "update", () => FetchPage(it, BulkLinkEngineV2125.Quick));
+            var d = Btn("Deep Scan", "update", () => FetchPage(it, BulkLinkEngineV2125.Deep));
+            q.IsEnabled = d.IsEnabled = !it.Busy;
+            foot.Children.Add(q); foot.Children.Add(d);
+            sp.Children.Add(foot);
+            return sp;
+        }
+
+        // ---------------- details / notifier ----------------
+        void OpenDetails(BulkLinkItemV2125 it)
+        {
+            if (ownerWin == null) return;
+            ownerWin.OpenBulkDetailsV2200(this, it.Row, () => OnUi(SyncWithMain));
+        }
+
+        void HookBus()
+        {
+            if (busHook != null) return;
+            busHook = c => OnUi(() =>
+            {
+                if (busTimer == null)
+                {
+                    busTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(800) };
+                    busTimer.Tick += (s, e) => { busTimer.Stop(); if (!closed) SyncWithMain(); };
+                }
+                busTimer.Stop(); busTimer.Start();
+            });
+            ModStateBusV2121.Subscribe(busHook);
+        }
+
+        // Drops mods that were linked / unlinked / removed elsewhere (for example from Details).
+        void SyncWithMain()
+        {
+            if (ownerWin == null) return;
+            SourceLinkSnapshotV189.Invalidate();
+            var live = new HashSet<ComponentRow>(ownerWin.AllRowsForBulkLinkV2125());
+            Func<ComponentRow, bool> gone = r => !live.Contains(r) || (unlinkMode ? !BulkLinkEngineV2125.IsUserLinked(r) : BulkLinkEngineV2125.IsUserLinked(r));
+            var drop = new HashSet<ComponentRow>(scopeRows.Where(gone));
+            if (drop.Count == 0) return;
+            foreach (var it in items.Where(i => drop.Contains(i.Row)).ToList()) { items.Remove(it); cards.Remove(it); }
+            scopeRows = scopeRows.Where(r => !drop.Contains(r)).ToList();
+            dropped.UnionWith(drop);
+            heading.Text = Title + "  ·  " + scopeRows.Count + (unlinkMode ? " linked mod" : " unlinked mod") + (scopeRows.Count == 1 ? "" : "s");
+            Render();
+        }
+        readonly HashSet<ComponentRow> dropped = new HashSet<ComponentRow>();
+
+        // ---------------- apply / profiles ----------------
+        public void DoApply()
+        {
+            var chosen = items.Where(i => i.Checked && i.HasMatch && i.Row != null).ToList();
+            if (!unlinkMode) chosen = chosen.Where(i => CategoryBulkLinkV1420.IsUnlinked(i.Row)).ToList();
+            if (chosen.Count == 0) return;
+            if (scanning) { cts.Cancel(); generation++; scanning = false; bar.Visibility = Visibility.Collapsed; cancel.Content = "Close"; foreach (var it in items) if (it.Busy) { it.Busy = false; cards.Remove(it); } }
+            try { LinkProfilesV2200.Take((unlinkMode ? "Before unlinking " : "Before linking ") + chosen.Count + " mod" + (chosen.Count == 1 ? "" : "s")); }
+            catch (Exception ex) { status.Text = "Could not save a link profile first (" + ex.Message + "). Nothing was changed."; Render(); return; }
+            var doneRows = new List<ComponentRow>();
+            int n;
+            if (unlinkMode)
+            {
+                foreach (var it in chosen) if (BulkLinkEngineV2125.Unlink(it.Row)) doneRows.Add(it.Row);
+                n = doneRows.Count;
+                SourceLinkSnapshotV189.Invalidate();
+                if (ownerWin != null) ownerWin.RefreshBulkRowsV2200(doneRows, "bulk-unlink");
+            }
+            else
+            {
+                n = ownerWin != null ? ownerWin.ApplyBulkLinksV1420(chosen.Select(i => i.Save).ToList()) : 0;
+                SourceLinkSnapshotV189.Invalidate();
+                if (n > 0) doneRows.AddRange(chosen.Select(i => i.Row).Where(r => n == chosen.Count || BulkLinkEngineV2125.IsUserLinked(r)));
+                if (ownerWin != null && n > 0) ownerWin.AfterBulkApplyV2200();
+            }
+            AppliedCount += n;
+            var set = new HashSet<ComponentRow>(doneRows);
+            foreach (var it in items.Where(i => set.Contains(i.Row)).ToList()) { items.Remove(it); cards.Remove(it); }
+            scopeRows = scopeRows.Where(r => !set.Contains(r)).ToList();
+            dropped.UnionWith(set);
+            status.Text = (unlinkMode ? "Unlinked " : "Linked ") + n + " mod" + (n == 1 ? "" : "s") + ". Use \"" + ProfilesLabel + "\" to go back.";
+            Render();
+        }
+
+        public bool RestoreProfile(LinkProfileV2200 p)
+        {
+            bool ok;
+            try { ok = LinkProfilesV2200.Restore(p); }
+            catch (Exception ex) { status.Text = "Could not restore that profile: " + ex.Message; return false; }
+            if (!ok) { status.Text = "That profile is no longer available."; return false; }
+            Undone = true;
+            if (ownerWin != null) ownerWin.RefreshAllRowsAfterBulkUndoV2125();
+            dropped.Clear();
+            ResetList();
+            return true;
+        }
+
+        void OpenProfiles()
+        {
+            try { LinkProfilesV2200.EnsureBaseline(); } catch { }
+            var w = new Window { Title = ProfilesLabel, Width = 640, Height = 520, Background = Background, Foreground = Fg, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            if (IsVisible) w.Owner = this;
+            UiThemeV1423.ApplyToWindow(w);
+            var dock = new DockPanel { Margin = new Thickness(14) };
+            var info = new TextBlock { Text = "Pick a saved set of links. Your current links are saved as a profile first, so you can switch back.", Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+            DockPanel.SetDock(info, Dock.Top); dock.Children.Add(info);
+            var close = Btn("Close", "default", () => w.Close()); close.HorizontalAlignment = HorizontalAlignment.Right; close.Margin = new Thickness(0, 10, 0, 0); close.MinWidth = 90; close.Height = 28;
+            DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
+            var sp = new StackPanel();
+            foreach (var p in LinkProfilesV2200.List())
+            {
+                var pp = p;
+                var dp = new DockPanel();
+                var use = Btn("Switch to this", "revert", () => { w.Close(); RestoreProfile(pp); });
+                DockPanel.SetDock(use, Dock.Right); dp.Children.Add(use);
+                var t = Line(pp.Title, 12.5, pp.Baseline ? Warn : Fg, pp.Baseline); t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap;
+                dp.Children.Add(t);
+                sp.Children.Add(new Border { Child = dp, Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Background = MainWindow.GalleryCardBgV17119, BorderBrush = MainWindow.GalleryCardBorderV17119 });
+            }
+            dock.Children.Add(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            w.Content = dock;
+            w.Show();
+        }
+    }
+
+    public class BulkScopePickerV2200 : Window
+    {
+        public const string SwitchScope = "Switch Mods", SmashScope = "Smash Mods", AllScope = "All Mods";
+        public readonly Dictionary<string, Button> Buttons = new Dictionary<string, Button>();
+
+        public BulkScopePickerV2200(Window owner, Action<string> chosen)
+        {
+            Title = "Link Sources";
+            SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
+            Background = new SolidColorBrush(Color.FromRgb(0x14, 0x17, 0x1F)); Foreground = Brushes.White;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            if (owner != null && owner.IsVisible) Owner = owner;
+            UiThemeV1423.ApplyToWindow(this);
+            var sp = new StackPanel { Margin = new Thickness(22, 18, 22, 14) };
+            sp.Children.Add(new TextBlock { Text = "Which mods do you want to link?", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14), HorizontalAlignment = HorizontalAlignment.Center });
+            foreach (var s in new[] { SwitchScope, SmashScope, AllScope })
+            {
+                string scope = s;
+                var b = MainWindow.MakeScopeButtonV2200(scope);
+                b.Click += (o, e) => { Close(); chosen(scope == AllScope ? null : scope); };
+                Buttons[scope] = b;
+                sp.Children.Add(b);
+            }
+            Content = sp;
+            KeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
+        }
+    }
+
+    public partial class MainWindow
+    {
+        static FrameworkElement BlackBallV2200(double size)
+        {
+            var icon = MakeImpactSparkIcon(size);
+            var vb = icon as Viewbox;
+            var p = vb != null ? vb.Child as System.Windows.Shapes.Path : null;
+            if (p != null) p.Fill = PageSwitchBlackV214;
+            return icon;
+        }
+
+        static void StyleLikePageSwitchV2200(Button b, bool white)
+        {
+            b.Style = UiThemeV1423.CreateDarkButtonStyle();
+            b.Cursor = Cursors.Hand; b.FontWeight = FontWeights.Black;
+            if (white)
+            {
+                b.Background = PageSwitchWhiteBgV214; b.Foreground = PageSwitchBlackV214;
+                b.BorderBrush = PageSwitchWhiteBorderV214; b.BorderThickness = new Thickness(1);
+                b.MouseEnter += delegate { b.Background = PageSwitchWhiteHoverV214; };
+                b.MouseLeave += delegate { b.Background = PageSwitchWhiteBgV214; };
+            }
+            else { b.Background = Panel2; b.Foreground = Fg; b.BorderThickness = new Thickness(0); }
+        }
+
+        internal static Button MakeScopeButtonV2200(string scope)
+        {
+            bool smash = scope == BulkScopePickerV2200.SmashScope, all = scope == BulkScopePickerV2200.AllScope;
+            var b = new Button { Width = 280, Height = 56, Margin = new Thickness(0, 0, 0, 10), FontSize = 18, Tag = "BulkScopeV2200:" + scope };
+            StyleLikePageSwitchV2200(b, smash);
+            if (all)
+            {
+                b.Background = ModePurpleV201; b.Foreground = Brushes.White; b.BorderBrush = ModePurpleEdgeV201; b.BorderThickness = new Thickness(1);
+                b.MouseEnter += delegate { b.Background = ModePurpleHoverV201; };
+                b.MouseLeave += delegate { b.Background = ModePurpleV201; };
+            }
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            if (!all) { var icon = smash ? BlackBallV2200(26) : MakeHandheldIcon(26); icon.Margin = new Thickness(0, 0, 12, 0); sp.Children.Add(icon); }
+            sp.Children.Add(new TextBlock { Text = scope, FontWeight = FontWeights.Black, Foreground = b.Foreground, VerticalAlignment = VerticalAlignment.Center });
+            b.Content = sp;
+            return b;
+        }
+
+        internal static Button MakeBrowseSwitchV2200(bool currentlySmash)
+        {
+            var b = new Button { Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(14, 2, 0, 2), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Tag = "BrowseSwitchV2200" };
+            StyleLikePageSwitchV2200(b, !currentlySmash);
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var arrow = MakePageSwitchArrowV1799(!currentlySmash);
+            var icon = currentlySmash ? MakeHandheldIcon(20) : BlackBallV2200(20);
+            icon.Margin = new Thickness(0, 0, 8, 0);
+            if (currentlySmash) { arrow.Margin = new Thickness(0, 0, 8, 0); sp.Children.Add(arrow); }
+            else { ((System.Windows.Shapes.Path)arrow).Fill = PageSwitchBlackV214; arrow.Margin = new Thickness(8, 0, 0, 0); }
+            sp.Children.Add(icon);
+            sp.Children.Add(new TextBlock { Text = currentlySmash ? "Browse Switch Mods" : "Browse Smash Mods", FontWeight = FontWeights.Black, Foreground = b.Foreground, VerticalAlignment = VerticalAlignment.Center });
+            if (!currentlySmash) sp.Children.Add(arrow);
+            b.Content = sp;
+            b.ToolTip = currentlySmash ? "Browse Switch mods in this window" : "Browse Smash mods in this window";
+            return b;
+        }
+
+        internal bool IsSmashRowV2200(ComponentRow r)
+        {
+            if (r == null) return false;
+            if (smashRows.Contains(r)) return true;
+            if (switchRows.Contains(r)) return false;
+            return r.IsCosmeticMod || (activePage == AppPage.Smash && allRows.Contains(r));
+        }
+
+        List<ComponentRow> PageRowsV2200(bool smash)
+        {
+            var rows = smash ? smashRows : switchRows;
+            if ((activePage == AppPage.Smash) == smash && allRows.Count > 0) return allRows.Concat(rows).Where(r => r != null).Distinct().ToList();
+            if (rows.Count == 0 && !isTestMode && !Program.SelfTestRunV1422) { try { HydrateCachedRowsV1423(smash ? AppPage.Smash : AppPage.Switch, false); } catch { } }
+            return rows.Where(r => r != null).ToList();
+        }
+
+        internal List<ComponentRow> BulkRowsV2200(string category, string page)
+        {
+            if (category != null) return PageRowsV2200(activePage == AppPage.Smash).Where(r => string.Equals(r.Section ?? "", category, StringComparison.Ordinal)).ToList();
+            if (page == BulkScopePickerV2200.SwitchScope) return PageRowsV2200(false);
+            if (page == BulkScopePickerV2200.SmashScope) return PageRowsV2200(true);
+            return PageRowsV2200(false).Concat(PageRowsV2200(true)).Distinct().ToList();
+        }
+
+        public BulkScopePickerV2200 OpenBulkScopePickerV2200(bool show)
+        {
+            var p = new BulkScopePickerV2200(this, scope => OpenBulkScopeV2200(scope, true));
+            if (show) ShowModelessV1736(p);
+            return p;
+        }
+
+        public BulkLinkSourcesDialogV2125 OpenBulkScopeV2200(string page, bool show)
+        {
+            var dlg = new BulkLinkSourcesDialogV2125(this, null, BulkLinkEngineV2125.Scope(BulkRowsV2200(null, page), null), page);
+            if (show) ShowModelessV1736(dlg);
+            return dlg;
+        }
+
+        // The mod's own picture. In Unlink mode the linked source image is skipped, since it is shown on the right.
+        internal Border BulkOwnThumbV2200(Window owner, ComponentRow r, bool smash, bool localOnly)
+        {
+            string dir = "";
+            Border thumb;
+            string url = localOnly ? "" : SourceUrlV1780(r);
+            if (!localOnly)
+            {
+                thumb = BuildGalleryThumbV189(r, null, url, true, smash, out dir);
+                thumb.MinHeight = 72;
+                AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
+                if (url.Length > 0 && !Program.SelfTestRunV1422) EnsureRemoteThumbV1784(thumb, url);
+                string known = dir;
+                thumb.Cursor = Cursors.Hand; thumb.ToolTip = "This mod's thumbnail — click to expand";
+                thumb.MouseLeftButtonUp += (s, e) => { e.Handled = true; OpenMainThumbV2123(owner, r, r.Component, thumb, url, smash, known, "", ""); };
+                return thumb;
+            }
+            bool needs;
+            thumb = ModThumbnailsV161.MakeGalleryBoxV189("bulk-local|" + Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), 72, "BulkOwnThumbV2200", smash, ModThumbnailsV161.ThumbKindUnsourcedV17129, "", false, out needs);
+            thumb.MinHeight = 72;
+            ImageLightbox.AttachExpand(thumb, () => r.Component, () => "", () => ModThumbnailsV161.ExtractImageSource(thumb));
+            string root = ToolSdRootV1514();
+            if (string.IsNullOrEmpty(root)) return thumb;
+            EnqueueGalleryFetchV1793(() =>
+            {
+                string d = SourceRankerV2200.ResolveDir(r);
+                if (d.Length == 0) d = ResolveLocalModDirV189(root, r) ?? "";
+                if (d.Length == 0) return;
+                BitmapSource bmp = null;
+                if (HomebrewNroThumbV185.IsNroFile(d)) { string own = HomebrewNroThumbV185.OwnIconPng(d); if (own.Length > 0) bmp = ModThumbnailsV161.LoadNoLock(own); }
+                else if (smash) { string p; bmp = ModImagePickerV2117.PickBestLocalImage(d, false, out p); }
+                if (bmp == null) return;
+                Dispatcher.BeginInvoke(new Action(() => { if (owner.IsVisible) SetThumbImageV1784(thumb, bmp); }));
+            }, () => true);
+            return thumb;
+        }
+
+        // The regular Details window for this kind of mod, with the full set of row actions docked below it.
+        internal Window OpenBulkDetailsV2200(Window origin, ComponentRow r, Action after)
+        {
+            try
+            {
+                Window dlg;
+                bool hasOwnLocation = false;
+                if (SwitchModDetailsV171.ShowDetails(r)) { dlg = new SwitchModDetailsDialogV171(origin ?? this, r, s => AppendLog(s)); hasOwnLocation = true; }
+                else if (!r.IsCosmeticMod && PluginDetailsLoaderV171.IsSkylinePluginRow(r))
+                {
+                    string root = ""; try { root = ToolSdRootV1514(); } catch { }
+                    dlg = new PluginDetailsDialogV171(origin ?? this, PluginDetailsLoaderV171.Load(r, root));
+                }
+                else dlg = new SmashModDetailsDialogV170(origin ?? this, ResolveLocalModDirForDetailsV170(r), r, DownloadVgmstreamV1514);
+
+                var host = new Border { Margin = new Thickness(14, 4, 14, 8) };
+                Action fill = null;
+                Action changed = () =>
+                {
+                    PublishFromMainV2121("details");
+                    if (after != null) after();
+                    // Toggles finish asynchronously; refresh the buttons once the row settles.
+                    var t = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(1200) };
+                    t.Tick += (s, e) => { t.Stop(); fill(); if (after != null) after(); };
+                    t.Start();
+                };
+                fill = () =>
+                {
+                    var panel = BuildRowActionsV1780(dlg, r, null, changed);
+                    if (hasOwnLocation)
+                        foreach (var b in panel.Children.OfType<Button>().Where(x => Equals(x.Content, "Open File Location") || Equals(x.Content, "Open Source Page")).ToList()) panel.Children.Remove(b);
+                    host.Child = panel;
+                };
+                fill();
+                var old = dlg.Content as UIElement;
+                dlg.Content = null;
+                var dock = new DockPanel();
+                DockPanel.SetDock(host, Dock.Bottom);
+                dock.Children.Add(host);
+                if (old != null) dock.Children.Add(old);
+                dlg.Content = dock;
+                Action<ModStateChangeV2121> hook = c => { try { Dispatcher.BeginInvoke(new Action(() => { if (dlg.IsVisible) fill(); })); } catch { } };
+                ModStateBusV2121.Subscribe(hook);
+                dlg.Closed += (s, e) => { ModStateBusV2121.Unsubscribe(hook); if (after != null) after(); };
+                ShowDetailsWindowV1777(origin ?? this, dlg);
+                return dlg;
+            }
+            catch (Exception ex) { AppendLog("Could not open Details for " + r.Component + ": " + ex.Message); NotifyDetailsErrorV1777(origin ?? this, r.Component, ex); return null; }
+        }
+
+        internal void RefreshBulkRowsV2200(IEnumerable<ComponentRow> rows, string reason)
+        {
+            foreach (var r in rows)
+            {
+                try
+                {
+                    if (!r.IsCosmeticMod) { SourceLinks.ApplyToRow(r, null, false); }
+                    r.RaiseBrowserLinkChanged();
+                    RefreshRowSourceInPlace(r);
+                    ModStateBusV2121.PublishFiles(r, reason);
+                }
+                catch { }
+            }
+            UpdateSummary(); UpdatePushButton(); QueueCategoryRefreshV1420();
+            AfterBulkApplyV2200();
+        }
+
+        internal int PassingRowsForTestV2200() { return allRows.Count(r => RowPassesFilter(r)); }
+
+        internal void AfterBulkApplyV2200()
+        {
+            try { RefreshRowFilterIfActive(); } catch { }
+            PublishFromMainV2121("links");
+        }
+    }
+
+    public partial class PopularModsDialog
+    {
+        public Button BrowseSwitchForTestV2200;
+
+        // Same-window switch between the Switch and Smash views; installs keep following the list kind.
+        public void SwitchBrowsePageV2200()
+        {
+            bool toSmash = !(HomebrewModeV17113 ? false : Smash);
+            HomebrewModeV17113 = false;
+            Smash = toSmash; returnSmashV17129 = toSmash;
+            installedRows = popularRowsV17129; installAction = popularInstallV17129;
+            if (!EmulatorModeV200.On) Title = Smash ? "Browse Mods — Smash, live from GameBanana" : "Browse Mods — Switch, live from GitHub";
+            SearchActiveV1427 = false; SearchResultV1427 = null; searchSeqV1427++; loadSeq++;
+            CurrentResult = null; RenderedCount = 0;
+            CurrentMode = DefaultModeV17130();
+            RouteKindV17130(PopularModsV1421.ModeKindV17130(CurrentMode, OriginSmashV17130));
+            BuildUi();
+            HighlightModes();
+            if (IsLoaded) Load(CurrentMode, false);
+        }
+    }
+}

@@ -381,6 +381,23 @@ namespace SwitchAutoUpdater
                 return b.FileSize.CompareTo(a.FileSize);
             });
 
+            // v2.2.0 (Eric): fighter skins use a fixed portrait order instead of the largest downscaled area.
+            if (cands.Any(c => { int k = CharaRankV2200(c.Path); return k >= 0 && k <= 4; }) && !cands.Any(c => c.IsBntx && Path.GetFileName(c.Path).StartsWith("stage_", StringComparison.OrdinalIgnoreCase)))
+            {
+                var ordered = cands.Where(c => !c.IsBntx && c.Priority >= 100).Concat(cands.Where(c => CharaRankV2200(c.Path) >= 0).OrderBy(c => CharaRankV2200(c.Path)).ThenBy(c => Path.GetFileName(c.Path), StringComparer.OrdinalIgnoreCase));
+                int tried = 0;
+                foreach (var c in ordered)
+                {
+                    if (++tried > 12) break;
+                    BitmapSource bmp = null;
+                    try { bmp = c.IsBntx ? (fullRes ? StageFullViewV171.DecodeBntxFull(c.Path) : DecodeBntxThumb(c.Path)) : (fullRes ? ImageLightbox.DecodeFull(File.ReadAllBytes(c.Path)) : DecodeCardRaster(File.ReadAllBytes(c.Path))); } catch { }
+                    if (bmp == null || bmp.PixelWidth < 16 || bmp.PixelHeight < 16) continue;
+                    if (c.IsBntx ? IsBlankRenderV2200(bmp) : ThumbFallbackV217.IsMostlyDarkV2115(bmp)) continue;
+                    sourcePath = c.Path;
+                    return bmp;
+                }
+            }
+
             BitmapSource bestBmp = null;
             string bestPath = "";
             long bestScore = -1;
@@ -423,6 +440,44 @@ namespace SwitchAutoUpdater
 
             sourcePath = bestPath;
             return bestBmp;
+        }
+
+        // chara_3 is the full-body render; chara_1 (CSS bust), chara_0, chara_4 follow; chara_6 (face close-up) and chara_2 come last.
+        public static int CharaRankV2200(string path)
+        {
+            string n = (Path.GetFileName(path ?? "") ?? "").ToLowerInvariant();
+            if (!n.EndsWith(".bntx") || n.Length < 9 || !n.StartsWith("chara_") || n[7] != '_') return -1;
+            switch (n[6])
+            {
+                case '3': return 0;
+                case '1': return 1;
+                case '0': return 2;
+                case '4': return 3;
+                case '6': return 4;
+                case '2': return 6;
+                default: return 5;
+            }
+        }
+
+        // Renders sit on a transparent canvas, so only the visible pixels say whether the picture is blank.
+        public static bool IsBlankRenderV2200(BitmapSource bmp)
+        {
+            try
+            {
+                BitmapSource src = bmp.Format == PixelFormats.Bgra32 ? bmp : new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0);
+                int w = src.PixelWidth, h = src.PixelHeight;
+                var px = new byte[w * h * 4];
+                src.CopyPixels(px, w * 4, 0);
+                int seen = 0, dark = 0;
+                for (int i = 0; i < px.Length; i += 4)
+                {
+                    if (px[i + 3] < 64) continue;
+                    seen++;
+                    if (px[i] < 24 && px[i + 1] < 24 && px[i + 2] < 24) dark++;
+                }
+                return seen < w * h * 0.01 || dark > seen * 0.9;
+            }
+            catch { return false; }
         }
 
         static BitmapSource DecodeCardRaster(byte[] bytes)

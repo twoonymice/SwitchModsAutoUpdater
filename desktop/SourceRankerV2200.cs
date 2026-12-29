@@ -1,0 +1,707 @@
+// v2.2.0 (Eric): Browse-aligned source matching. Quick Scan and Deep Scan use the same GameBanana search
+// (endpoint + default relevance order) as Browse Mods, keep its top results, boost its rank, and score how many
+// hints agree: title, fighter, mod type, author, slot, version, stage / bgm ids and readme keywords.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace SwitchAutoUpdater
+{
+    public class ScanHintsV2200
+    {
+        public string Folder = "", Display = "", Authors = "", Version = "", DirectId = "", Dir = "";
+        public string Kind = "";          // skin | stage | music | ui | effect | ""
+        public string FighterId = "", Fighter = "", StageId = "", Stage = "";
+        public List<string> Slots = new List<string>();
+        public List<string> BgmIds = new List<string>();
+        public List<string> Keywords = new List<string>();
+        public string Manual = "";
+    }
+
+    public class RankedCandidateV2200
+    {
+        public GbSearchCandidate Gb;
+        public string Root = "", Sub = "", CatUrl = "", Tags = "", Version = "";
+        public int BrowseRank;            // 1-based rank in the primary Browse-style search, 0 = not there
+        public int OtherRank;             // best rank in another query variant
+        public int Confidence;
+        public double Order;
+        public List<string> Hints = new List<string>();
+        public GbModProfile Profile;
+        public string HintText { get { return string.Join(" · ", Hints.ToArray()); } }
+    }
+
+    public static class SourceRankerV2200
+    {
+        public static Func<string, string> HttpHookForTest = null;
+        public static string RootOverride = null;
+
+        // Older self-tests keep the legacy engines; the v2.2.0 test opts in with its HTTP hook.
+        public static bool Enabled { get { return HttpHookForTest != null || !Program.SelfTestRunV1422; } }
+
+        static readonly Dictionary<string, string> Cache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, string> SkinCats = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public static void ClearCache() { lock (Cache) Cache.Clear(); }
+
+        static string Get(string url)
+        {
+            lock (Cache) { string hit; if (Cache.TryGetValue(url, out hit)) return hit; }
+            string body = HttpHookForTest != null ? HttpHookForTest(url) : GameBananaClient.HttpGet(url);
+            if (!string.IsNullOrEmpty(body)) lock (Cache) { if (Cache.Count > 600) Cache.Clear(); Cache[url] = body; }
+            return body ?? "";
+        }
+
+        // ---------------- text helpers ----------------
+        static readonly HashSet<string> Stop = new HashSet<string> { "the", "a", "an", "of", "for", "by", "and", "mod", "mods", "skin", "skins", "over", "on", "as", "in", "to", "with", "slot", "slots", "all", "release", "final", "build", "standalone", "custom", "pack", "ssbu", "smash", "ultimate", "version", "ver" };
+        static readonly HashSet<string> Generic = new HashSet<string> { "dark", "black", "red", "blue", "green", "white", "gold", "new", "old", "super", "big", "small", "night", "light", "fire", "ice", "stage", "arena", "online", "ui", "css", "menu", "music", "sound", "sounds", "effects", "effect", "recolor", "texture", "textures", "hd", "classic", "retro", "alt", "alts" };
+
+        public static string Norm(string s)
+        {
+            s = (s ?? "").ToLowerInvariant().Replace("é", "e").Replace("è", "e").Replace("&", " and ").Replace("'", "").Replace("’", "");
+            s = Regex.Replace(s, @"(?<=\b[a-z])\.(?=[a-z]\b)", "");
+            return Regex.Replace(s, @"[^a-z0-9]+", " ").Trim();
+        }
+
+        static List<string> Words(string s) { return Norm(s).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList(); }
+
+        // Light cleanup that keeps what a person would type into Browse Mods.
+        public static string Clean(string s)
+        {
+            s = (s ?? "").Trim();
+            s = Regex.Replace(s, @"^\.+|\.disabled$", " ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}", " ");
+            s = s.Replace('_', ' ').Replace('+', ' ');
+            s = Regex.Replace(s, @"\s+-\s+|-(?=\s)", " ");
+            s = Regex.Replace(s, @"(?<![A-Za-z0-9])(?:version|ver\.?|v)\s*\.?\s*\d+(?:\.\d+)*(?![A-Za-z])", " ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(?<![A-Za-z0-9.])\d+\.\d+(?:\.\d+)*(?![A-Za-z0-9])", " ");
+            s = Regex.Replace(s, @"(?<![A-Za-z])c\d{2}(?:\s*[-~]\s*c?\d{2})?(?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(?<![A-Za-z0-9])(?:all\s+)?slots?\s*\d*(?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(?<![A-Za-z0-9])(?:standalone|with sounds?|w/ ?sounds?|release|final build)(?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);
+            return Regex.Replace(s, @"\s+", " ").Trim(' ', '-', '.');
+        }
+
+        static string SplitCamel(string s) { return Regex.Replace(s ?? "", @"(?<=[a-z]{2})(?=[A-Z][a-z])", " "); }
+
+        static readonly Dictionary<string, string[]> Aliases = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            {"donkey", new[]{"dk"}}, {"captain", new[]{"falcon","cfalcon"}}, {"purin", new[]{"puff"}}, {"szerosuit", new[]{"zss","zero suit"}},
+            {"ganon", new[]{"ganon"}}, {"gamewatch", new[]{"game and watch","gnw","g w","game watch","mr game and watch"}}, {"metaknight", new[]{"metaknight","mk"}},
+            {"diddy", new[]{"diddy"}}, {"dedede", new[]{"dedede","ddd"}}, {"robot", new[]{"rob"}}, {"rockman", new[]{"megaman"}},
+            {"wiifit", new[]{"wii fit","wft","wiifit"}}, {"rosetta", new[]{"rosalina","rosa"}}, {"littlemac", new[]{"mac","littlemac"}},
+            {"pacman", new[]{"pacman"}}, {"koopajr", new[]{"bowser junior","bowserjr","jr"}}, {"krool", new[]{"krool","k rool","king krool"}},
+            {"packun", new[]{"plant"}}, {"buddy", new[]{"banjo","kazooie"}}, {"edge", new[]{"seph","sephi"}}, {"popo", new[]{"ice climbers","icies"}},
+            {"nana", new[]{"ice climbers","icies"}}, {"ptrainer", new[]{"pokemon trainer","pt"}}, {"eflame", new[]{"pyra","mythra","aegis"}}, {"elight", new[]{"pyra","mythra","aegis"}},
+            {"mariod", new[]{"doc","doctor mario"}}, {"snake", new[]{"solid snake"}}, {"dolly", new[]{"terry bogard"}}, {"younglink", new[]{"ylink","yink"}}
+        };
+        static readonly Dictionary<string, string[]> StageAliases = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            {"end", new[]{"fd"}}, {"battlefield", new[]{"bf"}}, {"battlefield_s", new[]{"sbf","small bf","bf"}}, {"battlefield_l", new[]{"big bf","bbf"}},
+            {"poke_kalos", new[]{"kalos"}}, {"poke_stadium2", new[]{"ps2","stadium 2"}}, {"poke_stadium", new[]{"ps1"}}, {"trail_castle", new[]{"hollow bastion","hb"}},
+            {"animal_village", new[]{"town and city","tnc","t and c"}}
+        };
+
+        public static string GbFighter(string id)
+        {
+            id = (id ?? "").ToLowerInvariant();
+            if (id == "eflame" || id == "elight" || id == "element") return "Pyra / Mythra";
+            if (id == "popo" || id == "nana" || id == "ice_climber") return "Ice Climbers";
+            if (id.StartsWith("pzenigame") || id.StartsWith("pfushigisou") || id.StartsWith("plizardon") || id == "ptrainer") return "Pokémon Trainer";
+            string n;
+            return FighterSlotsV1514.FighterNames.TryGetValue(id, out n) ? n : "";
+        }
+
+        static List<string> TargetNames(ScanHintsV2200 h)
+        {
+            var l = new List<string>();
+            Action<string> add = x => { x = Norm(x); if (x.Length > 1 && !l.Contains(x)) l.Add(x); };
+            string[] al;
+            if (h.Fighter.Length > 0)
+            {
+                add(h.Fighter);
+                if (Aliases.TryGetValue(h.FighterId, out al)) foreach (var a in al) add(a);
+            }
+            if (h.Stage.Length > 0)
+            {
+                add(h.Stage);
+                if (StageAliases.TryGetValue(h.StageId, out al)) foreach (var a in al) add(a);
+            }
+            return l.OrderByDescending(x => x.Length).ToList();
+        }
+
+        static bool HasPhrase(string norm, string phrase) { return phrase.Length > 0 && (" " + norm + " ").Contains(" " + phrase + " "); }
+
+        // Title with the replaced fighter / stage and "over X" removed.
+        public static string Core(string title, ScanHintsV2200 h)
+        {
+            string c = Clean(title);
+            var m = Regex.Match(c, @"^(.{3,}?)\s+(?:over|replaces|replacing|on)\s+.+$", RegexOptions.IgnoreCase);
+            if (m.Success && (c.IndexOf(" over ", StringComparison.OrdinalIgnoreCase) > 0 || c.IndexOf(" replac", StringComparison.OrdinalIgnoreCase) > 0
+                || TargetNames(h).Any(t => HasPhrase(Norm(c.Substring(m.Groups[1].Length)), t)))) c = m.Groups[1].Value;
+            string n = " " + Norm(c) + " ";
+            foreach (var t in TargetNames(h)) n = n.Replace(" " + t + " ", " ");
+            var keep = n.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            while (keep.Count > 0 && Stop.Contains(keep[keep.Count - 1])) keep.RemoveAt(keep.Count - 1);
+            while (keep.Count > 0 && Stop.Contains(keep[0])) keep.RemoveAt(0);
+            return string.Join(" ", keep.ToArray());
+        }
+
+        // ---------------- hints from the mod ----------------
+        static string[] Dirs(string d) { try { return Directory.Exists(d) ? Directory.GetDirectories(d) : new string[0]; } catch { return new string[0]; } }
+        static string[] Files(string d) { try { return Directory.Exists(d) ? Directory.GetFiles(d) : new string[0]; } catch { return new string[0]; } }
+        static bool Has(string d, params string[] parts) { string p = d; foreach (var x in parts) p = Path.Combine(p, x); return Directory.Exists(p); }
+        static string ReadSmall(string f)
+        {
+            try { var fi = new FileInfo(f); if (!fi.Exists || fi.Length > 65536) return ""; return File.ReadAllText(f); } catch { return ""; }
+        }
+
+        public static string ResolveDir(ComponentRow row)
+        {
+            try
+            {
+                string root = RootOverride;
+                if (string.IsNullOrEmpty(root) && ModStateBusV2121.RootProvider != null) root = ModStateBusV2121.RootProvider();
+                if (string.IsNullOrEmpty(root)) return "";
+                string rel = (row.SwitchPath ?? "").Split(',')[0].Trim().Trim('/', '\\').Replace('/', Path.DirectorySeparatorChar);
+                var tries = new List<string>();
+                if (rel.Length > 0) tries.Add(rel);
+                string folder = row.ModFolder ?? "";
+                if (folder.Length > 0) foreach (var sub in new[] { "mods", "disabled_mods" }) tries.Add(Path.Combine("ultimate", sub, folder));
+                foreach (var t in tries)
+                {
+                    string d = EmulatorModeV200.Map(root, t) ?? Path.Combine(root, t);
+                    if (Directory.Exists(d)) return d;
+                }
+                return "";
+            }
+            catch { return ""; }
+        }
+
+        static void AddSlots(ScanHintsV2200 h, string text)
+        {
+            foreach (Match m in Regex.Matches(text ?? "", @"(?<![A-Za-z])c(\d{2})(?:\s*[-~]\s*c?(\d{2}))?(?![0-9])", RegexOptions.IgnoreCase))
+            {
+                int a = int.Parse(m.Groups[1].Value), b = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : a;
+                if (b < a || b - a > 16) b = a;
+                for (int i = a; i <= b; i++) { string s = "c" + i.ToString("00"); if (!h.Slots.Contains(s)) h.Slots.Add(s); }
+            }
+        }
+
+        static string VersionOf(string text)
+        {
+            var m = Regex.Match(text ?? "", @"(?<![A-Za-z0-9])(?:version|ver\.?|v)\s*\.?\s*(\d+(?:\.\d+)*)|(?<![A-Za-z0-9.])(\d+\.\d+(?:\.\d+)*)(?![A-Za-z0-9])", RegexOptions.IgnoreCase);
+            return !m.Success ? "" : (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
+        }
+
+        public static ScanHintsV2200 Inspect(ComponentRow row, bool deep, string dirOverride = null)
+        {
+            var h = new ScanHintsV2200();
+            if (row == null) return h;
+            h.Folder = GbLinkHelper.FolderOf(row);
+            h.Display = row.Component ?? "";
+            h.Authors = row.ModAuthors ?? "";
+            h.Version = VersionOf(h.Display + " " + h.Folder);
+            AddSlots(h, h.Folder + " " + h.Display);
+            string d = dirOverride ?? ResolveDir(row);
+            h.Dir = d ?? "";
+            string extra = "";
+            if (h.Dir.Length > 0)
+            {
+                string toml = ReadSmall(Path.Combine(d, "info.toml"));
+                if (toml.Length > 0)
+                {
+                    var info = GameBananaClient.ParseInfoToml(toml);
+                    if (info.DisplayName.Length > 0) h.Display = info.DisplayName;
+                    if (info.Authors.Length > 0) h.Authors = info.Authors;
+                    if (Regex.IsMatch(info.Version, @"\d")) h.Version = info.Version.TrimStart('v', 'V');
+                    h.DirectId = info.GameBananaId;
+                    extra = toml;
+                    if (h.Authors.Length == 0)
+                    {
+                        var am = Regex.Match(toml, @"(?i)(?:created|made|mod)\s+by\s*:?\s*([A-Za-z0-9_.\-]{2,30})");
+                        if (am.Success) h.Authors = am.Groups[1].Value;
+                    }
+                }
+                var fighters = Dirs(Path.Combine(d, "fighter")).Select(Path.GetFileName).Where(f => GbFighter(f).Length > 0).ToList();
+                var stages = Dirs(Path.Combine(d, "stage")).Select(Path.GetFileName).Where(f => !f.Equals("common", StringComparison.OrdinalIgnoreCase)).ToList();
+                bool bgm = Has(d, "stream;", "sound", "bgm") || Has(d, "sound", "bgm");
+                if (fighters.Count > 0)
+                {
+                    h.Kind = "skin";
+                    if (fighters.Count <= 2 || fighters.Select(GbFighter).Distinct().Count() == 1) { h.FighterId = fighters[0].ToLowerInvariant(); h.Fighter = GbFighter(h.FighterId); }
+                    foreach (var f in fighters.Take(2))
+                        foreach (var s in Dirs(Path.Combine(d, "fighter", f, "model", "body"))) AddSlots(h, Path.GetFileName(s));
+                }
+                else if (stages.Count > 0)
+                {
+                    h.Kind = "stage";
+                    if (stages.Count == 1)
+                    {
+                        h.StageId = stages[0].ToLowerInvariant();
+                        string n = StageModManagerV160.Lookup(h.StageId).DisplayName;
+                        h.Stage = string.Equals(n, h.StageId, StringComparison.OrdinalIgnoreCase) ? "" : n;
+                    }
+                }
+                else if (bgm || Has(d, "sound")) h.Kind = "music";
+                else if (Has(d, "ui")) h.Kind = "ui";
+                else if (Has(d, "effect")) h.Kind = "effect";
+
+                if (deep)
+                {
+                    foreach (var f in Files(Path.Combine(d, "stream;", "sound", "bgm")).Concat(Files(Path.Combine(d, "sound", "bgm"))).Take(6))
+                    {
+                        string id = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+                        if (id.StartsWith("bgm_") && !h.BgmIds.Contains(id)) h.BgmIds.Add(id);
+                    }
+                    if (h.Slots.Count == 0)
+                        foreach (var f in Files(Path.Combine(d, "sound", "bank", "fighter_voice")).Concat(Files(Path.Combine(d, "sound", "bank", "fighter"))).Take(4)) AddSlots(h, Path.GetFileName(f));
+                    int n = 0;
+                    foreach (var f in Files(d))
+                    {
+                        string fn = Path.GetFileName(f).ToLowerInvariant();
+                        if (!(fn.EndsWith(".txt") || fn.EndsWith(".md") || fn == "info.ini") || fn.Contains("hash") || fn.Contains("ui_chara")) continue;
+                        if (++n > 3) break;
+                        string t = ReadSmall(f);
+                        if (h.DirectId.Length == 0) h.DirectId = GameBananaDiscovery.ExtractGameBananaIdFromText(t);
+                        if (h.Authors.Length == 0)
+                        {
+                            var am = Regex.Match(t, @"(?im)^\s*(?:authors?|creator|(?:mod\s+)?(?:made|created)\s+by)\s*[:=\-]?\s*([A-Za-z0-9_.\-]{2,30})");
+                            if (am.Success) h.Authors = am.Groups[1].Value;
+                        }
+                        extra += "\n" + (t.Length > 1500 ? t.Substring(0, 1500) : t);
+                    }
+                }
+            }
+            if (h.Kind.Length == 0)
+            {
+                string cat = ((row.Category ?? "") + " " + (row.UpdateType ?? "")).ToLowerInvariant();
+                if (cat.Contains("stage")) h.Kind = "stage";
+                else if (cat.Contains("music") || cat.Contains("audio")) h.Kind = "music";
+                else if (cat.Contains("skin") || cat.Contains("fighter")) h.Kind = "skin";
+            }
+            if (h.Fighter.Length == 0 && (h.Kind == "" || h.Kind == "skin"))
+            {
+                // Fighter named in the folder, e.g. "Shaggy (Captain Falcon)".
+                string all = Norm(h.Folder + " " + h.Display);
+                var paren = Regex.Matches(h.Folder + " " + h.Display, @"\(([^)]*)\)").Cast<Match>().Select(m => Norm(m.Groups[1].Value)).ToList();
+                foreach (var kv in FighterSlotsV1514.FighterNames.OrderByDescending(k => k.Value.Length))
+                {
+                    string g = GbFighter(kv.Key), gn = Norm(g);
+                    if (gn.Length < 4) continue;
+                    if (paren.Contains(gn) || (h.Kind == "skin" && HasPhrase(all, gn))) { h.FighterId = kv.Key; h.Fighter = g; h.Kind = "skin"; break; }
+                }
+            }
+            if (deep && extra.Length > 0)
+            {
+                var own = new HashSet<string>(Words(h.Display + " " + h.Folder));
+                var skip = new HashSet<string> { "display", "name", "description", "authors", "author", "category", "fighter", "created", "this", "that", "your", "have", "from", "will", "enjoy", "replaces", "replace", "comes", "also", "into", "just", "please", "thanks", "credits", "install", "folder", "ultimate", "gamebanana", "https", "http", "wifi", "safe", "made", "costume", "costumes" };
+                h.Keywords = Words(extra).Where(w => w.Length >= 5 && !own.Contains(w) && !skip.Contains(w) && !Stop.Contains(w) && !Generic.Contains(w) && !char.IsDigit(w[0]))
+                    .GroupBy(w => w).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).Take(6).Select(g => g.Key).ToList();
+            }
+            return h;
+        }
+
+        // ---------------- queries ----------------
+        static readonly string[][] Synonyms = {
+            new[]{"fd","final destination"}, new[]{"bf","battlefield"}, new[]{"sbf","small battlefield"}, new[]{"css","character select"},
+            new[]{"vaporwave","synthwave"}, new[]{"night","midnight"}, new[]{"dmg","damage"}, new[]{"nite","night"}, new[]{"botw","breath of the wild"},
+            new[]{"totk","tears of the kingdom"}, new[]{"p5","persona 5"}, new[]{"ddlc","doki doki"}, new[]{"ff7","final fantasy 7"}, new[]{"artstyle","art style"},
+            new[]{"results","result"}, new[]{"result","results"}
+        };
+
+        static string FirstAuthor(string a) { return Regex.Split(a ?? "", @"[,;/&]").Select(x => x.Trim()).FirstOrDefault(x => x.Length >= 2) ?? ""; }
+
+        public static List<string> Queries(ScanHintsV2200 h, bool deep)
+        {
+            var q = new List<string>();
+            Action<string> add = s => { s = (s ?? "").Trim(); if (s.Length >= 2 && !q.Any(x => Norm(x) == Norm(s))) q.Add(s); };
+            string primary = Clean(h.Display.Length > 0 ? h.Display : h.Folder);
+            if (primary.Length < 2) primary = Clean(h.Folder);
+            if (primary.Length < 2) primary = h.Folder;
+            if (h.Manual.Length > 0) { add(h.Manual); return q; }
+            add(primary);
+            string core = Core(h.Display.Length > 0 ? h.Display : h.Folder, h);
+            string target = h.Fighter.Length > 0 ? h.Fighter.Replace(" / ", " ") : "";
+            bool coreUseful = core.Length >= 3 && Norm(core) != Norm(primary) && Words(core).Any(w => !Generic.Contains(w));
+            if (coreUseful) add(core);
+            else if (target.Length > 0 && !HasPhrase(Norm(primary), Norm(target))) add(primary + " " + target);
+            add(Clean(h.Folder));
+            add(SplitCamel(primary));
+            if (!deep) return q.Take(3).ToList();
+
+            string fcore = Core(h.Folder, h);
+            if (fcore.Length >= 3) add(fcore);
+            if (coreUseful && target.Length > 0) add(core + " " + target);
+            string basis = Norm(coreUseful ? core : primary);
+            foreach (var syn in Synonyms)
+                if (HasPhrase(" " + Norm(primary) + " ", syn[0]) || HasPhrase(basis, syn[0]))
+                {
+                    string src = HasPhrase(basis, syn[0]) ? basis : Norm(primary);
+                    add((" " + src + " ").Replace(" " + syn[0] + " ", " " + syn[1] + " "));
+                    break;
+                }
+            var kw = Words(basis).Where(w => !Stop.Contains(w) && !Generic.Contains(w) && w.Length >= 3).ToList();
+            if (kw.Count >= 3) add(string.Join(" ", kw.Take(2).ToArray()));
+            if (kw.Count >= 2) add(kw.OrderByDescending(w => w.Length).First());
+            string au = FirstAuthor(h.Authors);
+            if (au.Length > 0) add((coreUseful ? core : primary) + " " + au);
+            if (h.Stage.Length > 0 && coreUseful) add(core + " " + h.Stage);
+            if (h.Keywords.Count >= 2 && kw.Count > 0) add(kw[0] + " " + h.Keywords[0]);
+            if (h.Version.Length > 0 && VersionOf(h.Folder).Length > 0) add(primary + " v" + h.Version);
+            return q.Take(8).ToList();
+        }
+
+        // ---------------- search ----------------
+        static string Obj(string json, string key)
+        {
+            int k = json.IndexOf("\"" + key + "\"", StringComparison.Ordinal);
+            if (k < 0) return "";
+            int i = json.IndexOf(':', k) + 1;
+            while (i < json.Length && char.IsWhiteSpace(json[i])) i++;
+            if (i <= 0 || i >= json.Length || json[i] != '{') return "";
+            int depth = 0; bool str = false, esc = false;
+            for (int j = i; j < json.Length; j++)
+            {
+                char c = json[j];
+                if (str) { if (esc) esc = false; else if (c == '\\') esc = true; else if (c == '"') str = false; }
+                else if (c == '"') str = true;
+                else if (c == '{') depth++;
+                else if (c == '}' && --depth == 0) return json.Substring(i, j - i + 1);
+            }
+            return "";
+        }
+
+        public static List<RankedCandidateV2200> Parse(string json)
+        {
+            var list = new List<RankedCandidateV2200>();
+            if (string.IsNullOrEmpty(json)) return list;
+            foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(json, "_aRecords")))
+            {
+                string model = GameBananaClient.JsonStr(o, "_sModelName");
+                if (model.Length > 0 && !model.Equals("Mod", StringComparison.OrdinalIgnoreCase)) continue;
+                long id = GameBananaClient.JsonLong(o, "_idRow");
+                string name = GameBananaClient.JsonStr(o, "_sName");
+                if (id <= 0 || name.Length == 0) continue;
+                string sub = Obj(o, "_aSubCategory"), root = Obj(o, "_aRootCategory");
+                var c = new RankedCandidateV2200
+                {
+                    Gb = new GbSearchCandidate { ModId = id.ToString(), Name = name, Author = GameBananaClient.JsonStr(Obj(o, "_aSubmitter"), "_sName"),
+                        ProfileUrl = "https://gamebanana.com/mods/" + id, ThumbnailUrl = GameBananaClient.ExtractPreviewThumbnail(o) ?? "" },
+                    Root = GameBananaClient.JsonStr(root, "_sName"), Sub = GameBananaClient.JsonStr(sub, "_sName"),
+                    CatUrl = GameBananaClient.JsonStr(sub, "_sProfileUrl"), Version = GameBananaClient.JsonStr(o, "_sVersion"),
+                    Tags = GameBananaClient.ExtractJsonArray(o, "_aTags") ?? ""
+                };
+                if (c.Root.Equals("Skins", StringComparison.OrdinalIgnoreCase) && c.Sub.Length > 0)
+                {
+                    var m = Regex.Match(c.CatUrl, @"/cats/(\d+)");
+                    if (m.Success) lock (SkinCats) SkinCats[Norm(c.Sub)] = m.Groups[1].Value;
+                }
+                list.Add(c);
+            }
+            return list;
+        }
+
+        static void Merge(Dictionary<string, RankedCandidateV2200> pool, List<RankedCandidateV2200> found, bool primary, int offset)
+        {
+            for (int i = 0; i < found.Count; i++)
+            {
+                var c = found[i]; RankedCandidateV2200 e;
+                if (!pool.TryGetValue(c.Gb.ModId, out e)) { e = c; pool[c.Gb.ModId] = e; }
+                int rank = offset + i + 1;
+                if (primary) { if (e.BrowseRank == 0) e.BrowseRank = rank; }
+                else if (e.OtherRank == 0 || rank < e.OtherRank) e.OtherRank = rank;
+            }
+        }
+
+        static string CategoryId(ScanHintsV2200 h)
+        {
+            switch (h.Kind)
+            {
+                case "stage": return "6089";
+                case "ui": return "1760";
+                case "music": return "15929";
+                case "effect": return "1177";
+                case "skin":
+                    if (h.Fighter.Length == 0) return "3330";
+                    string id;
+                    lock (SkinCats) if (SkinCats.TryGetValue(Norm(h.Fighter), out id)) return id;
+                    try
+                    {
+                        string body = Get("https://gamebanana.com/apiv11/Mod/Categories?_idCategoryRow=3330&_sSort=a_to_z&_bShowEmpty=true");
+                        foreach (var o in GameBananaClient.SplitTopLevelObjects(body))
+                        {
+                            string n = Norm(GameBananaClient.JsonStr(o, "_sName")); long cid = GameBananaClient.JsonLong(o, "_idRow");
+                            if (n.Length > 0 && cid > 0) lock (SkinCats) SkinCats[n] = cid.ToString();
+                        }
+                        lock (SkinCats) if (SkinCats.TryGetValue(Norm(h.Fighter), out id)) return id;
+                    }
+                    catch { }
+                    return "3330";
+            }
+            return "";
+        }
+
+        static GbModProfile FetchProfile(string id)
+        {
+            try
+            {
+                if (HttpHookForTest != null)
+                {
+                    string j = Get("https://gamebanana.com/apiv11/Mod/" + id + "/ProfilePage");
+                    return string.IsNullOrEmpty(j) || !j.Contains("_idRow") ? null : GameBananaClient.ParseProfilePageJson(j, id);
+                }
+                return GameBananaClient.FetchProfile(id, true);
+            }
+            catch { return null; }
+        }
+
+        // page > 1 fetches further result pages ("Load more candidates").
+        public static List<RankedCandidateV2200> Scan(ScanHintsV2200 h, bool deep, int page, CancellationToken ct)
+        {
+            page = Math.Max(1, page);
+            var pool = new Dictionary<string, RankedCandidateV2200>();
+            var queries = Queries(h, deep);
+            if (page > 1) queries = queries.Take(deep ? 4 : 2).ToList();
+            int failures = 0; Exception last = null;
+            for (int i = 0; i < queries.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                int pg = deep && page > 1 ? page + 1 : page;
+                try
+                {
+                    // Exactly the URL Browse Mods uses: same endpoint, default relevance order.
+                    Merge(pool, Parse(Get(PopularSearchV1427.GbSearchUrl(queries[i], pg))), i == 0, (pg - 1) * 15);
+                    if (deep && i == 0 && page == 1) { try { Merge(pool, Parse(Get(PopularSearchV1427.GbSearchUrl(queries[i], 2))), true, 15); } catch { } }
+                }
+                catch (Exception ex) { failures++; last = ex; if (failures >= 2 && pool.Count == 0) break; }
+            }
+            if (failures > 0 && pool.Count == 0 && last != null) throw last;
+
+            if (deep)
+            {
+                ct.ThrowIfCancellationRequested();
+                string cid = CategoryId(h);
+                string core = Core(h.Display.Length > 0 ? h.Display : h.Folder, h);
+                var kw = Words(core.Length > 0 ? core : Clean(h.Display)).Where(w => !Stop.Contains(w) && w.Length >= 3).OrderBy(w => Generic.Contains(w)).ThenByDescending(w => w.Length).Take(2).ToList();
+                if (cid.Length > 0)
+                    foreach (var w in kw)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Mod/Index?_nPage=" + page + "&_nPerpage=15&_aFilters[Generic_Category]=" + cid + "&_aFilters[Generic_Name]=contains," + Uri.EscapeDataString(w))), false, 5); } catch { }
+                    }
+                if (page == 1 && queries.Count > 0)
+                {
+                    try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Game/" + GameBananaClient.SsbuGameId + "/Subfeed?_nPage=1&_sName=" + Uri.EscapeDataString(queries[0]))), false, 5); } catch { }
+                    if (h.DirectId.Length > 0 && !pool.ContainsKey(h.DirectId))
+                    {
+                        var p = FetchProfile(h.DirectId);
+                        if (p != null) pool[h.DirectId] = FromProfile(p);
+                    }
+                }
+            }
+
+            foreach (var c in pool.Values) Score(h, c);
+            var ranked = pool.Values.OrderByDescending(c => c.Order).ToList();
+            if (deep)
+            {
+                foreach (var c in ranked.Take(page == 1 ? 5 : 3))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (c.Profile == null) c.Profile = FetchProfile(c.Gb.ModId);
+                    if (c.Profile != null) Score(h, c);
+                }
+                ranked = ranked.OrderByDescending(c => c.Order).ToList();
+            }
+            return ranked;
+        }
+
+        public static RankedCandidateV2200 FromProfile(GbModProfile p)
+        {
+            return new RankedCandidateV2200 { Profile = p, Sub = p.Category ?? "", Version = p.Version ?? "",
+                Gb = new GbSearchCandidate { ModId = p.ModId, Name = p.Name, Author = p.Author, ThumbnailUrl = p.ThumbnailUrl, ProfileUrl = string.IsNullOrEmpty(p.ProfileUrl) ? "https://gamebanana.com/mods/" + p.ModId : p.ProfileUrl } };
+        }
+
+        // ---------------- scoring ----------------
+        static double Overlap(List<string> a, List<string> b)
+        {
+            if (a.Count == 0 || b.Count == 0) return 0;
+            string bj = string.Join("", b.ToArray());
+            int hit = a.Count(w => b.Contains(w) || (w.Length >= 5 && bj.Contains(w)) || b.Any(x => x.Length >= 5 && w.Length >= 5 && (x.StartsWith(w) || w.StartsWith(x))));
+            return (double)hit / a.Count;
+        }
+
+        static int KindAgreement(ScanHintsV2200 h, RankedCandidateV2200 c)
+        {
+            string r = (c.Root ?? "").ToLowerInvariant();
+            if (h.Kind.Length == 0 || r.Length == 0) return 0;
+            if (r == "modpacks" || r.StartsWith("other")) return 0;
+            switch (h.Kind)
+            {
+                case "skin": return r == "skins" ? 1 : (r == "gameplay" || r == "animation" || r == "effects" || r == "final smash") ? 0 : -1;
+                case "stage": return r == "stages" ? 1 : (r == "effects" || r == "gameplay" || r == "music packs") ? 0 : -1;
+                case "music": return r == "music packs" ? 1 : (r == "skins" || r == "ui") ? -1 : 0;
+                case "ui": return r == "ui" ? 1 : (r == "skins" || r == "stages" || r == "music packs") ? -1 : 0;
+                case "effect": return (r == "effects" || r == "final smash") ? 1 : 0;
+            }
+            return 0;
+        }
+
+        static readonly HashSet<string> KnownFighters = new HashSet<string>(FighterSlotsV1514.FighterNames.Keys.Select(k => Norm(GbFighter(k))));
+
+        public static void Score(ScanHintsV2200 h, RankedCandidateV2200 c)
+        {
+            c.Hints = new List<string>();
+            var titles = new List<string>();
+            foreach (var t in new[] { h.Manual, h.Display, h.Folder }) if (!string.IsNullOrWhiteSpace(t) && !titles.Contains(t)) titles.Add(t);
+            string cname = c.Gb.Name ?? "";
+            string cnorm = Norm(Clean(cname));
+            if (cnorm.Length == 0) cnorm = Norm(cname);
+            double sim = 0; bool exact = false;
+            foreach (var t in titles)
+            {
+                bool ex;
+                double s = GameBananaDiscovery.TitleSimilarity(Clean(t), cname, out ex);
+                if (Norm(Clean(t)).Replace(" ", "") == cnorm.Replace(" ", "") && cnorm.Length > 0) { ex = true; s = 1; }
+                string lc = Core(t, h), cc = Core(cname, h);
+                if (lc.Length >= 3 && Norm(lc) != Norm(Clean(t)) || (lc.Length >= 3 && cc.Length >= 3 && cc != cnorm))
+                {
+                    // Compare the distinctive part, so sharing only the fighter's name earns little.
+                    var lw = Words(lc).Where(w => !Stop.Contains(w)).Distinct().ToList();
+                    var cw = Words(cc).Where(w => !Stop.Contains(w)).Distinct().ToList();
+                    if (lw.Count > 0 && !ex)
+                    {
+                        if (lc.Replace(" ", "") == cc.Replace(" ", "")) s = Math.Max(s, 0.93);
+                        else
+                        {
+                            double cov = Overlap(lw, cw), rev = Overlap(cw, lw);
+                            double core = cov == 0 ? 0.12 : 0.2 + 0.55 * cov + 0.2 * rev;
+                            s = cov == 0 ? Math.Min(s, 0.2) : Math.Max(core, Math.Min(s, core + 0.1));
+                        }
+                    }
+                }
+                if (ex) exact = true;
+                if (s > sim) sim = s;
+            }
+            double score = exact ? 80 : 16 + 64 * sim;
+            if (exact) c.Hints.Add("exact title ✓");
+            else if (sim >= 0.5) c.Hints.Add("title ✓");
+
+            if (c.BrowseRank > 0)
+            {
+                double boost = c.BrowseRank == 1 ? 12 : c.BrowseRank == 2 ? 7 : c.BrowseRank == 3 ? 5 : c.BrowseRank <= 5 ? 3 : c.BrowseRank <= 10 ? 1 : 0;
+                if (sim < 0.3) boost *= 0.6;
+                score += boost;
+                if (c.BrowseRank <= 5) c.Hints.Add("Browse search #" + c.BrowseRank + " ✓");
+            }
+            else if (c.OtherRank > 0) score += c.OtherRank == 1 ? 5 : c.OtherRank <= 3 ? 3 : 0;
+
+            int kind = KindAgreement(h, c);
+            if (kind > 0) { score += 4; c.Hints.Add("type: " + h.Kind + " ✓"); }
+            else if (kind < 0) { score -= 15; c.Hints.Add("type: " + c.Root + " ✗"); }
+
+            string full = Norm(cname + " " + c.Tags);
+            if (h.Fighter.Length > 0)
+            {
+                string want = Norm(h.Fighter), sub = Norm(c.Sub);
+                bool subKnown = sub.Length > 0 && KnownFighters.Contains(sub);
+                if (sub == want || (!subKnown && TargetNames(h).Any(t => t.Length >= 3 && HasPhrase(full, t)))) { score += 8; c.Hints.Add("fighter: " + h.Fighter + " ✓"); }
+                else if (subKnown) { score -= 25; c.Hints.Add("fighter: " + c.Sub + " ✗"); }
+            }
+            else if (h.Stage.Length > 0 && TargetNames(h).Any(t => HasPhrase(full, t))) { score += 4; c.Hints.Add("stage: " + h.Stage + " ✓"); }
+
+            c.Gb.AuthorMatch = h.Authors.Length > 0 && GameBananaDiscovery.AuthorsMatch(h.Authors, c.Gb.Author);
+            if (c.Gb.AuthorMatch) { score += 10; c.Hints.Add("author ✓"); }
+
+            string ver = (c.Version ?? "").TrimStart('v', 'V');
+            string detail = cname;
+            if (c.Profile != null)
+            {
+                var p = c.Profile;
+                if (ver.Length == 0) ver = (p.Version ?? "").TrimStart('v', 'V');
+                detail = cname + " " + Regex.Replace(p.Description ?? "", "<[^>]+>", " ");
+                bool fileHit = false;
+                string fold = Norm(Clean(h.Folder)).Replace(" ", "");
+                foreach (var f in p.Files ?? new List<GbFileInfo>())
+                {
+                    string fn = Regex.Replace(f.FileName ?? "", @"\.(zip|rar|7z)$", "", RegexOptions.IgnoreCase);
+                    detail += " " + fn + " " + f.Description;
+                    string nn = Norm(Clean(Regex.Replace(fn, @"_[0-9a-f]{5}$", ""))).Replace(" ", "");
+                    if (fold.Length >= 5 && nn == fold) fileHit = true;
+                }
+                if (fileHit) { score += 8; c.Hints.Add("file name ✓"); }
+                string dn = Norm(detail);
+                if (h.Stage.Length > 0 && !c.Hints.Any(x => x.StartsWith("stage:")) && HasPhrase(dn, Norm(h.Stage))) { score += 4; c.Hints.Add("stage: " + h.Stage + " ✓"); }
+                string low = detail.ToLowerInvariant();
+                if (h.StageId.Length > 4 && low.Contains(h.StageId)) { score += 4; c.Hints.Add("stage id ✓"); }
+                if (h.BgmIds.Any(b => low.Contains(b))) { score += 6; c.Hints.Add("bgm id ✓"); }
+                int kh = h.Keywords.Count(k => HasPhrase(dn, k));
+                if (kh >= 2) { score += Math.Min(6, kh * 2); c.Hints.Add("readme keywords ✓"); }
+            }
+            if (h.Slots.Count > 0 && h.Slots.Count < 8)
+            {
+                var tmp = new ScanHintsV2200(); AddSlots(tmp, detail);
+                var hit = h.Slots.FirstOrDefault(s => tmp.Slots.Contains(s));
+                if (hit != null) { score += 5; c.Hints.Add("slot " + hit + " ✓"); }
+            }
+            if (h.Version.Length > 0)
+            {
+                string cv = VersionOf(cname);
+                if (cv.Length == 0) cv = ver;
+                if (cv.Length > 0 && Regex.Replace(cv, @"(\.0)+$", "") == Regex.Replace(h.Version, @"(\.0)+$", "") && (VersionOf(cname).Length > 0 || h.Version != "1.0"))
+                { score += 3; c.Hints.Add("version " + h.Version + " ✓"); }
+            }
+            // Hints alone never make an unrelated title look certain.
+            if (!exact && sim < 0.45) score = Math.Min(score, c.Gb.AuthorMatch ? 78 : 70);
+            if (h.DirectId.Length > 0 && h.DirectId == c.Gb.ModId) { score = 120; c.Hints.Insert(0, "GameBanana link in mod files ✓"); }
+
+            c.Order = score + (c.BrowseRank > 0 ? 0.5 / c.BrowseRank : 0);
+            c.Confidence = (int)Math.Max(0, Math.Min(100, Math.Round(score)));
+            c.Gb.ExactTitle = exact;
+            c.Gb.Score = c.Confidence / 100.0;
+            c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
+            c.Gb.HintsV2200 = c.HintText;
+        }
+
+        // ---------------- single-mod Link Source dialog ----------------
+        public static GbMatchResult ForDialog(ComponentRow row, string manual)
+        {
+            var res = new GbMatchResult();
+            try
+            {
+                var h = Inspect(row, false);
+                h.Manual = manual ?? "";
+                res.Queries = Queries(h, false);
+                res.Candidates = Scan(h, false, 1, CancellationToken.None).Take(10).Select(c => c.Gb).ToList();
+            }
+            catch (Exception ex) { res.Offline = true; res.Error = ex.Message; }
+            return res;
+        }
+
+        public static DeepScanGbResult DeepForDialog(ComponentRow row, ISwitchFs fs, CancellationToken ct, Action<int, int, string> progress)
+        {
+            if (!Enabled) return DeepScanEngineV1423.ScanGameBananaMod(row, fs, ct, progress);
+            if (progress != null) progress(1, 3, "Reading mod hints…");
+            var h = Inspect(row, true);
+            if (h.Dir.Length == 0 && fs != null && !(fs is LocalSdFs) && !EmulatorModeV200.On) return DeepScanEngineV1423.ScanGameBananaMod(row, fs, ct, progress);   // FTP: keep the ISwitchFs engine
+            var res = new DeepScanGbResult { DetectedTitle = h.Display, DetectedAuthors = h.Authors, DetectedFighter = h.FighterId, DetectedStage = h.StageId, DirectGbId = h.DirectId, DetectedSlot = h.Slots.FirstOrDefault() ?? "" };
+            res.Queries = Queries(h, true);
+            if (h.Kind.Length > 0) res.Signals.Add("type: " + h.Kind);
+            if (h.Fighter.Length > 0) res.Signals.Add("fighter: " + h.Fighter);
+            if (h.Stage.Length > 0) res.Signals.Add("stage: " + h.Stage);
+            if (h.Slots.Count > 0) res.Signals.Add("slots: " + string.Join(", ", h.Slots.Take(4).ToArray()));
+            if (h.Authors.Length > 0) res.Signals.Add("author: " + h.Authors);
+            if (progress != null) progress(2, 3, "Searching GameBanana and comparing hints…");
+            try
+            {
+                foreach (var c in Scan(h, true, 1, ct).Take(15))
+                    res.Candidates.Add(new DeepScanGbCandidate { Candidate = c.Gb, DeepScore = c.Confidence, MatchReasons = c.Hints.Count > 0 ? c.Hints : new List<string> { "Search result" } });
+                res.Summary = (res.Signals.Count > 0 ? string.Join(", ", res.Signals.ToArray()) + " · " : "") + res.Candidates.Count + " deep candidates";
+            }
+            catch (OperationCanceledException) { res.Cancelled = true; }
+            catch (Exception ex) { res.Error = ex.Message; res.Summary = "GameBanana search failed: " + ex.Message; }
+            return res;
+        }
+    }
+}

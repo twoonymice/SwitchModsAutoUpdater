@@ -279,10 +279,10 @@ namespace SwitchAutoUpdater
         // square/tall images keep filling the square as before.
         internal static Size ThumbImageSizeV17107(double aspect, double box)
         {
-            if (aspect <= 1.0 || double.IsNaN(aspect) || double.IsInfinity(aspect))
+            // v2.2.0 (Eric): fit the whole picture, whatever its shape; nothing is cropped.
+            if (double.IsNaN(aspect) || double.IsInfinity(aspect) || aspect <= 0)
                 return new Size(box, box);
-            double capped = Math.Min(aspect, 16.0 / 9.0);
-            return new Size(box, box / capped);
+            return aspect >= 1.0 ? new Size(box, box / aspect) : new Size(box * aspect, box);
         }
         internal static void AdaptThumbBoxV17107(Border thumb, BitmapSource bmp)
         {
@@ -307,10 +307,10 @@ namespace SwitchAutoUpdater
                 var img = child as Image;
                 if (img == null) continue;
                 img.Width = size.Width; img.Height = size.Height;
-                img.Stretch = Stretch.UniformToFill;
+                img.Stretch = Stretch.Uniform;   // v2.2.0: no crop
                 img.HorizontalAlignment = HorizontalAlignment.Center;
                 img.VerticalAlignment = VerticalAlignment.Center;
-                ThumbCenterCropV185.Center(img);   // v1.8.5: center-crop wide/tall art instead of top-left bias
+                ThumbCenterCropV185.ApplyShift(img);   // drops any earlier crop layer
                 break;
             }
         }

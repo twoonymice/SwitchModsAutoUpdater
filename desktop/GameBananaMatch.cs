@@ -21,6 +21,7 @@ namespace SwitchAutoUpdater
         public bool ExactTitle = false;
         public bool AuthorMatch = false;
         public string MatchedBy = "";     // which local title produced this candidate
+        public string HintsV2200 = "";    // v2.2.0: which matching hints agreed
         public string ThumbnailUrl = "";  // v1.3.9: front-page preview image (compact size), "" if the endpoint had none
 
         public string Label
