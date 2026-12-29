@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.20
+
+- **One thumbnail per mod in Sounds Mod Manager.** Gallery cards no longer stack two pictures on top of each other. Each mod's thumbnail is resolved once, a newer image replaces the old one, and Gallery cards, Details rows and the preview pane all show that same whole image, scaled to fit instead of cropped.
+- **Real sound counts.** Voice and sound effect mods often pack many sounds into a single `.nus3audio` file. Sounds Mod Manager now counts the sounds inside each file (for example "1 file · 34 sounds") and shows one card per mod when it has both voice and sound effects.
+- **Per-mod sounds view.** Click **Sounds** on a card or row, or double-click a mod, to open a list of every sound in that mod, grouped by file. It has Gallery and Details views (name, source file, duration, format, index), search, and a **Back** button.
+- **Better playback.** Double-click any sound to play it in full. Previous and Next step through the sounds, and **Autoplay next** continues down the list. Playback that starts on its own skips empty, silent and very short placeholder sounds, and a sound that can't be decoded shows a clear message. The **Play / Stop** button now plays in every tab, and decoded audio is kept in a temporary cache that is removed when you leave the view.
+- **Safer preview cleanup.** The player plays `.wav` and `.mp3` files from a temporary copy and never deletes audio inside a mod folder.
+- Works in Hardware Mode and Emulator Mode.
+
 ## What's new in v2.1.19
 
 - **Sounds Mod Manager selection crash fixed.** Selecting a mod whose thumbnail falls back to the neutral music card (for example menu or title tracks with no stage and no preview) could raise "Specified element is already the logical child of another element. Disconnect it first." The placeholder card content is now detached before it is placed in the thumbnail box.

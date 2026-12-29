@@ -51,6 +51,15 @@ namespace SwitchAutoUpdater
                     StageFullViewV171.OpenStageFullView(thumb ?? new Border(), win, s.Display(), s.ModPath, s.ModName, s.StageFolder, cur);
                     return;
                 }
+                var sharedV2120 = RowThumbV2120(li);
+                if (sharedV2120 != null)
+                {
+                    var same = SoundsThumbV2120.FullOf(sharedV2120);
+                    if (same == null) { status.Text = "No preview image yet."; return; }
+                    ThumbPreviewOpensForTestV2110++;
+                    ImageLightbox.Show(win, ModNameOfV217(li), "", same);
+                    return;
+                }
                 ImageSource src = thumb != null ? ModThumbnailsV161.ExtractImageSource(thumb) : null;
                 Border card;
                 if (src == null && cards.TryGetValue(li, out card)) src = FindImageSourceV2110(card);

@@ -639,6 +639,28 @@ namespace SwitchAutoUpdater
             return box;
         }
 
+        // v2.1.20: the same resolution chain as MakeBox, synchronously (call off the UI thread), reusing its cache.
+        public static StageThumbV190 ResolveBlockingV2120(string modDir, string modName, string stageFolder, string knownUrl)
+        {
+            modDir = modDir ?? ""; modName = modName ?? ""; stageFolder = stageFolder ?? "";
+            string key = KeyOf(modDir, stageFolder);
+            if (BrowserLinks.IsWebUrl(knownUrl)) lock (gate) knownUrls[modDir] = knownUrl.Trim();
+            StageThumbV190 t;
+            lock (gate) if (cache.TryGetValue(key, out t)) return t;
+            t = ResolveLocal(modDir, modName, stageFolder);
+            if (t != null && ThumbFallbackV217.IsUnhelpfulTrainingThumbV2115(stageFolder, t)) t = null;
+            if (t == null && IsMultiStageKeyV216(modDir)) t = ThumbFallbackV217.ResolveBaseStage(modDir, stageFolder);
+            else if (t == null)
+            {
+                string url = SourceUrlFor(modDir, modName, knownUrl ?? "");
+                if (url.Length == 0) url = ThumbFallbackV217.SearchSourceUrl(modName);
+                if (url.Length > 0 && NetworkAllowed) t = ResolveOnline(url);
+                if (t == null) t = ThumbFallbackV217.VanillaStageV217(stageFolder);
+            }
+            lock (gate) { if (cache.Count > 2000) cache.Clear(); cache[key] = t; }
+            return t;
+        }
+
         static void LocalLoop()
         {
             while (true)
@@ -763,7 +785,15 @@ namespace SwitchAutoUpdater
         {
             var g = box.Child as Grid;
             if (g == null || t.Image == null) return;
-            if (g.Children.Count > 0) g.Children.RemoveAt(0);
+            // v2.1.20: remove the crop brush layer together with its image so two pictures never stack.
+            bool hadLayerV2120 = false;
+            for (int i = g.Children.Count - 1; i >= 0; i--)
+            {
+                var lb = g.Children[i] as Border;
+                if (lb != null && Convert.ToString(lb.Tag) == ThumbCenterCropV185.BrushTagV185) { g.Children.RemoveAt(i); hadLayerV2120 = true; }
+            }
+            if (hadLayerV2120) { for (int i = g.Children.Count - 1; i >= 0; i--) if (g.Children[i] is Image) g.Children.RemoveAt(i); }
+            else if (g.Children.Count > 0) g.Children.RemoveAt(0);
             var img = new Image { Source = t.Image, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             ThumbCenterCropV185.Center(img);
             g.Children.Insert(0, img);   // keep the hover eye overlay on top

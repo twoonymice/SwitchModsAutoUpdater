@@ -180,6 +180,7 @@ namespace SwitchAutoUpdater
             link.PreviewMouseLeftButtonDown += delegate(object s2, System.Windows.Input.MouseButtonEventArgs e2) { e2.Handled = true; };
             link.PreviewMouseLeftButtonUp += delegate(object s2, System.Windows.Input.MouseButtonEventArgs e2) { e2.Handled = true; link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); };
             panel.Children.Add(link);
+            if (OpenSoundsV2120 != null) panel.Children.Add(MakeSoundsButtonV2120(li));
             return panel;
         }
 

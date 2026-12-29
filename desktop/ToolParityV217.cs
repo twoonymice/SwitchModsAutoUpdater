@@ -175,6 +175,7 @@ namespace SwitchAutoUpdater
             btns.Children.Add(more);
 
             var cm = new ContextMenu();
+            if (OpenSoundsV2120 != null) MenuActionV217(cm, "OpenSounds", "Open Sounds List", delegate { OpenSoundsV2120(SelectedItem()); });
             MenuActionV217(cm, "Preview", Music ? "Play / Stop" : "Preview Image", delegate { DoPreviewOrPlayV217(); });
             if (Music) MenuActionV217(cm, "Artwork", "Preview Artwork", delegate { DoArtworkV217(); });
             MenuActionV217(cm, "Location", "Open File Location", delegate { OpenLocationSelected(); });
@@ -272,6 +273,7 @@ namespace SwitchAutoUpdater
             if (sel && Bridge != null && Bridge.HasBackup != null) { try { backup = Bridge.HasBackup(ModNameOfV217(li)); } catch { } }
             bool local = sel && LocalPathOkV217(li);
             SetGateV217("Preview", sel);
+            SetGateV217("OpenSounds", sel);
             SetGateV217("Artwork", sel);
             SetGateV217("Location", local);
             SetGateV217("Toggle", sel);
@@ -384,6 +386,8 @@ namespace SwitchAutoUpdater
         void OnKeyV217(object sender, KeyEventArgs e)
         {
             if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is ComboBox) return;
+            // v2.1.20: hidden tabs must not react (Delete/Enter) while the sound view or another tab is showing.
+            if (OpenSoundsV2120 != null && !Host.IsVisible && !Program.SelfTestRunV1422) return;
             var li = SelectedItem();
             if (li == null) return;
             if (e.Key == Key.Enter) { DoPreviewOrPlayV217(); e.Handled = true; }

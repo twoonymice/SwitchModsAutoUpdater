@@ -327,10 +327,10 @@ namespace SwitchAutoUpdater
     // v2.1.18: shared audio discovery & clear player status messages (no silent failures).
     public static class SoundAudioDiscoveryV2118
     {
-        public static readonly string[] PlayableExts = { ".nus3audio", ".wav", ".mp3", ".ogg", ".lopus", ".bfstm", ".bwav", ".idsp", ".brstm" };
+        public static readonly string[] PlayableExts = { ".nus3audio", ".wav", ".mp3", ".ogg", ".lopus", ".bfstm", ".bwav", ".idsp", ".brstm", ".bcstm", ".patch3audio" };
 
         // v2.1.19 (Eric): audio file types the scanner recognizes, including .nus3bank companion banks.
-        public static readonly string[] RecognizedAudioExtsV2119 = { ".nus3audio", ".nus3bank", ".wav", ".mp3", ".ogg", ".lopus", ".bfstm", ".bwav", ".idsp", ".brstm", ".bcstm" };
+        public static readonly string[] RecognizedAudioExtsV2119 = { ".nus3audio", ".nus3bank", ".wav", ".mp3", ".ogg", ".lopus", ".bfstm", ".bwav", ".idsp", ".brstm", ".bcstm", ".patch3audio" };
 
         // True when the mod folder contains at least one recognized audio file anywhere (renamed stream folders, root .wav, bank companions).
         public static bool ModHasAnyAudioV2119(string modDir)
@@ -432,24 +432,34 @@ namespace SwitchAutoUpdater
             catch { }
             return "";
         }
+        // v2.1.20: one shared resolution per mod (or per track stage) and exactly one image per box.
         public static Border MakeThumb(string modDir, string modName, string stageFolder, bool perTrack, double w, double h)
         {
-            string linked = UserLinkedSourceV2118.UrlForFolder(modDir);
-            // Keep the existing stage thumbnail pipeline (background decode, labels, hover, online fallback).
-            var box = StageThumbnailsV190.MakeBox(modDir, modName, stageFolder ?? "", linked, null);
-            box.Width = w; box.Height = h;
-            bool results = (stageFolder ?? "").StartsWith("resultstage", StringComparison.OrdinalIgnoreCase);
-            bool noStageTrack = perTrack && string.IsNullOrEmpty(stageFolder);
-            if (linked.Length > 0 || results || noStageTrack || !perTrack)
-            {
-                var job = new Job { Box = box, ModDir = modDir ?? "", ModName = modName ?? "", Stage = stageFolder ?? "", PerTrack = perTrack };
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate { Work(job); });
-            }
-            else box.SetValue(KindProperty, "scoped");
-            return box;
+            return SoundsThumbV2120.Make(modDir, modName, stageFolder, perTrack, w, h);
         }
 
-        sealed class Job { public Border Box; public string ModDir, ModName, Stage; public bool PerTrack; }
+        public static StageThumbV190 ResolveOneV2120(string modDir, string modName, string stageFolder, bool perTrack, string linked, out string kind)
+        {
+            bool results = stageFolder.StartsWith("resultstage", StringComparison.OrdinalIgnoreCase);
+            bool noStageTrack = perTrack && stageFolder.Length == 0;
+            StageThumbV190 t = null; kind = "";
+            if (linked.Length > 0 || results || noStageTrack || !perTrack)
+            {
+                t = Resolve(modDir, modName, stageFolder, perTrack, out kind);
+                LastKindForTest = kind;
+                if (t != null && t.Image != null) return t;
+                if (perTrack && kind == "musiccard" && noStageTrack) return null;   // v2.1.18: neutral music card
+            }
+            t = StageThumbnailsV190.ResolveBlockingV2120(modDir, modName, stageFolder, linked);
+            if (t != null && t.Image != null) { kind = t.Online ? "discovered" : (t.Label == "Base Stage" ? "vanilla" : "scoped"); return t; }
+            if (stageFolder.Length > 0)
+            {
+                string k2; var v = Resolve(modDir, modName, stageFolder, true, out k2);
+                if (v != null && v.Image != null) { kind = k2; return v; }
+            }
+            kind = "musiccard";
+            return null;
+        }
 
         public static StageThumbV190 Resolve(string modDir, string modName, string stageFolder, bool perTrack, out string kind)
         {
@@ -543,38 +553,5 @@ namespace SwitchAutoUpdater
             return null;
         }
 
-        static void Work(Job job)
-        {
-            string kind;
-            var t = Resolve(job.ModDir, job.ModName, job.Stage, job.PerTrack, out kind);
-            LastKindForTest = kind;
-            BitmapSource bmp = t != null ? t.Image : null;
-            try
-            {
-                job.Box.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(delegate
-                {
-                    if (bmp != null)
-                    {
-                        ThumbFallbackV217.PutImage(job.Box, bmp, ":image");
-                        job.Box.Tag = "StageModThumbV161:image";
-                        job.Box.DataContext = t;
-                        job.Box.SetValue(SoundsThumbResolverV2118.KindProperty, kind);
-                        if (t != null && t.Label == "Base Stage") ThumbFallbackV217.AddBaseBadge(job.Box);
-                    }
-                    else
-                    {
-                        var card = ThumbFallbackV217.StyledCard(job.ModName, "", "\u266A");
-                        // v2.1.19: detach the card content first; assigning card.Child while it still belongs to the card
-                        // threw "Specified element is already the logical child of another element".
-                        var inner = card.Child;
-                        card.Child = null;
-                        if (inner != null) job.Box.Child = inner;
-                        job.Box.Tag = "StageModThumbV161:stageplaceholder";
-                        job.Box.SetValue(SoundsThumbResolverV2118.KindProperty, "musiccard");
-                    }
-                }));
-            }
-            catch { }
-        }
     }
 }

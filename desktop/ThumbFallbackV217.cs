@@ -526,7 +526,9 @@ namespace SwitchAutoUpdater
             for (int i = g.Children.Count - 1; i >= 0; i--)
             {
                 var fe = g.Children[i] as FrameworkElement;
-                if (g.Children[i] is Image || (fe != null && Convert.ToString(fe.Tag) == "StyledCardV217")) g.Children.RemoveAt(i);
+                string ct = fe != null ? Convert.ToString(fe.Tag) : "";
+                // v2.1.20: also drop the centered-crop brush layer and placeholders, or the old picture stays underneath.
+                if (g.Children[i] is Image || ct == "StyledCardV217" || ct == ThumbCenterCropV185.BrushTagV185 || ct == "StagePlaceholderBadgeV216") g.Children.RemoveAt(i);
             }
             var img = new Image { Source = bmp, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             ThumbCenterCropV185.Center(img);

@@ -541,6 +541,10 @@ namespace SwitchAutoUpdater
         public readonly TextBlock NowPlayingText, TimeText;
         MediaPlayer media;
         DispatcherTimer timer;
+        // v2.1.20: hooks for the per-mod sound view.
+        public Action EndedV2120;
+        public Action PlayWhenIdleV2120;
+        bool keepFileV2120;
         string wavPath = "";
         bool dragging, paused, ended;
         public bool IsOpenForTest { get { return media != null; } }
@@ -620,9 +624,28 @@ namespace SwitchAutoUpdater
         }
 
         // Opens a decoded wav and starts playing it. Any previous media/timer is stopped and closed first.
+        // Plays a file owned by the caller (cached decode); StopAndClose leaves it on disk.
+        public bool OpenKeptV2120(string wav, string label)
+        {
+            bool ok = Open(wav, label);
+            keepFileV2120 = ok;
+            return ok;
+        }
+
+        public bool IsPlayingV2120 { get { return media != null && !paused && !ended; } }
+
+        public void SetSourceV2120(ImageSource src)
+        {
+            ThumbImage.Source = src;
+            ThumbCenterCropV185.ApplyShift(ThumbImage);
+            ThumbFallback.Visibility = src == null ? Visibility.Visible : Visibility.Collapsed;
+            ThumbBox.ToolTip = src != null ? "Mod thumbnail" : "No mod thumbnail - showing music cover";
+        }
+
         public bool Open(string wav, string label)
         {
             StopAndClose();
+            keepFileV2120 = false;
             try
             {
                 if (string.IsNullOrEmpty(wav) || !File.Exists(wav)) return false;
@@ -634,8 +657,12 @@ namespace SwitchAutoUpdater
                     SeekSlider.Maximum = Math.Max(0.1, d.TotalSeconds);
                     UpdateTimeText(media != null ? media.Position : TimeSpan.Zero, d);
                 };
-                media.MediaEnded += (s, e) => { ended = true; paused = false; try { media.Pause(); media.Position = TimeSpan.Zero; } catch { } SeekSlider.Value = 0; UpdateTimeText(TimeSpan.Zero, Duration()); UpdateButtons(); };
-                media.MediaFailed += (s, e) => { NowPlayingText.Text = "Now Playing: (could not play preview)"; StopAndClose(); };
+                var thisMediaV2120 = media;
+                media.MediaEnded += (s, e) => { ended = true; paused = false; try { media.Pause(); media.Position = TimeSpan.Zero; } catch { } SeekSlider.Value = 0; UpdateTimeText(TimeSpan.Zero, Duration()); UpdateButtons();
+                var nextV2120 = EndedV2120;
+                if (nextV2120 != null) Bar.Dispatcher.BeginInvoke(new Action(() => { if (ReferenceEquals(thisMediaV2120, media) && ended && nextV2120 == EndedV2120) nextV2120(); }));
+            };
+                media.MediaFailed += (s, e) => { StopAndClose(); NowPlayingText.Text = "Now Playing: (could not play preview)"; };
                 media.Open(new Uri(wav));
                 media.Play();
                 paused = false; ended = false;
@@ -672,7 +699,7 @@ namespace SwitchAutoUpdater
 
         public void TogglePlayPause()
         {
-            if (media == null) return;
+            if (media == null) { if (PlayWhenIdleV2120 != null) PlayWhenIdleV2120(); return; }
             try
             {
                 if (!paused && !ended) { media.Pause(); paused = true; }
@@ -738,11 +765,21 @@ namespace SwitchAutoUpdater
             try { if (media != null) { media.Stop(); media.Close(); } } catch { }
             media = null;
             paused = false; ended = false;
-            try { if (wavPath.Length > 0 && File.Exists(wavPath)) File.Delete(wavPath); } catch { }
+            // v2.1.20: only ever delete our own temp files, never audio inside a mod folder.
+            try { if (!keepFileV2120 && wavPath.Length > 0 && File.Exists(wavPath) && IsOwnTempV2120(wavPath)) File.Delete(wavPath); } catch { }
+            keepFileV2120 = false;
             wavPath = "";
             try { SeekSlider.Value = 0; UpdateTimeText(TimeSpan.Zero, TimeSpan.Zero); NowPlayingText.Text = "Now Playing: (nothing)"; UpdateButtons(); } catch { }
         }
 
+
+        static bool IsOwnTempV2120(string p)
+        {
+            string full = Path.GetFullPath(p);
+            string low = full.Replace('/', '\\').ToLowerInvariant();
+            if (low.Contains("\\ultimate\\mods\\") || low.Contains("\\ultimate\\disabled_mods\\")) return false;
+            return full.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase);
+        }
 
         // v1.6.1: square mod thumbnail / cover art on the left of the Now Playing bar.
         public Border ThumbBox;

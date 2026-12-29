@@ -23,6 +23,7 @@ namespace SwitchAutoUpdater
             var mp = MediaPlayerBarV161;
             body.Children.Clear();
 
+            ResetSoundViewV2120(win, mp);
             var refreshers = new List<Action>();
             var hosts = new List<ToolRevampHostV216>();
             var tabLists = new List<ListBox>();
@@ -30,43 +31,8 @@ namespace SwitchAutoUpdater
             Action<string, string, string> playAudioFile = (modName, display, audioPath) =>
             {
                 if (mp == null) return;
-                mp.StopAndClose();
-                if (!string.IsNullOrEmpty(modName) && !string.IsNullOrEmpty(root))
-                    mp.SetThumbnail(Path.Combine(root, "ultimate", "mods", modName), modName);
-
-                if (string.IsNullOrEmpty(audioPath) || !File.Exists(audioPath))
-                {
-                    mp.NowPlayingText.Text = "No playable audio in this mod" + (string.IsNullOrEmpty(display) ? "" : " (" + display + ")");
-                    return;
-                }
-                if (!SoundAudioDiscoveryV2118.IsPlayableAudioFile(audioPath) && !(Path.GetExtension(audioPath) ?? "").Equals(".nus3bank", StringComparison.OrdinalIgnoreCase))
-                {
-                    mp.NowPlayingText.Text = "Unsupported format: " + (Path.GetExtension(audioPath) ?? "");
-                    return;
-                }
-                string ext = (Path.GetExtension(audioPath) ?? "").ToLowerInvariant();
-                if (ext == ".wav" || ext == ".mp3")
-                {
-                    mp.Open(audioPath, display);
-                    return;
-                }
-                if (!VgmstreamV1514.Installed)
-                {
-                    mp.NowPlayingText.Text = "Cannot play " + display + ": vgmstream-cli is not installed (needed to decode " + ext + ")";
-                    if (Program.SelfTestRunV1422) return;
-                    if (!ConfirmV1514(win, "Audio preview needs vgmstream-cli, which is not bundled. Download the official vgmstream-win64.zip from GitHub (vgmstream/vgmstream) into tools/vgmstream/?")) return;
-                    DownloadVgmstreamV1514();
-                    if (!VgmstreamV1514.Installed) return;
-                }
-                string wav = Path.Combine(Path.GetTempPath(), "sua_preview_" + Guid.NewGuid().ToString("N") + ".wav");
-                string err;
-                if (VgmstreamV1514.DecodeToWav(audioPath, wav, out err).Length == 0)
-                {
-                    mp.NowPlayingText.Text = "Unsupported format: " + ext + " (" + Path.GetFileName(audioPath) + ")" + (string.IsNullOrEmpty(err) ? "" : " - " + err);
-                    return;
-                }
-                if (!mp.Open(wav, display))
-                    mp.NowPlayingText.Text = "Could not play " + display + " (decoded audio could not be opened)";
+                // v2.1.20: decode the first audible entry (not always entry 1) into a temp copy, off the UI thread.
+                PlayBestSoundV2120(win, mp, modName, display, audioPath);
             };
 
             var tabs = new TabControl { Tag = "SoundsTabsV217", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(0, 4, 0, 0) };
@@ -96,6 +62,7 @@ namespace SwitchAutoUpdater
             {
                 Action<int> stepTrack = delta =>
                 {
+                    if (SoundViewV2120 != null) { SoundViewV2120.Step(delta); return; }
                     int idx = tabs.SelectedIndex;
                     if (idx < 0 || idx >= hosts.Count) return;
                     var h = hosts[idx];
@@ -105,7 +72,8 @@ namespace SwitchAutoUpdater
                     if (next < 0) next = lb.Items.Count - 1;
                     if (next >= lb.Items.Count) next = 0;
                     lb.SelectedIndex = next;
-                    if (h != null && h.DoubleClickActionV2117 != null) h.DoubleClickActionV2117();
+                    if (h != null && h.PlayActionV2120 != null) h.PlayActionV2120();
+                    else if (h != null && h.DoubleClickActionV2117 != null) h.DoubleClickActionV2117();
                 };
                 Button prevB, nextB, muteB;
                 SoundPlayerIconsV2117.ApplyVectorControlsV2117(mp, () => stepTrack(-1), () => stepTrack(1), out prevB, out nextB, out muteB);
@@ -116,7 +84,12 @@ namespace SwitchAutoUpdater
                 body.Children.Add(mp.Bar);
             }
 
-            body.Children.Add(tabs);
+            // v2.1.20: the per-mod sound view swaps in over the tabs; the player bar stays docked below.
+            var svHost = new Grid { Tag = "SoundViewHostV2120" };
+            svHost.Children.Add(tabs);
+            SoundViewHostV2120 = svHost;
+            SoundViewTabsV2120 = tabs;
+            body.Children.Add(svHost);
             SoundsTabsForTestV217 = tabs;
             SoundsCategoryTabsForTestV2117 = tabs;
             if (StagesTabRevampForTestV2117 != null) MusicRevampForTestV216 = StagesTabRevampForTestV2117;

@@ -277,7 +277,7 @@ namespace SwitchAutoUpdater
                         var row = new DockPanel { Tag = "StageSoundRowV2117" };
                         var thumb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, true, 52, 34);
                         if (!st.Enabled) thumb.Opacity = 0.65;
-                        StageFullViewV171.AttachStageFullView(thumb, win, st.Display(), st.ModPath, st.ModName, st.StageFolder);
+                        // v2.1.20: row preview is attached by the host (keeps exactly one image in the box).
                         FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
                         DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
 
@@ -339,11 +339,11 @@ namespace SwitchAutoUpdater
                     }
                     if (activeSub == SoundSubTabV2117.All || activeSub == SoundSubTabV2117.SoundEffects)
                     {
-                        foreach (var e in allSfx)
-                        {
-                            if (SoundClassifierV2117.ClassifySfx(e, stageModNames) != category) continue;
-                            if (onlyConf.IsChecked == true && !e.InConflict) continue;
-                            if (f.Length > 0 && (e.ModName + " " + e.Fighter + " " + e.FighterDisplay + " " + e.Category).IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        var catSfxV2120 = allSfx.Where(x => SoundClassifierV2117.ClassifySfx(x, stageModNames) == category
+                        && (f.Length == 0 || (x.ModName + " " + x.Fighter + " " + x.FighterDisplay + " " + x.Category).IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+                    foreach (var e in MergeSfxPerModV2120(catSfxV2120))   // v2.1.20: one card per mod
+                    {
+                        if (onlyConf.IsChecked == true && !e.InConflict) continue;
                             var row = new DockPanel { Tag = "SfxRowV2117" };
                             var thumb = SoundsThumbResolverV2118.MakeThumb(e.ModPath, e.ModName, SoundsThumbResolverV2118.StageForSfx(e), false, 44, 30);
                             FullResViewerV2117.TagThumb(thumb, e.ModPath, SoundsThumbResolverV2118.StageForSfx(e), UserLinkedSourceV2118.UrlForFolder(e.ModPath));
@@ -358,10 +358,11 @@ namespace SwitchAutoUpdater
                     }
                 }
 
-                status.Text = added + " item" + (added == 1 ? "" : "s") + " in " + CategoryDisplayV2117(category) + " (" + SubTabDisplayV2117(activeSub) + "). Double-click to play.";
+                status.Text = added + " item" + (added == 1 ? "" : "s") + " in " + CategoryDisplayV2117(category) + " (" + SubTabDisplayV2117(activeSub) + "). Double-click to open a mod's sounds and play.";
                 if (revamp != null) revamp.AfterRefresh();
             };
 
+            bool playInViewV2120 = false;
             Action<ListBoxItem> triggerPlay = li =>
             {
                 if (li == null) return;
@@ -407,6 +408,8 @@ namespace SwitchAutoUpdater
                     if (found2.Length > 0) audioPath = found2;
                 }
                 if (SoundsAutoplayHookForTestV2117 != null) SoundsAutoplayHookForTestV2117(modName, audioPath);
+                if (playInViewV2120) { playInViewV2120 = false; OpenSoundViewV2120(revamp, li, audioPath, true); return; }
+                if (revamp != null) SoundViewThumbV2120 = SoundsThumbV2120.SourceOf(ToolRevampHostV216.RowThumbV2120(li));
                 if (!string.IsNullOrEmpty(audioPath) && File.Exists(audioPath) && playAudioFile != null)
                     playAudioFile(modName, display, audioPath);
                 else if (sharedPlayer != null)
@@ -414,7 +417,15 @@ namespace SwitchAutoUpdater
             };
 
             // Double-click in Details view starts autoplay immediately.
-            list.MouseDoubleClick += (s, e) => triggerPlay(list.SelectedItem as ListBoxItem);
+            Action openAndPlayV2120 = () =>
+            {
+                var li = list.SelectedItem as ListBoxItem;
+                if (li == null) return;
+                playInViewV2120 = SoundViewHostV2120 != null;
+                triggerPlay(li);
+                playInViewV2120 = false;
+            };
+            list.MouseDoubleClick += (s, e) => openAndPlayV2120();
 
             // Toggle button (goes through shared conflict warning + WorkspaceStateV217 sync!)
             Action toggleSelected = () =>
@@ -475,7 +486,19 @@ namespace SwitchAutoUpdater
                 });
 
             revamp.Bridge = MakeToolBridgeV217(root, win, category == SoundCategoryV2117.Stages);
-            revamp.DoubleClickActionV2117 = () => triggerPlay(list.SelectedItem as ListBoxItem);
+            revamp.DoubleClickActionV2117 = openAndPlayV2120;
+            revamp.PlayActionV2120 = () => triggerPlay(list.SelectedItem as ListBoxItem);
+            revamp.OpenSoundsV2120 = li => { if (li != null) { list.SelectedItem = li; OpenSoundViewV2120(revamp, li, "", false); } };
+            // v2.1.20: the Play / Stop button on these tabs had no handler and opened the artwork instead.
+            if (sharedPlayer != null)
+            {
+                revamp.Bridge.IsPlaying = () => sharedPlayer.IsPlayingV2120;
+                revamp.Bridge.PlayStop = () =>
+                {
+                    if (sharedPlayer.IsPlayingV2120) { sharedPlayer.StopAndClose(); status.Text = "Stopped."; return; }
+                    triggerPlay(list.SelectedItem as ListBoxItem);
+                };
+            }
             revamp.Build(top, btns);
 
             btnAll.Click += (s, e) => { activeSub = SoundSubTabV2117.All; syncSubButtons(); refresh(); };

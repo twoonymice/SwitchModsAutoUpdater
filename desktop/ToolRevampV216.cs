@@ -114,6 +114,8 @@ namespace SwitchAutoUpdater
         public bool SfxModeV217;
         public ListBox ListForTest { get { return list; } }
         public Action DoubleClickActionV2117;
+        public Action PlayActionV2120;                    // v2.1.20: play in place (prev/next, Play button)
+        public Action<ListBoxItem> OpenSoundsV2120;       // v2.1.20: open the per-mod sound view
         readonly Dictionary<ListBoxItem, Border> cards = new Dictionary<ListBoxItem, Border>();
         bool applying;
 
@@ -232,7 +234,7 @@ namespace SwitchAutoUpdater
             {
                 try { if (Music) UiPrefsV166.MusicGalleryViewV216 = gallery; else UiPrefsV166.StageGalleryViewV216 = gallery; } catch { }
             }
-            if (gallery) RebuildGallery();
+            if (gallery) { RebuildGallery(); FillCountsV2120(); }
         }
 
         static bool EnabledOf(ListBoxItem li)
@@ -259,6 +261,7 @@ namespace SwitchAutoUpdater
         public void AfterRefresh()
         {
             applying = true;
+            labelTargetsV2120.Clear();
             try
             {
                 foreach (var li in list.Items.OfType<ListBoxItem>().ToList())
@@ -266,12 +269,14 @@ namespace SwitchAutoUpdater
                     bool en = EnabledOf(li);
                     if (!PassesState(en, ConflictOf(li))) { list.Items.Remove(li); continue; }
                     DecorateRow(li, en);
+                    CountRowV2120(li);   // v2.1.20: "1 file · 42 sounds"
                     AddRowButtonsV2115(li);   // v2.1.15: color-matched Conflicts (N) + Details buttons
                 }
             }
             finally { applying = false; }
             ManagerConflictCountsV2115.Clear();   // v2.1.15: re-read conflict counts after each refresh
             if (GalleryView) RebuildGallery();
+            FillCountsV2120();
             UpdatePane();
             UpdateActionsV217();   // v2.1.7
             UpdateWorkspaceLabelV217();
@@ -319,7 +324,7 @@ namespace SwitchAutoUpdater
                 var sx = (SfxEntryV217)li.Tag;
                 title = sx.ModName;
                 sub = sx.Subtitle;
-                mod = sx.FileCount + " sound file(s)";
+                mod = CountTextV2120(li, sx.FileCount + " sound file(s)");
             }
             else if (m != null)
             {
@@ -359,7 +364,10 @@ namespace SwitchAutoUpdater
             sp.Children.Add(imgHost);
             sp.Children.Add(new TextBlock { Text = title, Foreground = en ? ToolRevampV216.Fg : ToolRevampV216.Muted, FontWeight = FontWeights.SemiBold, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) });
             sp.Children.Add(new TextBlock { Text = sub, Foreground = ToolRevampV216.Muted, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis });
-            sp.Children.Add(new TextBlock { Text = mod, Foreground = en ? ToolRevampV216.Fg : ToolRevampV216.Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) });
+            if (s != null && OpenSoundsV2120 != null) mod = CountTextV2120(li, "");
+            var modLineV2120 = new TextBlock { Text = mod, Foreground = en ? ToolRevampV216.Fg : ToolRevampV216.Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) };
+            TrackCountV2120(li, modLineV2120, null);
+            sp.Children.Add(modLineV2120);
             sp.Children.Add(ToolRevampV216.StatePill(en, Music ? "MusicCardStateV216" : "StageCardStateV216"));
             card.Child = sp;
             AddGalleryButtonsV2115(card, li);   // v2.1.15: color-matched Conflicts (N) + Details buttons
@@ -401,12 +409,20 @@ namespace SwitchAutoUpdater
             }
             Border card;
             ImageSource src = null;
-            if (cards.TryGetValue(li, out card))
+            var sharedV2120 = RowThumbV2120(li);
+            if (sharedV2120 != null)
+            {
+                // v2.1.20: same resolved image as the Gallery card and Details row.
+                src = SoundsThumbV2120.SourceOf(sharedV2120);
+                var watched = li;
+                SoundsThumbV2120.OnShown(sharedV2120, b => { if (ReferenceEquals(SelectedItem(), watched)) UpdatePane(); });
+            }
+            else if (cards.TryGetValue(li, out card))
             {
                 var img = FindImage(card);
                 if (img != null) src = img.Source;
             }
-            if (src == null)
+            if (src == null && sharedV2120 == null)
             {
                 var row = li.Content as DockPanel;
                 if (row != null)
@@ -443,6 +459,11 @@ namespace SwitchAutoUpdater
                     + "\nMod: " + sx.ModName + "\nBundled model mod: " + (sx.BundledModel ? "Yes" : "No") + "\nFiles: " + sx.FileCount
                     + "\nState: " + (sx.Enabled ? "Enabled" : "Disabled") + "\nPath: " + pathOf(li);
                 if (sx.InConflict) info += "\n\nConflict: multiple enabled mods replace this sound" + (sx.Winner ? " (this one wins load order)." : " (this one is overridden).");
+            }
+            if (OpenSoundsV2120 != null)
+            {
+                string cntV2120 = CountTextV2120(li, "");
+                if (cntV2120.Length > 0) info += "\nSounds in mod: " + cntV2120;
             }
             PaneInfo.Text = info;
         }

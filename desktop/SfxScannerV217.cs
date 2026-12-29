@@ -69,7 +69,7 @@ namespace SwitchAutoUpdater
         static bool IsSound(string f)
         {
             string e = (Path.GetExtension(f) ?? "").ToLowerInvariant();
-            return e == ".nus3audio" || e == ".nus3bank" || e == ".lopus" || e == ".wav";
+            return e == ".nus3audio" || e == ".nus3bank" || e == ".lopus" || e == ".wav" || e == ".patch3audio";
         }
 
         public static void DetectFighter(string modDir, string rel, string fileName, out string fighter, out string slot)
@@ -153,7 +153,8 @@ namespace SwitchAutoUpdater
                                 groups[key] = e;
                             }
                             else if (e.Slot.Length == 0 && slot.Length > 0) e.Slot = slot;
-                            e.FileCount++;
+                            if (!SoundAudioDiscoveryV2118.IsPlayableAudioFile(e.SampleFile) && SoundAudioDiscoveryV2118.IsPlayableAudioFile(f)) e.SampleFile = f;
+                        e.FileCount++;
                         }
                         list.AddRange(groups.Values);
                     }
