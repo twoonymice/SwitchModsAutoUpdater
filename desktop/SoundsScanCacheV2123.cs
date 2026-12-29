@@ -126,8 +126,7 @@ namespace SwitchAutoUpdater
     public static class SoundsScanCacheV2123
     {
         public static bool InSelfTest;          // run the fast path inside the self-test (synchronously)
-        public static bool Legacy;              // benchmark: 2.1.22 behaviour
-        public static bool Active { get { return !Legacy && (!Program.SelfTestRunV1422 || InSelfTest); } }
+        public static bool Active { get { return !Program.SelfTestRunV1422 || InSelfTest; } }
 
         [ThreadStatic] public static SoundsSnapshotV2123 Scope;
         [ThreadStatic] public static bool Rendering;
