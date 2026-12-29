@@ -13,6 +13,7 @@ namespace SwitchAutoUpdater
     {
         public string Title = "", Author = "", Url = "", MatchType = "", Hints = "";
         public int Confidence;
+        public bool CachedV226;   // v2.2.6 runtime only
         public GbSearchCandidate Gb;
         public BulkLinkCandidateV1420 Save;
         public string Key { get { return Save != null ? Save.LinkTarget ?? "" : Url; } }
@@ -53,6 +54,27 @@ namespace SwitchAutoUpdater
         }
 
         public static List<BulkCandV2200> Candidates(ComponentRow row, string mode, int page, CancellationToken ct)
+        {
+            // v2.2.6: persistent scan result cache
+            if (ScanHookForTestV2200 == null && LookupHookForTest == null && row != null)
+            {
+                bool staleV226;
+                var hitV226 = ScanResultCacheV226.TryGet(row, mode, page, out staleV226);
+                if (hitV226 != null)
+                {
+                    foreach (var c in hitV226) c.CachedV226 = true;
+                    if (staleV226 && ScanResultCacheV226.BackgroundRefreshV226 != null)
+                        try { ScanResultCacheV226.BackgroundRefreshV226(row, mode); } catch { }
+                    return hitV226;
+                }
+                var freshV226 = CandidatesUncachedV226(row, mode, page, ct);
+                ScanResultCacheV226.Put(row, mode, page, freshV226);
+                return freshV226;
+            }
+            return CandidatesUncachedV226(row, mode, page, ct);
+        }
+
+        static List<BulkCandV2200> CandidatesUncachedV226(ComponentRow row, string mode, int page, CancellationToken ct)
         {
             if (ScanHookForTestV2200 != null) return ScanHookForTestV2200(row, mode, page) ?? new List<BulkCandV2200>();
             if (LookupHookForTest != null)

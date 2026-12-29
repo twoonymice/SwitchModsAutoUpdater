@@ -4725,6 +4725,8 @@ namespace SwitchAutoUpdater
             SelfTestV223.Run(check);    // v2.2.3 OGG, OPUS, FTP sound editing
             SelfTestV223.RunBrowseV226(check);    // v2.2.6
             SelfTestV223.RunScoreV226(check);     // v2.2.6 scoring
+            SelfTestV223.RunCacheV226(check);     // v2.2.6 cache
+            SelfTestV223.RunReviewV226(check);    // v2.2.6 review
 
             RunEmulatorTestsV200(check);
 

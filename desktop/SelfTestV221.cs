@@ -482,6 +482,58 @@ namespace SwitchAutoUpdater
             finally { ArchiveMatchV226.ListHookForTest = prevHook; try { Directory.Delete(tmp, true); } catch { } }
         }
 
+        public static void RunCacheV226(Action<string, bool, string> check)
+        {
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_cache226_" + Guid.NewGuid().ToString("N"));
+            string prevDir = ScanResultCacheV226.DirOverrideForTest, prevRoot = SourceRankerV2200.RootOverride;
+            try
+            {
+                string mod = Path.Combine(tmp, "sd", "ultimate", "mods", "Cache Mod");
+                Directory.CreateDirectory(mod);
+                File.WriteAllText(Path.Combine(mod, "info.toml"), "display_name = 'Cache Mod'");
+                ScanResultCacheV226.DirOverrideForTest = Path.Combine(tmp, "cache");
+                SourceRankerV2200.RootOverride = Path.Combine(tmp, "sd");
+                var row = new ComponentRow { Component = "Cache Mod", ModFolder = "Cache Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Cache Mod" };
+                var items = new List<BulkCandV2200> { new BulkCandV2200 { Title = "Cache Mod", Confidence = 90 } };
+                ScanResultCacheV226.Put(row, BulkLinkEngineV2125.Quick, 1, items);
+                bool stale;
+                var hit = ScanResultCacheV226.TryGet(row, BulkLinkEngineV2125.Quick, 1, out stale);
+                bool hitOk = hit != null && hit.Count == 1 && hit[0].Title == "Cache Mod" && !stale;
+                File.WriteAllBytes(Path.Combine(mod, "model.numdlb"), new byte[42]);
+                bool fpMiss = ScanResultCacheV226.TryGet(row, BulkLinkEngineV2125.Quick, 1, out stale) == null;
+                ScanResultCacheV226.Put(row, BulkLinkEngineV2125.Quick, 1, items);
+                string f = Directory.GetFiles(ScanResultCacheV226.DirOverrideForTest, "*.json")[0];
+                string txt = File.ReadAllText(f);
+                File.WriteAllText(f, txt.Replace(ScanResultCacheV226.SCORING_VERSION, "old-version"));
+                bool verMiss = ScanResultCacheV226.TryGet(row, BulkLinkEngineV2125.Quick, 1, out stale) == null;
+                ScanResultCacheV226.Put(row, BulkLinkEngineV2125.Quick, 1, items);
+                f = Directory.GetFiles(ScanResultCacheV226.DirOverrideForTest, "*.json")[0];
+                File.WriteAllText(f, "{corrupt");
+                bool corruptOk = ScanResultCacheV226.TryGet(row, BulkLinkEngineV2125.Quick, 1, out stale) == null;
+                check("195. Scan result cache: a saved result is reused, a changed mod fingerprint or a scoring version change forces a rescan, and a corrupt cache file is ignored",
+                    hitOk && fpMiss && verMiss && corruptOk, "hit=" + hitOk + " fp=" + fpMiss + " ver=" + verMiss + " corrupt=" + corruptOk);
+            }
+            catch (Exception ex) { check("195. scan result cache", false, ex.ToString()); }
+            finally { ScanResultCacheV226.DirOverrideForTest = prevDir; SourceRankerV2200.RootOverride = prevRoot; try { Directory.Delete(tmp, true); } catch { } }
+        }
+
+        public static void RunReviewV226(Action<string, bool, string> check)
+        {
+            MainWindow w = null;
+            try
+            {
+                w = new MainWindow(true);
+                var row = new ComponentRow { Component = "Review Mod", ModFolder = "Review Mod", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Review Mod" };
+                var deep = new DeepScanGbResult();
+                deep.Candidates.Add(new DeepScanGbCandidate { Candidate = new GbSearchCandidate { ModId = "27760", Name = "Review Mod" }, DeepScore = 90 });
+                var dlg = new GameBananaCandidatesDialog(w, row, s => { }, () => { }, deep, true);
+                bool has = dlg.ReviewButtonForTestV226 != null && Convert.ToString(dlg.ReviewButtonForTestV226.Content) == "Review in Link Sources…";
+                check("196. The background Deep Scan results offer 'Review in Link Sources…'", has, "button=" + has);
+            }
+            catch (Exception ex) { check("196. review button", false, ex.ToString()); }
+            finally { try { if (w != null) w.Close(); } catch { } }
+        }
+
         // v2.2.6: homebrew category buttons only on the Homebrew page.
         public static void RunBrowseV226(Action<string, bool, string> check)
         {

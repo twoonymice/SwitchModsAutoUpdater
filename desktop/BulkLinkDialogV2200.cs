@@ -99,6 +99,10 @@ namespace SwitchAutoUpdater
             quickAll.ToolTip = "Fast scan of every mod in this list: a few name variants plus fighter / category hints.";
             deepAll = Btn("Deep Scan All", "update", () => StartScan(BulkLinkEngineV2125.Deep));
             deepAll.ToolTip = "Thorough scan of every mod in this list: more name variants, info.toml, readme, slots, version and candidate pages.";
+            var rescanAllV226 = Btn("Rescan all (ignore cache)", "update", () => { ScanResultCacheV226.IgnoreCacheV226 = true; StartScan(BulkLinkEngineV2125.Deep); });
+            rescanAllV226.ToolTip = "Deep Scan every mod again, ignoring saved scan results.";
+            rescanAllV226.Height = 30; rescanAllV226.Margin = new Thickness(0, 0, 8, 0); rescanAllV226.Padding = new Thickness(14, 0, 14, 0);
+            scans.Children.Add(rescanAllV226);
             foreach (var b in new[] { quickAll, deepAll }) { b.Height = 30; b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(14, 0, 14, 0); scans.Children.Add(b); }
             thresholdLabel.VerticalAlignment = VerticalAlignment.Center; thresholdLabel.Margin = new Thickness(10, 0, 8, 0); thresholdLabel.MinWidth = 190;
             scans.Children.Add(thresholdLabel);
@@ -153,8 +157,28 @@ namespace SwitchAutoUpdater
             {
                 try { LinkProfilesV2200.EnsureBaseline(); } catch { }
                 HookBus();
-                StartScan(BulkLinkEngineV2125.Auto);
+                if (PreloadedV226 != null) LoadPreloadedV226(); else StartScan(BulkLinkEngineV2125.Auto);
             };
+        }
+
+        // v2.2.6: results from a background Deep Scan, shown without rescanning.
+        public Dictionary<ComponentRow, List<BulkCandV2200>> PreloadedV226;
+        public bool PreloadUsedV226;
+        void LoadPreloadedV226()
+        {
+            PreloadUsedV226 = true;
+            foreach (var r in scopeRows)
+            {
+                List<BulkCandV2200> list;
+                if (!PreloadedV226.TryGetValue(r, out list) || list == null) continue;
+                var it = new BulkLinkItemV2125 { Row = r, IsGameBanana = CategoryBulkLinkV1420.UsesGameBanana(r) };
+                BulkLinkEngineV2125.FillNames(it, r);
+                it.Candidates = list;
+                if (list.Count > 0) BulkLinkEngineV2125.Choose(it, list[0]);
+                Accept(it, false);
+            }
+            status.Text = "Showing the background Deep Scan results. Nothing was rescanned.";
+            Render();
         }
 
         string TitleFor(bool unlink)
@@ -258,6 +282,21 @@ namespace SwitchAutoUpdater
 
         public void StartScan(string mode)
         {
+            if (ScanResultCacheV226.BackgroundRefreshV226 == null)
+                ScanResultCacheV226.BackgroundRefreshV226 = (r226, m226) =>
+                {
+                    var t226 = new System.Threading.Thread(() =>
+                    {
+                        try
+                        {
+                            ScanResultCacheV226.BypassThreadV226 = true;
+                            BulkLinkEngineV2125.Candidates(r226, m226, 1, System.Threading.CancellationToken.None);
+                        }
+                        catch { }
+                        finally { ScanResultCacheV226.BypassThreadV226 = false; }
+                    });
+                    t226.IsBackground = true; t226.Start();
+                };
             try { cts.Cancel(); } catch { }
             cts = new CancellationTokenSource();
             var ct = cts.Token;
@@ -289,6 +328,7 @@ namespace SwitchAutoUpdater
                 bar.Visibility = Visibility.Collapsed;
                 status.Text = ct.IsCancellationRequested ? "Scan cancelled — " + done + " of " + rows.Count + " mod(s) scanned." : (unlink ? "Links checked." : "Scan complete.");
                 cancel.Content = "Close";
+                ScanResultCacheV226.IgnoreCacheV226 = false;   // v2.2.6
                 Render();
             });
             if (Program.SelfTestRunV1422)
@@ -682,7 +722,7 @@ namespace SwitchAutoUpdater
                 DockPanel.SetDock(right, Dock.Right); dp.Children.Add(right);
                 var tx = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
                 tx.Children.Add(Line(cc.Title, 12.5, Fg, true));
-                tx.Children.Add(Line((cc.Author.Length > 0 ? "by " + cc.Author + " · " : "") + cc.MatchType + (cc.Hints.Length > 0 ? " · " + cc.Hints : ""), 11, Dim, false));
+                tx.Children.Add(Line((cc.Author.Length > 0 ? "by " + cc.Author + " · " : "") + cc.MatchType + (cc.Hints.Length > 0 ? " · " + cc.Hints : "") + (cc.CachedV226 ? " · cached" : " · fresh"), 11, Dim, false));
                 dp.Children.Add(tx);
                 sp.Children.Add(dp);
             }

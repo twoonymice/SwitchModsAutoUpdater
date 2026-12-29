@@ -401,12 +401,37 @@ namespace SwitchAutoUpdater
             var close = GbCandidatesPanel.MakeBtn("Close", false);
             close.IsCancel = true;
             close.Click += (s, e) => Close();
+            if (openOnDeepPage && deepResult != null)
+            {
+                // v2.2.6: review the background Deep Scan results in the universal Link Sources dialog, without rescanning.
+                ReviewButtonForTestV226 = GbCandidatesPanel.MakeBtn("Review in Link Sources…", false);
+                ReviewButtonForTestV226.ToolTip = "Open Link Sources with these Deep Scan results, so you can choose which to link and adjust the confidence threshold.";
+                ReviewButtonForTestV226.Click += (s, e) =>
+                {
+                    var mw = Owner as MainWindow;
+                    if (mw == null) return;
+                    var list = new List<BulkCandV2200>();
+                    foreach (var dc in deepResult.Candidates)
+                        if (dc != null && dc.Candidate != null)
+                            list.Add(BulkLinkEngineV2125.FromGb(row, dc.Candidate, (int)Math.Round(dc.DeepScore), BulkLinkEngineV2125.Deep, string.Join(" · ", (dc.MatchReasons ?? new List<string>()).ToArray())));
+                    var pre = new Dictionary<ComponentRow, List<BulkCandV2200>>();
+                    pre[row] = list;
+                    string scope = BulkScopePickerV2200.AllScope;
+                    var dlg = mw.OpenBulkScopeV2200(scope, false);
+                    dlg.PreloadedV226 = pre;
+                    mw.ShowModelessV1736(dlg);
+                    Close();
+                };
+                bottom.Children.Insert(0, ReviewButtonForTestV226);
+            }
             bottom.Children.Add(close);
             root.Children.Add(bottom);
             Content = root;
             Closed += (s, e) => { if (linked && onDone != null) onDone(); };
             UiThemeV1423.ApplyToWindow(this);
         }
+
+        public Button ReviewButtonForTestV226;
 
         public void SwitchPageForTest(int pageIndex)
         {

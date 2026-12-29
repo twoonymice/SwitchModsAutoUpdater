@@ -129,7 +129,7 @@ namespace SwitchAutoUpdater
             return CategoryBulkLinkV1420.UsesGameBanana(row) ? LookupGameBanana(row, ct) : LookupGitHub(row, ct);
         }
 
-        static void FillNames(BulkLinkItemV2125 it, ComponentRow row)
+        internal static void FillNames(BulkLinkItemV2125 it, ComponentRow row)
         {
             if (row == null) return;
             if (it.ModName.Length == 0) it.ModName = row.Component ?? "";
