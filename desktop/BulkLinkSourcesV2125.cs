@@ -639,3 +639,4 @@ namespace SwitchAutoUpdater
         public Button LinkAllButtonForTestV2125 { get { return linkAllBtnV2125; } }
     }
 
+}
