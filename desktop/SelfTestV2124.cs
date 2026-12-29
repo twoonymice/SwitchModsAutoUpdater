@@ -41,7 +41,7 @@ namespace SwitchAutoUpdater
             try
             {
                 string mods = Path.Combine(tmp, "ultimate", "mods");
-                string dark = Path.Combine(mods, "Dark Final Destination 2124");
+                string dark = Path.Combine(mods, "Dark Final Destination");
                 string results = Path.Combine(mods, "Vaporwave Results 2124");
                 Directory.CreateDirectory(Path.Combine(dark, "stage", "end", "normal", "model"));
                 File.WriteAllBytes(Path.Combine(dark, "stage", "end", "normal", "model", "a.nutexb"), new byte[64]);
@@ -65,7 +65,7 @@ namespace SwitchAutoUpdater
                 ThumbSourceLabelV188.Set(cardThumb, ThumbSourceLabelV188.GameBananaPreview);
                 var res = FullResExpandV2123.Resolve(new FullResRequestV2123
                 {
-                    ModDir = dark, ModName = "Dark Final Destination 2124", Thumb = cardThumb,
+                    ModDir = dark, ModName = "Dark Final Destination", Thumb = cardThumb,
                     Kind = ModThumbnailsV161.ThumbKindOnlineV17129
                 });
                 string lab = res != null ? res.Label ?? "" : "";
@@ -83,7 +83,7 @@ namespace SwitchAutoUpdater
                 FullResExpandV2123.ClearCache();
                 var res2 = FullResExpandV2123.Resolve(new FullResRequestV2123
                 {
-                    ModDir = dark, ModName = "Dark Final Destination 2124", Thumb = cardThumb,
+                    ModDir = dark, ModName = "Dark Final Destination", Thumb = cardThumb,
                     Kind = ModThumbnailsV161.ThumbKindOnlineV17129
                 });
                 bool ownWins = res2 != null && res2.Image != null && res2.Image.PixelWidth == 900
@@ -108,7 +108,7 @@ namespace SwitchAutoUpdater
                     placeholderOk, "vanilla=" + (vanilla != null) + " main=" + (mainFb != null && mainFb.Image != null) + " sounds=" + k + " viewer=" + (view != null && view.Image != null));
 
                 // 170: Link Source tabs renamed; Deep Scan lists Mod results only.
-                var row = new ComponentRow { Component = "Dark Final Destination 2124", ModFolder = "Dark Final Destination 2124", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Dark Final Destination 2124" };
+                var row = new ComponentRow { Component = "Dark Final Destination", ModFolder = "Dark Final Destination", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Dark Final Destination" };
                 var deep = new DeepScanGbResult();
                 deep.Candidates.Add(new DeepScanGbCandidate { Candidate = new GbSearchCandidate { ModId = "145514", Name = "Dark Final Destination v0.91", Author = "BruhLookAtThis", ProfileUrl = "https://gamebanana.com/mods/145514" }, DeepScore = 80 });
                 var dlg = new GameBananaCandidatesDialog(null, row, null, null, deep, true);
@@ -139,7 +139,7 @@ namespace SwitchAutoUpdater
                 bool noAuthor = !scan.Candidates.Any(c => c.Candidate.ModId == "1491583" || c.Candidate.Name == "kalomaze");
                 check("170. Link Source tabs are \"Quick Match\" and \"Deep Scan Results\", Deep Scan rows have thumbnails, and Deep Scan lists only Mod results (authors dropped, Quick Match mods included)",
                     tabsOk && thumbsOk && modsOnly && hasQuick && noAuthor,
-                    "tabs=" + t1 + " | " + t2 + " thumbs=" + thumbsOk + " modsOnly=" + modsOnly + " quick=" + hasQuick + " noAuthor=" + noAuthor + " n=" + scan.Candidates.Count);
+                    "tabs=" + t1 + " | " + t2 + " thumbs=" + thumbsOk + " modsOnly=" + modsOnly + " quick=" + hasQuick + " noAuthor=" + noAuthor + " n=" + scan.Candidates.Count + " err=" + scan.Error + " cancelled=" + scan.Cancelled + " q=" + string.Join(";", scan.Queries.ToArray()) + " title=" + scan.DetectedTitle);
             }
             catch (Exception ex) { check("168-170. v2.1.24", false, ex.ToString()); }
             finally
