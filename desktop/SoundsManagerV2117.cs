@@ -66,7 +66,7 @@ namespace SwitchAutoUpdater
                 return SoundCategoryV2117.Stages;
             if (!string.IsNullOrEmpty(t.ModPath) && Directory.Exists(Path.Combine(t.ModPath, "stage")))
                 return SoundCategoryV2117.Stages;
-            if (stage.Length > 0)
+            if (stage.Length > 0 || id.Contains("battlefield") || id.Contains("stage") || song.Contains("battlefield"))
                 return SoundCategoryV2117.Stages;
 
             if (series.Contains("fighter") || song.Contains("victory"))
