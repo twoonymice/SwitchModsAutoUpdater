@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.5
+
+- **Thumbnails in Sounds Manager over Wi-Fi FTP.** After the listing-only pass, the app downloads only the one image each mod's thumbnail would use, picked from the listing with the same priority as on the SD card: a mod with a Link Source whose picture is already cached from the web needs no download; otherwise the mod's own preview picture, then its best in-mod picture or portrait; modpacks use their title-screen picture. Sound files are never downloaded at this stage.
+- **Background loading.** Thumbnails download in the background over up to 3 connections, and the list can be used right away. The page-loading bar shows progress as "N of M thumbnails", and thumbnails fill in as they arrive.
+- **Cache.** Thumbnails use the same size and modified-time cache as 2.2.4, so reopening Sounds Manager downloads no thumbnails again while nothing changed on the Switch.
+- **Large images.** An image over 2 MB is skipped and the mod keeps its placeholder.
+- This does not apply to Emulator Mode, which reads the emulator folders directly.
+
 ## What's new in v2.2.4
 
 - **Sounds Manager over Wi-Fi FTP no longer copies every mod when it opens.** Opening Sounds Mod Manager now reads only the folder listing of ultimate/mods and ultimate/disabled_mods. The mod list, categories and sound counts by file name are built from that listing, and no files are downloaded.

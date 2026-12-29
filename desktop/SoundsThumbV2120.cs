@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
             public int Token;
             public string Name = "";
             public bool Small;
+            public string DirV225, StageV225; public bool TrackV225;   // v2.2.5
             public double MirrorSide;
             public readonly List<Action<Border>> Listeners = new List<Action<Border>>();
         }
@@ -56,6 +57,14 @@ namespace SwitchAutoUpdater
             return box;
         }
 
+        // v2.2.5: reload after an FTP thumbnail arrives.
+        public static void ReloadV225(Border box)
+        {
+            var s = SlotOf(box);
+            if (s == null || s.DirV225 == null) return;
+            Load(box, s.DirV225, s.Name, s.StageV225 ?? "", s.TrackV225);
+        }
+
         static Slot SlotOf(Border box) { return box == null ? null : box.GetValue(SlotProperty) as Slot; }
         public static bool IsManaged(Border box) { return SlotOf(box) != null; }
 
@@ -70,6 +79,7 @@ namespace SwitchAutoUpdater
         public static void Load(Border box, string modDir, string modName, string stage, bool perTrack)
         {
             int token = Begin(box);
+            { var sv225 = SlotOf(box); if (sv225 != null) { sv225.DirV225 = modDir; sv225.StageV225 = stage; sv225.TrackV225 = perTrack; } }
             string linked = UserLinkedSourceV2118.MemoV2123(modDir) ?? "";
             string key = modDir + "|" + stage + "|" + (perTrack ? "t" : "m") + "|" + linked;
             var ui = box.Dispatcher;

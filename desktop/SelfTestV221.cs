@@ -512,6 +512,30 @@ namespace SwitchAutoUpdater
                 FtpSoundEditV223.EnsureMod(lmod);
                 bool lazyReuse = ft.Gets == 2;
                 bool mirrored = lazyOpen && lazyMod && lazyReuse && File.ReadAllBytes(lbank).SequenceEqual(author);
+                // v2.2.5: background thumbnails download only one image per mod, never sounds; reopening downloads none
+                byte[] img = new byte[400]; img[0] = 0x89;
+                byte[] big = new byte[2 * 1024 * 1024 + 10];
+                foreach (var kv in new Dictionary<string, byte[]> {
+                    { "ultimate/mods/Ftp Voice/preview.png", img }, { "ultimate/mods/Ftp Voice/screenshot2.png", img },
+                    { "ultimate/mods/Other Voice/ui/replace/chara_3/chara_3_mario_00.bntx", img },
+                    { "ultimate/mods/Big Pic/preview.png", big } })
+                { ft.Add(kv.Key, kv.Value); fake.Add(kv.Key, kv.Value); }
+                FtpSoundEditV223.PrepareMirror();
+                int g0 = ft.Gets;
+                var plan225 = FtpSoundEditV223.PlanThumbsV225();
+                FtpSoundEditV223.SyncThumbsForTestV225 = true;
+                FtpSoundEditV223.DownloadThumbsV225(plan225, null, null);
+                var got225 = ft.Got.Skip(g0).ToList();
+                bool thumbOnly = got225.Count == 2 && got225.All(g => g.EndsWith(".png") || g.EndsWith(".bntx"))
+                    && got225.Contains("ultimate/mods/Ftp Voice/preview.png") && !got225.Contains("ultimate/mods/Ftp Voice/screenshot2.png")
+                    && !got225.Any(g => g.StartsWith("ultimate/mods/Big Pic/"))
+                    && got225.Select(g => string.Join("/", g.Split('/').Take(3))).Distinct().Count() == got225.Count;
+                FtpSoundEditV223.PrepareMirror();
+                int g1 = ft.Gets;
+                FtpSoundEditV223.DownloadThumbsV225(FtpSoundEditV223.PlanThumbsV225(), null, null);
+                bool thumbReopen = ft.Gets == g1;
+                FtpSoundEditV223.SyncThumbsForTestV225 = false;
+                mirrored = mirrored && thumbOnly && thumbReopen;
                 // decline upload
                 var before = FtpSoundEditV223.Snapshot(lmod);
                 string e1 = SoundEditV221.Replace(lmod, lbank, 1, wav);
@@ -537,9 +561,9 @@ namespace SwitchAutoUpdater
                 SoundEditV221.Replace(lmod, lbank, 1, wav);
                 string s4 = FtpSoundEditV223.SyncAfterEdit(lmod, before, q => true, out canc);
                 bool failClean = s4.StartsWith("Could not upload the change over Wi-Fi FTP") && !s4.Contains("@");
-                check("192. Opening Sounds Manager over Wi-Fi FTP downloads nothing and opening one mod downloads only that mod (reused on reopen); sound edits over Wi-Fi FTP use a local mirror, ask 'Upload changed file to Switch?', back up the original, upload or undo on decline, restore the original, and report FTP errors cleanly",
+                check("192. v2.2.5 thumbnails: open downloads only one image per mod and skips images over 2 MB, reopening downloads none. Opening Sounds Manager over Wi-Fi FTP downloads nothing and opening one mod downloads only that mod (reused on reopen); sound edits over Wi-Fi FTP use a local mirror, ask 'Upload changed file to Switch?', back up the original, upload or undo on decline, restore the original, and report FTP errors cleanly",
                     mirrored && e1.Length == 0 && declined && e2.Length == 0 && uploaded && backed && recorded && restored && failClean,
-                    "lazyOpen=" + lazyOpen + " lazyMod=" + lazyMod + " gets=" + ft.Gets + " mirror=" + mirrored + " declined=" + declined + " uploaded=" + uploaded + " backed=" + backed + " recorded=" + recorded + " restored=" + restored + " fail=" + s4);
+                    "thumbOnly=" + thumbOnly + " thumbReopen=" + thumbReopen + " lazyOpen=" + lazyOpen + " lazyMod=" + lazyMod + " gets=" + ft.Gets + " mirror=" + mirrored + " declined=" + declined + " uploaded=" + uploaded + " backed=" + backed + " recorded=" + recorded + " restored=" + restored + " fail=" + s4);
             }
             catch (Exception ex) { check("190. v2.2.3 sound editing", false, ex.ToString()); }
             finally

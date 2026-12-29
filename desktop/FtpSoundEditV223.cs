@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace SwitchAutoUpdater
 {
-    public static class FtpSoundEditV223
+    public static partial class FtpSoundEditV223
     {
         public static FtpFs FsOverrideForTest;          // tests: fake FTP
         public static IPushTarget TargetOverrideForTest;
@@ -52,7 +52,7 @@ namespace SwitchAutoUpdater
         static bool Skip(string name)
         {
             string n = name.ToLowerInvariant();
-            return n.EndsWith(".bak") || n.EndsWith(".tmp221");
+            return n.EndsWith(".bak") || n.EndsWith(".tmp221") || n.EndsWith(".thumb225");
         }
 
         // v2.2.4: remote listing per file: "size|mtime ticks". Used to reuse or invalidate the per-mod cache.

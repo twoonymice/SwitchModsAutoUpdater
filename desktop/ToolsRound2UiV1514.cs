@@ -64,6 +64,7 @@ namespace SwitchAutoUpdater
                 root = FtpSoundEditV223.PrepareMirror();
                 status.Text = root.Length > 0 ? "Connected over Wi-Fi FTP. Sound edits are uploaded to the Switch only after you confirm." : FtpSoundEditV223.LastError;
             }
+            bool ftpThumbsV225 = root.Length > 0 && FtpSoundEditV223.IsMirrorPath(root);
             var tracks = new List<BgmTrackV1514>();
             ToolRevampHostV216 revampMusicV216 = null;   // v2.1.6
             // v1.6.1: built-in media player bar (WPF MediaPlayer over the vgmstream-decoded .wav).
@@ -297,6 +298,7 @@ namespace SwitchAutoUpdater
             MusicRevampForTestV216 = revampMusicV216;
             refresh();
             AddSoundsTabsV217(win, body, root);   // v2.1.7: Music + Sound Effects tabs
+            if (ftpThumbsV225) win.Loaded += (s225, e225) => FtpSoundEditV223.StartThumbsV225(win);   // v2.2.5: background thumbnails
             return win;
         }
 

@@ -45,6 +45,7 @@ namespace SwitchAutoUpdater
         sealed class TopBarAdorner : Adorner
         {
             public readonly ProgressBar Bar;
+            public readonly System.Windows.Controls.TextBlock Label = new System.Windows.Controls.TextBlock { Foreground = System.Windows.Media.Brushes.White, FontSize = 11, Margin = new Thickness(6, 4, 0, 0), Visibility = Visibility.Collapsed, Tag = "PageLoadBarLabelV225" };   // v2.2.5
             public TopBarAdorner(UIElement adorned) : base(adorned)
             {
                 IsHitTestVisible = false;
@@ -55,11 +56,12 @@ namespace SwitchAutoUpdater
                     BorderThickness = new Thickness(0), Tag = "PageLoadBarV221"
                 };
                 AddVisualChild(Bar);
+                AddVisualChild(Label);
             }
-            protected override int VisualChildrenCount { get { return 1; } }
-            protected override Visual GetVisualChild(int index) { return Bar; }
-            protected override Size MeasureOverride(Size constraint) { Bar.Measure(constraint); return new Size(0, 0); }
-            protected override Size ArrangeOverride(Size finalSize) { Bar.Arrange(new Rect(0, 0, finalSize.Width, 3)); return finalSize; }
+            protected override int VisualChildrenCount { get { return 2; } }
+            protected override Visual GetVisualChild(int index) { return index == 0 ? (Visual)Bar : Label; }
+            protected override Size MeasureOverride(Size constraint) { Bar.Measure(constraint); Label.Measure(constraint); return new Size(0, 0); }
+            protected override Size ArrangeOverride(Size finalSize) { Bar.Arrange(new Rect(0, 0, finalSize.Width, 3)); Label.Arrange(new Rect(0, 3, finalSize.Width, Label.DesiredSize.Height)); return finalSize; }
         }
 
         static State Get(Window w)
@@ -142,6 +144,21 @@ namespace SwitchAutoUpdater
                 bar.Value = Math.Max(0, Math.Min(s.Total, s.Done));
             }
             else { bar.IsIndeterminate = true; bar.Maximum = 1; bar.Value = 0; }
+        }
+
+        // v2.2.5: small text under the bar, e.g. "3 of 12 thumbnails". Empty hides it.
+        public static void SetLabelV225(Window w, string text)
+        {
+            try
+            {
+                if (w == null) return;
+                if (!w.Dispatcher.CheckAccess()) { w.Dispatcher.BeginInvoke(new Action(() => SetLabelV225(w, text))); return; }
+                var s = Get(w);
+                if (s.Adorner == null) return;
+                s.Adorner.Label.Text = text ?? "";
+                s.Adorner.Label.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+            }
+            catch { }
         }
 
         public static void Report(Window w, int done, int total)
