@@ -549,7 +549,7 @@ namespace SwitchAutoUpdater
                         job.Box.Tag = "StageModThumbV161:stageplaceholder";
                         job.Box.SetValue(SoundsThumbResolverV2118.KindProperty, "musiccard");
                     }
-                });
+                }));
             }
             catch { }
         }
