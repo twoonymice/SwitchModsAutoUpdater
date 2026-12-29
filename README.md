@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.7
+
+- **Deep Scan matches fighter skins by file contents.** Skins are often installed in renamed folders (for example `galactaknightc06` or `DarkMetaKnight(c01)`), so searching GameBanana by the folder name did not return the real source, and Deep Scan only compared files for the few candidates that ranked highest by name. Deep Scan for a skin now also searches inside the detected fighter's Skins category on GameBanana, adds search words split out of glued folder names (`galactaknightc06` becomes `galacta knight`), and compares the installed files with each candidate's archive file list.
+- **Path normalization and slots.** Archive paths are compared from the `fighter/`, `ui/`, `sound/`, `effect/`, `camera/` or `stage/` folder, so wrapper folders do not matter. Slot folders (`c06`) and portrait suffixes (`_06.bntx`) are ignored for a slot-agnostic match, and a match that only works on a different slot is scored 97% instead of 100%.
+- **Scores.** The share of installed files found in the candidate decides the score: 90% or more of the files gives 100% when file sizes are confirmed, 60% to 90% scales from 90% to 99%. Names alone still never go above 90%, and a GameBanana ID inside the mod still gives up to 99%. The match hints show the evidence, for example "43/43 files match archive (path + size)".
+- **No full archive downloads by default.** Deep Scan reads GameBanana's file list for each upload (RawFileList, the same "File contents" data the site shows). For .zip uploads it reads only the zip's central directory with small HTTP Range requests, which gives file sizes without downloading the archive. When only paths are known (.7z and .rar uploads), the match is path-only and tops out at 99% (98% for partial matches), and the hint says "path only, sizes not confirmed". A full download is only a fallback when GameBanana has no file list for an upload, and only for uploads up to 25 MB, at most 3 per mod scan; the temporary file is deleted right after it is listed. File lists are cached in the app folder for 7 days.
+- **Saved scan results** from 2.2.6 are rescanned once, because the scoring version changed.
+- The same skin matching is used in Emulator Mode and over Wi-Fi FTP, which read the mod's file list the same way.
+
 ## What's new in v2.2.6
 
 - **Homebrew categories only on the Homebrew page in Browse Mods.** The homebrew category buttons (All Homebrew, Essentials, Tools, Emulators, Media, Games & Ports) no longer appear on the Switch and Smash pages. The Switch page shows only the GitHub Switch rankings, the Smash page shows only the GameBanana Smash rankings, and the Homebrew page shows only the homebrew categories.

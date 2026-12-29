@@ -33,6 +33,7 @@ namespace SwitchAutoUpdater
         public double Order;
         public List<string> Hints = new List<string>();
         public GbModProfile Profile;
+        public bool SkinCheckedV226; public double SkinFracV226, SkinExactV226;
         public string HintText { get { return string.Join(" · ", Hints.ToArray()); } }
     }
 
@@ -348,6 +349,8 @@ namespace SwitchAutoUpdater
             else if (target.Length > 0 && !HasPhrase(Norm(primary), Norm(target))) add(primary + " " + target);
             add(Clean(h.Folder));
             add(SplitCamel(primary));
+            string ung = UnglueV226(h);
+            if (ung.Length >= 3) { add(ung); if (h.Fighter.Length > 0 && !HasPhrase(Norm(ung), Norm(h.Fighter))) add(ung + " " + h.Fighter); }
             if (!deep) return q.Take(3).ToList();
 
             string fcore = Core(h.Folder, h);
@@ -369,7 +372,39 @@ namespace SwitchAutoUpdater
             if (h.Stage.Length > 0 && coreUseful) add(core + " " + h.Stage);
             if (h.Keywords.Count >= 2 && kw.Count > 0) add(kw[0] + " " + h.Keywords[0]);
             if (h.Version.Length > 0 && VersionOf(h.Folder).Length > 0) add(primary + " v" + h.Version);
-            return q.Take(8).ToList();
+            // v2.2.6: fighter skins -- fighter plus the most distinctive keyword (folder / info.toml / readme words).
+            if (h.Kind == "skin" && h.Fighter.Length > 0)
+            {
+                string fn = Norm(h.Fighter);
+                var kws = Words(ung.Length >= 3 ? ung : (coreUseful ? core : primary)).Concat(h.Keywords).Where(w => w.Length >= 3 && !Stop.Contains(w) && !HasPhrase(fn, w) && !Regex.IsMatch(w, @"^c?\d+$")).Distinct().ToList();
+                foreach (var w in kws.Take(2)) add(w + " " + h.Fighter.Replace(" / ", " "));
+            }
+            return q.Take(h.Kind == "skin" ? 11 : 8).ToList();
+        }
+
+        // v2.2.6: "galactaknightc06" -> "galacta knight", "DarkMetaKnight(c01)" -> "Dark Meta Knight".
+        public static string UnglueV226(ScanHintsV2200 h)
+        {
+            string s = Clean(h.Folder.Length > 0 ? h.Folder : h.Display);
+            s = SplitCamel(s);
+            s = Regex.Replace(s, @"(?<=[A-Za-z])(?=c\d{2}(?![0-9]))", " ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(?<=[A-Za-z])(?=\d)", " ");
+            foreach (var kv in FighterSlotsV1514.FighterNames)
+            {
+                string g = Norm(GbFighter(kv.Key));
+                string glued = g.Replace(" ", "");
+                if (glued.Length < 4) continue;
+                                s = Regex.Replace(s, "(?i)(?<![A-Za-z])" + Regex.Escape(glued) + "(?![A-Za-z])", " " + g + " ");
+            }
+            if (h.Fighter.Length > 0)
+            {
+                var fw = Norm(h.Fighter).Split(' ');
+                string last = fw[fw.Length - 1];
+                if (last.Length >= 4) s = Regex.Replace(s, "(?i)(?<=[a-z]{3})" + Regex.Escape(last) + @"(?![a-z])", " " + last);
+            }
+            s = Regex.Replace(s, @"\s+", " ").Trim();
+            s = Clean(s);
+            return Norm(s) == Norm(Clean(h.Folder)) ? "" : s;
         }
 
         // ---------------- search ----------------
@@ -513,6 +548,19 @@ namespace SwitchAutoUpdater
                 if (page == 1 && queries.Count > 0)
                 {
                     try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Game/" + GameBananaClient.SsbuGameId + "/Subfeed?_nPage=1&_sName=" + Uri.EscapeDataString(queries[0]))), false, 5); } catch { }
+                    // v2.2.6: fighter skins are often renamed folders whose titles GameBanana search does not return;
+                    // add the fighter's whole Skins category so the file-list comparison can find the source.
+                    if (h.Kind == "skin" && h.Fighter.Length > 0 && cid.Length > 0 && cid != "3330")
+                    {
+                        for (int cp = 1; cp <= 8; cp++)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            List<RankedCandidateV2200> got;
+                            try { got = Parse(Get("https://gamebanana.com/apiv11/Mod/Index?_nPage=" + cp + "&_nPerpage=50&_aFilters[Generic_Category]=" + cid)); } catch { break; }
+                            Merge(pool, got, false, 8);
+                            if (got.Count < 50) break;
+                        }
+                    }
                     if (h.DirectId.Length > 0 && !pool.ContainsKey(h.DirectId))
                     {
                         var p = FetchProfile(h.DirectId);
@@ -532,8 +580,67 @@ namespace SwitchAutoUpdater
                     if (c.Profile != null) Score(h, c);
                 }
                 ranked = ranked.OrderByDescending(c => c.Order).ToList();
+                if (h.Kind == "skin" && page == 1)
+                {
+                    var local = SkinFileMatchV226.LocalFiles(h);
+                    if (local != null && local.Count >= 2)
+                    {
+                        SkinFileMatchV226.BeginModV227();   // v2.2.7: fallback download budget per mod
+                        int budget = 0;
+                        foreach (var c in ranked)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            if (c.SkinCheckedV226) continue;
+                            if (++budget > 250) break;
+                            c.SkinCheckedV226 = true;
+                            // cheap path pre-filter (RawFileList); only plausible candidates get their archives downloaded for path + size comparison
+                            double pf = SkinFileMatchV226.PathFrac(local, c.Gb.ModId);
+                            if (pf >= 0 && pf < 0.5) { c.SkinFracV226 = pf; if (pf < 0.3 && c.Confidence > 60 && !c.HintText.Contains("GameBanana ID")) { c.Confidence = 60; c.Hints.Add("file list differs ✗"); c.Gb.HintsV2200 = c.HintText; } continue; }
+                            var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
+                            if (fr == null) continue;
+                            c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
+                            ApplySkinV226(c, fr);
+                        }
+                        ranked = ranked.OrderByDescending(c => c.Order).ToList();
+                    }
+                }
             }
             return ranked;
+        }
+
+        static void ApplySkinV226(RankedCandidateV2200 c, SkinFileMatchV226.Result fr)
+        {
+            double f = fr.SlotlessFrac;
+            string how = fr.SizesKnown ? "path + size" : "path only, sizes not confirmed";
+            bool moved = fr.Matched < fr.SlotlessMatched && fr.Frac < 0.9;   // a UI portrait suffix alone does not mean a moved slot   // installed on a different slot than the upload
+            int shown;
+            string hint;
+            if (f >= 0.9 && fr.SlotlessMatched >= 3)
+            {
+                // v2.2.7: 100 only when sizes are confirmed (zip central directory); path-only lists top out at 99.
+                shown = moved ? 97 : (fr.SizesKnown ? 100 : 99);
+                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (" + how + ")" + (moved ? " (different slot)" : "") + " ✓";
+            }
+            else if (f >= 0.6)
+            {
+                shown = (int)Math.Round(90 + 9 * (f - 0.6) / 0.3);
+                if (!fr.SizesKnown) shown = Math.Min(shown, 98);
+                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (" + how + ")";
+            }
+            else
+            {
+                if (f < 0.3 && c.Confidence > 60 && !c.HintText.Contains("GameBanana ID")) { c.Confidence = 60; c.Hints.Add("file list differs ✗"); c.Gb.HintsV2200 = c.HintText; }
+                return;
+            }
+            c.Hints.RemoveAll(x => x.Contains("files match archive"));
+            bool idHit = c.HintText.Contains("GameBanana ID");
+            c.Confidence = idHit ? 100 : shown;
+            c.Hints.Insert(0, hint);
+            // content evidence outranks name evidence; exact-slot matches outrank moved-slot matches, then more matched files.
+            c.Order = 100 + c.Confidence + fr.SlotlessFrac * 5 + fr.Frac * 3 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
+            c.Gb.Score = c.Confidence / 100.0;
+            c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
+            c.Gb.HintsV2200 = c.HintText;
         }
 
         public static RankedCandidateV2200 FromProfile(GbModProfile p)

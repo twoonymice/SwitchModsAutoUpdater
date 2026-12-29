@@ -4,6 +4,7 @@
 // reflection only (no compile-time reference).
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -147,6 +148,47 @@ namespace SwitchAutoUpdater
                 error = inner.Message;
                 return false;
             }
+        }
+
+        // v2.2.6: list archive entries (path -> uncompressed size) without extracting, for .7z/.rar skin archives.
+        public static List<KeyValuePair<string, long>> ListEntriesV226(string archivePath)
+        {
+            string error;
+            Assembly a = Load(out error);
+            if (a == null) return null;
+            var res = new List<KeyValuePair<string, long>>();
+            try
+            {
+                Type af = a.GetType("SharpCompress.Archives.ArchiveFactory");
+                if (af == null) return null;
+                object arc = null;
+                foreach (MethodInfo m in af.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (m.Name != "Open" || m.IsGenericMethod) continue;
+                    ParameterInfo[] ps = m.GetParameters();
+                    if (ps.Length >= 1 && ps[0].ParameterType == typeof(string))
+                    {
+                        object[] args = new object[ps.Length]; args[0] = archivePath;
+                        arc = m.Invoke(null, args); break;
+                    }
+                }
+                if (arc == null) return null;
+                using (arc as IDisposable)
+                {
+                    var entries = arc.GetType().GetProperty("Entries").GetValue(arc, null) as System.Collections.IEnumerable;
+                    foreach (object e in entries)
+                    {
+                        Type et = e.GetType();
+                        bool isDir = (bool)et.GetProperty("IsDirectory").GetValue(e, null);
+                        string key = (string)et.GetProperty("Key").GetValue(e, null);
+                        if (isDir || string.IsNullOrEmpty(key)) continue;
+                        long size = Convert.ToInt64(et.GetProperty("Size").GetValue(e, null));
+                        res.Add(new KeyValuePair<string, long>(key, size));
+                    }
+                }
+                return res;
+            }
+            catch { return null; }
         }
 
         static readonly string[] Chunks = new[]
