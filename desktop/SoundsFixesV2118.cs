@@ -415,11 +415,18 @@ namespace SwitchAutoUpdater
         }
         public static Border MakeThumb(string modDir, string modName, string stageFolder, bool perTrack, double w, double h)
         {
-            var box = ModThumbnailsV161.MakeStageBoxV190(w, h, "StageModThumbV161");
+            string linked = UserLinkedSourceV2118.UrlForFolder(modDir);
+            // Keep the existing stage thumbnail pipeline (background decode, labels, hover, online fallback).
+            var box = StageThumbnailsV190.MakeBox(modDir, modName, stageFolder ?? "", linked, null);
             box.Width = w; box.Height = h;
-            box.Tag = "StageModThumbV161:fallback";
-            var job = new Job { Box = box, ModDir = modDir ?? "", ModName = modName ?? "", Stage = stageFolder ?? "", PerTrack = perTrack };
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate { Work(job); });
+            bool results = (stageFolder ?? "").StartsWith("resultstage", StringComparison.OrdinalIgnoreCase);
+            bool noStageTrack = perTrack && string.IsNullOrEmpty(stageFolder);
+            if (linked.Length > 0 || results || noStageTrack || !perTrack)
+            {
+                var job = new Job { Box = box, ModDir = modDir ?? "", ModName = modName ?? "", Stage = stageFolder ?? "", PerTrack = perTrack };
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate { Work(job); });
+            }
+            else box.SetValue(KindProperty, "scoped");
             return box;
         }
 
@@ -525,7 +532,7 @@ namespace SwitchAutoUpdater
             BitmapSource bmp = t != null ? t.Image : null;
             try
             {
-                ThumbSwapBatcherV189.Post(job.Box.Dispatcher, delegate
+                job.Box.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(delegate
                 {
                     if (bmp != null)
                     {
