@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.9
+
+- **Deep Scan breaks ties between path-only skin matches.** Some uploads, mostly .rar files, only have GameBanana's file list of names, without sizes, so several candidates could tie at 99%. When the top of a skin Deep Scan is such a tie, three methods are tried in order, and the next one runs only while the tie remains:
+  1. **Exact path-set match.** A candidate whose archive has exactly the installed files (none missing, no extra files) on the same slot folder (for example c07) is ranked first. If no candidate is an exact match, the ratio of installed files to archive files and the slot match decide. The other tied candidates drop to 98%, and the hint says "exact file set: same files, no extras, same slot". `desktop.ini` and `thumbs.db` are no longer counted as mod files.
+  2. **RAR header reads.** For .rar uploads (RAR4 and RAR5), Deep Scan jumps from header to header with small HTTP Range requests and reads each file's name and unpacked size, without downloading the packed data. It gives up on encrypted headers or after 200 requests per archive. The sizes are saved in the shared per-fighter index, like zip and 7z sizes. With sizes confirmed, a RAR match can reach 100%, and a candidate whose sizes differ is lowered.
+  3. **Last resort: download only while a tie remains at the top.** At most 3 tied candidates are downloaded, each up to 100 MB, to temporary files. Their file sizes are read and the temporary files are deleted. The progress text shows which candidate is being downloaded, and Cancel stops it.
+- The same tie-breaking is used in Emulator Mode and over Wi-Fi FTP.
+- Saved scan results from 2.2.8 are rescanned once, because the scoring version changed.
+
 ## What's new in v2.2.8
 
 - **Faster skin Deep Scan.** Deep Scan for fighter skins keeps a shared index in the app folder (`scan_cache_v226/skinindex_v228`): the candidate list of each fighter's Skins category on GameBanana, plus each candidate's uploads and GameBanana file lists (RawFileList), and file sizes once they have been read. Mods of the same fighter, and later sessions, reuse it, so a warm scan does not ask GameBanana for those lists again. The index is kept for 7 days. After that, the category is refreshed newest-first and the refresh stops at the first page with no new or updated mods; updated mods are fetched again. A damaged index file is ignored and rebuilt. Saved scan results from 2.2.7 are rescanned once, because the scoring version changed.

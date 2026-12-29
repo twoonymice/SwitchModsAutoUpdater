@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace SwitchAutoUpdater
+{
+    // v2.2.9: list a remote .rar (RAR4 and RAR5) by jumping from header to header with small HTTP Range reads.
+    // Only the headers are read, never the packed data. Returns file name -> unpacked size.
+    // Gives up (null) for encrypted headers, when the header chain is broken, or when the request cap is reached.
+    public static class RarHeadersV229
+    {
+        public const int MaxRequests = 200;
+        public static int RequestsForTest;
+        const int Chunk = 2048;
+
+        class Reader
+        {
+            public string Url;
+            public long Size;
+            public int Requests;
+            public byte[] Buf;
+            public long BufStart = -1;
+            public byte[] Read(long pos, int len)
+            {
+                if (pos < 0 || pos >= Size) return null;
+                if (Buf != null && pos >= BufStart && pos + len <= BufStart + Buf.Length)
+                {
+                    var b = new byte[len]; Array.Copy(Buf, pos - BufStart, b, 0, len); return b;
+                }
+                if (Requests >= MaxRequests) return null;
+                int want = (int)Math.Min(Math.Max(len, Chunk), Size - pos);
+                Requests++; RequestsForTest++;
+                long total;
+                var got = SkinIndexV228.GetRange(Url, pos, want, out total);
+                if (got == null || got.Length < len) return null;
+                Buf = got; BufStart = pos;
+                var r = new byte[len]; Array.Copy(got, 0, r, 0, len); return r;
+            }
+        }
+
+        public static List<KeyValuePair<string, long>> List(string url, long knownSize)
+        {
+            try
+            {
+                var rd = new Reader { Url = url, Size = knownSize };
+                long total;
+                rd.Requests++; RequestsForTest++;
+                byte[] sig = SkinIndexV228.GetRange(url, 0, 8, out total);
+                if (sig == null || sig.Length < 8) return null;
+                if (total > 0) rd.Size = total;
+                if (rd.Size <= 8) return null;
+                if (sig[0] != 0x52 || sig[1] != 0x61 || sig[2] != 0x72 || sig[3] != 0x21 || sig[4] != 0x1A || sig[5] != 0x07) return null;
+                if (sig[6] == 0x01 && sig[7] == 0x00) return Rar5(rd);
+                if (sig[6] == 0x00) return Rar4(rd);
+                return null;
+            }
+            catch { return null; }
+        }
+
+        static long VInt(byte[] b, ref int i)
+        {
+            long v = 0; int sh = 0;
+            for (int k = 0; k < 10; k++)
+            {
+                if (i >= b.Length) return -1;
+                int c = b[i++];
+                v |= (long)(c & 0x7F) << sh; sh += 7;
+                if ((c & 0x80) == 0) return v;
+            }
+            return -1;
+        }
+
+        static List<KeyValuePair<string, long>> Rar5(Reader rd)
+        {
+            var res = new List<KeyValuePair<string, long>>();
+            long pos = 8;
+            while (pos < rd.Size)
+            {
+                int len = (int)Math.Min(Chunk, rd.Size - pos);
+                byte[] b = rd.Read(pos, Math.Min(len, 64));
+                if (b == null) return null;
+                // read the full header if it is longer than the first piece
+                int i = 4;
+                long hsize = VInt(b, ref i);
+                if (hsize <= 0) return null;
+                int hstart = i;
+                if (pos + hstart + hsize > pos + b.Length)
+                {
+                    b = rd.Read(pos, (int)Math.Min(rd.Size - pos, hstart + hsize));
+                    if (b == null || b.Length < hstart + hsize) return null;
+                    i = 4; hsize = VInt(b, ref i);
+                }
+                long htype = VInt(b, ref i);
+                long flags = VInt(b, ref i);
+                long extra = 0, data = 0;
+                if ((flags & 1) != 0) extra = VInt(b, ref i);
+                if ((flags & 2) != 0) data = VInt(b, ref i);
+                if (htype < 0 || extra < 0 || data < 0) return null;
+                if (htype == 4) return null;   // archive encryption header: file headers are encrypted
+                if (htype == 2)
+                {
+                    long ff = VInt(b, ref i);
+                    long unp = VInt(b, ref i);
+                    VInt(b, ref i);   // attributes
+                    if ((ff & 2) != 0) i += 4;
+                    if ((ff & 4) != 0) i += 4;
+                    VInt(b, ref i);   // compression
+                    VInt(b, ref i);   // host OS
+                    long nl = VInt(b, ref i);
+                    if (ff < 0 || nl < 0 || i + nl > b.Length) return null;
+                    string name = Encoding.UTF8.GetString(b, i, (int)nl);
+                    if ((ff & 1) == 0) res.Add(new KeyValuePair<string, long>(name, (ff & 8) != 0 ? -1 : unp));
+                }
+                if (htype == 5) break;
+                long next = pos + hstart + hsize + data;
+                if (next <= pos) return null;
+                pos = next;
+            }
+            return res.Count > 0 ? res : null;
+        }
+
+        static List<KeyValuePair<string, long>> Rar4(Reader rd)
+        {
+            var res = new List<KeyValuePair<string, long>>();
+            long pos = 7;
+            while (pos < rd.Size)
+            {
+                byte[] b = rd.Read(pos, (int)Math.Min(7, rd.Size - pos));
+                if (b == null || b.Length < 7) break;
+                int htype = b[2];
+                int flags = b[3] | (b[4] << 8);
+                int hsize = b[5] | (b[6] << 8);
+                if (hsize < 7) return null;
+                long add = 0;
+                if ((flags & 0x8000) != 0)
+                {
+                    byte[] a = rd.Read(pos + 7, 4);
+                    if (a == null) return null;
+                    add = BitConverter.ToUInt32(a, 0);
+                }
+                if (htype == 0x73 && (flags & 0x0080) != 0) return null;   // encrypted headers
+                if (htype == 0x74)
+                {
+                    byte[] h = rd.Read(pos, hsize);
+                    if (h == null || h.Length < hsize) return null;
+                    long pack = BitConverter.ToUInt32(h, 7);
+                    long unp = BitConverter.ToUInt32(h, 11);
+                    int nsize = h[26] | (h[27] << 8);
+                    int p = 32;
+                    long hiP = 0, hiU = 0;
+                    if ((flags & 0x0100) != 0) { hiP = BitConverter.ToUInt32(h, p); hiU = BitConverter.ToUInt32(h, p + 4); p += 8; }
+                    if (p + nsize > h.Length) return null;
+                    string name;
+                    if ((flags & 0x0200) != 0)
+                    {
+                        int z = Array.IndexOf(h, (byte)0, p, nsize);
+                        name = Encoding.UTF8.GetString(h, p, z >= 0 ? z - p : nsize);
+                    }
+                    else name = Encoding.GetEncoding(437).GetString(h, p, nsize);
+                    bool dir = (flags & 0x00E0) == 0x00E0;
+                    if (!dir) res.Add(new KeyValuePair<string, long>(name.Replace('\\', '/'), (hiU << 32) | unp));
+                    add = (hiP << 32) | pack;
+                }
+                if (htype == 0x7B) break;
+                long next = pos + hsize + add;
+                if (next <= pos) return null;
+                pos = next;
+            }
+            return res.Count > 0 ? res : null;
+        }
+    }
+}

@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.8" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.8.0";
-                    check("1. App version is 2.2.8 (2.2.8.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.9" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.9.0";
+                    check("1. App version is 2.2.9 (2.2.9.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.8 (2.2.8.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.9 (2.2.9.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1798,7 +1798,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.8")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.9")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4730,6 +4730,7 @@ namespace SwitchAutoUpdater
             SelfTestV223.RunCandidatesTabV226(check);   // v2.2.6 candidates tab
             SelfTestSkinV227.Run(check);   // v2.2.7 skin Deep Scan file matching
             SelfTestV228.Run(check);   // v2.2.8 skin index, 7z headers, Quick-only Link Sources dialogs
+            SelfTestV229.Run(check);   // v2.2.9 RAR headers and path-only tie-breaking
 
             RunEmulatorTestsV200(check);
 

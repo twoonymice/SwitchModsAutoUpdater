@@ -108,7 +108,7 @@ namespace SwitchAutoUpdater
         static bool Ignored(string p)
         {
             string f = p.Substring(p.LastIndexOf('/') + 1);
-            return f == "config.json" || f == "info.toml" || f == ".ds_store" || f.StartsWith("._");
+            return f == "config.json" || f == "info.toml" || f == ".ds_store" || f == "desktop.ini" || f == "thumbs.db" || f.StartsWith("._");   // v2.2.9: desktop.ini / thumbs.db are not mod files
         }
 
         public static List<KeyValuePair<string, long>> LocalFiles(ScanHintsV2200 h)

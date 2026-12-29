@@ -627,6 +627,9 @@ namespace SwitchAutoUpdater
                             }
                         }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
+                        // v2.2.9: break ties between path-only matches (exact path set, RAR header sizes, last-resort download).
+                        try { SkinTieBreakV229.BreakTies(local, ranked, ct); } catch (OperationCanceledException) { throw; } catch { }
+                        ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     }
                 }
             }
@@ -886,7 +889,11 @@ namespace SwitchAutoUpdater
             if (progress != null) progress(2, 3, "Searching GameBanana and comparing hints…");
             try
             {
-                foreach (var c in Scan(h, true, 1, ct).Take(15))
+                var prevProgV229 = SkinTieBreakV229.Progress;
+                SkinTieBreakV229.Progress = progress;   // v2.2.9: tie-break downloads report progress
+                List<RankedCandidateV2200> scanV229;
+                try { scanV229 = Scan(h, true, 1, ct); } finally { SkinTieBreakV229.Progress = prevProgV229; }
+                foreach (var c in scanV229.Take(15))
                     res.Candidates.Add(new DeepScanGbCandidate { Candidate = c.Gb, DeepScore = c.Confidence, MatchReasons = c.Hints.Count > 0 ? c.Hints : new List<string> { "Search result" } });
                 res.Summary = (res.Signals.Count > 0 ? string.Join(", ", res.Signals.ToArray()) + " · " : "") + res.Candidates.Count + " deep candidates";
             }
