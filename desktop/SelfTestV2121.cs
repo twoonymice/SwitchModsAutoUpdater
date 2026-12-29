@@ -17,7 +17,8 @@ namespace SwitchAutoUpdater
         static bool Pump(Func<bool> until)
         {
             var d = Dispatcher.CurrentDispatcher;
-            for (int i = 0; i < 240; i++)
+            var until0 = DateTime.UtcNow.AddSeconds(20);   // generous for slow CI runners; returns as soon as the condition holds
+            while (DateTime.UtcNow < until0)
             {
                 d.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
                 if (until()) return true;
@@ -194,11 +195,11 @@ namespace SwitchAutoUpdater
                 WorkspaceStateV217.Toggle(sd, v.ModPath, "Voice Alpha 2121", false, null);
                 bool back = Pump(() => !ra.IsDisabled && rb.ConflictCount == 1 && mgrConf("Voice Beta 2121") && galConf("Voice Beta 2121") && det != null && det.ShownModFoldersForTestV2114.Count > 0
                     && Convert.ToString(v.ModToggleButtonV2121.Content) == "Disable Mod");
-                if (det != null) det.DisableForTestV2121("Voice Alpha 2121");
+                if (det != null) { Pump(() => det.ReadyForTestV2121); det.DisableForTestV2121("Voice Alpha 2121"); }
                 bool detSync = Pump(() => rb.ConflictCount == 0 && !mgrConf("Voice Beta 2121") && !galConf("Voice Beta 2121") && Convert.ToString(v.ModToggleButtonV2121.Content) == "Enable Mod");
                 check("163. One mod-state notifier refreshes conflicts in the main list, Gallery, detector and Sounds Manager; fighter thumbnails match the main list",
                     thumbSame && conf0 && confGone && detOpen && gal0 && moved && extSync && back && detSync,
-                    "thumb=" + thumbSame + " conf0=" + conf0 + " confGone=" + confGone + " detOpen=" + detOpen + " gal0=" + gal0 + " moved=" + moved + " ext=" + extSync + " back=" + back + " det=" + detSync + (det != null ? " " + det.LastErrorForTestV2121 : ""));
+                    "thumb=" + thumbSame + " conf0=" + conf0 + " confGone=" + confGone + " detOpen=" + detOpen + " gal0=" + gal0 + " moved=" + moved + " ext=" + extSync + " back=" + back + " det=" + detSync + (detSync ? "" : " [row=" + rb.ConflictCount + " mgr=" + mgrConf("Voice Beta 2121") + " gal=" + galConf("Voice Beta 2121") + " btn=" + v.ModToggleButtonV2121.Content + " closed=" + v.Closed + " stillOn=" + Directory.Exists(a) + " ready=" + (det != null && det.ReadyForTestV2121) + " index=" + ModConflictDetector.Cache.Snapshot().Count + "]") + (det != null ? " " + det.LastErrorForTestV2121 : ""));
                 // 164: Album Preview pane for videos.
                 Put(Path.Combine(sd, "Nintendo", "Album", "2026", "12", "26"), "2026122610000000-00112233445566778899AABBCCDDEEFF.mp4", new byte[] { 0, 0, 0, 0 });
                 album = new AlbumBrowserWindowV211(null, delegate(out string k) { k = "sd"; return new LocalSdFs(sd); }, "Main", "", null);
