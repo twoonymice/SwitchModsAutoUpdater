@@ -72,7 +72,7 @@ namespace SwitchAutoUpdater
             {
                 foreach (var g in targets.GroupBy(t => t.Path, StringComparer.OrdinalIgnoreCase))
                 {
-                    string v = SoundBankV2120.QuickLabel(g.Key);
+                    string v = SoundsScanCacheV2123.CountLabel(g.Key);
                     lock (countsV2120) countsV2120[g.Key] = v;
                     var grp = g.ToList();
                     Action apply = () =>
@@ -85,7 +85,7 @@ namespace SwitchAutoUpdater
                     else try { ui.BeginInvoke(DispatcherPriority.Background, apply); } catch { }
                 }
             };
-            if (Program.SelfTestRunV1422) work();
+            if (Program.SelfTestRunV1422 || FastV2123) work();
             else ThreadPool.QueueUserWorkItem(delegate { try { work(); } catch { } });
         }
 

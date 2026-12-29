@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
                     {
                         // v2.1.21: the same viewer the main gallery opens for this thumbnail.
                         ThumbPreviewOpensForTestV2110++;
-                        MainWindow.OpenThumbGalleryV17108(win, ModNameOfV217(li), sharedV2120, mirror.Url);
+                        MainWindow.OpenKnownThumbV2123(win, ModNameOfV217(li), sharedV2120, mirror.Url);
                         return;
                     }
                     var same = SoundsThumbV2120.FullOf(sharedV2120);

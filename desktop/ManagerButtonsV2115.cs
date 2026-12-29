@@ -17,7 +17,7 @@ using System.Windows.Media;
 
 namespace SwitchAutoUpdater
 {
-    public static class ManagerConflictCountsV2115
+    public static partial class ManagerConflictCountsV2115
     {
         static readonly object gate = new object();
         static readonly Dictionary<string, Dictionary<string, int>> cache = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);

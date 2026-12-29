@@ -701,7 +701,7 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { err = ex.Message; }
 
-                var updated = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                var updated = ModConflictDetector.ComputeCachedV2123();
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     SetBusyState(false, "");

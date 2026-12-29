@@ -102,7 +102,7 @@ namespace SwitchAutoUpdater
         public bool HasConflicts { get { return ConflictsByMod.Count > 0; } }
     }
 
-    public class ModConflictCache
+    public partial class ModConflictCache
     {
         readonly object sync = new object();
         string sourceKey = "";
@@ -117,7 +117,7 @@ namespace SwitchAutoUpdater
             lock (sync)
             {
                 sourceKey = "";
-                index.Clear();
+                index.Clear(); versionV2123++;
                 arcState = null;
                 populated = false;
             }
@@ -151,7 +151,7 @@ namespace SwitchAutoUpdater
         {
             lock (sync)
             {
-                sourceKey = key ?? "";
+                sourceKey = key ?? ""; versionV2123++;
                 index = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
                 if (newIndex != null)
                 {
@@ -167,7 +167,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(folderName)) return;
             lock (sync)
             {
-                index.Remove(folderName);
+                if (index.Remove(folderName)) versionV2123++;
             }
         }
 
@@ -182,7 +182,7 @@ namespace SwitchAutoUpdater
                     foreach (var f in relFiles)
                         if (!string.IsNullOrEmpty(f)) set.Add(f);
                 }
-                index[folderName] = set;
+                index[folderName] = set; versionV2123++;
                 populated = true;
             }
         }
@@ -522,7 +522,7 @@ namespace SwitchAutoUpdater
         public override string ToString() { return DisplayLabelV1424; }
     }
 
-    public static class ModConflictDetector
+    public static partial class ModConflictDetector
     {
         public const string ModsRootRel = "ultimate/mods";
 
@@ -697,8 +697,7 @@ namespace SwitchAutoUpdater
 
             if (!forceRescan && Cache.IsPopulatedFor(key))
             {
-                var snap = Cache.Snapshot();
-                return ComputeFromIndex(snap);
+                return Cache.ComputedV2123();   // v2.1.23
             }
 
             List<FsEntry> top;
@@ -804,7 +803,7 @@ namespace SwitchAutoUpdater
                 }
             }
 
-            foreach (var kv in pathToMods.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var kv in pathToMods.Where(p => p.Value.Count >= 2).OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
             {
                 if (kv.Value.Count < 2) continue;
                 var mods = kv.Value.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToList();

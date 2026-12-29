@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.22.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.22.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.23.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.23.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.22";
+        public const string AppVersion = "2.1.23";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -4082,6 +4082,7 @@ namespace SwitchAutoUpdater
         {
             if (r == null) return;
             SingleRowSourceRefreshesForTest++;
+            if (SoundsSessionV2123Field != null) SoundsSessionV2123Field.Request();   // v2.1.23: follow link changes
             r.Latest = ModListCacheV1423.LoadingText; r.Status = ModListCacheV1423.LoadingText; r.StatusKind = "checking";
             var t = new Thread(() =>
             {
@@ -4562,7 +4563,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 catch (Exception ex) { res = new DisableResult { Message = "Could not change " + row.Component + ": " + ex.Message }; }
-                var updatedConflicts = (isArcEnable || isArcDisable) ? ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot()) : null;
+                var updatedConflicts = (isArcEnable || isArcDisable) ? ModConflictDetector.ComputeCachedV2123() : null;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     EndExternalWriteV1435();   // v1.7.52
@@ -4649,7 +4650,7 @@ namespace SwitchAutoUpdater
                     ModConflictDetector.Cache.RemoveMod(folder);
                     if (ModConflictDetector.Cache.HasData)
                     {
-                        var updated = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                        var updated = ModConflictDetector.ComputeCachedV2123();
                         ModConflictDetector.ApplyToRows(smashRows, updated);
                         if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, updated);
                     }
@@ -5817,7 +5818,7 @@ namespace SwitchAutoUpdater
 
             if (ModConflictDetector.Cache.HasData)
             {
-                var updated = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                var updated = ModConflictDetector.ComputeCachedV2123();
                 ModConflictDetector.ApplyToRows(smashRows, updated);
             }
             if (activePage == AppPage.Smash) ShowRows(smashRows);

@@ -206,6 +206,7 @@ namespace SwitchAutoUpdater
         public bool HasBank, Winner, InConflict;
         public bool Enabled = true;   // v1.9.0: false when the mod is off in the current ARCropolis workspace
         public string SongName = "", Series = "", Stage = "", TitleOverride = "";
+        internal BgmTrackV1514 CopyV2123() { return (BgmTrackV1514)MemberwiseClone(); }
         public string Display() { return (TitleOverride.Length > 0 ? TitleOverride : (SongName.Length > 0 ? SongName : TrackId)) + "  [" + TrackId + "]  — " + ModName + (Winner ? "  (wins load order)" : "") + (InConflict && !Winner ? "  (overridden)" : ""); }
     }
 
@@ -216,6 +217,8 @@ namespace SwitchAutoUpdater
         // Enabled mods under the active ARCropolis preset (strictly synced to ARCropolis workspace presets; 0 hashes = 0 enabled mods).
         public static List<string> EnabledModDirs(string root, string choiceKey = null)
         {
+            var scopeV2123 = SoundsScanCacheV2123.Scope;
+            if (scopeV2123 != null && scopeV2123.EnabledDirs != null && string.IsNullOrEmpty(choiceKey)) return scopeV2123.EnabledDirs;
             return ArcToolWorkspaceSyncV166.EvaluateEnabledModDirs(root, choiceKey);
         }
 
@@ -295,11 +298,15 @@ namespace SwitchAutoUpdater
             return list.OrderBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        internal static List<BgmTrackV1514> ScanOneV2123(string mod) { return ScanDirsV190(new List<string> { mod }); }
+
         static List<BgmTrackV1514> ScanDirsV190(List<string> mods)
         {
             var list = new List<BgmTrackV1514>();
+            var scopeV2123 = SoundsScanCacheV2123.Scope;
             foreach (var mod in mods)
             {
+                if (scopeV2123 != null) { foreach (var ct in scopeV2123.Mod(mod).Tracks) list.Add(ct.CopyV2123()); continue; }   // v2.1.23
                 foreach (var rel in BgmDirs)
                 {
                     string d = Path.Combine(mod, rel.Replace('/', '\\'));

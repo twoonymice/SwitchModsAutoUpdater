@@ -41,6 +41,10 @@ namespace SwitchAutoUpdater
             var headers = new string[] { "Stages", "Fighters", "Menus / UI", "Other" };
             var tags = new string[] { "SoundsStagesTabV2117", "SoundsFightersTabV2117", "SoundsMenusTabV2117", "SoundsOtherTabV2117" };
 
+            var fastV2123 = SoundsScanCacheV2123.Active ? new SoundsSessionV2123 { Win = win, Root = root ?? "", Tabs = tabs, Sync = Program.SelfTestRunV1422 && !SoundsAsyncInSelfTestV2123 } : null;
+            SoundsSessionV2123Field = fastV2123;
+            buildingSessionV2123 = fastV2123;
+            try {
             for (int i = 0; i < cats.Length; i++)
             {
                 Action refTab;
@@ -95,6 +99,22 @@ namespace SwitchAutoUpdater
             if (StagesTabRevampForTestV2117 != null) MusicRevampForTestV216 = StagesTabRevampForTestV2117;
             MusicRefreshForTestV190 = () => { foreach (var r in refreshers) if (r != null) r(); };
 
+            } finally { buildingSessionV2123 = null; }
+            if (fastV2123 != null)
+            {
+                ResetMainListMirrorsV2121();
+                fastV2123.Prepare = RefreshMainListMirrorsV2123;
+                fastV2123.AfterRender = () => { if (SoundViewV2120 != null && ReferenceEquals(soundWinV2120, win)) SoundViewV2120.SyncModStateV2121(""); };
+                MusicRefreshForTestV190 = fastV2123.Request;
+                tabs.SelectedIndex = 0;
+                // Several change events (and the direct refresh after them) fold into one load.
+                Action<ModStateChangeV2121> onBus = c => { var co = fastV2123.Coalescer; if (co != null) co.Request(); };
+                ModStateBusV2121.Subscribe(onBus);
+                win.Closed += (s, e) => { ModStateBusV2121.Unsubscribe(onBus); if (ReferenceEquals(SoundsSessionV2123Field, fastV2123)) { SoundsSessionV2123Field = null; } reuseMirrorsV2123 = false; };
+                win.Tag = "ToolLoadV162:pending";
+                fastV2123.Start();
+                return;
+            }
             // v2.1.21: every tab and the open sound view follow mod changes made anywhere.
             HookSoundsSyncV2121(win, hosts);
         }

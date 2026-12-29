@@ -70,7 +70,7 @@ namespace SwitchAutoUpdater
         public static void Load(Border box, string modDir, string modName, string stage, bool perTrack)
         {
             int token = Begin(box);
-            string linked = UserLinkedSourceV2118.UrlForFolder(modDir) ?? "";
+            string linked = UserLinkedSourceV2118.MemoV2123(modDir) ?? "";
             string key = modDir + "|" + stage + "|" + (perTrack ? "t" : "m") + "|" + linked;
             var ui = box.Dispatcher;
             Action<Entry> apply = en =>

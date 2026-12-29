@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.22" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.22.0";
-                    check("1. App version is 2.1.22 (2.1.22.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.23" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.23.0";
+                    check("1. App version is 2.1.23 (2.1.23.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.22 (2.1.22.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.23 (2.1.23.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.22")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.23")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4720,6 +4720,7 @@ namespace SwitchAutoUpdater
             SelfTestV2119.Run(check);   // v2.1.19 Sounds Manager selection crash fix + error dialog dedupe   // v2.1.18 source discovery, image picker/full-res viewer, toggle sync, expanded Sounds Manager
             SelfTestV2120.Run(check);   // v2.1.20 single consistent thumbnail + per-mod sound view
             SelfTestV2121.Run(check);   // v2.1.21 vector play button, shared volume, sound file actions, mod-state sync
+            SelfTestV2123.Run(check);   // v2.1.23 full-res viewer + Sounds Manager speed
 
             RunEmulatorTestsV200(check);
 

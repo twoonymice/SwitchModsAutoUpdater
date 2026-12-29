@@ -32,6 +32,7 @@ namespace SwitchAutoUpdater
         {
             var c = new ModStateChangeV2121 { Root = root ?? "", Reason = reason ?? "", FromMain = fromMain };
             if (folders != null) c.Folders.AddRange(folders.Where(f => !string.IsNullOrEmpty(f)));
+            SoundsScanCacheV2123.OnChange(c);
             if (Program.SelfTestRunV1422 && !MainWindow.ModSyncInSelfTestV2121) c.Folders.Clear();
             foreach (var f in c.Folders) SyncCache(c.Root, f, reason == "files");
             ManagerConflictCountsV2115.Clear();
@@ -86,9 +87,20 @@ namespace SwitchAutoUpdater
         internal void AttachModSyncV2121()
         {
             if (syncV2121 != null) return;
+            var coV2123 = SoundsScanCacheV2123.Active ? new RefreshCoalescerV2123(Dispatcher, 60, () =>
+            {
+                try
+                {
+                    if (busy || currentResult == null || !ModConflictDetector.Cache.HasData) return;
+                    currentResult = ModConflictDetector.ComputeCachedV2123();
+                    RenderResults();
+                }
+                catch { }
+            }) : null;
             syncV2121 = c =>
             {
                 if (c.Reason == "detector") return;
+                if (coV2123 != null) { coV2123.Request(); return; }
                 try
                 {
                     Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -96,7 +108,7 @@ namespace SwitchAutoUpdater
                         try
                         {
                             if (busy || currentResult == null || !ModConflictDetector.Cache.HasData) return;
-                            currentResult = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                            currentResult = ModConflictDetector.ComputeCachedV2123();
                             RenderResults();
                         }
                         catch { }
@@ -105,7 +117,7 @@ namespace SwitchAutoUpdater
                 catch { }
             };
             ModStateBusV2121.Subscribe(syncV2121);
-            Closed += (s, e) => ModStateBusV2121.Unsubscribe(syncV2121);
+            Closed += (s, e) => { ModStateBusV2121.Unsubscribe(syncV2121); if (coV2123 != null) coV2123.Stop(); };
         }
     }
 
@@ -207,6 +219,7 @@ namespace SwitchAutoUpdater
                 external = modSyncExternalV2121; modSyncExternalV2121 = false;
                 root = pendingRootV2121; folders = pendingFoldersV2121.ToList(); pendingFoldersV2121.Clear();
             }
+            var syncSw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 ModSyncRunsForTestV2121++;
@@ -217,6 +230,7 @@ namespace SwitchAutoUpdater
                 UpdateSummary();
             }
             catch { }
+            finally { PerfLogV2123.Time("main-refresh", syncSw, folders.Count + " folder(s)"); }
         }
 
         // Folder-mode toggles made outside the main list move ultimate/mods/<x> to ultimate/disabled_mods/<x>.

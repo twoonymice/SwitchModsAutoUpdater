@@ -152,7 +152,7 @@ namespace SwitchAutoUpdater
             // v2.1.18 (Eric): Sounds Mod Manager opens showing only Enabled mods; the dropdown still offers All / Disabled / Conflicts.
             StateBox.SelectedIndex = 1;
             try { ComboThemeV1424.ApplyToCombo(StateBox); } catch { }
-            StateBox.SelectionChanged += delegate { if (!applying && refresh != null) refresh(); };
+            StateBox.SelectionChanged += delegate { if (!applying && RefilterV2123 != null) RefilterV2123(); else if (!applying && refresh != null) refresh(); };
             top.Children.Add(new TextBlock { Text = "Show:", Foreground = ToolRevampV216.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 4, 4) });
             top.Children.Add(StateBox);
 
@@ -298,6 +298,7 @@ namespace SwitchAutoUpdater
 
         void RebuildGallery()
         {
+            if (FastV2123) { SyncGalleryV2123(); return; }   // v2.1.23
             Gallery.Children.Clear();
             cards.Clear();
             var items = list.Items.OfType<ListBoxItem>().ToList();

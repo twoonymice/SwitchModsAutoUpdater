@@ -18,6 +18,7 @@ namespace SwitchAutoUpdater
     {
         public string ModName = "", ModPath = "", Category = "", Fighter = "", Slot = "", Key = "", SampleFile = "";
         public int FileCount;
+        internal SfxEntryV217 CopyV2123() { return (SfxEntryV217)MemberwiseClone(); }
         public bool Enabled = true, InConflict, Winner, BundledModel;
 
         public string FighterDisplay
@@ -42,7 +43,7 @@ namespace SwitchAutoUpdater
         }
     }
 
-    public static class SfxScannerV217
+    public static partial class SfxScannerV217
     {
         static readonly string[][] Dirs = {
             new[] { "sound/bank/fighter", "Fighter SFX" },
@@ -119,6 +120,41 @@ namespace SwitchAutoUpdater
             catch { return false; }
         }
 
+        internal static List<SfxEntryV217> ScanOneV2123(string mod)
+        {
+            var list = new List<SfxEntryV217>();
+            string modName = Path.GetFileName(mod);
+            if (modName.StartsWith(".", StringComparison.Ordinal)) return list;
+            var ws = new WorkspaceStateV217();
+                    foreach (var d in Dirs)
+                    {
+                        string dir = Path.Combine(mod, d[0].Replace('/', '\\'));
+                        if (!Directory.Exists(dir)) continue;
+                        var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(IsSound).OrderBy(x => SoundFileActionsV2121.IsDisabled(x) ? 1 : 0).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+                        if (files.Count == 0) continue;
+                        var groups = new Dictionary<string, SfxEntryV217>(StringComparer.OrdinalIgnoreCase);
+                        foreach (string f in files)
+                        {
+                            string rel = f.Substring(mod.Length).TrimStart('\\', '/');
+                            string fighter, slot;
+                            DetectFighter(mod, rel, SoundFileActionsV2121.BaseName(f), out fighter, out slot);
+                            string key = d[0] + "|" + fighter;
+                            SfxEntryV217 e;
+                            if (!groups.TryGetValue(key, out e))
+                            {
+                                e = new SfxEntryV217 { ModName = modName, ModPath = mod, Category = d[1], Fighter = fighter, Slot = slot, Key = key, SampleFile = f, Enabled = ws.IsEnabled(mod) };
+                                e.BundledModel = HasModel(mod, fighter);
+                                groups[key] = e;
+                            }
+                            else if (e.Slot.Length == 0 && slot.Length > 0) e.Slot = slot;
+                            if (!SoundAudioDiscoveryV2118.IsPlayableAudioFile(e.SampleFile) && SoundAudioDiscoveryV2118.IsPlayableAudioFile(f)) e.SampleFile = f;
+                        e.FileCount++;
+                        }
+                        list.AddRange(groups.Values);
+                    }
+            return list;
+        }
+
         public static List<SfxEntryV217> Scan(string root, string choiceKey = null)
         {
             var list = new List<SfxEntryV217>();
@@ -132,6 +168,12 @@ namespace SwitchAutoUpdater
                 {
                     string modName = Path.GetFileName(mod);
                     if (modName.StartsWith(".", StringComparison.Ordinal)) continue;
+                    var scopeV2123 = SoundsScanCacheV2123.Scope;
+                    if (scopeV2123 != null)
+                    {
+                        foreach (var ce in scopeV2123.Mod(mod).Sfx) { var cp = ce.CopyV2123(); cp.Enabled = ws.IsEnabled(mod); list.Add(cp); }
+                        continue;
+                    }
                     foreach (var d in Dirs)
                     {
                         string dir = Path.Combine(mod, d[0].Replace('/', '\\'));

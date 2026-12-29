@@ -247,7 +247,8 @@ namespace SwitchAutoUpdater
             try
             {
                 if (Bridge == null || Bridge.WorkspaceLabel == null) return;
-                var ws = WorkspaceStateV217.Read(Bridge.Root, null);
+                if (WorkspaceV2123 == null && FastPendingV2123) return;   // v2.1.23: read by the background scan
+                var ws = WorkspaceV2123 ?? WorkspaceStateV217.Read(Bridge.Root, null);
                 Bridge.WorkspaceLabel.Text = ws.HasPreset ? ws.Label : "Folder Mode";
                 Bridge.WorkspaceLabel.ToolTip = ws.HasPreset
                     ? "Enabled / Disabled and conflicts follow the selected ARCropolis workspace preset."
@@ -346,14 +347,14 @@ namespace SwitchAutoUpdater
         {
             var r = RowOfV217(SelectedItem());
             if (r == null || Bridge.Revert == null) return;
-            Bridge.Revert(r, delegate { if (refresh != null) refresh(); });
+            Bridge.Revert(r, delegate { if (FastV2123) SoundsScanCacheV2123.Invalidate(ModConflictDetector.ExtractModFolderName(r)); if (refresh != null) refresh(); });
         }
 
         void DoUpdateV217()
         {
             var r = RowOfV217(SelectedItem());
             if (r == null || Bridge.Update == null) return;
-            Bridge.Update(r, delegate { if (refresh != null) refresh(); });
+            Bridge.Update(r, delegate { if (FastV2123) SoundsScanCacheV2123.Invalidate(ModConflictDetector.ExtractModFolderName(r)); if (refresh != null) refresh(); });
         }
 
         void ShowConflictsV217()

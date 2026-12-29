@@ -570,7 +570,8 @@ namespace SwitchAutoUpdater
 
             // v1.7.108: header thumbnail click = picture viewer, attached
             // once up front so it works before/without fetched details.
-            thumb.MouseLeftButtonUp += (s, e) => { e.Handled = true; OpenThumbGalleryV17108(win, title, thumb, url); };
+            bool smashV2123 = slot != null || activePage == AppPage.Smash;
+            thumb.MouseLeftButtonUp += (s, e) => { e.Handled = true; OpenMainThumbV2123(win, row, title, thumb, url, smashV2123, modDir, slot != null ? slot.Fighter : "", slot != null ? slot.Slot : ""); };
             if (slot != null || activePage == AppPage.Smash) RememberStageFallbackDirV2116(thumb, modDir);   // v2.1.16
             if (!EnsureRemoteThumbV1784(thumb, url) && url.Length == 0 && (slot != null || activePage == AppPage.Smash))
             {
@@ -2274,7 +2275,7 @@ namespace SwitchAutoUpdater
             thumb.MouseLeftButtonUp += (s, e) =>
             {
                 e.Handled = true;
-                OpenThumbGalleryV17108(this, rr.Component, thumb, url);
+                OpenMainThumbV2123(this, rr, rr.Component, thumb, url, entry != null ? entry.Smash : activePage == AppPage.Smash, entry != null && !string.IsNullOrEmpty(entry.ModDir) ? entry.ModDir : modDir, "", "");   // v2.1.23
             };
 
             // v1.7.119 (Eric): gallery panels hover-highlight exactly

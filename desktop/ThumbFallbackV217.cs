@@ -613,6 +613,12 @@ namespace SwitchAutoUpdater
         // 2.1.15 underscore-stripped ids, neutral drawn Results Stage card). Only used when the mod has no preview / GameBanana image.
         public static List<string> StageFoldersOfModV2116(string modDir)
         {
+            var hitV2123 = SoundsScanCacheV2123.Lookup(modDir);
+            return hitV2123 != null && hitV2123.StageIds != null ? hitV2123.StageIds : StageFoldersUncachedV2123(modDir);
+        }
+
+        internal static List<string> StageFoldersUncachedV2123(string modDir)
+        {
             var stages = new List<string>();
             try
             {

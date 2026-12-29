@@ -115,6 +115,8 @@ namespace SwitchAutoUpdater
         readonly Dictionary<string, MainListThumbTargetV2121> mirrorTargetsV2121 = new Dictionary<string, MainListThumbTargetV2121>(StringComparer.OrdinalIgnoreCase);
 
         void ResetMainListMirrorsV2121() { mirrorTargetsV2121.Clear(); mirrorRowsV2121 = null; mirrorLiveV2121 = null; }
+        bool reuseMirrorsV2123;
+        void RefreshMainListMirrorsV2123() { reuseMirrorsV2123 = true; mirrorRowsV2121 = null; mirrorLiveV2121 = null; if (mirrorTargetsV2121.Count > 800) mirrorTargetsV2121.Clear(); }
 
         // Called by SetThumbImageV1784 whenever the main pipeline paints a box.
         static void MirrorPaintedV2121(Border thumb, BitmapSource bmp)
@@ -125,11 +127,18 @@ namespace SwitchAutoUpdater
             SoundsThumbV2120.UpdateMirror(t);
         }
 
+        static string SfxStageV2123(SfxEntryV217 e)
+        {
+            var c = SoundsScanCacheV2123.Lookup(e.ModPath);
+            string s;
+            return c != null && c.SfxStages.TryGetValue(e.SampleFile ?? "", out s) ? s : SoundsThumbResolverV2118.StageForSfx(e);
+        }
+
         static void TagSfxThumbV2121(Border box, SfxEntryV217 e)
         {
             var m = SoundsThumbV2120.MirrorOf(box);
             if (m != null) FullResViewerV2117.TagThumb(box, e.ModPath, "", m.Url);   // same inputs as the main gallery card
-            else FullResViewerV2117.TagThumb(box, e.ModPath, SoundsThumbResolverV2118.StageForSfx(e), UserLinkedSourceV2118.UrlForFolder(e.ModPath));
+            else FullResViewerV2117.TagThumb(box, e.ModPath, SfxStageV2123(e), UserLinkedSourceV2118.MemoV2123(e.ModPath));
         }
 
         Border MakeMainListSoundThumbV2121(string modDir, string modName, double w, double h, bool card)
@@ -179,6 +188,11 @@ namespace SwitchAutoUpdater
             string name = row.Component ?? "";
             string rowKey = GalleryRowKeyV17100(row);
             string key = rowKey + "|" + url + "|" + modDir;
+            if (reuseMirrorsV2123)
+            {
+                var cmV2123 = SoundsScanCacheV2123.Lookup(modDir);
+                key += "|" + UserLinkedSourceV2118.MemoV2123(modDir) + "|" + (cmV2123 != null ? cmV2123.Generation : 0);
+            }
             MainListThumbTargetV2121 t;
             if (mirrorTargetsV2121.TryGetValue(key, out t)) return t;
             t = new MainListThumbTargetV2121 { ModDir = modDir, Name = name, Url = url };

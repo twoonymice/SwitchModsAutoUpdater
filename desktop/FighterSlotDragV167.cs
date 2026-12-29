@@ -556,6 +556,7 @@ namespace SwitchAutoUpdater
                 {
                     ImageSource src = ThumbImageV167(thumb) ?? preview;
                     if (src == null) { if (setStatus != null) setStatus(e.ModName + " has no preview image."); return; }
+                    if (FullResExpandV2123.Active && !string.IsNullOrEmpty(e.ModPath)) { FullResExpandV2123.Open(win, thumb, e.ModName + " — " + FighterSlotsV1514.DisplayName(fighter) + " " + slot, src, new FullResRequestV2123 { ModDir = e.ModPath, ModName = e.ModName ?? "", Thumb = src as System.Windows.Media.Imaging.BitmapSource, HintName = fighter ?? "", HintSlot = slot ?? "", KeepLocal = true, SameOnly = true, GalleryAllowed = false, PreferPath = "?:none" }); return; }
                     ImageLightbox.Show(win, e.ModName + " — " + FighterSlotsV1514.DisplayName(fighter) + " " + slot, "", src);
                 }
                 catch { }

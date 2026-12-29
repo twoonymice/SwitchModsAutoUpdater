@@ -629,7 +629,27 @@ namespace SwitchAutoUpdater
                 ClipToBounds = true,
                 Child = thumbGrid
             };
-            ModThumbnailsV161.AttachPreview(thumbBorder, this, data.DisplayName, () => thumbImage.Source, () => data.DisplayName);
+            Action openV2123 = null;
+            if (FullResExpandV2123.Active) openV2123 = () =>
+            {
+                var src = thumbImage.Source as BitmapSource;
+                string lab = data.ThumbnailSourceLabel ?? "";
+                bool render = lab.StartsWith("Character render art", StringComparison.Ordinal);
+                bool gb = lab == "GameBanana preview";
+                bool pref = string.IsNullOrEmpty(data.DetectedFighter) && !string.IsNullOrEmpty(data.DetectedStage);
+                var req = new FullResRequestV2123
+                {
+                    ModDir = data.ModDir ?? "", ModName = data.ModName ?? "", Thumb = src,
+                    Url = !string.IsNullOrEmpty(data.GameBananaId) ? "https://gamebanana.com/mods/" + data.GameBananaId : "",
+                    Kind = gb ? ModThumbnailsV161.ThumbKindOnlineV17129 : (string.IsNullOrEmpty(data.ThumbnailPath) && !render ? ModThumbnailsV161.ThumbKindStageFallbackV2116 : ""),
+                    PreferPath = string.IsNullOrEmpty(data.ThumbnailPath) ? "?:none" : data.ThumbnailPath,
+                    PreferStage = pref, HintName = (pref ? data.DetectedStage : data.DetectedFighter) ?? "",
+                    KeepLocal = !gb && !string.IsNullOrEmpty(data.ThumbnailPath), GalleryAllowed = !render
+                };
+                if (render) { ImageLightbox.Show(this, data.DisplayName ?? "", "", src); return; }   // rendered art is already full size
+                FullResExpandV2123.Open(this, thumbBorder, data.DisplayName, src, req);
+            };
+            ModThumbnailsV161.AttachPreview(thumbBorder, this, data.DisplayName, () => thumbImage.Source, () => data.DisplayName, openV2123);
 
             thumbSourceText = new TextBlock
             {
@@ -866,7 +886,13 @@ namespace SwitchAutoUpdater
             {
                 string stageHint = !string.IsNullOrEmpty(entry.StageFolder) ? entry.StageFolder : entry.StageName;
                 var thumb = ModThumbnailsV161.MakeBox(data.ModDir, data.ModName, 44, 28, "♪", "ModDetailsMusicThumbV170", true, stageHint, null, true);
-                ModThumbnailsV161.AttachPreview(thumb, this, entry.DisplayTitle);
+                if (FullResExpandV2123.Active)
+                    ModThumbnailsV161.AttachPreview(thumb, this, entry.DisplayTitle, null, null, () =>
+                    {
+                        var s0 = ModThumbnailsV161.ExtractImageSource(thumb);
+                        FullResExpandV2123.Open(this, thumb, entry.DisplayTitle, s0, new FullResRequestV2123 { ModDir = data.ModDir ?? "", ModName = data.ModName ?? "", Thumb = s0 as BitmapSource, PreferPath = "?:none", PreferStage = true, HintName = stageHint ?? "", KeepLocal = true, SameOnly = true, GalleryAllowed = false, StageFolder = stageHint ?? "" });
+                    });
+                else ModThumbnailsV161.AttachPreview(thumb, this, entry.DisplayTitle);
                 DockPanel.SetDock(thumb, Dock.Left);
                 panel.Children.Add(thumb);
             }

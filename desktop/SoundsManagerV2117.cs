@@ -44,7 +44,9 @@ namespace SwitchAutoUpdater
 
     public static class SoundClassifierV2117
     {
-        public static SoundCategoryV2117 ClassifyTrack(BgmTrackV1514 t, HashSet<string> stageModNames)
+        public static SoundCategoryV2117 ClassifyTrack(BgmTrackV1514 t, HashSet<string> stageModNames) { return ClassifyTrackV2123(t, stageModNames, null); }
+
+        internal static SoundCategoryV2117 ClassifyTrackV2123(BgmTrackV1514 t, HashSet<string> stageModNames, bool? hasStageDir)
         {
             if (t == null) return SoundCategoryV2117.Other;
             string id = (t.TrackId ?? "").ToLowerInvariant();
@@ -64,7 +66,7 @@ namespace SwitchAutoUpdater
 
             if (stageModNames != null && stageModNames.Contains(mod))
                 return SoundCategoryV2117.Stages;
-            if (!string.IsNullOrEmpty(t.ModPath) && Directory.Exists(Path.Combine(t.ModPath, "stage")))
+            if (!string.IsNullOrEmpty(t.ModPath) && (hasStageDir.HasValue ? hasStageDir.Value : Directory.Exists(Path.Combine(t.ModPath, "stage"))))
                 return SoundCategoryV2117.Stages;
             if (stage.Length > 0 || id.Contains("battlefield") || id.Contains("stage") || song.Contains("battlefield"))
                 return SoundCategoryV2117.Stages;
@@ -218,8 +220,11 @@ namespace SwitchAutoUpdater
             };
 
             ToolRevampHostV216 revamp = null;
+            var sessionV2123 = buildingSessionV2123;   // v2.1.23
+            var tabV2123 = sessionV2123 != null ? new SoundsTabV2123 { Status = status } : null;
             Action refresh = () =>
             {
+                if (sessionV2123 != null) { sessionV2123.Request(); return; }
                 list.Items.Clear();
                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 {
@@ -255,7 +260,7 @@ namespace SwitchAutoUpdater
                         var thumb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, true, 52, 34);
                         if (!st.Enabled) thumb.Opacity = 0.65;
                         StageFullViewV171.AttachStageFullView(thumb, win, st.Display(), st.ModPath, st.ModName, st.StageFolder);
-                        FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
+                        FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.MemoV2123(st.ModPath));
                         DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
 
                         string trackNote = "";
@@ -359,18 +364,20 @@ namespace SwitchAutoUpdater
                     try
                     {
                         // v2.1.18: include disabled mods too (Scan only returned enabled mods), and fall back to any audio file in the mod.
-                        var stTracks = MusicManagerV1514.ScanAllV190(root, null).Where(t => string.Equals(t.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
+                        var snapV2123 = sessionV2123 != null ? sessionV2123.Snapshot : null;
+                        var cachedV2123 = snapV2123 != null ? snapV2123.Find(st.ModPath) : null;
+                        var stTracks = (cachedV2123 != null ? snapV2123.TracksByMod[st.ModName ?? ""].ToList() : MusicManagerV1514.ScanAllV190(root, null)).Where(t => string.Equals(t.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                         if (stTracks.Count > 0) { audioPath = stTracks[0].FilePath; display = st.ModName + " - " + stTracks[0].SongName; }
                         else
                         {
-                            var stSfx = SfxScannerV217.Scan(root).Where(x => string.Equals(x.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
+                            var stSfx = (cachedV2123 != null ? snapV2123.SfxByMod[st.ModName ?? ""].ToList() : SfxScannerV217.Scan(root)).Where(x => string.Equals(x.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                             var playable = stSfx.FirstOrDefault(x => SoundAudioDiscoveryV2118.IsPlayableAudioFile(x.SampleFile));
                             if (playable != null) { audioPath = playable.SampleFile; display = st.ModName + " - " + playable.Subtitle; }
                         }
                         if (string.IsNullOrEmpty(audioPath) || !File.Exists(audioPath) || !SoundAudioDiscoveryV2118.IsPlayableAudioFile(audioPath))
                         {
                             string note;
-                            string found = SoundAudioDiscoveryV2118.FindBestAudioInMod(st.ModPath, out note);
+                            string found = cachedV2123 != null ? cachedV2123.BestAudio : SoundAudioDiscoveryV2118.FindBestAudioInMod(st.ModPath, out note);
                             if (found.Length > 0) audioPath = found;
                         }
                     }
@@ -449,7 +456,7 @@ namespace SwitchAutoUpdater
                     {
                         var tb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, true, 160, 90);
                         if (!st.Enabled) tb.Opacity = 0.8;
-                        FullResViewerV2117.TagThumb(tb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
+                        FullResViewerV2117.TagThumb(tb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.MemoV2123(st.ModPath));
                         return tb;
                     }
                     var sx = li.Tag as SfxEntryV217;
@@ -478,6 +485,32 @@ namespace SwitchAutoUpdater
                     triggerPlay(list.SelectedItem as ListBoxItem);
                 };
             }
+            if (sessionV2123 != null)
+            {
+                tabV2123.Host = revamp;
+                tabV2123.Render = snap =>
+                {
+                    if (snap == null) { list.Items.Clear(); status.Text = "Connect the Switch SD card to use this tool."; revamp.AfterRefresh(); return; }
+                    RenderSoundsTabV2123(win, revamp, category, activeSub, (filter.Text ?? "").Trim(), onlyConf.IsChecked == true, snap, status);
+                };
+                sessionV2123.Items.Add(tabV2123);
+                ToolRevampHostV216.FastPendingV2123 = !string.IsNullOrEmpty(root);
+                try { revamp.Build(top, btns); } finally { ToolRevampHostV216.FastPendingV2123 = false; }
+                Action refilter = () => sessionV2123.Refilter(tabV2123);
+                var typing = new RefreshCoalescerV2123(list.Dispatcher, sessionV2123.Sync ? 0 : 150, refilter);
+                revamp.EnableFastV2123(refilter);
+                btnAll.Click += (s, e) => { activeSub = SoundSubTabV2117.All; syncSubButtons(); refilter(); };
+                btnMusic.Click += (s, e) => { activeSub = SoundSubTabV2117.Music; syncSubButtons(); refilter(); };
+                btnSfx.Click += (s, e) => { activeSub = SoundSubTabV2117.SoundEffects; syncSubButtons(); refilter(); };
+                filter.TextChanged += (s, e) => { if (sessionV2123.Sync) refilter(); else typing.Request(); };
+                onlyConf.Checked += (s, e) => refilter();
+                onlyConf.Unchecked += (s, e) => refilter();
+                syncSubButtons();
+                refreshTab = refresh;
+                hostOut = revamp;
+                if (category == SoundCategoryV2117.Stages) StagesTabRevampForTestV2117 = revamp;
+                return body;
+            }
             revamp.Build(top, btns);
 
             btnAll.Click += (s, e) => { activeSub = SoundSubTabV2117.All; syncSubButtons(); refresh(); };
@@ -499,10 +532,12 @@ namespace SwitchAutoUpdater
         Border MakeMusicTrackThumbV2117(BgmTrackV1514 t, double w, double h)
         {
             // v2.1.18: per-track stage (never the pack's first alphabetical stage) + shared main-list resolver chain.
-            string stFolder = TrackStageV2118.StageForTrack(t);
+            string stFolder;
+            var cachedModV2123 = SoundsScanCacheV2123.Lookup(t.ModPath);
+            if (cachedModV2123 == null || !cachedModV2123.TrackStages.TryGetValue(t.FilePath ?? "", out stFolder)) stFolder = TrackStageV2118.StageForTrack(t);
             Border tb = SoundsThumbResolverV2118.MakeThumb(t.ModPath, t.ModName, stFolder, true, w, h);
             if (!t.Enabled) tb.Opacity = 0.7;
-            FullResViewerV2117.TagThumb(tb, t.ModPath, stFolder, UserLinkedSourceV2118.UrlForFolder(t.ModPath));
+            FullResViewerV2117.TagThumb(tb, t.ModPath, stFolder, UserLinkedSourceV2118.MemoV2123(t.ModPath));
             return tb;
         }
 

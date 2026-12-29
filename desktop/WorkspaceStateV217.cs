@@ -30,6 +30,8 @@ namespace SwitchAutoUpdater
 
         public static WorkspaceStateV217 Read(string root, string choiceKey)
         {
+            var scopeV2123 = SoundsScanCacheV2123.Scope;
+            if (scopeV2123 != null && scopeV2123.Workspace != null && string.IsNullOrEmpty(choiceKey) && string.Equals(scopeV2123.Root, root, StringComparison.OrdinalIgnoreCase)) return scopeV2123.Workspace;
             var ws = new WorkspaceStateV217();
             try
             {

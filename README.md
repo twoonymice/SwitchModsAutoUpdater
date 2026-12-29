@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.23
+
+- **Full-resolution pictures from the main mod list.** Clicking a thumbnail on a Gallery card, in the mod menu or in Mod Details now opens the full-size original instead of the small card thumbnail. The thumbnail appears right away and is replaced by the full image once it loads. Cards and rows keep their small thumbnails to stay light. The viewer uses your linked source, the mod's own artwork (including the largest stage picture), the matched source page, or full-size stage art.
+- **Faster Sounds Mod Manager.** The window opens immediately and loads sounds in the background. Each mod's scan results are kept in memory, so reopening or refreshing only rescans mods that changed. Only the visible tab is built, and a refresh updates just the cards and conflict badges that changed instead of rebuilding the whole list. Filters no longer rescan, and the Details list only renders the rows on screen.
+- **Lighter refreshes.** Several change events in a row are combined into one refresh, and conflict results are reused until something changes, which also helps the main list after you resolve a conflict.
+- **Timing log.** Load and refresh timings are written to `desktop_app_perf.log` next to the app, to help diagnose slowness.
+- Everything above works in Hardware Mode and Emulator Mode.
+
 ## What's new in v2.1.22
 
 - **Video frames in the Album / Replays preview.** Selecting a clip or replay video now shows a frame from it in the Preview pane, scaled to fit, with the same play badge used on the Gallery cards. Click the badge to play the video. The hint now sits in a small caption below the preview, and a styled placeholder appears when no frame is available. Works in Hardware Mode and Emulator Mode.

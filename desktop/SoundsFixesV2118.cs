@@ -190,6 +190,13 @@ namespace SwitchAutoUpdater
     // v2.1.18: user-linked sources (Link Source) stored on the PC: gamebanana_mods.json mappings and custom_sources.json.
     public static class UserLinkedSourceV2118
     {
+        public static string MemoV2123(string modDirOrName)
+        {
+            string hitV2123;
+            if (SoundsScanCacheV2123.Rendering && SoundsScanCacheV2123.TryLink(modDirOrName, out hitV2123)) return hitV2123;
+            return UrlForFolder(modDirOrName);
+        }
+
         public static string UrlForFolder(string modDirOrName)
         {
             try
@@ -200,7 +207,7 @@ namespace SwitchAutoUpdater
                 try
                 {
                     GbModMapping map;
-                    if (GameBananaClient.LoadMappings().TryGetValue(folder, out map) && map != null)
+                    if ((SoundsScanCacheV2123.Active ? SourceLinkSnapshotV189.Mappings() : GameBananaClient.LoadMappings()).TryGetValue(folder, out map) && map != null)
                     {
                         if (BrowserLinks.IsWebUrl(map.Url)) return map.Url.Trim();
                         if (!string.IsNullOrEmpty(map.ModId) && Regex.IsMatch(map.ModId, @"^\d+$")) return "https://gamebanana.com/mods/" + map.ModId;
@@ -209,7 +216,7 @@ namespace SwitchAutoUpdater
                 catch { }
                 try
                 {
-                    var custom = SourceLinks.LoadCustom();
+                    var custom = SoundsScanCacheV2123.Active ? SourceLinkSnapshotV189.Custom() : SourceLinks.LoadCustom();
                     foreach (var kv in custom)
                     {
                         string k = kv.Key ?? "";
@@ -392,6 +399,14 @@ namespace SwitchAutoUpdater
             }
             catch { }
             note = "No playable audio in this mod";
+            return "";
+        }
+
+        internal static string BestOfV2123(string modDir, List<string> found, bool banks, out string note)
+        {
+            note = "";
+            if (found.Count > 0) return found.OrderBy(f => RankAudio(modDir, f)).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).First();
+            note = banks ? "Unsupported format: .nus3bank only (metadata bank, no .nus3audio stream)" : "No playable audio in this mod";
             return "";
         }
 

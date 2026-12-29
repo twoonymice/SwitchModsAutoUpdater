@@ -29,7 +29,7 @@ namespace SwitchAutoUpdater
         public long Pixels { get { return (long)Width * Height; } }
     }
 
-    public static class StageFullViewV171
+    public static partial class StageFullViewV171
     {
         public const long Density480pPixels = 640L * 480L;   // 307,200
 

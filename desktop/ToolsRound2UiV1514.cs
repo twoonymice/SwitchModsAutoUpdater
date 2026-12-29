@@ -68,8 +68,10 @@ namespace SwitchAutoUpdater
             win.Closed += (s, e) => mp.Dispose();
             object[] preTracksV162 = null;
             bool fillingSeriesV190 = false;
+            bool fastV2123 = SoundsScanCacheV2123.Active;   // v2.1.23: the tabs replace this list, so do not fill it
             Action refresh = () =>
             {
+                if (fastV2123) return;
                 list.Items.Clear();
                 if (root.Length == 0) return;
                 var preM = preTracksV162; preTracksV162 = null;
@@ -223,7 +225,8 @@ namespace SwitchAutoUpdater
             list.ToolTip = "Click a track to select it in the player bar; double-click a track to play it.";
             MusicCueForTestV162 = cueTrack; MusicPlayForTestV162 = playTrack;
             // v1.6.2: open instantly; scan the music tracks on a background thread after the window is rendered.
-            if (root.Length > 0)
+            if (fastV2123) win.Tag = "ToolLoadV162:pending";
+            else if (root.Length > 0)
             {
                 LoadAfterRenderV162(win, status, "Loading…", () =>
                 {
@@ -284,7 +287,8 @@ namespace SwitchAutoUpdater
                 if (mp.IsOpenForTest && !mp.IsPausedForTest) { stopPlay(); status.Text = "Stopped."; return; }
                 playTrack(sel());
             };
-            revampMusicV216.Build(top, btns);
+            ToolRevampHostV216.FastPendingV2123 = fastV2123;
+            try { revampMusicV216.Build(top, btns); } finally { ToolRevampHostV216.FastPendingV2123 = false; }
             MusicRevampForTestV216 = revampMusicV216;
             refresh();
             AddSoundsTabsV217(win, body, root);   // v2.1.7: Music + Sound Effects tabs
@@ -1862,7 +1866,9 @@ namespace SwitchAutoUpdater
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, false);
+            var boxV2123 = MakeBox(modDir, modName, w, h, glyph, tag, preferStage, hintName, hintSlot, false);
+            if (FullResExpandV2123.Active) FullResViewerV2117.TagThumb(boxV2123, modDir, "", "");
+            return boxV2123;
         }
 
         // v1.7.109: gallery/menu entry — replacementPlaceholder is true only
@@ -2260,6 +2266,8 @@ namespace SwitchAutoUpdater
                     string cap = getCaption != null ? (getCaption() ?? caption ?? "") : (caption ?? "");
                     Window w = owner ?? Window.GetWindow(box);
                     if (customOpen != null) { customOpen(); return; }   // v1.7.1: stage full-view loader
+                    string dirV2123 = FullResExpandV2123.Active && getSource == null ? FullResViewerV2117.GetModDir(box) : "";
+                    if (dirV2123.Length > 0) { FullResExpandV2123.Open(w, box, cap, src, new FullResRequestV2123 { ModDir = dirV2123, ModName = cap, Thumb = src as BitmapSource, StageFolder = FullResViewerV2117.GetStageFolder(box), KeepLocal = true, SameOnly = true, GalleryAllowed = false, PreferPath = "?:none" }); return; }
                     OwnerPfpLabelV187.ApplyLightbox(ImageLightbox.Show(w, cap, "", src), box);   // v1.8.7
                 }
                 catch { }

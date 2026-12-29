@@ -552,11 +552,21 @@ namespace SwitchAutoUpdater
         {
             var list = new List<StageModEntryV160>();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return list;
-            var enabledDirs = MusicManagerV1514.EnabledModDirs(root, choiceKey);
+            var scopeV2123 = SoundsScanCacheV2123.Scope;
+            var enabledDirs = scopeV2123 != null ? new List<string>() : MusicManagerV1514.EnabledModDirs(root, choiceKey);
             var enabledSet = new HashSet<string>(enabledDirs, StringComparer.OrdinalIgnoreCase);
 
             Action<string, bool> scanModDir = (modDir, isEnabled) =>
             {
+                if (scopeV2123 != null)   // v2.1.23: per-mod cached contents
+                {
+                    foreach (string cf in scopeV2123.Mod(modDir).Stages)
+                    {
+                        var cm = Lookup(cf);
+                        list.Add(new StageModEntryV160 { ModName = Path.GetFileName(modDir), ModPath = modDir, StageFolder = cf, StageDisplayName = cm.DisplayName, TournamentLegal = cm.TournamentLegal, Enabled = false, RelPath = "stage/" + cf });
+                    }
+                    return;
+                }
                 string stDir = Path.Combine(modDir, "stage");
                 if (!Directory.Exists(stDir)) return;
                 string modName = Path.GetFileName(modDir);

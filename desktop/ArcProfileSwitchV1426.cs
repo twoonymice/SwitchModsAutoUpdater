@@ -100,7 +100,7 @@ namespace SwitchAutoUpdater
             {
                 if (ModConflictDetector.Cache.HasData)
                 {
-                    var updated = ModConflictDetector.ComputeFromIndex(ModConflictDetector.Cache.Snapshot());
+                    var updated = ModConflictDetector.ComputeCachedV2123();
                     ModConflictDetector.ApplyToRows(smashRows, updated);
                     if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, updated);
                 }
