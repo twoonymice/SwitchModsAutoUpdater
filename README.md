@@ -9,6 +9,19 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.17
+
+- **Better thumbnails, source discovery, and full-resolution image viewer.**
+  - **Multi-signal source discovery & exact-name GameBanana search:** Mods without a linked URL now inspect `info.toml` (`url`, `id`, `display_name`, `authors`) and small README/text/JSON files for GameBanana links, then run a cached exact/near-exact GameBanana SSBU search prioritizing exact raw titles (e.g. matching **Dark Transparent Menu (Omega Mode)** by Omegah instead of Alpha Mode) and trailing version tags (e.g. **Dark Final Destination v0.91**).
+  - **Smarter in-mod image picker:** Scans subfolders for `preview.*` images and prefers larger UI BNTX textures (`stage_4`/`stage_3`/`stage_2` over `stage_1`/`stage_0`, and `chara_3`/`chara_4`/`chara_6` portraits over stock icons), skipping mostly near-black images (such as `red (Wifi) Training mode`'s dark `stage_2_training.bntx`).
+  - **Full-resolution viewer:** Clicking any thumbnail to enlarge now loads the highest-resolution local image, full-size BNTX texture, full-resolution vanilla stage image, or full-resolution GameBanana image instead of stretching the downscaled card thumbnail.
+- **Stage Mod Manager removed & folded into expanded Sounds Mod Manager.**
+  - The separate Stage Mod Manager window and menu buttons have been removed in both Hardware Mode and Emulator Mode.
+  - **Sounds Mod Manager** now organizes mods under four top-level category tabs (**Stages**, **Fighters**, **Menus / UI**, **Other**), each with **All / Music / Sound Effects** sub-tabs. The **Stages** tab displays stage mods with their stage thumbnails and shows which music tracks and SFX belong to each stage mod.
+  - Includes a docked **vector media player bar** (Prev, Play/Pause, Next, Seek, Mute, Volume in the 2.1.11 vector icon style) and **double-click autoplay** on any track or mod card/row.
+- **Matching Conflicts (N) and Details buttons (no orange conflict text).** Inline orange `CONFLICT:` text on the middle line of mod cards/rows is replaced by the color-matched amber **Conflicts (N)** and blue **Details** buttons matching the main mod list.
+- **ARCropolis toggle sync fixed.** Enabling or disabling a mod from Sounds Mod Manager now updates the active ARCropolis workspace preset, refreshes in-memory preset/conflict caches, and immediately syncs the main mod list (Details and Gallery) and conflict badges in both directions.
+
 ## What's new in v2.1.16
 
 - **Main mod list stage thumbnails.** Stage mods that had no preview image, such as **CBB Ring (Punchout)** (`punchoutsb`), **Dark Final Destination** and **Brawl Final Destination** (`end`), and **Ice Blue Yoshi's Island (Melee)** (`yoshi_yoster`), showed the generic Smash Ball placeholder in the main Smash Mods list even though the Stage Mod Manager already showed their vanilla stage artwork. Gallery cards (regular and compact), the mod menu header thumbnail and the Mod Details thumbnail now use that same shared Stage Mod Manager fallback when a stage mod has no preview and no GameBanana / source image. A mod's own preview or source image still wins, multi-stage packs are unchanged, and results-screen mods get the neutral Results Stage card (never the Palutena victory screenshot).

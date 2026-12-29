@@ -198,8 +198,8 @@ namespace SwitchAutoUpdater
                 lock (gate) baseMem[id] = bmp;
                 return bmp;
             }
-            string disk = Path.Combine(BaseDir(), SafeName(id) + (IsTrainingStageV2115(id) ? "_v2115" : "") + ".png");
-            try { if (File.Exists(disk)) bmp = ModThumbnailsV161.LoadNoLock(disk); } catch { }
+            string disk = Path.Combine(BaseDir(), SafeName(id) + "_v2117.png");
+            try { if (File.Exists(disk)) bmp = ImageLightbox.DecodeFull(File.ReadAllBytes(disk)) ?? ModThumbnailsV161.LoadNoLock(disk); } catch { }
             if (bmp == null)
             {
                 byte[] bytes = null;
@@ -226,7 +226,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 catch { bytes = null; }
-                if (bytes != null && bytes.Length > 0) bmp = GbThumbnails.Decode(bytes);
+                if (bytes != null && bytes.Length > 0) bmp = ImageLightbox.DecodeFull(bytes) ?? GbThumbnails.Decode(bytes);
                 if (bmp != null)
                 {
                     try
@@ -252,6 +252,12 @@ namespace SwitchAutoUpdater
             }
             catch { }
             return "";
+        }
+
+        // v2.1.17: returns the full-resolution official base stage image for the enlarged viewer.
+        public static BitmapSource OfficialStageImageFullV2117(string stageFolder)
+        {
+            try { return OfficialStageImage(stageFolder); } catch { return null; }
         }
 
         public static StageThumbV190 VanillaStageV217(string stageFolder)
@@ -658,6 +664,21 @@ namespace SwitchAutoUpdater
         {
             try
             {
+                // v2.1.17: prefer the mod's own highest-res valid non-near-black local image (subfolder preview or stage_4/3/2 BNTX),
+                // then try source discovery / exact GameBanana name match before falling back to vanilla stage / results cards.
+                string localPath;
+                var localBmp = ModImagePickerV2117.PickBestLocalImage(modDir, false, out localPath);
+                if (localBmp != null)
+                    return new StageThumbV190 { Image = localBmp, SourcePath = localPath, Label = "" };
+
+                string modName = !string.IsNullOrEmpty(modDir) ? Path.GetFileName(modDir.TrimEnd('\\', '/')) : "";
+                string discoveredUrl = ModSourceDiscoveryV2117.ResolveSourceUrlForMod(modDir, modName);
+                if (!string.IsNullOrEmpty(discoveredUrl))
+                {
+                    var onlineThumb = ResolveModPreview(modDir, modName, discoveredUrl);
+                    if (onlineThumb != null && onlineThumb.Image != null) return onlineThumb;
+                }
+
                 string id = MainListStageIdV2116(modDir);
                 if (id.Length == 0) return null;
                 var t = VanillaStageV217(id);

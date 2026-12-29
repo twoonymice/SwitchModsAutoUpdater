@@ -576,8 +576,15 @@ namespace SwitchAutoUpdater
             path = smashPlaceholder ? ResolveUiImageV17122(modDir, modName, "") : "";
             if (string.IsNullOrEmpty(path)) path = Resolve(modDir, modName, false, null, null);
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
-            // v2.1.16 (Eric): stage mod with no local preview and no source link -> same vanilla stage artwork fallback
-            // the Stage Mod Manager uses (shared resolver). Mods with a source link wait for the GameBanana / source image first.
+            // v2.1.17: reject mostly near-black local thumbs (e.g. red Wifi Training stage_1/2) and look deeper in mod folders / larger BNTX.
+            if (bmp != null && smashPlaceholder && ThumbFallbackV217.IsMostlyDarkV2115(bmp)) { bmp = null; path = ""; }
+            if (bmp == null && smashPlaceholder && !string.IsNullOrEmpty(modDir))
+            {
+                string pickedPath;
+                var picked = ModImagePickerV2117.PickBestLocalImage(modDir, false, out pickedPath);
+                if (picked != null) { bmp = picked; path = pickedPath; }
+            }
+            // v2.1.16/v2.1.17: stage mod / unsourced mod with no local preview -> source discovery / GameBanana exact match / vanilla stage fallback.
             if (bmp == null && smashPlaceholder && string.IsNullOrEmpty(sourceUrl))
             {
                 var stageFb = ThumbFallbackV217.MainListStageFallbackV2116(modDir);

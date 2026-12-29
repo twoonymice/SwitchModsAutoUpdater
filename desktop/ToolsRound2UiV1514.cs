@@ -1793,7 +1793,9 @@ namespace SwitchAutoUpdater
         // page switches visibly reloaded thumbnails.
         public static Border MakeBoxV17130(string modDir, string modName, double w, double h, string glyph, string tag, bool smashPlaceholder, bool replacementPlaceholder, string sourceKind, string sourceUrl)
         {
-            return MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, sourceKind ?? "", sourceUrl ?? "");
+            var box = MakeBox(modDir, modName, w, h, glyph, tag, false, null, null, smashPlaceholder, replacementPlaceholder, sourceKind ?? "", sourceUrl ?? "");
+            FullResViewerV2117.TagThumb(box, modDir, "", sourceUrl);
+            return box;
         }
 
         public static Border MakeBox(string modDir, string modName, double w, double h, string glyph, string tag, bool preferStage, string hintName, string hintSlot, bool smashPlaceholder)

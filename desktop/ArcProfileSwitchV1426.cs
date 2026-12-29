@@ -78,6 +78,40 @@ namespace SwitchAutoUpdater
             QueueProfileSyncV190();   // v1.9.0
         }
 
+        bool workspaceSyncHookedV2117 = false;
+        internal void EnsureWorkspaceSyncHookV2117()
+        {
+            if (workspaceSyncHookedV2117) return;
+            workspaceSyncHookedV2117 = true;
+            Action<string> handler = root =>
+            {
+                try
+                {
+                    if (Dispatcher.HasShutdownStarted) return;
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            ReconcileArcRowsV1426();
+                            ApplyRowFilter();
+                            UpdateSummary();
+                        }
+                        catch { }
+                    }));
+                }
+                catch { }
+            };
+            WorkspaceStateV217.WorkspaceToggledV2117 += handler;
+            Closed += (s, e) => { WorkspaceStateV217.WorkspaceToggledV2117 -= handler; };
+        }
+
+        // Synchronous helper for self-tests and direct UI-thread refreshes after an external manager toggle.
+        public void SyncMainListFromWorkspaceV2117()
+        {
+            ReconcileArcRowsV1426();
+            try { ApplyRowFilter(); UpdateSummary(); } catch { }
+        }
+
         void ReconcileArcRowsV1426()
         {
             try
@@ -102,6 +136,7 @@ namespace SwitchAutoUpdater
         // Startup / page switch: use the local preset cache if the selected profile/workspace is cached, else Loading….
         public void InitArcPresetStateV1426()
         {
+            EnsureWorkspaceSyncHookV2117();
             if (ArcPresetStateV1426.Known && !ArcPresetStateV1426.Pending) return;
             string key = SelectedArcKeyV1426();
             ArcWorkspaceChoice c;

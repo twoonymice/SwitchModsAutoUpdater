@@ -62,12 +62,16 @@ namespace SwitchAutoUpdater
                     return;
                 }
                 string cap = "";
+                string modDir = FullResViewerV2117.GetModDir(thumb);
+                string stageFolder = FullResViewerV2117.GetStageFolder(thumb);
                 var m = li.Tag as BgmTrackV1514;
                 var sx = li.Tag as SfxEntryV217;
-                if (m != null) cap = m.Display();
-                else if (sx != null) cap = sx.ModName + " - " + sx.FighterDisplay;
+                if (m != null) { cap = m.Display(); if (string.IsNullOrEmpty(modDir)) modDir = m.ModPath; }
+                else if (sx != null) { cap = sx.ModName + " - " + sx.FighterDisplay; if (string.IsNullOrEmpty(modDir)) modDir = sx.ModPath; }
+                string fullLabel;
+                var fullImg = FullResViewerV2117.ResolveBestFullResLocal(modDir, stageFolder, src, out fullLabel);
                 ThumbPreviewOpensForTestV2110++;
-                ImageLightbox.Show(win, cap, "", src);
+                ImageLightbox.Show(win, cap, "", fullImg ?? src);
             }
             catch (Exception ex) { status.Text = "Could not open the preview: " + ex.Message; }
         }

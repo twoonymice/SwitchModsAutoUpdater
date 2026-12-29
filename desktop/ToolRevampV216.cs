@@ -112,6 +112,8 @@ namespace SwitchAutoUpdater
         public ComboBox StateBox;
         public bool GalleryView = true;
         public bool SfxModeV217;
+        public ListBox ListForTest { get { return list; } }
+        public Action DoubleClickActionV2117;
         readonly Dictionary<ListBoxItem, Border> cards = new Dictionary<ListBoxItem, Border>();
         bool applying;
 
@@ -308,7 +310,7 @@ namespace SwitchAutoUpdater
             {
                 // v2.1.7 (Eric): big title = the mod title; subtitle = the Smash stage name (codename).
                 title = s.ModName;
-                sub = s.StageDisplayName + " (" + s.StageFolder + ")" + (s.TournamentLegal ? "  LEGAL" : "") + (s.InConflict ? (s.Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden") : "");
+                sub = s.StageDisplayName + " (" + s.StageFolder + ")" + (s.TournamentLegal ? "  LEGAL" : "");
                 mod = "";
             }
             else if (li.Tag is SfxEntryV217)
@@ -325,7 +327,7 @@ namespace SwitchAutoUpdater
                 string stage = m.Stage ?? "";
                 if (stage.Length == 0) { var ce = BgmCatalogV1514.Lookup(m.TrackId); if (ce != null && !string.IsNullOrEmpty(ce.Stage)) stage = ce.Stage; }
                 string song = m.TitleOverride.Length > 0 ? m.TitleOverride : m.SongName;
-                sub = (song.Length > 0 ? song + "  " : "") + "[" + m.TrackId + "]" + (stage.Length > 0 ? "  -  " + stage : "") + (m.InConflict ? (m.Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden") : "");
+                sub = (song.Length > 0 ? song + "  " : "") + "[" + m.TrackId + "]" + (stage.Length > 0 ? "  -  " + stage : "");
                 mod = m.Series;
             }
             else { title = ""; sub = ""; mod = ""; }
@@ -355,7 +357,7 @@ namespace SwitchAutoUpdater
             imgHost.Child = ig;
             sp.Children.Add(imgHost);
             sp.Children.Add(new TextBlock { Text = title, Foreground = en ? ToolRevampV216.Fg : ToolRevampV216.Muted, FontWeight = FontWeights.SemiBold, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) });
-            sp.Children.Add(new TextBlock { Text = sub, Foreground = s != null && s.InConflict || m != null && m.InConflict ? ToolRevampV216.WarnFg : ToolRevampV216.Muted, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis });
+            sp.Children.Add(new TextBlock { Text = sub, Foreground = ToolRevampV216.Muted, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis });
             sp.Children.Add(new TextBlock { Text = mod, Foreground = en ? ToolRevampV216.Fg : ToolRevampV216.Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) });
             sp.Children.Add(ToolRevampV216.StatePill(en, Music ? "MusicCardStateV216" : "StageCardStateV216"));
             card.Child = sp;
@@ -368,7 +370,8 @@ namespace SwitchAutoUpdater
                 UpdatePane();
                 if (e.ClickCount == 2)
                 {
-                    if (preview != null) preview();
+                    if (DoubleClickActionV2117 != null) DoubleClickActionV2117();
+                    else if (preview != null) preview();
                     e.Handled = true;
                 }
             };

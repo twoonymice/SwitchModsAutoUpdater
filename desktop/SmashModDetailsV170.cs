@@ -1179,16 +1179,7 @@ namespace SwitchAutoUpdater
                     OpenSlotManagerBtnForTestV171 = openSlots;
                     leftStack.Children.Add(openSlots);
                 }
-                if (stage)
-                {
-                    var openStage = ActionBtnV171("Open Stage Mod Manager", "ModDetailsOpenStageManagerV171");
-                    openStage.Click += (s, e) =>
-                    {
-                        try { if (mw == null) return; var w = mw.BuildStageManagerDialogV160(); LastStageManagerForTestV171 = w; mw.ShowToolFromSettingsV166(w); } catch { }
-                    };
-                    OpenStageManagerBtnForTestV171 = openStage;
-                    leftStack.Children.Add(openStage);
-                }
+                // v2.1.17: Stage Mod Manager was removed and folded into the expanded Sounds Mod Manager.
                 if ((fighter || stage) && localDir)
                 {
                     var folder = ActionBtnV171("Open Mod Folder", "ModDetailsOpenModFolderV171");

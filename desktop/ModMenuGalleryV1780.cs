@@ -57,7 +57,17 @@ namespace SwitchAutoUpdater
         // no source the viewer shows the thumbnail image itself enlarged.
         internal static void OpenThumbGalleryV17108(Window owner, string title, Border thumb, string url)
         {
-            var preview = ModThumbnailsV161.ExtractPreviewImageSourceV17121(thumb); // v1.7.121: placeholder shows in viewer, not blank
+            var cardPreview = ModThumbnailsV161.ExtractPreviewImageSourceV17121(thumb); // v1.7.121: placeholder shows in viewer, not blank
+            string modDir = FullResViewerV2117.GetModDir(thumb);
+            string stageFolder = FullResViewerV2117.GetStageFolder(thumb);
+            if (string.IsNullOrEmpty(url)) url = FullResViewerV2117.GetSourceUrl(thumb);
+            if (string.IsNullOrEmpty(url) && !string.IsNullOrEmpty(modDir))
+            {
+                string dName, dAuth;
+                url = ModSourceDiscoveryV2117.DiscoverLocalSourceUrl(modDir, out dName, out dAuth);
+            }
+            string fullSrcLabel;
+            ImageSource preview = FullResViewerV2117.ResolveBestFullResLocal(modDir, stageFolder, cardPreview, out fullSrcLabel) ?? cardPreview;
             ImageLightboxDialog dlg187;
             if (string.IsNullOrEmpty(url))
             {

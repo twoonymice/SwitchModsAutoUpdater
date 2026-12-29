@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.16" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.16.0";
-                    check("1. App version is 2.1.16 (2.1.16.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.17" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.17.0";
+                    check("1. App version is 2.1.17 (2.1.17.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.16 (2.1.16.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.17 (2.1.17.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.16")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.17")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -3725,8 +3725,7 @@ namespace SwitchAutoUpdater
                     w128.Show();
                     w128.SetPageRowsForTestV17128(true, new List<ComponentRow> {
                         new ComponentRow { Component = "Smash Wave V2", IsCosmeticMod = true, ModFolder = "Smash Wave V2", GameBananaId = "38789" } });
-                    var dlg128 = w128.BuildStageManagerDialogV160();
-                    w128.StageRefreshForTestV190();
+                    var dlg128 = w128.BuildMusicDialogV1514();
                     var boxes = StageBoxesV190(dlg128);
                     bool asyncOk = boxes.Count == 9 && boxes.Values.All(b => Convert.ToString(b.Tag) == "StageModThumbV161:fallback");
                     bool idle = StageThumbnailsV190.WaitIdleForTest(20000);
@@ -3855,7 +3854,7 @@ namespace SwitchAutoUpdater
                     w130.UpdateLayout();
                     var btns = w130.SmashToolButtonsForTestV190;
                     string labels = string.Join("|", btns.Select(b => Convert.ToString(b.Content)).ToArray());
-                    bool labelsOk = labels == "Fighter Slots (c00–c07+)|Stage Mod Manager|Sounds Mod Manager|Wi-Fi Safe Mode";
+                    bool labelsOk = labels == "Fighter Slots (c00–c07+)|Sounds Mod Manager|Wi-Fi Safe Mode";
                     var nw = w130.NewWorkspaceButtonForTestV1429;
                     bool styleOk = ReferenceEquals(panel.Background, UtilityPanelV189.Back) && ReferenceEquals(panel.BorderBrush, UtilityPanelV189.Edge)
                         && btns.All(b => ReferenceEquals(b.Background, nw.Background) && ReferenceEquals(b.Foreground, nw.Foreground));
@@ -3889,7 +3888,7 @@ namespace SwitchAutoUpdater
                         titles.Add(d == null ? "none" : d.Title);
                         if (d != null) d.Close();
                     }
-                    bool opens = string.Join("|", titles.ToArray()) == "Fighter Slots (c00–c07+)|Smash Stage Mod Manager|Sounds Mod Manager|Wi-Fi Safe Mode";
+                    bool opens = string.Join("|", titles.ToArray()) == "Fighter Slots (c00–c07+)|Sounds Mod Manager|Wi-Fi Safe Mode";
                     w130.SwitchPageForTest(false);
                     bool back = panel.Visibility == Visibility.Collapsed;
                     check("130. Smash tool buttons sit on the Smash page utility bar only and wrap at 1366x768 @ 125%",
@@ -4451,13 +4450,10 @@ namespace SwitchAutoUpdater
 
                     var conflictFocus144 = new List<string>();
                     var detailsOpened144 = new List<string>();
-                    sd144 = w144.BuildStageManagerDialogV160();
+                    sd144 = w144.BuildMusicDialogV1514();
                     sd144.Show();
                     PumpV190();
-                    for (int i = 0; i < 60; i++) { PumpV190(); Thread.Sleep(25); if (sd144.Tag as string == "ToolLoadV162:ready") break; }
-                    w144.StageRefreshForTestV190();
-                    PumpV190();
-                    var sr = w144.StageRevampForTestV216;
+                    var sr = w144.StagesTabRevampForTestV2117;
                     if (sr.Bridge != null) sr.Bridge.OpenConflicts = delegate(string f) { conflictFocus144.Add(f ?? ""); };   // record focus without opening the detector
                     if (sr.Bridge != null) sr.Bridge.OpenDetails = delegate(ComponentRow rr144, Window ow144) { detailsOpened144.Add(rr144 != null ? rr144.ModFolder ?? "" : ""); };
                     sr.SetView(true, false);
@@ -4714,7 +4710,8 @@ namespace SwitchAutoUpdater
             RunArcGroupVisibilityTestsV215(check);   // v2.1.5 Check Conflicts / Sync Metadata visibility
 
             RunV216Tests(check);
-            RunV217Tests(check);   // v2.1.7 parity, workspace-aware state, Sounds Mod Manager tabs   // v2.1.6 album gallery / video player, stage thumbnails, Stage Manager + Music Tracks revamp
+            RunV217Tests(check);   // v2.1.7 parity, workspace-aware state, Sounds Mod Manager tabs
+            SelfTestV2117.Run(check);   // v2.1.17 source discovery, image picker/full-res viewer, toggle sync, expanded Sounds Manager
 
             RunEmulatorTestsV200(check);
 

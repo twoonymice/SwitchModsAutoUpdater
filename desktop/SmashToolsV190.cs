@@ -29,8 +29,7 @@ namespace SwitchAutoUpdater
             var label = new TextBlock { Text = "Smash Tools:", Foreground = UtilityPanelV189.Text, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 6, 2) };
             smashToolsRowV190.Children.Add(label);
             AddSmashToolButtonV190(FighterSlotsLabelV190, "SmashToolFighterSlotsV190", "See which mods use each fighter costume slot and move them between slots.", BuildFighterSlotsDialogV1514);
-            AddSmashToolButtonV190(StageManagerLabelV190, "SmashToolStageManagerV190", "Browse, toggle and swap your Smash stage mods.", BuildStageManagerDialogV160);
-            AddSmashToolButtonV190(MusicTracksLabelV190, "SmashToolMusicTracksV190", "Browse, preview and manage your Smash music mods.", BuildMusicDialogV1514);
+            AddSmashToolButtonV190(MusicTracksLabelV190, "SmashToolMusicTracksV190", "Browse, preview and manage your Smash stage, fighter, menu, and other sound mods.", BuildMusicDialogV1514);
             AddSmashToolButtonV190(WifiSafeLabelV190, "SmashToolWifiSafeV190", "Turn Wi-Fi Safe Mode on or off for your Smash mods.", BuildWifiSafeDialogV1514);
             smashToolsPanelV190 = UtilityPanelV189.Make(smashToolsRowV190, "SmashToolsPanelV190");
             smashToolsPanelV190.Padding = new Thickness(8, 1, 6, 1);

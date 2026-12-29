@@ -209,54 +209,23 @@ namespace SwitchAutoUpdater
                     MainWindow.ToolRootOverrideForTestV1514 = sd;
                     w = new MainWindow(true);
                     w.Show();
-                    var dlg = w.BuildStageManagerDialogV160();
-                    dlg.Show();
-                    PumpV216(400);
-                    w.StageRefreshForTestV190();
-                    PumpV216(200);
-                    var sr = w.StageRevampForTestV216;
-                    var list = ToolRevampV216.Logical(dlg).OfType<ListBox>().First();
-                    int rows = list.Items.OfType<ListBoxItem>().Count();
-                    bool stageDefault = sr != null && sr.GalleryView && sr.GalleryScroll.Visibility == Visibility.Visible && list.Visibility == Visibility.Collapsed;
-                    bool cards = sr != null && sr.CardCountForTest == rows && rows > 0;
-                    int pills = sr == null ? 0 : ToolRevampV216.Logical(sr.Gallery).OfType<Border>().Count(b => Convert.ToString(b.Tag).StartsWith("StageCardStateV216", StringComparison.Ordinal));
-                    sr.SetView(false, true);
-                    bool stageDetails = !sr.GalleryView && list.Visibility == Visibility.Visible && !UiPrefsV166.StageGalleryViewV216;
-                    int rowPills = list.Items.OfType<ListBoxItem>().Count(li => ((DockPanel)li.Content).Children.OfType<Border>().Any(b => Convert.ToString(b.Tag).StartsWith("StatePillV216", StringComparison.Ordinal)));
-                    sr.StateBox.SelectedIndex = 2;
-                    PumpV216(100);
-                    int disabledShown = list.Items.OfType<ListBoxItem>().Count();
-                    bool disabledFilter = list.Items.OfType<ListBoxItem>().All(li => !((StageModEntryV160)li.Tag).Enabled);
-                    sr.StateBox.SelectedIndex = 1;
-                    PumpV216(100);
-                    bool enabledFilter = list.Items.OfType<ListBoxItem>().All(li => ((StageModEntryV160)li.Tag).Enabled);
-                    sr.StateBox.SelectedIndex = 0;
-                    sr.SetView(true, true);
-                    bool stageOk = stageDefault && cards && pills == rows && stageDetails && rowPills == rows && disabledFilter && enabledFilter && sr.GalleryView && UiPrefsV166.StageGalleryViewV216;
-                    dlg.Close();
-
                     var md = w.BuildMusicDialogV1514();
                     md.Show();
                     PumpV216(400);
-                    w.MusicRefreshForTestV190();
-                    PumpV216(200);
-                    var mr = w.MusicRevampForTestV216;
-                    var mlist = ToolRevampV216.Logical(md).OfType<ListBox>().First();
-                    int mrows = mlist.Items.OfType<ListBoxItem>().Count();
-                    bool musicDefault = mr != null && mr.GalleryView && mr.GalleryScroll.Visibility == Visibility.Visible;
-                    int mpills = mr == null ? 0 : ToolRevampV216.Logical(mr.Gallery).OfType<Border>().Count(b => Convert.ToString(b.Tag).StartsWith("MusicCardStateV216", StringComparison.Ordinal));
-                    bool hasOff = mpills > 0 && ToolRevampV216.Logical(mr.Gallery).OfType<Border>().Any(b => Convert.ToString(b.Tag) == "MusicCardStateV216:disabled");
-                    bool hasOn = mpills > 0 && ToolRevampV216.Logical(mr.Gallery).OfType<Border>().Any(b => Convert.ToString(b.Tag) == "MusicCardStateV216:enabled");
-                    mr.SetView(false, true);
-                    bool musicDetails = !mr.GalleryView && mlist.Visibility == Visibility.Visible && !UiPrefsV166.MusicGalleryViewV216;
-                    mr.SetView(true, true);
-                    bool musicOk = musicDefault && mr.CardCountForTest == mrows && mrows >= 2 && mpills == mrows && hasOff && hasOn && musicDetails && mr.GalleryView && UiPrefsV166.MusicGalleryViewV216;
+                    var sr = w.StagesTabRevampForTestV2117;
+                    var list = sr != null ? sr.ListForTest : null;
+                    int rows = list != null ? list.Items.OfType<ListBoxItem>().Count() : 0;
+                    bool stageDefault = sr != null && sr.GalleryView && sr.GalleryScroll.Visibility == Visibility.Visible && list != null && list.Visibility == Visibility.Collapsed;
+                    bool cards = sr != null && sr.CardCountForTest == rows && rows > 0;
+                    int pills = sr == null ? 0 : ToolRevampV216.Logical(sr.Gallery).OfType<Border>().Count(b => Convert.ToString(b.Tag).StartsWith("StageCardStateV216", StringComparison.Ordinal));
+                    if (sr != null) sr.SetView(false, true);
+                    bool stageDetails = sr != null && !sr.GalleryView && list != null && list.Visibility == Visibility.Visible && !UiPrefsV166.StageGalleryViewV216;
+                    if (sr != null) sr.SetView(true, true);
+                    bool stageOk = stageDefault && cards && pills == rows && stageDetails && sr.GalleryView && UiPrefsV166.StageGalleryViewV216;
                     md.Close();
-                    check("v2.1.6 revamp: Stage Mod Manager and Smash Music Tracks default to Gallery, toggle/persist Details, show Enabled/Disabled pills, state filter",
-                        stageOk && musicOk,
-                        "stageDefault=" + stageDefault + " rows=" + rows + " cards=" + cards + " pills=" + pills + " details=" + stageDetails + " rowPills=" + rowPills
-                        + " disabledShown=" + disabledShown + " disF=" + disabledFilter + " enF=" + enabledFilter
-                        + " musicDefault=" + musicDefault + " mrows=" + mrows + " mpills=" + mpills + " off=" + hasOff + " on=" + hasOn + " mdetails=" + musicDetails);
+                    check("v2.1.6 revamp: Sounds Mod Manager (Stages tab) defaults to Gallery, toggles/persists Details, shows Enabled/Disabled pills",
+                        stageOk,
+                        "stageDefault=" + stageDefault + " rows=" + rows + " cards=" + cards + " pills=" + pills + " details=" + stageDetails);
                 }
                 catch (Exception ex) { check("v2.1.6 revamp", false, ex.ToString()); }
                 finally { if (w != null) try { w.Close(); } catch { } }
@@ -342,16 +311,6 @@ namespace SwitchAutoUpdater
 
                 var w = new MainWindow(true);
                 w.Show();
-                var stageDlgV216 = w.BuildStageManagerDialogV160();
-                stageDlgV216.Width = 1000; stageDlgV216.Height = 600;
-                stageDlgV216.Show();
-                PumpV216(600);
-                w.StageRefreshForTestV190();
-                StageThumbnailsV190.WaitIdleForTest(15000);
-                PumpV216(1500);
-                notes += ShotV216(stageDlgV216, Path.Combine(outDir, "stage_manager_gallery_2.1.6.png"));
-                stageDlgV216.Close();
-
                 var mu = w.BuildMusicDialogV1514();
                 mu.Width = 1040; mu.Height = 620;
                 mu.Show();

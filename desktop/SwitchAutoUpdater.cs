@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.16.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.16.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.17.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.17.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.16";
+        public const string AppVersion = "2.1.17";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1141,6 +1141,7 @@ namespace SwitchAutoUpdater
         public MainWindow(bool testMode)
         {
             isTestMode = testMode;
+            EnsureWorkspaceSyncHookV2117();
             startupGatePendingV1798 = !testMode && !Program.SelfTestRunV1422;   // v1.7.98: gated from construction until check resolves / 5s timeout (timer armed on Loaded)
             Title = "Switch Mods Auto-Updater";
             MinWidth = 900; MinHeight = 600;
@@ -4614,6 +4615,7 @@ namespace SwitchAutoUpdater
                         UpdateSummary();
                         UpdatePushButton();
                         SetRowStatusMessage(res.Message);
+                        if (isArcEnable || isArcDisable) WorkspaceStateV217.NotifyChangedV2117(ToolSdRootV1514(), false);
                     }
                     else
                     {

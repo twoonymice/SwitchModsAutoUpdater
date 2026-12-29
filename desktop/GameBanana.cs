@@ -382,28 +382,17 @@ namespace SwitchAutoUpdater
             return s;
         }
 
-        // High-confidence SSBU (6498) search lookup: only returns a ModId on exact normalized title match.
+        // v2.1.17: internal hooks for ModSourceDiscoveryV2117 exact/near-exact GameBanana SSBU search.
+        internal static string HttpGetForSearchV2117(string url) { return HttpGet(url); }
+        internal static string ExtractJsonArrayForV2117(string json, string key) { return ExtractJsonArray(json, key); }
+        internal static List<string> SplitTopLevelObjectsForV2117(string arr) { return SplitTopLevelObjects(arr); }
+        internal static string JsonStrForV2117(string obj, string key) { return JsonStr(obj, key); }
+        internal static long JsonLongForV2117(string obj, string key) { return JsonLong(obj, key); }
+
+        // High-confidence SSBU (6498) search lookup (v2.1.17: exact-raw priority, version tolerance, author match).
         public static string TryHighConfidenceSearchSsbu(string modTitle)
         {
-            string normTarget = NormalizeTitle(modTitle);
-            if (normTarget.Length < 4) return "";
-            try
-            {
-                string url = "https://gamebanana.com/apiv11/Util/Search/Results?_sModelName=Mod&_idGameRow=" + SsbuGameId +
-                             "&_sSearchString=" + Uri.EscapeDataString(modTitle) + "&_nPerpage=5";
-                string json = HttpGet(url);
-                string arr = ExtractJsonArray(json, "_aRecords");
-                foreach (var obj in SplitTopLevelObjects(arr))
-                {
-                    string recName = JsonStr(obj, "_sName");
-                    long idRow = JsonLong(obj, "_idRow");
-                    if (idRow <= 0 || string.IsNullOrEmpty(recName)) continue;
-                    string normRec = NormalizeTitle(recName);
-                    if (normRec == normTarget) return idRow.ToString();
-                }
-            }
-            catch { }
-            return "";
+            return ModSourceDiscoveryV2117.SearchSsbuModId(modTitle, "");
         }
 
         // Evaluates whether a GameBanana mod has an update compared to local info.toml / saved mapping.

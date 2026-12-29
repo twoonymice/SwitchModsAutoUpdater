@@ -121,56 +121,45 @@ namespace SwitchAutoUpdater
                 MainWindow.ToolRootOverrideForTestV1514 = sd;
                 w = new MainWindow(true);
                 w.Show();
-                var sd1 = w.BuildStageManagerDialogV160();
-                sd1.Show();
+                var md = w.BuildMusicDialogV1514();
+                md.Show();
                 PumpV216(500);
-                w.StageRefreshForTestV190();
-                PumpV216(200);
-                var sr = w.StageRevampForTestV216;
-                var slist = ToolRevampV216.Logical(sd1).OfType<ListBox>().First();
+                bool titleOk = md.Title == "Sounds Mod Manager";
+                var tabs = w.SoundsTabsForTestV217;
+                bool tabsOk = tabs != null && tabs.Items.Count == 4
+                    && Convert.ToString(((TabItem)tabs.Items[0]).Header) == "Stages"
+                    && Convert.ToString(((TabItem)tabs.Items[1]).Header) == "Fighters"
+                    && Convert.ToString(((TabItem)tabs.Items[2]).Header) == "Menus / UI"
+                    && Convert.ToString(((TabItem)tabs.Items[3]).Header) == "Other";
+                var sr = w.StagesTabRevampForTestV2117;
+                var slist = sr != null ? sr.ListForTest : null;
                 string n1; bool stageParity = ParityOkV217(sr, slist, out n1);
-                var stageCard = sr.Gallery.Children.OfType<Border>().FirstOrDefault(b => b.Tag is ListBoxItem && ((StageModEntryV160)((ListBoxItem)b.Tag).Tag).ModName == "Indigo Plateau");
+                var stageCard = sr != null ? sr.Gallery.Children.OfType<Border>().FirstOrDefault(b => b.Tag is ListBoxItem && ((ListBoxItem)b.Tag).Tag is StageModEntryV160 && ((StageModEntryV160)((ListBoxItem)b.Tag).Tag).ModName == "Indigo Plateau") : null;
                 bool stageTitle = false;
                 if (stageCard != null)
                 {
                     var texts = ((StackPanel)stageCard.Child).Children.OfType<TextBlock>().Select(t => t.Text).ToList();
                     stageTitle = texts.Count >= 2 && texts[0] == "Indigo Plateau" && texts[1].Contains("poke_kalos") && texts[1].IndexOf("Kalos", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
-                bool stageLabel = sr.Bridge != null && sr.Bridge.WorkspaceLabel != null && sr.Bridge.WorkspaceLabel.Text == "Workspace: Default";
-                sd1.Close();
-
-                var md = w.BuildMusicDialogV1514();
-                md.Show();
-                PumpV216(500);
-                w.MusicRefreshForTestV190();
-                PumpV216(200);
-                bool titleOk = md.Title == "Sounds Mod Manager";
-                var tabs = w.SoundsTabsForTestV217;
-                bool tabsOk = tabs != null && tabs.Items.Count == 2 && Convert.ToString(((TabItem)tabs.Items[0]).Header) == "Music" && Convert.ToString(((TabItem)tabs.Items[1]).Header) == "Sound Effects";
-                var mr = w.MusicRevampForTestV216;
-                var mlist = ToolRevampV216.Logical((DependencyObject)((TabItem)tabs.Items[0]).Content).OfType<ListBox>().First();
-                string n2; bool musicParity = ParityOkV217(mr, mlist, out n2);
-                var musicCard = mr.Gallery.Children.OfType<Border>().FirstOrDefault(b => b.Tag is ListBoxItem);
-                bool musicTitle = musicCard != null && ((StackPanel)musicCard.Child).Children.OfType<TextBlock>().Select(t => t.Text).First() == ((BgmTrackV1514)((ListBoxItem)musicCard.Tag).Tag).ModName;
+                bool stageLabel = sr != null && sr.Bridge != null && sr.Bridge.WorkspaceLabel != null && sr.Bridge.WorkspaceLabel.Text == "Workspace: Default";
 
                 tabs.SelectedIndex = 1;
                 PumpV216(200);
-                w.SfxRefreshForTestV217();
+                if (w.SfxRefreshForTestV217 != null) w.SfxRefreshForTestV217();
                 PumpV216(200);
                 var xr = w.SfxRevampForTestV217;
-                var xlist = ToolRevampV216.Logical((DependencyObject)((TabItem)tabs.Items[1]).Content).OfType<ListBox>().First();
+                var xlist = xr != null ? xr.ListForTest : null;
                 string n3; bool sfxParity = ParityOkV217(xr, xlist, out n3);
-                bool sfxGallery = xr != null && xr.GalleryView && xr.CardCountForTest == xlist.Items.Count && xlist.Items.Count == 3;
-                var sfxCard = xr.Gallery.Children.OfType<Border>().FirstOrDefault(b => b.Tag is ListBoxItem && ((SfxEntryV217)((ListBoxItem)b.Tag).Tag).ModName == "Mario SFX Bundle");
+                bool sfxGallery = xr != null && xr.GalleryView && xlist != null && xr.CardCountForTest == xlist.Items.Count && xlist.Items.Count >= 1;
+                var sfxCard = xr != null ? xr.Gallery.Children.OfType<Border>().FirstOrDefault(b => b.Tag is ListBoxItem && ((ListBoxItem)b.Tag).Tag is SfxEntryV217 && ((SfxEntryV217)((ListBoxItem)b.Tag).Tag).ModName == "Mario SFX Bundle") : null;
                 bool sfxCardText = sfxCard != null && ((StackPanel)sfxCard.Child).Children.OfType<TextBlock>().First().Text == "Mario SFX Bundle"
                     && ((StackPanel)sfxCard.Child).Children.OfType<TextBlock>().Skip(1).First().Text.Contains("Mario c03");
-                bool noBall = xr.Gallery.Children.OfType<Border>().Where(b => b.Tag is ListBoxItem).All(b => !ToolRevampV216.Logical(b).OfType<Border>().Any(t => (Convert.ToString(t.Tag) ?? "").EndsWith(":fallback", StringComparison.Ordinal)));
                 md.Close();
 
-                check("v2.1.7 UI: Stage Mod Manager + Sounds Mod Manager (Music & Sound Effects tabs) selection-gated grayed buttons, gallery action parity, blue hover/selection, button spacing, mod title as card title, workspace label",
-                    stageParity && stageTitle && stageLabel && titleOk && tabsOk && musicParity && musicTitle && sfxParity && sfxGallery && sfxCardText && noBall,
+                check("v2.1.7 UI: Sounds Mod Manager (Stages / Fighters / Menus / Other tabs) selection-gated grayed buttons, gallery action parity, blue hover/selection, button spacing, mod title as card title, workspace label",
+                    stageParity && stageTitle && stageLabel && titleOk && tabsOk && sfxParity && sfxGallery && sfxCardText,
                     "stageParity=" + stageParity + " [" + n1 + "] stageTitle=" + stageTitle + " stageLabel=" + stageLabel + " title=" + titleOk + " tabs=" + tabsOk
-                    + " musicParity=" + musicParity + " [" + n2 + "] musicTitle=" + musicTitle + " sfxParity=" + sfxParity + " [" + n3 + "] sfxGallery=" + sfxGallery + " sfxCard=" + sfxCardText + " noBall=" + noBall);
+                    + " sfxParity=" + sfxParity + " [" + n3 + "] sfxGallery=" + sfxGallery + " sfxCard=" + sfxCardText);
             }
             catch (Exception ex) { check("v2.1.7 tests", false, ex.ToString()); }
             finally

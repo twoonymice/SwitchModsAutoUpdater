@@ -36,7 +36,7 @@ namespace SwitchAutoUpdater
                 string s = FighterDisplay;
                 if (Fighter.Length > 0 && Category.Length > 0) s += "  -  " + Category;
                 s += BundledModel ? "  -  bundled with " + SfxScannerV217.FighterName(Fighter) + " model mod" : "  -  sound-only mod";
-                if (InConflict) s += Winner ? "  CONFLICT: wins" : "  CONFLICT: overridden";
+                // v2.1.17: conflicts are shown by the color-matched Conflicts (N) button, not inline text.
                 return s;
             }
         }

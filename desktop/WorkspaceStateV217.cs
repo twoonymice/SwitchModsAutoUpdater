@@ -17,6 +17,17 @@ namespace SwitchAutoUpdater
         public string PresetPath = "";
         public HashSet<ulong> Hashes = new HashSet<ulong>();
 
+        // v2.1.17 (Eric): fired whenever any manager (Sounds Manager or main list) toggles a mod's enabled state.
+        public static event Action<string> WorkspaceToggledV2117;
+
+        public static string EffectiveChoiceKeyV2117(string choiceKey)
+        {
+            if (!string.IsNullOrEmpty(choiceKey)) return choiceKey;
+            if (!string.IsNullOrEmpty(ArcPresetReader.SelectedChoiceKey)) return ArcPresetReader.SelectedChoiceKey;
+            if (!string.IsNullOrEmpty(ArcPresetReader.LastSelectedKey)) return ArcPresetReader.LastSelectedKey;
+            return null;
+        }
+
         public static WorkspaceStateV217 Read(string root, string choiceKey)
         {
             var ws = new WorkspaceStateV217();
@@ -25,7 +36,18 @@ namespace SwitchAutoUpdater
                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return ws;
                 var fs = new LocalSdFs(root);
                 var choices = ArcPresetReader.ListChoices(fs) ?? new List<ArcWorkspaceChoice>();
-                var pick = ArcPresetReader.PickChoice(choices, choiceKey ?? ArcPresetReader.SelectedChoiceKey);
+                string effKey = EffectiveChoiceKeyV2117(choiceKey);
+                ArcWorkspaceChoice pick = null;
+                if (string.IsNullOrEmpty(effKey))
+                {
+                    var active = ArcPresetToggleV1422.ActiveState();
+                    if (active != null && !string.IsNullOrEmpty(active.PresetRelV1422))
+                    {
+                        string wantRel = active.PresetRelV1422.Replace('\\', '/');
+                        pick = choices.FirstOrDefault(c => string.Equals(((c.Dir ?? "") + "/" + (string.IsNullOrEmpty(c.PresetFile) ? "presets" : c.PresetFile)).Replace('\\', '/'), wantRel, StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+                if (pick == null) pick = ArcPresetReader.PickChoice(choices, effKey);
                 if (pick != null && pick.HasPresetFile && !pick.Legacy)
                 {
                     ws.HasPreset = true;
@@ -71,7 +93,11 @@ namespace SwitchAutoUpdater
             }
             catch { }
             if (!ws.HasPreset || inDisabledFolder)
-                return StageModManagerV160.SetEnabled(new StageModEntryV160 { ModName = modName, ModPath = modPath }, !currentlyEnabled, root);
+            {
+                string folderMsg = StageModManagerV160.SetEnabled(new StageModEntryV160 { ModName = modName, ModPath = modPath }, !currentlyEnabled, root);
+                NotifyChangedV2117(root, true);
+                return folderMsg;
+            }
             try
             {
                 bool enable = !currentlyEnabled;
@@ -92,7 +118,7 @@ namespace SwitchAutoUpdater
                 else tokens = tokens.Where(t => !variants.Contains(Tok(t))).ToList();
                 try { File.Copy(ws.PresetPath, ws.PresetPath + ".bak", true); } catch { }
                 File.WriteAllText(ws.PresetPath, ArcPresetToggleV1422.FormatPreset(tokens), new UTF8Encoding(false));
-                ArcPresetReader.InvalidateFreshChoicesV1422();
+                NotifyChangedV2117(root, true);
                 return (enable ? "Enabled " : "Disabled ") + modName + " in ARCropolis " + ws.Label.Replace("Workspace: ", "") + " (preset updated; mod folder not moved).";
             }
             catch (Exception ex) { return "Could not toggle " + modName + " in the ARCropolis workspace: " + ex.Message; }
@@ -116,6 +142,41 @@ namespace SwitchAutoUpdater
             string m = Toggle(root, modPath, modName, currentlyEnabled, choiceKey);
             if (msgs.Count > 0) m = m + " Disabled conflicting mod(s): " + string.Join(", ", disableOthers.ToArray()) + ".";
             return m;
+        }
+
+        // v2.1.17 (Eric): single shared sync path after any enable/disable toggle.
+        // Refreshes ARCropolis preset caches + ModConflictDetector.Cache.ArcState and notifies all open views.
+        public static void NotifyChangedV2117(string root, bool rereadArcState)
+        {
+            try
+            {
+                ManagerConflictCountsV2115.Clear();
+                if (rereadArcState && !string.IsNullOrEmpty(root) && Directory.Exists(root))
+                {
+                    ArcPresetReader.InvalidateFreshChoicesV1422();
+                    var fs = new LocalSdFs(root);
+                    var choices = ArcPresetReader.ListChoices(fs) ?? new List<ArcWorkspaceChoice>();
+                    if (choices.Count > 0)
+                    {
+                        ArcPresetReader.LastChoices = choices;
+                        ArcPresetCacheV1426.StoreChoices(choices);
+                    }
+                    var mods = new List<string>();
+                    string modsDir = Path.Combine(root, "ultimate", "mods");
+                    if (Directory.Exists(modsDir))
+                    {
+                        foreach (string d in Directory.GetDirectories(modsDir))
+                        {
+                            string n = Path.GetFileName(d);
+                            if (!string.IsNullOrEmpty(n)) mods.Add(n);
+                        }
+                    }
+                    ModConflictDetector.Cache.ArcState = ArcPresetReader.Read(fs, mods);
+                }
+            }
+            catch { }
+            var h = WorkspaceToggledV2117;
+            if (h != null) { try { h(root ?? ""); } catch { } }
         }
 
         static ulong Tok(string t) { ulong v; return ulong.TryParse(t, out v) ? (v & 0xFFFFFFFFFFul) : 0; }
