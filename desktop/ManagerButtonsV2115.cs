@@ -107,6 +107,7 @@ namespace SwitchAutoUpdater
         public Button MakeConflictsButtonV2115(ListBoxItem li, int count)
         {
             var b = PillButtonV2115("Conflicts (" + count + ")", "ManagerConflictV2115", "#3A2A14", "#92400E", "#FBBF24", 8, null, null);
+            MainListButtonStyleV2118.Apply(b, "conflict");   // v2.1.18: exact main-list button style
             string mod = ModNameOfV217(li);
             b.ToolTip = "Conflicts with " + count + " other enabled mod" + (count == 1 ? "" : "s") + ". Click to inspect.";
             var item = li;
@@ -127,6 +128,7 @@ namespace SwitchAutoUpdater
         public Button MakeDetailsButtonV2115(ListBoxItem li)
         {
             var b = PillButtonV2115("Details", "ManagerDetailsV2115", "#1B2A4A", "#3B5BDB", "#CFE0FF", 7, "#253B66", "#6E9BFF");
+            MainListButtonStyleV2118.Apply(b, "details");   // v2.1.18: exact main-list button style
             b.ToolTip = "View ARCropolis metadata, description, and mod sounds";
             var item = li;
             b.Click += delegate
@@ -160,6 +162,24 @@ namespace SwitchAutoUpdater
             int n = ConflictCountOfV2115(li);
             if (n > 0) panel.Children.Add(MakeConflictsButtonV2115(li, n));
             panel.Children.Add(MakeDetailsButtonV2115(li));
+            // v2.1.18: existing Link Source action on Sounds Manager cards / rows.
+            var link = new Button { Content = "Link Source", Tag = "ManagerLinkSourceV2118", Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 3, 5, 0), Focusable = false };
+            MainListButtonStyleV2118.Apply(link, "link");
+            link.ToolTip = "Link or change this mod's source (GameBanana or GitHub). A linked source is used first for thumbnails, the full-res viewer and update checks.";
+            var itemL = li;
+            link.Click += delegate
+            {
+                try
+                {
+                    list.SelectedItem = itemL;
+                    var row = RowOfV217(itemL);
+                    if (row != null && Bridge != null && Bridge.LinkSource != null) Bridge.LinkSource(row);
+                }
+                catch (Exception ex) { status.Text = "Could not open Link Source: " + ex.Message; }
+            };
+            link.PreviewMouseLeftButtonDown += delegate(object s2, System.Windows.Input.MouseButtonEventArgs e2) { e2.Handled = true; };
+            link.PreviewMouseLeftButtonUp += delegate(object s2, System.Windows.Input.MouseButtonEventArgs e2) { e2.Handled = true; link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); };
+            panel.Children.Add(link);
             return panel;
         }
 
@@ -169,7 +189,16 @@ namespace SwitchAutoUpdater
             var sp = card != null ? card.Child as StackPanel : null;
             if (sp == null || li == null) return;
             if (sp.Children.OfType<WrapPanel>().Any(p => Convert.ToString(p.Tag) == "ManagerButtonsV2115")) return;
-            sp.Children.Add(MakeManagerButtonsV2115(li));
+            // v2.1.18: dedicated row directly under the thumbnail so Conflicts (N) is never clipped.
+            var btnsV2118 = MakeManagerButtonsV2115(li);
+            int imgIdx = -1;
+            for (int i = 0; i < sp.Children.Count; i++)
+            {
+                var bd = sp.Children[i] as Border;
+                if (bd != null && bd.Child is Grid) { imgIdx = i; break; }
+            }
+            if (imgIdx >= 0) sp.Children.Insert(imgIdx + 1, btnsV2118);
+            else sp.Children.Add(btnsV2118);
         }
 
         // Details view row: buttons at the right, before the Enabled / Disabled pill.

@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.1.17" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.17.0";
-                    check("1. App version is 2.1.17 (2.1.17.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.1.18" && typeof(Program).Assembly.GetName().Version.ToString() == "2.1.18.0";
+                    check("1. App version is 2.1.18 (2.1.18.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.1.17 (2.1.17.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.1.18 (2.1.18.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1801,7 +1801,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.1.17")
+                        cleanContent = allTxt.Contains("AppVersion: 2.1.18")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4710,7 +4710,8 @@ namespace SwitchAutoUpdater
 
             RunV216Tests(check);
             RunV217Tests(check);   // v2.1.7 parity, workspace-aware state, Sounds Mod Manager tabs
-            SelfTestV2117.Run(check);   // v2.1.17 source discovery, image picker/full-res viewer, toggle sync, expanded Sounds Manager
+            SelfTestV2117.Run(check);
+            SelfTestV2118.Run(check);   // v2.1.18 source discovery, image picker/full-res viewer, toggle sync, expanded Sounds Manager
 
             RunEmulatorTestsV200(check);
 

@@ -273,11 +273,10 @@ namespace SwitchAutoUpdater
 
                         shownTrackMods.Add(st.ModName);
                         var row = new DockPanel { Tag = "StageSoundRowV2117" };
-                        var thumb = StageThumbnailsV190.MakeBox(st.ModPath, st.ModName, st.StageFolder, "", null);
-                        thumb.Width = 52; thumb.Height = 34;
+                        var thumb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, false, 52, 34);
                         if (!st.Enabled) thumb.Opacity = 0.65;
                         StageFullViewV171.AttachStageFullView(thumb, win, st.Display(), st.ModPath, st.ModName, st.StageFolder);
-                        FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, "");
+                        FullResViewerV2117.TagThumb(thumb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
                         DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
 
                         string trackNote = "";
@@ -287,6 +286,12 @@ namespace SwitchAutoUpdater
                             if (modTracks.Count > 0) parts.Add(modTracks.Count + " music");
                             if (modSfx.Count > 0) parts.Add(modSfx.Count + " SFX");
                             trackNote = "  ·  " + string.Join(", ", parts.ToArray());
+                        }
+                        else
+                        {
+                            string noNote;
+                            if (SoundAudioDiscoveryV2118.FindBestAudioInMod(st.ModPath, out noNote).Length == 0)
+                                trackNote = "  ·  No audio";
                         }
                         var txt = ToolTextV1514(st.ModName + "   " + st.StageDisplayName + " (" + st.StageFolder + ")" + trackNote, 12.5, st.Enabled ? Brushes.White : Brushes.Gray);
                         txt.VerticalAlignment = VerticalAlignment.Center;
@@ -338,8 +343,8 @@ namespace SwitchAutoUpdater
                             if (onlyConf.IsChecked == true && !e.InConflict) continue;
                             if (f.Length > 0 && (e.ModName + " " + e.Fighter + " " + e.FighterDisplay + " " + e.Category).IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0) continue;
                             var row = new DockPanel { Tag = "SfxRowV2117" };
-                            var thumb = SfxScannerV217.MakeThumb(e, 44, 30);
-                            FullResViewerV2117.TagThumb(thumb, e.ModPath, "", "");
+                            var thumb = SoundsThumbResolverV2118.MakeThumb(e.ModPath, e.ModName, SoundsThumbResolverV2118.StageForSfx(e), false, 44, 30);
+                            FullResViewerV2117.TagThumb(thumb, e.ModPath, SoundsThumbResolverV2118.StageForSfx(e), UserLinkedSourceV2118.UrlForFolder(e.ModPath));
                             if (!e.Enabled) thumb.Opacity = 0.55;
                             DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
                             var txt = ToolTextV1514(e.ModName + "   " + e.Subtitle, 12.5, e.Enabled ? Brushes.White : Brushes.Gray);
@@ -373,22 +378,37 @@ namespace SwitchAutoUpdater
                     // Find first audio track belonging to this stage mod.
                     try
                     {
-                        var stTracks = MusicManagerV1514.Scan(root).Where(t => string.Equals(t.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
+                        // v2.1.18: include disabled mods too (Scan only returned enabled mods), and fall back to any audio file in the mod.
+                        var stTracks = MusicManagerV1514.ScanAllV190(root, null).Where(t => string.Equals(t.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
                         if (stTracks.Count > 0) { audioPath = stTracks[0].FilePath; display = st.ModName + " - " + stTracks[0].SongName; }
                         else
                         {
                             var stSfx = SfxScannerV217.Scan(root).Where(x => string.Equals(x.ModName, st.ModName, StringComparison.OrdinalIgnoreCase)).ToList();
-                            if (stSfx.Count > 0) { audioPath = stSfx[0].SampleFile; display = st.ModName + " - " + stSfx[0].Subtitle; }
+                            var playable = stSfx.FirstOrDefault(x => SoundAudioDiscoveryV2118.IsPlayableAudioFile(x.SampleFile));
+                            if (playable != null) { audioPath = playable.SampleFile; display = st.ModName + " - " + playable.Subtitle; }
+                        }
+                        if (string.IsNullOrEmpty(audioPath) || !File.Exists(audioPath) || !SoundAudioDiscoveryV2118.IsPlayableAudioFile(audioPath))
+                        {
+                            string note;
+                            string found = SoundAudioDiscoveryV2118.FindBestAudioInMod(st.ModPath, out note);
+                            if (found.Length > 0) audioPath = found;
                         }
                     }
                     catch { }
                 }
 
+                if (string.IsNullOrEmpty(audioPath) || !File.Exists(audioPath))
+                {
+                    string modPath2 = m != null ? m.ModPath : (sx != null ? sx.ModPath : (st != null ? st.ModPath : ""));
+                    string note2;
+                    string found2 = SoundAudioDiscoveryV2118.FindBestAudioInMod(modPath2, out note2);
+                    if (found2.Length > 0) audioPath = found2;
+                }
                 if (SoundsAutoplayHookForTestV2117 != null) SoundsAutoplayHookForTestV2117(modName, audioPath);
-                if (!string.IsNullOrEmpty(audioPath) && playAudioFile != null)
+                if (!string.IsNullOrEmpty(audioPath) && File.Exists(audioPath) && playAudioFile != null)
                     playAudioFile(modName, display, audioPath);
                 else if (sharedPlayer != null)
-                    sharedPlayer.NowPlayingText.Text = "Now Playing: " + display + " (no audio track)";
+                    sharedPlayer.NowPlayingText.Text = "No playable audio in this mod" + (display.Length > 0 ? " (" + display + ")" : "");
             };
 
             // Double-click in Details view starts autoplay immediately.
@@ -435,16 +455,16 @@ namespace SwitchAutoUpdater
                     var st = li.Tag as StageModEntryV160;
                     if (st != null)
                     {
-                        var tb = StageThumbnailsV190.MakeBox(st.ModPath, st.ModName, st.StageFolder, "", null);
+                        var tb = SoundsThumbResolverV2118.MakeThumb(st.ModPath, st.ModName, st.StageFolder, false, 160, 90);
                         if (!st.Enabled) tb.Opacity = 0.8;
-                        FullResViewerV2117.TagThumb(tb, st.ModPath, st.StageFolder, "");
+                        FullResViewerV2117.TagThumb(tb, st.ModPath, st.StageFolder, UserLinkedSourceV2118.UrlForFolder(st.ModPath));
                         return tb;
                     }
                     var sx = li.Tag as SfxEntryV217;
                     if (sx != null)
                     {
-                        var tb = SfxScannerV217.MakeThumb(sx, 160, 90);
-                        FullResViewerV2117.TagThumb(tb, sx.ModPath, "", "");
+                        var tb = SoundsThumbResolverV2118.MakeThumb(sx.ModPath, sx.ModName, SoundsThumbResolverV2118.StageForSfx(sx), false, 160, 90);
+                        FullResViewerV2117.TagThumb(tb, sx.ModPath, SoundsThumbResolverV2118.StageForSfx(sx), UserLinkedSourceV2118.UrlForFolder(sx.ModPath));
                         return tb;
                     }
                     var m = li.Tag as BgmTrackV1514;
@@ -474,17 +494,11 @@ namespace SwitchAutoUpdater
 
         Border MakeMusicTrackThumbV2117(BgmTrackV1514 t, double w, double h)
         {
-            string stFolder = ThumbFallbackV217.StageForTrackV217(t);
-            Border tb;
-            if (!string.IsNullOrEmpty(stFolder))
-            {
-                tb = StageThumbnailsV190.MakeBox(t.ModPath, t.ModName, stFolder, "", null);
-                tb.Width = w; tb.Height = h;
-                if (!t.Enabled) tb.Opacity = 0.7;
-            }
-            else
-                tb = ModThumbnailsV161.MakeBox(t.ModPath, t.ModName, w, h, "♪", "MusicThumbV2117", false, null, null, true);
-            FullResViewerV2117.TagThumb(tb, t.ModPath, stFolder, "");
+            // v2.1.18: per-track stage (never the pack's first alphabetical stage) + shared main-list resolver chain.
+            string stFolder = TrackStageV2118.StageForTrack(t);
+            Border tb = SoundsThumbResolverV2118.MakeThumb(t.ModPath, t.ModName, stFolder, true, w, h);
+            if (!t.Enabled) tb.Opacity = 0.7;
+            FullResViewerV2117.TagThumb(tb, t.ModPath, stFolder, UserLinkedSourceV2118.UrlForFolder(t.ModPath));
             return tb;
         }
 

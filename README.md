@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.18
+
+- **Sounds Mod Manager opens on Enabled mods.** The Show dropdown still offers All, Disabled and Conflicts.
+- **Sounds Manager thumbnails use the same resolver as the main mod list.** A user Link Source wins first, then the mod's own preview, the in-mod image picker, source discovery / GameBanana, then vanilla stage art or the neutral Results card. SmashWaveV2 ModPack tracks now show the stage each track belongs to (for example Pokemon Stadium, Dream Land, Battlefield) instead of repeating the pack's first stage, 75m. Menu and title tracks with no stage link use the pack preview or a neutral music card. Results-screen mods such as Vaporwave Results 2 and Night Result Screen use the neutral Results card when they have no preview image.
+- **Dark Transparent Menu (Omega Mode).** Its `preview.webp` is an animated WebP that Windows cannot decode, and an older cached layout.arc thumbnail was served first. That stale cache is ignored, and the GameBanana page for Omega Mode is used instead of the layout artwork.
+- **Media player.** Stage mods look up audio across enabled and disabled mods and any playable audio file in the mod folder, including renamed `stream;` folders and root `.wav` files. When nothing can play, the player says "No playable audio in this mod" or "Unsupported format: ..." instead of staying silent. Stage mods with no audio show "No audio".
+- **Conflicts badge.** Conflicts (N) sits in a row directly under the thumbnail in the main Gallery (including compact) and in Sounds Manager, so it stays visible.
+- **Sounds Manager buttons match the main list.** Uninstall, Enable/Disable, Revert, Details, Conflicts, Link Source and Open File Location use the same shared style helper as the main mod list. Link Source is available on Sounds Manager cards and rows and keeps using the existing Link Source dialog.
+- Works in Hardware Mode and Emulator Mode.
+
 ## What's new in v2.1.17
 
 - **Better thumbnails, source discovery, and full-resolution image viewer.**

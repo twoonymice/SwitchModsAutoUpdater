@@ -36,7 +36,12 @@ namespace SwitchAutoUpdater
 
                 if (string.IsNullOrEmpty(audioPath) || !File.Exists(audioPath))
                 {
-                    mp.NowPlayingText.Text = "Now Playing: " + display;
+                    mp.NowPlayingText.Text = "No playable audio in this mod" + (string.IsNullOrEmpty(display) ? "" : " (" + display + ")");
+                    return;
+                }
+                if (!SoundAudioDiscoveryV2118.IsPlayableAudioFile(audioPath) && !(Path.GetExtension(audioPath) ?? "").Equals(".nus3bank", StringComparison.OrdinalIgnoreCase))
+                {
+                    mp.NowPlayingText.Text = "Unsupported format: " + (Path.GetExtension(audioPath) ?? "");
                     return;
                 }
                 string ext = (Path.GetExtension(audioPath) ?? "").ToLowerInvariant();
@@ -47,7 +52,7 @@ namespace SwitchAutoUpdater
                 }
                 if (!VgmstreamV1514.Installed)
                 {
-                    mp.NowPlayingText.Text = "Selected: " + display + " (vgmstream-cli needed to decode " + ext + ")";
+                    mp.NowPlayingText.Text = "Cannot play " + display + ": vgmstream-cli is not installed (needed to decode " + ext + ")";
                     if (Program.SelfTestRunV1422) return;
                     if (!ConfirmV1514(win, "Audio preview needs vgmstream-cli, which is not bundled. Download the official vgmstream-win64.zip from GitHub (vgmstream/vgmstream) into tools/vgmstream/?")) return;
                     DownloadVgmstreamV1514();
@@ -57,10 +62,11 @@ namespace SwitchAutoUpdater
                 string err;
                 if (VgmstreamV1514.DecodeToWav(audioPath, wav, out err).Length == 0)
                 {
-                    mp.NowPlayingText.Text = "Could not decode " + Path.GetFileName(audioPath) + ": " + err;
+                    mp.NowPlayingText.Text = "Unsupported format: " + ext + " (" + Path.GetFileName(audioPath) + ")" + (string.IsNullOrEmpty(err) ? "" : " - " + err);
                     return;
                 }
-                mp.Open(wav, display);
+                if (!mp.Open(wav, display))
+                    mp.NowPlayingText.Text = "Could not play " + display + " (decoded audio could not be opened)";
             };
 
             var tabs = new TabControl { Tag = "SoundsTabsV217", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(0, 4, 0, 0) };

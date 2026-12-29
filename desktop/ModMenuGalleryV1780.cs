@@ -61,6 +61,12 @@ namespace SwitchAutoUpdater
             string modDir = FullResViewerV2117.GetModDir(thumb);
             string stageFolder = FullResViewerV2117.GetStageFolder(thumb);
             if (string.IsNullOrEmpty(url)) url = FullResViewerV2117.GetSourceUrl(thumb);
+            // v2.1.18: a user Link Source takes top priority for the full-res viewer.
+            if (!string.IsNullOrEmpty(modDir))
+            {
+                string linkedFull = UserLinkedSourceV2118.UrlForFolder(modDir);
+                if (linkedFull.Length > 0) url = linkedFull;
+            }
             if (string.IsNullOrEmpty(url) && !string.IsNullOrEmpty(modDir))
             {
                 string dName, dAuth;
@@ -104,37 +110,11 @@ namespace SwitchAutoUpdater
 
         // v1.7.84: gallery + menu buttons carry the exact main-list row colors
         // (ActionButtonCol / ToggleCol / StatusCol Revert / ConflictsCol / Details).
-        static readonly Dictionary<string, Brush[]> rowButtonBrushesV189 = new Dictionary<string, Brush[]>();
         internal static void ApplyRowButtonColorsV1784(Button b, string kind)
         {
-            Brush[] hit189;
-            if (rowButtonBrushesV189.TryGetValue(kind ?? "", out hit189))
-            {
-                b.Background = hit189[0]; b.BorderBrush = hit189[1]; b.Foreground = hit189[2];
-                b.BorderThickness = new Thickness(1);
-                return;
-            }
-            string bg, border, fg;
-            switch (kind)
-            {
-                case "update": bg = "#2B5DB8"; border = "#4C8DFF"; fg = "#FFFFFF"; break;          // update available (blue)
-                case "link": bg = "#EA580C"; border = "#F59E0B"; fg = "#FFFFFF"; break;            // Link Source (orange)
-                case "toggle-disable": bg = "#2A2230"; border = "#5A3A44"; fg = "#E3A3AE"; break;  // Disable (pink)
-                case "toggle-enable": bg = "#17332B"; border = "#2F6B57"; fg = "#7FE0B8"; break;   // Enable (green)
-                case "revert": bg = "#4A2A0E"; border = "#E07B1F"; fg = "#FFB25E"; break;          // Revert (orange)
-                case "uninstall": bg = "#361E22"; border = "#6E333B"; fg = "#FF9494"; break;       // Uninstall (red)
-                case "details": bg = "#1B2A4A"; border = "#3B5BDB"; fg = "#CFE0FF"; break;         // Details (blue)
-                case "uptodate": bg = "#23262E"; border = "#343A46"; fg = "#8A91A0"; break;      // v1.8.10 NSM-25: up to date (grayed, clickable)
-                case "conflict": bg = "#3A2A14"; border = "#92400E"; fg = "#FBBF24"; break;        // Inspect Conflicts (amber)
-                default: bg = "#272D3A"; border = "#3D475C"; fg = "#E6E8EE"; break;                // plain Update / other row actions
-            }
-            var conv = new BrushConverter();
-            var set189 = new[] { (Brush)conv.ConvertFromString(bg), (Brush)conv.ConvertFromString(border), (Brush)conv.ConvertFromString(fg) };
-            foreach (var br189 in set189) br189.Freeze();
-            rowButtonBrushesV189[kind ?? ""] = set189;   // v1.8.9: parse once, reuse frozen brushes
-            b.Background = set189[0];
-            b.BorderBrush = set189[1];
-            b.Foreground = set189[2];
+            Brush bgS, borderS, fgS;
+            MainListButtonStyleV2118.Colors(kind, out bgS, out borderS, out fgS);
+            b.Background = bgS; b.BorderBrush = borderS; b.Foreground = fgS;
             b.BorderThickness = new Thickness(1);
         }
 
@@ -2173,7 +2153,7 @@ namespace SwitchAutoUpdater
             // applied to every compact panel regardless of its buttons.
             var card = new Border
             {
-                Width = compact ? 254 : 356, Height = compact ? 132 : 178,
+                Width = compact ? 254 : 356, MinHeight = compact ? 132 : 178,
                 Margin = new Thickness(compact ? 3 : 4), Padding = new Thickness(compact ? 7 : 10),
                 CornerRadius = new CornerRadius(compact ? 8 : 10), Tag = "GalleryCardV1780",
                 Background = GalleryCardBgV17119,
@@ -2225,8 +2205,30 @@ namespace SwitchAutoUpdater
             AdaptThumbBoxV17107(thumb, ModThumbnailsV161.ExtractImageSource(thumb) as BitmapSource);
             thumb.VerticalAlignment = VerticalAlignment.Top;
             var thumbCol187 = OwnerPfpLabelV187.Wrap(thumb, compact);   // v1.8.7: "Owner PFP" caption under avatar fallbacks
-            DockPanel.SetDock(thumbCol187, Dock.Left);
-            info.Children.Add(thumbCol187);
+            // v2.1.18 (Eric): Conflicts (N) sits in a dedicated row directly under the thumbnail so it is always visible,
+            // including compact Gallery at 1366x768 @ 125% DPI.
+            FrameworkElement thumbSlot187 = thumbCol187;
+            if (rr.IsConflictClickable)
+            {
+                int conflictN0 = rr.ConflictCount;
+                var confUnder = MenuBtnV1784("Conflicts (" + conflictN0 + ")",
+                    delegate { OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)); }, "conflict");
+                confUnder.Tag = "GalleryConflictV2113";
+                confUnder.ToolTip = string.IsNullOrEmpty(rr.ConflictTip) ? "Click to inspect conflicts" : rr.ConflictTip;
+                confUnder.HorizontalAlignment = HorizontalAlignment.Left;
+                confUnder.Margin = new Thickness(0, 3, 0, 0);
+                confUnder.Padding = compact ? new Thickness(6, 0, 6, 0) : new Thickness(7, 1, 7, 1);
+                confUnder.FontSize = compact ? 10 : 11;
+                confUnder.FontWeight = FontWeights.SemiBold;
+                confUnder.Focusable = false;
+                confUnder.Cursor = Cursors.Hand;
+                var under = new StackPanel { Tag = "GalleryThumbColumnV2118" };
+                under.Children.Add(thumbCol187);
+                under.Children.Add(confUnder);
+                thumbSlot187 = under;
+            }
+            DockPanel.SetDock(thumbSlot187, Dock.Left);
+            info.Children.Add(thumbSlot187);
             if (entry != null) { entry.Thumb = thumb; entry.Url = url; entry.ModDir = modDir ?? ""; }
             if (entry == null || !entry.PreloadOnly) RegisterPendingThumbV17130(thumb, card, url, seq, modDir ?? "", rr.Component);   // v1.7.93 viewport-first; preload registers on show
 
@@ -2244,24 +2246,7 @@ namespace SwitchAutoUpdater
             text.Children.Add(desc);
             // v2.1.13: clickable Conflicts (N) button, same rule, colors, tooltip and viewer as the
             // Details view Conflicts column (shown only when the mod has active conflicts).
-            if (rr.IsConflictClickable)
-            {
-                int conflictN = rr.ConflictCount;
-                var confBtn = MenuBtnV1784("Conflicts (" + conflictN + ")",
-                    delegate { OpenConflictDetector(ModConflictDetector.ExtractModFolderName(rr)); }, "conflict");
-                confBtn.Tag = "GalleryConflictV2113";
-                confBtn.ToolTip = string.IsNullOrEmpty(rr.ConflictTip) ? "Click to inspect conflicts" : rr.ConflictTip;
-                confBtn.HorizontalAlignment = HorizontalAlignment.Left;
-                confBtn.Margin = new Thickness(0, compact ? 1 : 2, 0, 0);
-                confBtn.Padding = compact ? new Thickness(6, 0, 6, 0) : new Thickness(7, 1, 7, 1);
-                confBtn.FontSize = compact ? 10 : 11;
-                confBtn.FontWeight = FontWeights.SemiBold;
-                confBtn.Focusable = false;
-                confBtn.Cursor = Cursors.Hand;
-                // Keep the card height fixed: give the button its line by trimming the description.
-                desc.MaxHeight = Math.Max(compact ? 16 : 17, desc.MaxHeight - (compact ? 18 : 22));
-                text.Children.Add(confBtn);
-            }
+
             info.Children.Add(text);
             dock.Children.Add(info);
             // v1.7.84: menu button pinned to the top-right of the gallery panel

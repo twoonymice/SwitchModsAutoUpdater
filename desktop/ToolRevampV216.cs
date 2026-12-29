@@ -147,7 +147,8 @@ namespace SwitchAutoUpdater
             top.Children.Add(DetailsBtn);
             StateBox = new ComboBox { Width = 110, Margin = new Thickness(4, 0, 6, 4), Tag = Music ? "MusicStateFilterV216" : "StageStateFilterV216", ToolTip = "Show all, only enabled, only disabled, or only conflicting entries." };
             foreach (var s in new[] { "All", "Enabled", "Disabled", "Conflicts" }) StateBox.Items.Add(s);
-            StateBox.SelectedIndex = 0;
+            // v2.1.18 (Eric): Sounds Mod Manager opens showing only Enabled mods; the dropdown still offers All / Disabled / Conflicts.
+            StateBox.SelectedIndex = 1;
             try { ComboThemeV1424.ApplyToCombo(StateBox); } catch { }
             StateBox.SelectionChanged += delegate { if (!applying && refresh != null) refresh(); };
             top.Children.Add(new TextBlock { Text = "Show:", Foreground = ToolRevampV216.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 4, 4) });

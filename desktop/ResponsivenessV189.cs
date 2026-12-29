@@ -525,7 +525,20 @@ namespace SwitchAutoUpdater
         }
 
         // Worker side: same priority order as MakeBoxV17130.
-        public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, bool smashPlaceholder, string sourceKind, string sourceUrl, out string kind)
+        
+        static bool HasUndecodablePreviewWebpV2118(string modDir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir)) return false;
+                string p = Path.Combine(modDir, "preview.webp");
+                if (!File.Exists(p)) p = Path.Combine(modDir, "Preview.webp");
+                if (!File.Exists(p)) return false;
+                return LoadNoLock(p) == null;
+            }
+            catch { return false; }
+        }
+public static BitmapSource LoadGalleryThumbV189(string modDir, string modName, bool smashPlaceholder, string sourceKind, string sourceUrl, out string kind)
         {
             kind = "";
             modDir = modDir ?? "";
@@ -541,6 +554,23 @@ namespace SwitchAutoUpdater
                     return ownBmp;
                 }
             }
+            // v2.1.18 (Eric): a user Link Source always wins over cached / local thumbnails.
+            string linkedV2118 = UserLinkedSourceV2118.UrlForFolder(modDir);
+            if (linkedV2118.Length > 0)
+            {
+                sourceUrl = linkedV2118;
+                BitmapSource linkedBmp = linkedV2118.IndexOf("gamebanana.com", StringComparison.OrdinalIgnoreCase) >= 0 ? LoadCachedOnlineThumbV189(linkedV2118) : null;
+                if (linkedBmp == null && linkedV2118.IndexOf("gamebanana.com", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    try { var lt = StageThumbnailsV190.ResolveOnline(linkedV2118); if (lt != null) linkedBmp = lt.Image; } catch { }
+                }
+                if (linkedBmp != null)
+                {
+                    RememberThumbV17130(modDir, modName, ThumbKindOnlineV17129, linkedBmp);
+                    kind = ThumbKindOnlineV17129;
+                    return linkedBmp;
+                }
+            }
             BitmapSource mem; string memKind;
             if (TryGetMemThumbV17130(modDir, modName, sourceKind, out mem, out memKind))
             {
@@ -552,6 +582,12 @@ namespace SwitchAutoUpdater
             if (TryGetCachedThumbV17129(modDir, modName, sourceKind, out path, out cachedKind))
             {
                 BitmapSource cached = LoadNoLock(path);
+                if (cached != null && smashPlaceholder && HasUndecodablePreviewWebpV2118(modDir))
+                {
+                    string side = "";
+                    try { if (File.Exists(path + ".json")) side = File.ReadAllText(path + ".json"); } catch { }
+                    if (side.IndexOf("layout.arc", StringComparison.OrdinalIgnoreCase) >= 0) cached = null;   // v2.1.18 stale layout.arc thumb
+                }
                 if (cached != null)
                 {
                     OwnerPfpLabelV187.RestoreFromSidecar(path, cached);
@@ -578,6 +614,11 @@ namespace SwitchAutoUpdater
             BitmapSource bmp = !string.IsNullOrEmpty(path) ? LoadNoLock(path) : null;
             // v2.1.17: reject mostly near-black local thumbs (e.g. red Wifi Training stage_1/2) and look deeper in mod folders / larger BNTX.
             if (bmp != null && smashPlaceholder && ThumbFallbackV217.IsMostlyDarkV2115(bmp)) { bmp = null; path = ""; }
+            // v2.1.18: if the mod ships preview.webp that Windows cannot decode (e.g. animated WebP),
+            // do not let layout.arc artwork win; fall through to source discovery / GameBanana.
+            if (bmp != null && smashPlaceholder && HasUndecodablePreviewWebpV2118(modDir)
+                && (path ?? "").IndexOf("layout.arc", StringComparison.OrdinalIgnoreCase) >= 0)
+            { bmp = null; path = ""; }
             if (bmp == null && smashPlaceholder && !string.IsNullOrEmpty(modDir))
             {
                 string pickedPath;

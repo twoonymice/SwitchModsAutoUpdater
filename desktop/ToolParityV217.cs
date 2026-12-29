@@ -81,7 +81,8 @@ namespace SwitchAutoUpdater
         Button ActionButtonV217(string key, string text, Action act)
         {
             var b = ToolRevampV216.ToggleButton(text, key + "V217");
-            ApplyDisabledStyleV217(b);
+            MainListButtonStyleV2118.Apply(b, MainListButtonStyleV2118.KindForLabel(text));   // v2.1.18
+            MainListButtonStyleV2118.ApplyMenuSize(b);
             b.IsEnabled = false;
             b.Click += delegate { if (SelectedItem() == null && key != "More") return; try { act(); } catch (Exception ex) { status.Text = text + " failed: " + ex.Message; } };
             ActionButtonsV217[key] = b;
@@ -291,7 +292,7 @@ namespace SwitchAutoUpdater
             foreach (var m in legacyMenuV217) m.IsEnabled = sel;
             if (sel)
             {
-                Button tb; if (ActionButtonsV217.TryGetValue("Toggle", out tb)) tb.Content = EnabledOfV217(li) ? "Disable" : "Enable";
+                Button tb; if (ActionButtonsV217.TryGetValue("Toggle", out tb)) { tb.Content = EnabledOfV217(li) ? "Disable" : "Enable"; MainListButtonStyleV2118.Apply(tb, EnabledOfV217(li) ? "toggle-disable" : "toggle-enable"); }
                 MenuItem tm; if (MenuItemsV217.TryGetValue("Toggle", out tm)) tm.Header = EnabledOfV217(li) ? "Disable" : "Enable";
                 if (Music)
                 {

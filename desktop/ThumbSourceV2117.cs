@@ -511,16 +511,8 @@ namespace SwitchAutoUpdater
                 }
                 if (string.IsNullOrEmpty(stageFolder))
                 {
-                    try
-                    {
-                        string sd = Path.Combine(modDir, "stage");
-                        if (Directory.Exists(sd))
-                        {
-                            var dirs = Directory.GetDirectories(sd);
-                            if (dirs.Length > 0) stageFolder = Path.GetFileName(dirs[0]);
-                        }
-                    }
-                    catch { }
+                    // v2.1.18: only use a stage fallback when the mod has a single stage; never the first folder of a multi-stage pack.
+                    stageFolder = ThumbFallbackV217.MainListStageIdV2116(modDir);
                 }
             }
 
