@@ -483,7 +483,7 @@ namespace SwitchAutoUpdater
             if (dis > 0) parts.Add(dis + (dis == 1 ? " sound disabled" : " sounds disabled"));
             if (fdel > 0) parts.Add(fdel + (fdel == 1 ? " file deleted" : " files deleted"));
             if (fdis > 0) parts.Add(fdis + (fdis == 1 ? " file disabled" : " files disabled"));
-            foreach (var s in f.Where(x => x[1] == "slot")) parts.Add("slot moved " + s[2].Replace(">", " to "));
+            foreach (var s in f.Where(x => x[1] == "slot")) parts.Add("slot moved " + (s[2].Contains(":") ? s[2].Substring(s[2].IndexOf(':') + 1) : s[2]).Replace(">", " to "));
             return string.Join(", ", parts.ToArray());
         }
     }
