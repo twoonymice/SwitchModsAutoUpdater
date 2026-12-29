@@ -13,7 +13,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace SwitchAutoUpdater
 {
@@ -89,9 +88,9 @@ namespace SwitchAutoUpdater
     // 2.1.11-style crisp vector transport icons for the Sounds Mod Manager media player bar.
     public static class SoundPlayerIconsV2117
     {
-        static Path MakeIcon(string data, double size, Brush fill)
+        static System.Windows.Shapes.Path MakeIcon(string data, double size, Brush fill)
         {
-            var p = new Path
+            var p = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse(data),
                 Fill = fill ?? Brushes.White,
