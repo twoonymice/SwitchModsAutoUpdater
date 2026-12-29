@@ -16,7 +16,8 @@ namespace SwitchAutoUpdater
     {
         public const string PlaceholderSource = "modpack-placeholder";
         public const string Kind = "modpack";
-        static readonly Regex PackWord = new Regex(@"(mod\s*pack|\bpack\b|overhaul|collection|compilation)", RegexOptions.IgnoreCase);
+        static readonly Regex PlainPack = new Regex(@"\bpack\b", RegexOptions.IgnoreCase);
+        static readonly Regex PackWord = new Regex(@"(mod\s*pack|overhaul|collection|compilation)", RegexOptions.IgnoreCase);
 
         public static bool LooksLikePackName(string s) { return !string.IsNullOrEmpty(s) && PackWord.IsMatch(s.Replace('_', ' ')); }
 
@@ -45,6 +46,8 @@ namespace SwitchAutoUpdater
                 if (fighters.Count >= 2 && cats >= 2) return true;
                 if (fighters.Count >= 2 && stages.Count >= 2) return true;
                 if (stages.Count >= 3 && cats >= 3) return true;
+                // A plain "pack" in the name only counts when the mod also spans more than one category.
+                if (cats >= 2 && (PlainPack.IsMatch(folder ?? "") || PlainPack.IsMatch(name ?? ""))) return true;
                 return false;
             }
             catch { return false; }
@@ -209,14 +212,14 @@ namespace SwitchAutoUpdater
                 string toml = tree.ReadSmall("info.toml");
                 string folder = row != null ? (row.ModFolder ?? "") : "";
                 bool pack = LooksLikePackName(folder) || LooksLikePackName(modName) || LooksLikePackName(tree.Base.Substring(tree.Base.LastIndexOf('/') + 1)) || LooksLikePackName(toml);
-                if (!pack)
+                bool plainPack = PlainPack.IsMatch(folder ?? "") || PlainPack.IsMatch(modName ?? "");
                 {
                     var fighters = tree.Dirs("fighter").Where(IsFighter).ToList();
                     var stages = tree.Dirs("stage").Where(s => !s.Equals("common", StringComparison.OrdinalIgnoreCase)).ToList();
                     bool ui = tree.Has("ui");
                     bool sound = tree.Has("sound") || tree.Has("stream;/sound");
                     int cats = (fighters.Count > 0 ? 1 : 0) + (stages.Count > 0 ? 1 : 0) + (ui ? 1 : 0) + (sound ? 1 : 0);
-                    pack = fighters.Count >= 3 || (fighters.Count >= 2 && cats >= 2) || (fighters.Count >= 2 && stages.Count >= 2) || (stages.Count >= 3 && cats >= 3);
+                    pack = pack || fighters.Count >= 3 || (fighters.Count >= 2 && cats >= 2) || (fighters.Count >= 2 && stages.Count >= 2) || (stages.Count >= 3 && cats >= 3) || (plainPack && cats >= 2);
                 }
                 if (!pack) return null;
                 var hits = files.Select(f => new KeyValuePair<string, int>(f.Key, TitleScore(f.Key))).Where(x => x.Value > 0 && x.Key.IndexOf("/fighter/", StringComparison.Ordinal) < 0)
