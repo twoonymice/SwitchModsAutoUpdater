@@ -110,7 +110,7 @@ namespace SwitchAutoUpdater
                 ModThumbnailsV161.RememberThumbV17130(webDir, "Viewer Web 2123", ModThumbnailsV161.ThumbKindUnsourcedV17129, small);
 
                 // 165: expanding a main-list thumbnail loads the full-size original; the card keeps its small one.
-                w = new MainWindow(true);
+                Dog.Step("win"); w = new MainWindow(true);
                 w.Show();
                 var r1 = Row("Viewer Local 2123"); var r2 = Row("Viewer Web 2123");
                 w.SetPageRowsForTestV1425(true, new List<ComponentRow> { r1, r2 });
@@ -120,15 +120,15 @@ namespace SwitchAutoUpdater
                 var card = w.GalleryThumbBoxForTestV2123(r1);
                 int cardW = W(ModThumbnailsV161.ExtractImageSource(card));
                 FullResExpandV2123.LastDialog = null;
-                card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = card });
+                Dog.Step("click"); card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent, Source = card });
                 box = FullResExpandV2123.LastDialog;
-                bool done1 = box != null && Pump(() => box.UpgradeDoneV2123);
+                Dog.Step("pump1"); bool done1 = box != null && Pump(() => box.UpgradeDoneV2123);
                 int fullW = box != null ? W(box.ImageForTest.Source) : 0;
                 string src1 = box != null ? Path.GetFileName(box.UpgradeSourceV2123 ?? "") : "";
-                if (box != null) { box.Close(); box = null; }
+                Dog.Step("close1"); if (box != null) { box.Close(); box = null; }
                 bool cardKept = W(ModThumbnailsV161.ExtractImageSource(card)) == cardW;
 
-                var gate = new System.Threading.ManualResetEvent(false);
+                Dog.Step("web"); var gate = new System.Threading.ManualResetEvent(false);
                 var web = new Border { Child = new Image { Source = small }, DataContext = ModThumbnailsV161.ThumbKindOnlineV17129 };
                 string id = Guid.NewGuid().ToString("N");
                 FullResExpandV2123.GalleryHookForTest = u => { gate.WaitOne(15000); return new List<string> { "https://example.invalid/" + id + "a.png", "https://example.invalid/" + id + "b.png" }; };
@@ -137,7 +137,7 @@ namespace SwitchAutoUpdater
                 box = FullResExpandV2123.LastDialog;
                 int firstW = W(box.ImageForTest.Source);
                 gate.Set();
-                bool done2 = Pump(() => box.UpgradeDoneV2123);
+                Dog.Step("pump2"); bool done2 = Pump(() => box.UpgradeDoneV2123);
                 int webW = W(box.ImageForTest.Source), galleryN = box.GalleryCountForTest;
                 box.Close(); box = null;
                 FullResExpandV2123.InSelfTest = false; FullResExpandV2123.GalleryHookForTest = null;
@@ -148,7 +148,7 @@ namespace SwitchAutoUpdater
                 Directory.Delete(localDir, true); Directory.Delete(webDir, true);
 
                 // 166: cached, incremental Sounds Manager loading on a 200-mod fixture.
-                var bank = SoundBankV2120.SyntheticNus3(new[] { "one", "two", "three" }, new[] { 1.0, 1.0, 1.0 });
+                Dog.Step("fixture"); var bank = SoundBankV2120.SyntheticNus3(new[] { "one", "two", "three" }, new[] { 1.0, 1.0, 1.0 });
                 var tex = new byte[16];
                 string[] stages = { "end", "battle_field", "dk_jungle", "mario_past64", "poke_stadium2" };
                 for (int i = 0; i < 200; i++)
@@ -165,28 +165,28 @@ namespace SwitchAutoUpdater
                 }
                 ModConflictDetector.Cache.Clear();
                 SoundsThumbV2120.HookForTest = d => new StageThumbV190 { Image = small, SourcePath = "x.png" };
-                ModConflictDetector.ScanEnabledMods(fs, true, null, System.Threading.CancellationToken.None);
+                Dog.Step("conf"); ModConflictDetector.ScanEnabledMods(fs, true, null, System.Threading.CancellationToken.None);
 
                 string uiTimes = "";
                 if (UiBenchmark)
                 {
                     // warm up window construction once
                     SoundsScanCacheV2123.InSelfTest = true;
-                    dlg = w.BuildMusicDialogV1514(); dlg.Close(); dlg = null;
+                    Dog.Step("warm"); dlg = w.BuildMusicDialogV1514(); dlg.Close(); dlg = null;
                     SoundsScanCacheV2123.InSelfTest = false; SoundsScanCacheV2123.Clear();
                     SoundsScanCacheV2123.Legacy = true;
-                    long openOld = Ms(() => { dlg = w.BuildMusicDialogV1514(); dlg.Show(); dlg.UpdateLayout(); });
+                    Dog.Step("old"); long openOld = Ms(() => { dlg = w.BuildMusicDialogV1514(); dlg.Show(); dlg.UpdateLayout(); });
                     var oldHosts = new List<ToolRevampHostV216> { w.StagesTabRevampForTestV2117, w.SfxRevampForTestV217 };
-                    long refOld = Ms(() => { ManagerConflictCountsV2115.Clear(); w.MusicRefreshForTestV190(); dlg.UpdateLayout(); });
+                    Dog.Step("oldref"); long refOld = Ms(() => { ManagerConflictCountsV2115.Clear(); w.MusicRefreshForTestV190(); dlg.UpdateLayout(); });
                     int oldRows = oldHosts[0].ListForTest.Items.Count + oldHosts[1].ListForTest.Items.Count;
-                    dlg.Close(); dlg = null;
+                    Dog.Step("oldclose"); dlg.Close(); dlg = null;
                     SoundsScanCacheV2123.Legacy = false;
                     uiTimes = " uiBefore=" + openOld + "/" + refOld + "ms oldRows=" + oldRows;
                 }
-                LegacyScan(sd, 1);
+                Dog.Step("lscan"); LegacyScan(sd, 1);
                 long scanOld = Ms(() => LegacyScan(sd, 4));
                 SoundsScanCacheV2123.Clear();
-                long scanCold = Ms(() => SoundsScanCacheV2123.Build(sd));
+                Dog.Step("cold"); long scanCold = Ms(() => SoundsScanCacheV2123.Build(sd));
                 long scanWarm = Ms(() => SoundsScanCacheV2123.Build(sd));
                 var par = SoundsScanCacheV2123.Latest(sd);
                 bool parity = string.Join(",", par.Stages.Select(s => s.ModName + s.StageFolder + s.Enabled + s.InConflict)) == string.Join(",", StageModManagerV160.Scan(sd).Select(s => s.ModName + s.StageFolder + s.Enabled + s.InConflict))
@@ -196,11 +196,11 @@ namespace SwitchAutoUpdater
                 SoundsScanCacheV2123.Clear();
                 SoundsScanCacheV2123.InSelfTest = true;
                 int before = SoundsScanCacheV2123.ScanCount;
-                long openNew = Ms(() => { dlg = w.BuildMusicDialogV1514(); dlg.Show(); dlg.UpdateLayout(); });
+                Dog.Step("new"); long openNew = Ms(() => { dlg = w.BuildMusicDialogV1514(); dlg.Show(); dlg.UpdateLayout(); });
                 var ses = w.SoundsSessionV2123Field;
                 int cold = SoundsScanCacheV2123.ScanCount - before;
                 bool lazy = ses != null && ses.Renders == 1 && w.SfxRevampForTestV217.ListForTest.Items.Count == 0;
-                w.SoundsCategoryTabsForTestV2117.SelectedIndex = 1;
+                Dog.Step("tab"); w.SoundsCategoryTabsForTestV2117.SelectedIndex = 1;
                 var host = w.SfxRevampForTestV217;
                 host.SetView(true, false);
                 int newRows = w.StagesTabRevampForTestV2117.ListForTest.Items.Count + host.ListForTest.Items.Count;
@@ -209,15 +209,15 @@ namespace SwitchAutoUpdater
                 before = SoundsScanCacheV2123.ScanCount;
                 var keepRow = rowOf("Bench 006");
                 var keepCard = keepRow != null ? host.CardForTestV2120(keepRow) : null;
-                long refNew = Ms(() => { w.MusicRefreshForTestV190(); dlg.UpdateLayout(); });
+                Dog.Step("ref"); long refNew = Ms(() => { w.MusicRefreshForTestV190(); dlg.UpdateLayout(); });
                 int again = SoundsScanCacheV2123.ScanCount - before;
                 int rebuilt0 = host.RowsBuiltV2123 - built;
-                host.StateBox.SelectedIndex = 0; host.StateBox.SelectedIndex = 1;
+                Dog.Step("filt"); host.StateBox.SelectedIndex = 0; host.StateBox.SelectedIndex = 1;
                 int filt = SoundsScanCacheV2123.ScanCount - before;
                 keepRow = rowOf("Bench 006"); keepCard = keepRow != null ? host.CardForTestV2120(keepRow) : null;
                 var changeRow = rowOf("Bench 001");
                 built = host.RowsBuiltV2123;
-                string chg = Path.Combine(mods, "Bench 001");
+                Dog.Step("chg"); string chg = Path.Combine(mods, "Bench 001");
                 Put(Path.Combine(chg, "sound", "bank", "fighter_voice"), "vc_mario_c07.nus3audio", bank);
                 Directory.SetLastWriteTimeUtc(Path.Combine(chg, "sound", "bank", "fighter_voice"), DateTime.UtcNow.AddMinutes(1));
                 w.MusicRefreshForTestV190();
@@ -233,19 +233,19 @@ namespace SwitchAutoUpdater
                     + " scanBefore=" + scanOld + "ms scanCold=" + scanCold + "ms scanWarm=" + scanWarm + "ms" + uiTimes + " uiAfter=" + openNew + "/" + refNew + "ms rows=" + newRows);
 
                 // 167: bursts of change events fold into one refresh, and the background loader fills the list.
-                int loads = ses.Loads;
+                Dog.Step("bus"); int loads = ses.Loads;
                 for (int i = 0; i < 5; i++) ModStateBusV2121.Publish(sd, "toggle", true);
                 Pump(() => ses.Loads > loads);
                 for (int i = 0; i < 5; i++) { Idle(); System.Threading.Thread.Sleep(25); }
                 int folded = ses.Loads - loads;
                 dlg.Close(); dlg = null;
                 SoundsScanCacheV2123.Clear();
-                MainWindow.SoundsAsyncInSelfTestV2123 = true;
+                Dog.Step("async"); MainWindow.SoundsAsyncInSelfTestV2123 = true;
                 dlg = w.BuildMusicDialogV1514(); dlg.Show();
                 var asy = w.SoundsSessionV2123Field;
                 bool pending = Convert.ToString(dlg.Tag) == "ToolLoadV162:pending";
-                bool ready = Pump(() => Convert.ToString(dlg.Tag) == "ToolLoadV162:ready") && w.StagesTabRevampForTestV2117.ListForTest.Items.Count > 0;
-                int l2 = asy.Loads;
+                Dog.Step("ready"); bool ready = Pump(() => Convert.ToString(dlg.Tag) == "ToolLoadV162:ready") && w.StagesTabRevampForTestV2117.ListForTest.Items.Count > 0;
+                Dog.Step("async2"); int l2 = asy.Loads;
                 for (int i = 0; i < 5; i++) ModStateBusV2121.Publish(sd, "toggle", true);
                 asy.Request();
                 Pump(() => asy.Loads > l2);
@@ -263,14 +263,25 @@ namespace SwitchAutoUpdater
                 MainWindow.SoundsAsyncInSelfTestV2123 = false;
                 ImageLightbox.DownloadHook = prevDl; ImageLightbox.NonModalForTest = prevModal;
                 SoundsThumbV2120.HookForTest = null; SoundsThumbV2120.ClearCache();
-                foreach (Window x in new Window[] { box, dlg, w }) if (x != null) try { x.Close(); } catch { }
+                Dog.Step("finally"); foreach (Window x in new Window[] { box, dlg, w }) if (x != null) try { x.Close(); } catch { }
                 UiPrefsV166.OverridePathForTest = prevPrefs;
                 MainWindow.ToolRootOverrideForTestV1514 = prevRoot; MainWindow.ToggleSourceHookForTest = prevSrc;
                 ArcPresetToggleV1422.Enabled = prevArc; ArcPresetReader.SelectedChoiceKey = prevSel; ArcPresetReader.LastSelectedKey = prevLast;
                 Program.BaseDir = prevBase;
                 ModConflictDetector.Cache.Clear(); ManagerConflictCountsV2115.Clear();
-                try { Directory.Delete(tmp, true); } catch { }
+                Dog.Step("del"); try { Directory.Delete(tmp, true); } catch { }
             }
         }
     }
+ public static class Dog {
+  public static string Dir=""; public static List<string> Log; public static List<string> Steps=new List<string>(); static System.Threading.Thread ui; static Stopwatch sw=Stopwatch.StartNew();
+  public static void Step(string s){ lock(Steps) Steps.Add(sw.ElapsedMilliseconds+" "+s); }
+  public static void Start(string d, List<string> l){ Dir=d; Log=l; ui=System.Threading.Thread.CurrentThread;
+   var t=new System.Threading.Thread(()=>{ System.Threading.Thread.Sleep(240000);
+#pragma warning disable 618
+     string st=""; try{ ui.Suspend(); st=new StackTrace(ui,false).ToString(); ui.Resume(); }catch(Exception e){st=e.ToString();}
+#pragma warning restore 618
+     var all=new List<string>(Log); all.AddRange(Steps); all.Add("HANG "+st);
+     File.WriteAllLines(Path.Combine(Dir,"selftest_v172.log"),all.ToArray()); Environment.Exit(3); }); t.IsBackground=true; t.Start(); }
+ }
 }

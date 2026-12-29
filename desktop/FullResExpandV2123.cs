@@ -403,7 +403,7 @@ namespace SwitchAutoUpdater
         internal void ApplyUpgradeV2123(FullResResultV2123 r)
         {
             UpgradeDoneV2123 = true;
-            if (closingV1768) return;
+            if (closingV1768 && !FullResExpandV2123.InSelfTest) return;
             loadingText.Visibility = Visibility.Collapsed;
             if (r == null || r.Image == null) { FullResFailed = true; return; }
             var cur = upgradeFromV2123 as BitmapSource;

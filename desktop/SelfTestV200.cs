@@ -48,6 +48,7 @@ namespace SwitchAutoUpdater
         {
             try { Directory.CreateDirectory(outDir); } catch { }
             var log = new List<string>();
+            Dog.Start(outDir, log);
             int passed = 0, failed = 0;
             Action<string, bool, string> check = (name, ok, detail) =>
             {
