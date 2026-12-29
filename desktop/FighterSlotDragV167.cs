@@ -1129,7 +1129,7 @@ namespace SwitchAutoUpdater
                 {
                     var targets = choice == "others" ? others : enabled.Where(x => string.Equals(x.ModPath, moved.ModPath, StringComparison.OrdinalIgnoreCase)).ToList();
                     var msgs = new List<string>();
-                    SdWriteGuardV162("Disabling conflicting fighter slot mod", () => { foreach (var t in targets) msgs.Add(FighterSlotsV1514.SetEnabled(t, false, root)); });
+                    SdWriteGuardV162("Disabling conflicting fighter slot mod", () => { foreach (var t in targets) msgs.Add(FighterSlotsV1514.SetEnabled(t, false, root)); }); PublishExternalV2121(root, "toggle", System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(targets, t => t.ModName)));
                     if (setStatus != null) setStatus(string.Join(" ", msgs.ToArray()));
                     if (rebuild != null) rebuild();
                 }

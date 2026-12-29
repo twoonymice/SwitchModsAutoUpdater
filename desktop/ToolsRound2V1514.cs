@@ -244,7 +244,7 @@ namespace SwitchAutoUpdater
 
         public static string TrackIdFromFile(string file)
         {
-            return BgmCatalogV1514.Normalize(Path.GetFileName(file));
+            return BgmCatalogV1514.Normalize(SoundFileActionsV2121.BaseName(file));
         }
 
         // v1.9.0: every installed music mod, with tracks of mods that are off in the workspace marked disabled.
@@ -269,7 +269,8 @@ namespace SwitchAutoUpdater
             // v2.1.7: effective enabled state = main Smash Mods list logic (disabled_mods + selected ARCropolis workspace preset).
             var wsV217 = WorkspaceStateV217.Read(root, choiceKey);
             foreach (var t in list) { t.Enabled = wsV217.IsEnabled(t.ModPath); if (!t.Enabled) { t.InConflict = false; t.Winner = false; } }
-            foreach (var g in list.Where(t => t.Enabled).GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
+            foreach (var t in list.Where(t => SoundFileActionsV2121.IsDisabled(t.FilePath))) { t.InConflict = false; t.Winner = false; t.TitleOverride = (t.TitleOverride.Length > 0 ? t.TitleOverride : t.SongName) + " (file disabled)"; }
+            foreach (var g in list.Where(t => t.Enabled && !SoundFileActionsV2121.IsDisabled(t.FilePath)).GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
             {
                 var ordered = g.OrderBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
                 foreach (var t in ordered) { t.InConflict = false; t.Winner = false; }
@@ -284,7 +285,7 @@ namespace SwitchAutoUpdater
         {
             var list = ScanDirsV190(EnabledModDirs(root, choiceKey));
             // load order: ARCropolis loads mods alphabetically by folder name; later mods override earlier ones.
-            foreach (var g in list.GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
+            foreach (var g in list.Where(t => !SoundFileActionsV2121.IsDisabled(t.FilePath)).GroupBy(t => t.TrackId, StringComparer.OrdinalIgnoreCase))
             {
                 var ordered = g.OrderBy(t => t.ModName, StringComparer.OrdinalIgnoreCase).ToList();
                 if (ordered.Select(t => t.ModName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)

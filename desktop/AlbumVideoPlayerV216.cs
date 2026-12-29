@@ -26,7 +26,7 @@ namespace SwitchAutoUpdater
         public Func<string> Resolve;   // returns a local file path (may download over USB / MTP / FTP); called on a background thread
     }
 
-    public sealed class AlbumVideoPlayerV216 : Window
+    public sealed partial class AlbumVideoPlayerV216 : Window
     {
         static Brush B(byte r, byte g, byte b) { var br = new SolidColorBrush(Color.FromRgb(r, g, b)); br.Freeze(); return br; }
         static readonly Brush Bg = B(0x10, 0x13, 0x1B);
@@ -132,8 +132,9 @@ namespace SwitchAutoUpdater
             DockPanel.SetDock(externalBtn, Dock.Right);
             bar.Children.Add(externalBtn);
 
-            volume = new Slider { Minimum = 0, Maximum = 1, Value = 0.8, Width = 80, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 10, 0), ToolTip = "Volume" };
-            volume.ValueChanged += delegate { media.Volume = volume.Value; if (volume.Value > 0 && media.IsMuted) { media.IsMuted = false; UpdateMuteIcon(); } };
+            volume = MediaVolumeV2121.MakeSlider(0.8, 90, "Volume");   // v2.1.21: same click-to-jump slider as the Sounds Manager
+            volume.Margin = new Thickness(4, 0, 10, 0);
+            volume.ValueChanged += delegate { if (volApplyingV2121) return; media.Volume = volume.Value; if (volume.Value > 0 && media.IsMuted) { media.IsMuted = false; UpdateMuteIcon(); } MediaVolumeV2121.Set(volume.Value, media.IsMuted); };
             DockPanel.SetDock(volume, Dock.Right);
             bar.Children.Add(volume);
 
@@ -157,7 +158,7 @@ namespace SwitchAutoUpdater
             media = new MediaElement
             {
                 LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual, Stretch = Stretch.Uniform,
-                ScrubbingEnabled = true, Volume = 0.8
+                ScrubbingEnabled = true, Volume = MediaVolumeV2121.Volume(0.8)
             };
             videoHost.Children.Add(media);
             errorText = new TextBlock
@@ -204,6 +205,7 @@ namespace SwitchAutoUpdater
             };
 
             Loaded += delegate { LoadPath(path); };
+            HookSharedVolumeV2121();
             Closed += delegate { DisposeMedia(); };
         }
 
@@ -339,7 +341,7 @@ namespace SwitchAutoUpdater
 
         void ToggleMute()
         {
-            try { media.IsMuted = !media.IsMuted; UpdateMuteIcon(); } catch { }
+            try { media.IsMuted = !media.IsMuted; UpdateMuteIcon(); MediaVolumeV2121.Set(volume.Value, media.IsMuted); } catch { }
         }
 
         Button Btn(string text, bool primary)
@@ -417,6 +419,7 @@ namespace SwitchAutoUpdater
         {
             if (disposed) return;
             disposed = true;
+            MediaVolumeV2121.Unsubscribe(volSyncV2121);
             try { timer.Stop(); } catch { }
             try { media.Stop(); } catch { }
             try { media.Close(); } catch { }

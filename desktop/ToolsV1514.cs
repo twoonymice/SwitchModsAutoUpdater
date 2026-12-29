@@ -477,6 +477,7 @@ namespace SwitchAutoUpdater
                 string bk = Path.Combine(Program.BaseDir ?? ".", "backups", "uninstalled_mods", DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + e.ModName);
                 Directory.CreateDirectory(Path.GetDirectoryName(bk));
                 Directory.Move(e.ModPath, bk);
+                if (!Program.SelfTestRunV1422 || MainWindow.ModSyncInSelfTestV2121) ModStateBusV2121.Publish(root, "uninstall", false, e.ModName);
                 return "Uninstalled " + e.ModName + " (moved to backup " + bk + ").";
             }
             catch (Exception ex) { return "Could not uninstall " + e.ModName + ": " + ex.Message; }

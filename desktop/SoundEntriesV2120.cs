@@ -64,7 +64,7 @@ namespace SwitchAutoUpdater
         public static bool IsMusicPath(string p)
         {
             string l = (p ?? "").Replace('\\', '/').ToLowerInvariant();
-            return l.Contains("/bgm/") || Path.GetFileName(l).StartsWith("bgm_", StringComparison.Ordinal);
+            return l.Contains("/bgm/") || SoundFileActionsV2121.BaseName(l).StartsWith("bgm_", StringComparison.Ordinal);
         }
 
         public static string CountLabel(int files, int sounds)
@@ -88,16 +88,12 @@ namespace SwitchAutoUpdater
                     var g = new SoundFileGroupV2120 { FilePath = f, FileName = Path.GetFileName(f), RelPath = f.Substring(Math.Min(f.Length, baseDir.Length)).TrimStart('\\', '/').Replace('\\', '/') };
                     if (ext == ".nus3bank")
                     {
-                        string data = Path.ChangeExtension(f, ".nus3audio");
-                        if (set.Contains(data)) continue;
-                        string stem = Path.GetFileNameWithoutExtension(f);
-                        if (stem.StartsWith("temp_", StringComparison.OrdinalIgnoreCase) && set.Contains(Path.Combine(Path.GetDirectoryName(f), stem.Substring(5) + ".nus3audio"))) continue;
+                        if (SoundFileActionsV2121.CompanionData(set, f).Length > 0) continue;   // v2.1.21: pairs disabled files too
                     }
                     else if (ext == ".nus3audio")
                     {
-                        string bank = Path.ChangeExtension(f, ".nus3bank");
-                        if (!set.Contains(bank)) bank = Path.Combine(Path.GetDirectoryName(f), "temp_" + Path.GetFileNameWithoutExtension(f) + ".nus3bank");
-                        if (set.Contains(bank)) g.Companion = Path.GetFileName(bank);
+                        string bank = SoundFileActionsV2121.CompanionBank(set, f);
+                        if (bank.Length > 0) g.Companion = Path.GetFileName(bank);
                     }
                     g.Entries = ForFile(f);
                     groups.Add(g);
@@ -111,7 +107,7 @@ namespace SwitchAutoUpdater
         {
             string l = f.Replace('\\', '/').ToLowerInvariant();
             if (IsMusicPath(f)) return 0;
-            if (l.Contains("fighter_voice") || Path.GetFileName(l).StartsWith("vc_", StringComparison.Ordinal)) return 1;
+            if (l.Contains("fighter_voice") || SoundFileActionsV2121.BaseName(l).StartsWith("vc_", StringComparison.Ordinal)) return 1;
             return 2;
         }
 
@@ -138,7 +134,7 @@ namespace SwitchAutoUpdater
                 if (ext == ".nus3audio" || ext == ".patch3audio") list = ParseNus3(path) ?? new List<SoundEntryV2120>();
                 if (list.Count == 0)
                 {
-                    var e = new SoundEntryV2120 { FilePath = path, SourceFile = fi.Name, Name = Path.GetFileNameWithoutExtension(path), Format = ext.TrimStart('.'), Bytes = fi.Length, Playable = ext != ".nus3bank" };
+                    var e = new SoundEntryV2120 { FilePath = path, SourceFile = fi.Name, Name = Path.GetFileNameWithoutExtension(SoundFileActionsV2121.BaseName(path)), Format = ext.TrimStart('.'), Bytes = fi.Length, Playable = ext != ".nus3bank" };
                     if (ext == ".wav") { try { e.DurationSec = WavDuration(path); } catch { } }
                     list.Add(e);
                 }
@@ -233,6 +229,7 @@ namespace SwitchAutoUpdater
                     count = (int)Math.Min(count, adofLen / 8);
                     var table = ReadAt(s, 0, (int)dataStart);
                     string src = Path.GetFileName(path);
+                    var probedV2121 = new Dictionary<long, SoundEntryV2120>();   // v2.1.21: muted banks often share one clip
                     for (int i = 0; i < count; i++)
                     {
                         long off = U32LE(table, adof + i * 8L), sz = U32LE(table, adof + i * 8L + 4);
@@ -252,8 +249,13 @@ namespace SwitchAutoUpdater
                                     name = Encoding.UTF8.GetString(table, (int)no, (int)(end - no)).Trim();
                                 }
                             }
-                            e.Name = name.Length > 0 ? name : Path.GetFileNameWithoutExtension(path) + " #" + (i + 1);
-                            if (!e.Empty) ReadCodec(s, off, sz, e);
+                            e.Name = name.Length > 0 ? name : Path.GetFileNameWithoutExtension(SoundFileActionsV2121.BaseName(path)) + " #" + (i + 1);
+                            if (!e.Empty)
+                            {
+                                SoundEntryV2120 sameV2121;
+                                if (probedV2121.TryGetValue(off, out sameV2121) && sameV2121.Bytes == sz) { e.Format = sameV2121.Format; e.DurationSec = sameV2121.DurationSec; e.Silent = sameV2121.Silent; }
+                                else { ReadCodec(s, off, sz, e); probedV2121[off] = e; }
+                            }
                         }
                         list.Add(e);
                     }
@@ -273,6 +275,7 @@ namespace SwitchAutoUpdater
                 e.Format = "IDSP";
                 uint rate = U32BE(h, 12), samples = U32BE(h, 16);
                 if (rate > 0) e.DurationSec = samples / (double)rate;
+                if (h.Length >= 0x30 && U32BE(h, 0x28) > 0 && SoundMuteV2121.ShouldProbe(sz)) e.Silent = SoundMuteV2121.IsSilentIdsp(ReadAt(s, off, (int)sz));   // v2.1.21
             }
             else if (id == "OPUS" && h.Length >= 12)
             {
@@ -343,6 +346,7 @@ namespace SwitchAutoUpdater
         public static List<SoundEntryV2120> AutoplayCandidates(IList<SoundEntryV2120> entries, string preferFile, int max)
         {
             var pool = entries.Where(e => e.Playable && !e.Empty).ToList();
+            if (pool.Any(e => SoundFileActionsV2121.IsDisabled(e.FilePath))) pool = pool.OrderBy(e => SoundFileActionsV2121.IsDisabled(e.FilePath) ? 1 : 0).ToList();
             var src = pool;
             if (!string.IsNullOrEmpty(preferFile))
             {
@@ -400,7 +404,8 @@ namespace SwitchAutoUpdater
         }
 
         // Builds a valid synthetic NUS3/AUDI container (IDSP headers + filler) for self-tests.
-        public static byte[] SyntheticNus3(string[] names, double[] seconds)
+        public static byte[] SyntheticNus3(string[] names, double[] seconds) { return SyntheticNus3(names, seconds, null); }
+        public static byte[] SyntheticNus3(string[] names, double[] seconds, byte[][] clips)
         {
             int n = names.Length;
             Func<string, byte[], byte[]> chunk = (id, d) =>
@@ -419,6 +424,7 @@ namespace SwitchAutoUpdater
             {
                 nm.Write(BitConverter.GetBytes(hdr + rel[i]), 0, 4);
                 if (seconds[i] <= 0) { ad.Write(new byte[8], 0, 8); continue; }
+                if (clips != null) { ad.Write(BitConverter.GetBytes(pack + (int)pk.Length), 0, 4); ad.Write(BitConverter.GetBytes(clips[i].Length), 0, 4); pk.Write(clips[i], 0, clips[i].Length); continue; }
                 ad.Write(BitConverter.GetBytes(pack + (int)pk.Length), 0, 4); ad.Write(BitConverter.GetBytes(64), 0, 4);
                 pk.Write(Encoding.ASCII.GetBytes("IDSP"), 0, 4); pk.Write(be(0), 0, 4); pk.Write(be(1), 0, 4); pk.Write(be(24000), 0, 4); pk.Write(be((int)(seconds[i] * 24000)), 0, 4); pk.Write(new byte[44], 0, 44);
             }
@@ -508,6 +514,7 @@ namespace SwitchAutoUpdater
                 if (fallback == null) { fallback = c; fbWav = w; }
             }
             if (fallback != null) { wav = fbWav; return fallback; }
+            if (firstErr.Length == 0 && SoundMuteV2121.AllMuted(entries)) firstErr = SoundMuteV2121.Explain(entries.Count(x => x.Silent && !x.Empty && x.Playable));
             error = firstErr;
             return null;
         }

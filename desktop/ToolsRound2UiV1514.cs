@@ -174,7 +174,7 @@ namespace SwitchAutoUpdater
                 stopPlay();   // stop any previous track first
                 mp.SetThumbnail(t.ModPath, t.ModName);
                 string label = t.TrackId + (string.IsNullOrEmpty(t.SongName) ? "" : " — " + t.SongName) + (string.IsNullOrEmpty(t.ModName) ? "" : " (" + t.ModName + ")");
-                mp.NowPlayingText.Text = "Selected: " + label + " — press ▶ Play or double-click to play";
+                mp.NowPlayingText.Text = "Selected: " + label + " — press Play or double-click to play";
                 status.Text = "Selected " + t.TrackId + (string.IsNullOrEmpty(t.ModName) ? "" : " (" + t.ModName + ")") + ". Press ▶ Play or double-click the row to play.";
                 if (!VgmstreamV1514.Installed) return;   // cue metadata only; Play offers the vgmstream download
                 string fp = t.FilePath;
@@ -562,10 +562,14 @@ namespace SwitchAutoUpdater
             BuildThumbV161(root);   // v1.6.1: square mod thumbnail on the left
             var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(controls, Dock.Left);
-            PlayPauseButton = Btn("▶ Play", "MusicPlayerPlayPauseV161", "Play / pause the preview");
-            RewindButton = Btn("⏪ -5s", "MusicPlayerRewindV161", "Rewind 5 seconds");
-            ForwardButton = Btn("+5s ⏩", "MusicPlayerForwardV161", "Skip forward 5 seconds");
-            StopButton = Btn("⏹ Stop", "MusicPlayerStopV161", "Stop the preview and reset to the start");
+            PlayPauseButton = Btn("", "MusicPlayerPlayPauseV161", "Play");
+            SoundPlayerIconsV2117.StyleTransportV2121(PlayPauseButton, SoundPlayerIconsV2117.PlayIcon(18), true, false);
+            RewindButton = Btn("", "MusicPlayerRewindV161", "Rewind 5 seconds");
+            SoundPlayerIconsV2117.StyleTransportV2121(RewindButton, SoundPlayerIconsV2117.IconLabelV2121(SoundPlayerIconsV2117.RewindIcon(12), "-5s", false, null), false, true);
+            ForwardButton = Btn("", "MusicPlayerForwardV161", "Skip forward 5 seconds");
+            SoundPlayerIconsV2117.StyleTransportV2121(ForwardButton, SoundPlayerIconsV2117.IconLabelV2121(SoundPlayerIconsV2117.ForwardIcon(12), "+5s", true, null), false, true);
+            StopButton = Btn("", "MusicPlayerStopV161", "Stop the preview and reset to the start");
+            SoundPlayerIconsV2117.StyleTransportV2121(StopButton, SoundPlayerIconsV2117.IconLabelV2121(SoundPlayerIconsV2117.StopIcon(11), "Stop", false, null), false, true);
             controls.Children.Add(PlayPauseButton);
             controls.Children.Add(RewindButton);
             controls.Children.Add(ForwardButton);
@@ -574,8 +578,14 @@ namespace SwitchAutoUpdater
 
             var vol = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             DockPanel.SetDock(vol, Dock.Right);
-            vol.Children.Add(new TextBlock { Text = "🔊", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
-            VolumeSlider = new Slider { Minimum = 0.0, Maximum = 1.0, Value = DefaultVolume, Width = 90, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Preview volume", Tag = "MusicPlayerVolumeV161", IsMoveToPointEnabled = true };
+            // v2.1.21: one shared, remembered volume / mute state and a vector mute button on every player.
+            MuteButtonV2121 = new Button { Tag = "SoundPlayerMuteV2117", ToolTip = "Mute / unmute", Cursor = System.Windows.Input.Cursors.Hand };
+            SoundPlayerIconsV2117.StyleTransportV2121(MuteButtonV2121, SoundPlayerIconsV2117.VolumeIcon(15, MediaVolumeV2121.Muted), false, false);
+            mutedV2121 = shownMuteV2121 = MediaVolumeV2121.Muted;
+            MuteButtonV2121.Click += (s, e) => MediaVolumeV2121.Set(VolumeSlider.Value <= 0.01 && mutedV2121 ? DefaultVolume : VolumeSlider.Value, !mutedV2121);
+            vol.Children.Add(MuteButtonV2121);
+            VolumeSlider = MediaVolumeV2121.MakeSlider(DefaultVolume, 90, "Preview volume");
+            VolumeSlider.Tag = "MusicPlayerVolumeV161";
             vol.Children.Add(VolumeSlider);
             root.Children.Add(vol);
 
@@ -597,7 +607,14 @@ namespace SwitchAutoUpdater
             StopButton.Click += (s, e) => StopPlayback();
             RewindButton.Click += (s, e) => Skip(-5);
             ForwardButton.Click += (s, e) => Skip(5);
-            VolumeSlider.ValueChanged += (s, e) => { try { if (media != null) media.Volume = VolumeSlider.Value; } catch { } };
+            VolumeSlider.ValueChanged += (s, e) =>
+            {
+                if (volSyncingV2121) return;
+                MediaVolumeV2121.Set(VolumeSlider.Value, VolumeSlider.Value > 0 ? false : mutedV2121);
+                ApplyVolumeV2121();
+            };
+            volSyncV2121 = ApplyVolumeV2121;
+            MediaVolumeV2121.Subscribe(volSyncV2121);
 
             SeekSlider.AddHandler(System.Windows.Controls.Primitives.Thumb.DragStartedEvent, new System.Windows.Controls.Primitives.DragStartedEventHandler((s, e) => { dragging = true; }));
             SeekSlider.AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent, new System.Windows.Controls.Primitives.DragCompletedEventHandler((s, e) => { dragging = false; SeekTo(SeekSlider.Value); }));
@@ -650,7 +667,7 @@ namespace SwitchAutoUpdater
             {
                 if (string.IsNullOrEmpty(wav) || !File.Exists(wav)) return false;
                 wavPath = wav;
-                media = new MediaPlayer { Volume = VolumeSlider.Value };
+                media = new MediaPlayer { Volume = VolumeSlider.Value, IsMuted = mutedV2121 };
                 media.MediaOpened += (s, e) =>
                 {
                     var d = Duration();
@@ -691,10 +708,50 @@ namespace SwitchAutoUpdater
 
         void UpdateTimeText(TimeSpan pos, TimeSpan dur) { TimeText.Text = Fmt(pos) + " / " + Fmt(dur); }
 
+        // v2.1.21: every play-state change (open, play/pause, seek, cue, stop, end, failure) lands here and
+        // swaps only the vector icon. Text used to be written back into the 34 px button and was clipped.
         void UpdateButtons()
         {
-            bool playing = media != null && !paused && !ended;
-            PlayPauseButton.Content = playing ? "⏸ Pause" : "▶ Play";
+            ShowPlayStateV2121(ShowsPlayingV2121);
+        }
+
+        bool shownPlayingV2121, simulatedPlayingV2121;
+        public Action StateChangedV2121;
+        public bool ShowsPlayingV2121 { get { return simulatedPlayingV2121 || IsPlayingV2120; } }
+        internal void SimulatePlayingForTestV2121(bool on) { simulatedPlayingV2121 = on; UpdateButtons(); }
+
+        void ShowPlayStateV2121(bool playing)
+        {
+            if (playing != shownPlayingV2121 || !(PlayPauseButton.Content is System.Windows.Shapes.Path))
+            {
+                shownPlayingV2121 = playing;
+                PlayPauseButton.Content = playing ? SoundPlayerIconsV2117.PauseIcon(18) : SoundPlayerIconsV2117.PlayIcon(18);
+            }
+            PlayPauseButton.ToolTip = playing ? "Pause" : "Play";
+            System.Windows.Automation.AutomationProperties.SetName(PlayPauseButton, playing ? "Pause" : "Play");
+            var h = StateChangedV2121;
+            if (h != null) { try { h(); } catch { } }
+        }
+
+        public readonly Button MuteButtonV2121;
+        bool mutedV2121, shownMuteV2121, volSyncingV2121;
+        readonly Action volSyncV2121;
+        public bool IsMutedV2121 { get { return mutedV2121; } }
+
+        void ApplyVolumeV2121()
+        {
+            if (!Bar.Dispatcher.CheckAccess()) { Bar.Dispatcher.BeginInvoke(new Action(ApplyVolumeV2121)); return; }
+            volSyncingV2121 = true;
+            try
+            {
+                mutedV2121 = MediaVolumeV2121.Muted;
+                VolumeSlider.Value = MediaVolumeV2121.Volume(VolumeSlider.Value);
+                if (shownMuteV2121 != mutedV2121) { shownMuteV2121 = mutedV2121; MuteButtonV2121.Content = SoundPlayerIconsV2117.VolumeIcon(15, mutedV2121); }
+                MuteButtonV2121.ToolTip = mutedV2121 ? "Unmute" : "Mute / unmute";
+                if (media != null) { media.Volume = VolumeSlider.Value; media.IsMuted = mutedV2121; }
+            }
+            catch { }
+            finally { volSyncingV2121 = false; }
         }
 
         public void TogglePlayPause()
@@ -720,6 +777,7 @@ namespace SwitchAutoUpdater
                 media.Position = TimeSpan.FromSeconds(seconds);
                 ended = false;
                 SeekSlider.Value = seconds;
+                if (shownPlayingV2121 != IsPlayingV2120) UpdateButtons();
                 UpdateTimeText(media.Position, d);
             }
             catch { }
@@ -740,7 +798,7 @@ namespace SwitchAutoUpdater
             if (!Open(wav, label)) return false;
             try { media.Pause(); } catch { }
             paused = true; ended = false;
-            NowPlayingText.Text = "Selected: " + (label ?? Path.GetFileName(wav)) + " — press ▶ Play or double-click to play";
+            NowPlayingText.Text = "Selected: " + (label ?? Path.GetFileName(wav)) + " — press Play or double-click to play";
             UpdateButtons();
             return true;
         }
@@ -760,6 +818,7 @@ namespace SwitchAutoUpdater
         // Stop + close the MediaPlayer, stop the timer, and delete the temporary decoded wav.
         public void StopAndClose()
         {
+            simulatedPlayingV2121 = false;
             try { if (timer != null) timer.Stop(); } catch { }
             timer = null;
             try { if (media != null) { media.Stop(); media.Close(); } } catch { }
@@ -821,7 +880,7 @@ namespace SwitchAutoUpdater
             ThumbBox.ToolTip = bmp != null ? "Mod thumbnail: " + Path.GetFileName(path) : "No mod thumbnail — showing music cover";
         }
 
-        public void Dispose() { StopAndClose(); }
+        public void Dispose() { StateChangedV2121 = null; StopAndClose(); MediaVolumeV2121.Unsubscribe(volSyncV2121); }
     }
 
     // v1.6.1: shared mod thumbnail resolver for the Music player bar, Fighter Slot Grid and Stage Mod Manager.

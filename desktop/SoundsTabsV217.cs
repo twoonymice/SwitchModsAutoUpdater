@@ -95,26 +95,8 @@ namespace SwitchAutoUpdater
             if (StagesTabRevampForTestV2117 != null) MusicRevampForTestV216 = StagesTabRevampForTestV2117;
             MusicRefreshForTestV190 = () => { foreach (var r in refreshers) if (r != null) r(); };
 
-            // Keep open Sounds Mod Manager synced when the main mod list toggles a mod.
-            Action<string> syncHandler = changedRoot =>
-            {
-                try
-                {
-                    if (win.Dispatcher.HasShutdownStarted) return;
-                    win.Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        try
-                        {
-                            int idx = tabs.SelectedIndex;
-                            if (idx >= 0 && idx < refreshers.Count && refreshers[idx] != null) refreshers[idx]();
-                        }
-                        catch { }
-                    }));
-                }
-                catch { }
-            };
-            WorkspaceStateV217.WorkspaceToggledV2117 += syncHandler;
-            win.Closed += (s, e) => { WorkspaceStateV217.WorkspaceToggledV2117 -= syncHandler; };
+            // v2.1.21: every tab and the open sound view follow mod changes made anywhere.
+            HookSoundsSyncV2121(win, hosts);
         }
     }
 }

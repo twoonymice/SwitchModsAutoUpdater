@@ -136,14 +136,14 @@ namespace SwitchAutoUpdater
                     {
                         string dir = Path.Combine(mod, d[0].Replace('/', '\\'));
                         if (!Directory.Exists(dir)) continue;
-                        var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(IsSound).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+                        var files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Where(IsSound).OrderBy(x => SoundFileActionsV2121.IsDisabled(x) ? 1 : 0).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
                         if (files.Count == 0) continue;
                         var groups = new Dictionary<string, SfxEntryV217>(StringComparer.OrdinalIgnoreCase);
                         foreach (string f in files)
                         {
                             string rel = f.Substring(mod.Length).TrimStart('\\', '/');
                             string fighter, slot;
-                            DetectFighter(mod, rel, Path.GetFileName(f), out fighter, out slot);
+                            DetectFighter(mod, rel, SoundFileActionsV2121.BaseName(f), out fighter, out slot);
                             string key = d[0] + "|" + fighter;
                             SfxEntryV217 e;
                             if (!groups.TryGetValue(key, out e))
@@ -160,7 +160,7 @@ namespace SwitchAutoUpdater
                     }
                 }
             }
-            foreach (var g in list.Where(x => x.Enabled).GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+            foreach (var g in list.Where(x => x.Enabled && !SoundFileActionsV2121.IsDisabled(x.SampleFile)).GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
             {
                 var ordered = g.OrderBy(x => x.ModName, StringComparer.OrdinalIgnoreCase).ToList();
                 if (ordered.Select(x => x.ModName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)

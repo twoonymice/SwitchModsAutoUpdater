@@ -54,6 +54,14 @@ namespace SwitchAutoUpdater
                 var sharedV2120 = RowThumbV2120(li);
                 if (sharedV2120 != null)
                 {
+                    var mirror = SoundsThumbV2120.MirrorOf(sharedV2120);
+                    if (mirror != null && ModThumbnailsV161.ExtractImageSource(sharedV2120) != null)
+                    {
+                        // v2.1.21: the same viewer the main gallery opens for this thumbnail.
+                        ThumbPreviewOpensForTestV2110++;
+                        MainWindow.OpenThumbGalleryV17108(win, ModNameOfV217(li), sharedV2120, mirror.Url);
+                        return;
+                    }
                     var same = SoundsThumbV2120.FullOf(sharedV2120);
                     if (same == null) { status.Text = "No preview image yet."; return; }
                     ThumbPreviewOpensForTestV2110++;

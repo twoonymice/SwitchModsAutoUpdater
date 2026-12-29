@@ -501,6 +501,7 @@ namespace SwitchAutoUpdater
                         if (real != null) RemoveUninstalledRowInPlace(real);
                     }
                     catch { }
+                    if (!Program.SelfTestRunV1422 || ModSyncInSelfTestV2121) ModStateBusV2121.Publish(root, "uninstall", true, ModConflictDetector.ExtractModFolderName(r));   // v2.1.21: also for mods without a main row
                     if (after != null) after();
                 });
                 ShowModelessV1736(dlg);

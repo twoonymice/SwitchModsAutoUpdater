@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace SwitchAutoUpdater
 {
-    public class ConflictDetectorDialog : Window
+    public partial class ConflictDetectorDialog : Window
     {
         static readonly Brush Bg      = new SolidColorBrush(Color.FromRgb(0x14, 0x17, 0x1F));
         static readonly Brush Panel   = new SolidColorBrush(Color.FromRgb(0x1D, 0x22, 0x2E));
@@ -709,7 +709,7 @@ namespace SwitchAutoUpdater
                     RenderResults();
                     if (onConflictsUpdated != null)
                         onConflictsUpdated(currentResult, disabledOk);
-                    if (!string.IsNullOrEmpty(err))
+                    if (!string.IsNullOrEmpty(err) && Program.SelfTestRunV1422) LastErrorForTestV2121 = err; else if (!string.IsNullOrEmpty(err))
                         MessageBox.Show(this, err, "Disable Conflict", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }));
             });

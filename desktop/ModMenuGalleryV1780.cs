@@ -318,6 +318,7 @@ namespace SwitchAutoUpdater
         internal static bool SetThumbImageV1784(Border thumb, BitmapSource bmp)
         {
             if (thumb == null || bmp == null) return false;
+            MirrorPaintedV2121(thumb, bmp);   // v2.1.21
             var g = thumb.Child as Grid;
             if (g == null) { g = new Grid(); thumb.Child = g; }
             if (g.Children.Count > 0 && ReferenceEquals(ModThumbnailsV161.ExtractImageSource(thumb), bmp)

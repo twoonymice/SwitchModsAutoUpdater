@@ -76,6 +76,7 @@ namespace SwitchAutoUpdater
             ReconcileArcRowsV1426();
             SetArcStatusV1426(null);
             QueueProfileSyncV190();   // v1.9.0
+            PublishWorkspaceV2121(choice.Key);   // v2.1.21
         }
 
         bool workspaceSyncHookedV2117 = false;
@@ -83,26 +84,7 @@ namespace SwitchAutoUpdater
         {
             if (workspaceSyncHookedV2117) return;
             workspaceSyncHookedV2117 = true;
-            Action<string> handler = root =>
-            {
-                try
-                {
-                    if (Dispatcher.HasShutdownStarted) return;
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        try
-                        {
-                            ReconcileArcRowsV1426();
-                            ApplyRowFilter();
-                            UpdateSummary();
-                        }
-                        catch { }
-                    }));
-                }
-                catch { }
-            };
-            WorkspaceStateV217.WorkspaceToggledV2117 += handler;
-            Closed += (s, e) => { WorkspaceStateV217.WorkspaceToggledV2117 -= handler; };
+            HookModSyncV2121();   // v2.1.21: shared mod-state bus
         }
 
         // Synchronous helper for self-tests and direct UI-thread refreshes after an external manager toggle.

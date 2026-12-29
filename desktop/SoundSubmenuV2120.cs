@@ -13,7 +13,7 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public sealed class SoundSubmenuV2120
+    public sealed partial class SoundSubmenuV2120
     {
         public static Action<SoundEntryV2120, string> PlayHookForTest;   // records instead of using an audio device
         public static readonly string[] Columns = { "Name / entry", "Source file", "Duration", "Format", "Index" };
@@ -25,7 +25,8 @@ namespace SwitchAutoUpdater
         public readonly TextBox Search;
         public readonly CheckBox AutoNext, HideEmpty;
         public readonly ListBox List;
-        public readonly string ModName, ModPath;
+        public readonly string ModName;
+        public string ModPath;
         public readonly SoundDecodeCacheV2120 Cache = new SoundDecodeCacheV2120();
         public List<SoundFileGroupV2120> Groups = new List<SoundFileGroupV2120>();
         public List<SoundEntryV2120> Visible = new List<SoundEntryV2120>();
@@ -43,7 +44,7 @@ namespace SwitchAutoUpdater
         readonly ScrollViewer galleryScroll;
         readonly DockPanel detailsHost;
         readonly Image art;
-        readonly string preferFile;
+        string preferFile;
         readonly Dictionary<SoundEntryV2120, Border> cards = new Dictionary<SoundEntryV2120, Border>();
         readonly Dictionary<SoundEntryV2120, ListBoxItem> rows = new Dictionary<SoundEntryV2120, ListBoxItem>();
         int generation, skipBudget;
@@ -66,12 +67,15 @@ namespace SwitchAutoUpdater
             BackButton.Click += delegate { if (onClose != null) onClose(); };
             DockPanel.SetDock(BackButton, Dock.Left); head.Children.Add(BackButton);
             art = new Image { Source = image, Stretch = Stretch.Uniform };
-            var artBox = new Border { Width = 76, Height = 46, Background = ToolRevampV216.B(0x12, 0x15, 0x1D), CornerRadius = new CornerRadius(5), Child = art, Margin = new Thickness(0, 0, 10, 0), Visibility = image != null ? Visibility.Visible : Visibility.Collapsed };
+            var artGridV2121 = new Grid(); artGridV2121.Children.Add(art);
+            var artBox = new Border { Width = 76, Height = 46, Background = ToolRevampV216.B(0x12, 0x15, 0x1D), CornerRadius = new CornerRadius(5), Child = artGridV2121, Margin = new Thickness(0, 0, 10, 0), Visibility = image != null ? Visibility.Visible : Visibility.Collapsed };
             DockPanel.SetDock(artBox, Dock.Left); head.Children.Add(artBox);
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titles.Children.Add(new TextBlock { Text = ModName, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = ToolRevampV216.Fg, TextTrimming = TextTrimming.CharacterEllipsis });
             summary = new TextBlock { Text = "Reading sounds\u2026", Foreground = ToolRevampV216.Muted, FontSize = 12 };
             titles.Children.Add(summary);
+            summary.TextTrimming = TextTrimming.CharacterEllipsis;
+            headV2121 = head;
             head.Children.Add(titles);
             DockPanel.SetDock(head, Dock.Top); Root.Children.Add(head);
 
@@ -87,6 +91,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(new TextBlock { Text = "View:", Foreground = ToolRevampV216.Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 4) });
             bar.Children.Add(GalleryButton); bar.Children.Add(DetailsButton);
             DockPanel.SetDock(bar, Dock.Top); Root.Children.Add(bar);
+            BuildFileBarV2121();
 
             status = new TextBlock { Foreground = ToolRevampV216.Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "SoundSubmenuStatusV2120" };
             DockPanel.SetDock(status, Dock.Bottom); Root.Children.Add(status);
@@ -187,6 +192,7 @@ namespace SwitchAutoUpdater
             if (Closed) return;
             if (e.Key == Key.Escape) { e.Handled = true; if (onClose != null) onClose(); return; }
             if (Keyboard.FocusedElement is TextBox) return;
+            if (Keyboard.FocusedElement is MenuItem || (Keyboard.FocusedElement is Button && Convert.ToString(((Button)Keyboard.FocusedElement).Tag).EndsWith("V2121", StringComparison.Ordinal))) return;
             if ((e.Key == Key.Enter || e.Key == Key.Space) && Selected != null) { e.Handled = true; if (e.Key == Key.Space && ReferenceEquals(Selected, Current) && player != null && player.IsOpenForTest) player.TogglePlayPause(); else Play(Selected); }
         }
 
@@ -226,11 +232,10 @@ namespace SwitchAutoUpdater
             {
                 Groups = gs ?? new List<SoundFileGroupV2120>();
                 Loaded = true;
-                int empty = Groups.Sum(g => g.Entries.Count(x => x.Empty));
-                int playableFiles = Groups.Count(g => g.Entries.Any(x => x.Playable));
-                summary.Text = SoundBankV2120.CountLabel(playableFiles > 0 ? playableFiles : Groups.Count, SoundBankV2120.SoundCount(Groups)) + (empty > 0 ? "  (" + empty + " empty slot" + (empty == 1 ? "" : "s") + ")" : "");
+                                UpdateSummaryV2121();
                 var first = SoundBankV2120.AutoplayCandidates(All, preferFile, 1).FirstOrDefault();
                 Selected = first ?? All.FirstOrDefault();
+                if (relandingV2121) { FinishReloadV2121(Selected); return; }
                 Render();
                 if (first == null) NoAudio();
                 else if (autoplay) PlayBest();
@@ -241,6 +246,7 @@ namespace SwitchAutoUpdater
 
         void NoAudio()
         {
+            if (NoAudibleV2121()) return;
             string m = "No playable audio in this mod (" + ModName + ")";
             Say(m + (Groups.Any(g => g.Entries.Any(x => !x.Playable)) ? ". It only has .nus3bank metadata; the matching .nus3audio is missing." : "."), true);
             if (player != null) { player.StopAndClose(); player.NowPlayingText.Text = m; }
@@ -253,6 +259,7 @@ namespace SwitchAutoUpdater
             player.SetSourceV2120(art.Source);
             player.NowPlayingText.Text = ModName + " - pick a sound and press Play";
             player.EndedV2120 = OnEnded;
+            player.StateChangedV2121 = SyncCardIconsV2121;
             player.PlayWhenIdleV2120 = () => { if (Selected != null) Play(Selected); else PlayBest(); };
         }
 
@@ -260,7 +267,7 @@ namespace SwitchAutoUpdater
         {
             if (Closed) return;
             Closed = true; generation++;
-            if (player != null) { player.EndedV2120 = null; player.PlayWhenIdleV2120 = null; player.StopAndClose(); }
+            if (player != null) { player.StateChangedV2121 = null; player.EndedV2120 = null; player.PlayWhenIdleV2120 = null; player.StopAndClose(); }
             Cache.Dispose();
         }
 
@@ -284,7 +291,7 @@ namespace SwitchAutoUpdater
         static string GroupTitle(SoundFileGroupV2120 g)
         {
             int n = g.Entries.Count(e => e.Playable && !e.Empty);
-            return g.RelPath + "   (" + n + (n == 1 ? " sound" : " sounds") + (g.Companion.Length > 0 ? ", with " + g.Companion : "") + ")";
+            return (SoundFileActionsV2121.IsDisabled(g.FilePath) ? "[File disabled]  " : "") + g.RelPath + "   (" + n + (n == 1 ? " sound" : " sounds") + (g.Companion.Length > 0 ? ", with " + g.Companion : "") + ")" + (SoundMuteV2121.AllMuted(g.Entries) ? "  - muted by mod" : "");
         }
 
         public void Render()
@@ -292,7 +299,7 @@ namespace SwitchAutoUpdater
             if (!Loaded) return;
             string q = (Search.Text ?? "").Trim();
             syncing = true;
-            galleryStack.Children.Clear(); List.Items.Clear(); cards.Clear(); rows.Clear();
+            galleryStack.Children.Clear(); List.Items.Clear(); cards.Clear(); rows.Clear(); cardPlayV2121.Clear();
             Visible = new List<SoundEntryV2120>();
             int shownCards = 0;
             foreach (var g in Groups)
@@ -305,7 +312,7 @@ namespace SwitchAutoUpdater
                 {
                     if (shownCards >= MaxCards) continue;
                     title.Margin = new Thickness(4, 8, 4, 4);
-                    galleryStack.Children.Add(title);
+                    galleryStack.Children.Add(GroupHeaderV2121(g, title));
                     var wp = new WrapPanel();
                     foreach (var e in es) { if (shownCards >= MaxCards) break; wp.Children.Add(MakeCard(e)); shownCards++; }
                     galleryStack.Children.Add(wp);
@@ -317,6 +324,7 @@ namespace SwitchAutoUpdater
                     foreach (var e in es)
                     {
                         var li = new ListBoxItem { Content = MakeRow(e), Tag = e, Opacity = e.IsSkippable ? 0.6 : 1.0 };
+                        AttachFileMenuV2121(li, e);
                         rows[e] = li; List.Items.Add(li);
                     }
                 }
@@ -329,11 +337,14 @@ namespace SwitchAutoUpdater
                 if (IsGallery) galleryStack.Children.Add(none); else List.Items.Add(new ListBoxItem { Content = none, IsHitTestVisible = false, Focusable = false });
             }
             syncing = false;
-            if (SoundBankV2120.SoundCount(Groups) > 0) Say(Visible.Count + " of " + All.Count + " entries. Double-click a sound to play it.", false);
+            if (SoundMuteV2121.AllMuted(All)) NoAudibleV2121();
+            else if (SoundBankV2120.SoundCount(Groups) > 0) Say(Visible.Count + " of " + All.Count + " entries. Double-click a sound to play it." + (ActionsV2121 != null ? " Right-click for file actions." : ""), false);
             if (Selected != null) Highlight(Selected, true);
+            UpdateFileBarV2121();
+            SyncCardIconsV2121();
         }
 
-        static string NameOf(SoundEntryV2120 e) { return e.Name + (e.Empty ? " (empty)" : (e.Silent ? " (silent)" : (!e.Playable ? " (no audio data)" : ""))); }
+        static string NameOf(SoundEntryV2120 e) { return e.Name + (e.Empty ? " (empty)" : (e.Silent ? " " + SoundMuteV2121.Tag : (!e.Playable ? " (no audio data)" : ""))); }
         Grid MakeRow(SoundEntryV2120 e) { return Row(NameOf(e), e.SourceFile, e.DurationText, e.Format, e.IndexText, false); }
 
         Border MakeCard(SoundEntryV2120 e)
@@ -341,26 +352,35 @@ namespace SwitchAutoUpdater
             var card = new Border { Width = 168, Margin = new Thickness(4), Padding = new Thickness(7), CornerRadius = new CornerRadius(7), Background = ToolRevampV216.CardBg, BorderBrush = ToolRevampV216.Edge, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Tag = e, ToolTip = e.Name + "\n" + e.SourceFile };
             var sp = new StackPanel();
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-            var play = SoundPlayerIconsV2117.MakeTransportButton(SoundPlayerIconsV2117.PlayIcon(11), "SoundEntryPlayV2120", "Play " + e.Name);
+            var play = SoundPlayerIconsV2117.MakeTransportButton(SoundPlayerIconsV2117.PlayIcon(12), "SoundEntryPlayV2120", "Play " + e.Name);
             play.IsEnabled = e.Playable && !e.Empty;
             play.Focusable = false;
-            play.Click += delegate { Play(e); };
+            play.Width = 32; play.Height = 28; play.Padding = new Thickness(0);
+            play.Click += delegate { CardPlayV2121(e); };
+            cardPlayV2121[e] = play;
             DockPanel.SetDock(play, Dock.Left); top.Children.Add(play);
-            top.Children.Add(new TextBlock { Text = e.IsMusic ? "\u266A Music" : (e.SourceFile.StartsWith("vc_", StringComparison.OrdinalIgnoreCase) ? "\u266B Voice" : "\u266B SFX"), Foreground = ToolRevampV216.Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
+            top.Children.Add(new TextBlock { Text = e.IsMusic ? "\u266A Music" : (SoundFileActionsV2121.BaseName(e.SourceFile).StartsWith("vc_", StringComparison.OrdinalIgnoreCase) ? "\u266B Voice" : "\u266B SFX"), Foreground = ToolRevampV216.Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
             sp.Children.Add(top);
             sp.Children.Add(new TextBlock { Text = NameOf(e), Foreground = ToolRevampV216.Fg, FontWeight = FontWeights.SemiBold, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
             sp.Children.Add(new TextBlock { Text = Meta(e), Foreground = ToolRevampV216.Muted, FontSize = 11 });
             if (e.IsSkippable) sp.Opacity = 0.6;
             card.Child = sp;
+            if (e.Silent && !e.Empty) card.ToolTip = e.Name + "\n" + e.SourceFile + "\nMuted by mod: holds silence on purpose.";
             card.MouseLeftButtonDown += (s, a) => { Select(e); Keyboard.Focus(galleryScroll); if (a.ClickCount == 2) { Play(e); a.Handled = true; } };
+            AttachFileMenuV2121(card, e);
             cards[e] = card;
             return card;
         }
 
-        static string Meta(SoundEntryV2120 e) { return (e.Index > 0 ? "#" + e.Index + "  \u00B7  " : "") + e.DurationText + "  \u00B7  " + e.Format; }
+        static string Meta(SoundEntryV2120 e)
+        {
+            if (e.Silent && !e.Empty) return (e.Index > 0 ? "#" + e.Index + "  ·  " : "") + "Muted by mod";
+            return (SoundFileActionsV2121.IsDisabled(e.FilePath) ? "Off  ·  " : "") + (e.Index > 0 ? "#" + e.Index + "  \u00B7  " : "") + e.DurationText + "  \u00B7  " + e.Format; 
+        }
 
         void RefreshEntry(SoundEntryV2120 e)
         {
+            if (e.Silent) UpdateSummaryV2121();
             ListBoxItem li;
             if (rows.TryGetValue(e, out li)) { li.Content = MakeRow(e); li.Opacity = e.IsSkippable ? 0.6 : 1.0; }
             Border c;
@@ -371,6 +391,18 @@ namespace SwitchAutoUpdater
                 ((TextBlock)sp.Children[2]).Text = Meta(e);
                 sp.Opacity = e.IsSkippable ? 0.6 : 1.0;
             }
+        }
+
+        void UpdateSummaryV2121()
+        {
+            int empty = Groups.Sum(g => g.Entries.Count(x => x.Empty));
+            int playableFiles = Groups.Count(g => g.Entries.Any(x => x.Playable));
+            int muted = All.Count(x => x.Silent && !x.Empty);
+            int off = Groups.Count(g => SoundFileActionsV2121.IsDisabled(g.FilePath));
+            summary.Text = SoundBankV2120.CountLabel(playableFiles > 0 ? playableFiles : Groups.Count, SoundBankV2120.SoundCount(Groups))
+                + (empty > 0 ? "  (" + empty + " empty slot" + (empty == 1 ? "" : "s") + ")" : "")
+                + (muted > 0 ? "  ·  " + muted + " muted by mod" : "")
+                + (off > 0 ? "  ·  " + off + " file" + (off == 1 ? "" : "s") + " disabled" : "");
         }
 
         void Highlight(SoundEntryV2120 e, bool on)
@@ -392,6 +424,7 @@ namespace SwitchAutoUpdater
             if (!ReferenceEquals(Selected, e)) Highlight(Selected, false);
             Selected = e;
             Highlight(e, true);
+            UpdateFileBarV2121();
         }
 
         public void Play(SoundEntryV2120 e) { skipBudget = 0; Start(e, false); }
@@ -453,9 +486,9 @@ namespace SwitchAutoUpdater
             int pos = Visible.IndexOf(e);
             string label = e.Name + (pos >= 0 ? "  (" + (pos + 1) + "/" + Visible.Count + ")" : "");
             PlayCountForTest++;
-            if (PlayHookForTest != null) { PlayHookForTest(e, wav); if (player != null) player.NowPlayingText.Text = "Now Playing: " + label; }
+            if (PlayHookForTest != null) { PlayHookForTest(e, wav); if (player != null) { player.NowPlayingText.Text = "Now Playing: " + label; player.SimulatePlayingForTestV2121(true); } }
             else if (player == null || !player.OpenKeptV2120(wav, label)) { Fail("Could not play " + e.Name + " (decoded audio could not be opened)."); return; }
-            Say(e.Silent ? e.Name + " contains only silence." : "Playing " + e.Name + " from " + e.SourceFile + ".", e.Silent);
+            Say(e.Silent ? e.Name + " is muted by the mod: it contains only silence. The mod author did this on purpose so the game plays nothing here." : "Playing " + e.Name + " from " + e.SourceFile + ".", e.Silent);
         }
 
         public void OnEnded()

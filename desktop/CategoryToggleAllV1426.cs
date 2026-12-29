@@ -191,7 +191,8 @@ namespace SwitchAutoUpdater
                     BuildFilterPills(); UpdateSummary();
                     QueueCategoryRefreshV1420();
                     if (galleryModeV1780) RefreshGalleryV1780();
-                    CategoryToggleAllDoneForTestV1426 = true;
+                        PublishFromMainV2121("toggle");   // v2.1.21
+                        CategoryToggleAllDoneForTestV1426 = true;
                 }));
             });
             t.IsBackground = true;

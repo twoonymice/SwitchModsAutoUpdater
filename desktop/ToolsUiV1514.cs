@@ -603,7 +603,7 @@ namespace SwitchAutoUpdater
                                 ex => { setSlotStatusV1710("Swap failed: " + ex.Message); });
                         });
                         swap.FontSize = 10.5;   // v1.7.80: added after the toggle (positions swapped)
-                        var tog = ToolBtnV1514(e.Enabled && !e.InDisabledFolder ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { setSlotStatusV1710(FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root)); }); rebuild(); });
+                        var tog = ToolBtnV1514(e.Enabled && !e.InDisabledFolder ? "Disable" : "Enable", () => { SdWriteGuardV162("Toggling fighter slot mod", () => { setSlotStatusV1710(FighterSlotsV1514.SetEnabled(ee, !ee.Enabled, root)); PublishExternalV2121(root, "toggle", ee.ModName); }); rebuild(); });
                         tog.FontSize = 10.5;
                         StyleFighterSlotToggleV170(tog, e.Enabled);   // v1.7.0: colored enabled/disabled slot toggle
                         row.Children.Add(tog);

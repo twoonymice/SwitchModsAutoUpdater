@@ -157,6 +157,10 @@ namespace SwitchAutoUpdater
         // v1.6.9: last fighter selected in the Fighter Slots (c00-c07+) dropdown; empty = none saved (first fighter).
         public static string LastFighterSlotsFighterV169 { get { return ReadString("last_fighter_slots_fighter", ""); } set { WriteString("last_fighter_slots_fighter", value ?? ""); } }
 
+        // v2.1.21: shared media player volume (-1 = never set) and mute state.
+        public static double MediaVolumeV2121 { get { return ReadDouble("media_volume", -1); } set { WriteDouble("media_volume", value); } }
+        public static bool MediaMutedV2121 { get { return ReadBool("media_muted", false); } set { WriteBool("media_muted", value); } }
+
         static readonly object prefGateV181 = new object();
         static string cachedPathV181 = null;
         static string cachedRawV181 = null;

@@ -230,7 +230,7 @@ namespace SwitchAutoUpdater
             {
                 string msg;
                 try { msg = work(); } catch (Exception ex) { msg = "Failed: " + ex.Message; }
-                Dispatcher.BeginInvoke(new Action(() => { MainWriteNotifierV1435.End(Owner); busy = false; status.Text = msg; if (log != null) log(msg); if (onDone != null) onDone(); }));
+                Dispatcher.BeginInvoke(new Action(() => { MainWriteNotifierV1435.End(Owner); busy = false; status.Text = msg; if (log != null) log(msg); ModStateBusV2121.PublishFiles(row, "revert"); if (onDone != null) onDone(); }));
             });
             t.IsBackground = true; t.Start();
         }

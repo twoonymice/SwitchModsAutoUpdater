@@ -188,6 +188,8 @@ namespace SwitchAutoUpdater
             if ((string.IsNullOrEmpty(path) || !Directory.Exists(path)) && m != null && !string.IsNullOrEmpty(m.FilePath)) path = GuessModDirV2120(m.FilePath);
             var v = new SoundSubmenuV2120(host.ModNameOfV217(li), path, pref, SoundsThumbV2120.SourceOf(ToolRevampHostV216.RowThumbV2120(li)), soundPlayerV2120, () => EnsureDecoderV2120(win), CloseSoundViewV2120);
             SoundViewV2120 = v;
+            if (SoundsThumbV2120.MirrorOf(ToolRevampHostV216.RowThumbV2120(li)) != null) v.FrameArtLikeMainListV2121();
+            v.EnableActionsV2121(MakeSoundActionsV2121(host, win, v.ModName));
             v.Attach();
             SoundViewTabsV2120.Visibility = Visibility.Collapsed;
             SoundViewHostV2120.Children.Add(v.Root);

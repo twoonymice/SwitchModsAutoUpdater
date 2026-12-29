@@ -95,6 +95,7 @@ namespace SwitchAutoUpdater
             if (!ws.HasPreset || inDisabledFolder)
             {
                 string folderMsg = StageModManagerV160.SetEnabled(new StageModEntryV160 { ModName = modName, ModPath = modPath }, !currentlyEnabled, root);
+                changedV2121 = modName;
                 NotifyChangedV2117(root, true);
                 return folderMsg;
             }
@@ -118,6 +119,7 @@ namespace SwitchAutoUpdater
                 else tokens = tokens.Where(t => !variants.Contains(Tok(t))).ToList();
                 try { File.Copy(ws.PresetPath, ws.PresetPath + ".bak", true); } catch { }
                 File.WriteAllText(ws.PresetPath, ArcPresetToggleV1422.FormatPreset(tokens), new UTF8Encoding(false));
+                changedV2121 = modName;
                 NotifyChangedV2117(root, true);
                 return (enable ? "Enabled " : "Disabled ") + modName + " in ARCropolis " + ws.Label.Replace("Workspace: ", "") + " (preset updated; mod folder not moved).";
             }
@@ -146,8 +148,10 @@ namespace SwitchAutoUpdater
 
         // v2.1.17 (Eric): single shared sync path after any enable/disable toggle.
         // Refreshes ARCropolis preset caches + ModConflictDetector.Cache.ArcState and notifies all open views.
+        [ThreadStatic] static string changedV2121;
         public static void NotifyChangedV2117(string root, bool rereadArcState)
         {
+            string folderV2121 = changedV2121 ?? ""; changedV2121 = null;
             try
             {
                 ManagerConflictCountsV2115.Clear();
@@ -177,6 +181,7 @@ namespace SwitchAutoUpdater
             catch { }
             var h = WorkspaceToggledV2117;
             if (h != null) { try { h(root ?? ""); } catch { } }
+            ModStateBusV2121.Publish(root, "toggle", false, folderV2121);   // v2.1.21
         }
 
         static ulong Tok(string t) { ulong v; return ulong.TryParse(t, out v) ? (v & 0xFFFFFFFFFFul) : 0; }

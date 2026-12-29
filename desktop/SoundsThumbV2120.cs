@@ -13,13 +13,14 @@ using System.Windows.Threading;
 
 namespace SwitchAutoUpdater
 {
-    public static class SoundsThumbV2120
+    public static partial class SoundsThumbV2120
     {
         sealed class Slot
         {
             public int Token;
             public string Name = "";
             public bool Small;
+            public double MirrorSide;
             public readonly List<Action<Border>> Listeners = new List<Action<Border>>();
         }
         sealed class Entry

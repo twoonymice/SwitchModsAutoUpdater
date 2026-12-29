@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.1.21
+
+- **Clearer Play button.** The sound player's Play button is larger and always shows a vector play or pause icon. Starting playback used to replace the icon with clipped text. The other transport buttons and the per-sound play buttons use vector icons too.
+- **Remembered volume.** Volume and mute are saved in your settings and shared by every media player: Sounds Mod Manager, the per-mod sound list, Mod Details and the Album / Replays video player. Clicking anywhere on any volume slider jumps to that level, and you can drag from there.
+- **File actions in the per-mod sound list.** Use **Open File Location**, **Disable File** / **Enable File** and **Delete File** (with confirmation) from the toolbar, each file's header or the right-click menu. Disabling a file adds a leading dot to its name, which makes ARCropolis skip it in game; a matching `.nus3bank` is toggled with it. Files ARCropolis can't skip this way (`.patch3audio`, files at the top level of a mod and non-game formats) offer Delete only. **Disable Mod** / **Enable Mod** and **Uninstall Mod** are in the header.
+- **Muted sounds explained.** Sounds that a mod author intentionally replaced with silence are labeled "(muted by mod)", and a mod whose sounds are all muted says so.
+- **Conflicts stay in sync everywhere.** Enabling, disabling, installing, updating, reverting or uninstalling a mod, or switching workspace, now refreshes conflict counts in the main list, Gallery, the Conflict Detector and every Sounds Mod Manager tab.
+- **Same thumbnails as the main list.** Fighter and other sound effect mod cards, rows and the preview in Sounds Mod Manager show the same thumbnail, with the same framing, as the main mod list. Stage and per-track thumbnails are unchanged.
+- Works in Hardware Mode and Emulator Mode.
+
 ## What's new in v2.1.20
 
 - **One thumbnail per mod in Sounds Mod Manager.** Gallery cards no longer stack two pictures on top of each other. Each mod's thumbnail is resolved once, a newer image replaces the old one, and Gallery cards, Details rows and the preview pane all show that same whole image, scaled to fit instead of cropped.

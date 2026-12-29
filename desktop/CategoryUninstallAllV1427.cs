@@ -203,6 +203,7 @@ namespace SwitchAutoUpdater
                                  (presetCleaned > 0 ? " Cleaned " + presetCleaned + " ARCropolis preset file(s)." : "");
                     SetRowStatusMessage(msg); AppendLog(msg);
                     QueueCategoryRefreshV1420();
+                    PublishFromMainV2121("uninstall");   // v2.1.21
                     CategoryUninstallAllDoneForTestV1427 = true;
                 }));
             });

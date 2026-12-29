@@ -90,7 +90,7 @@ namespace SwitchAutoUpdater
     }
 
     // 2.1.11-style crisp vector transport icons for the Sounds Mod Manager media player bar.
-    public static class SoundPlayerIconsV2117
+    public static partial class SoundPlayerIconsV2117
     {
         static System.Windows.Shapes.Path MakeIcon(string data, double size, Brush fill)
         {
@@ -114,15 +114,16 @@ namespace SwitchAutoUpdater
         public static UIElement NextIcon(double size) { return MakeIcon("M 1,2 L 9,7 L 1,12 Z M 10,2 H 12 V 12 H 10 Z", size, Brushes.White); }
         public static UIElement VolumeIcon(double size, bool muted)
         {
-            if (muted)
-                return MakeIcon("M 1,5 H 4 L 8,1 V 13 L 4,9 H 1 Z M 10,4 L 14,10 M 14,4 L 10,10", size, new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71)));
-            return MakeIcon("M 1,5 H 4 L 8,1 V 13 L 4,9 H 1 Z M 10,4 C 11.5,5.5 11.5,8.5 10,10 M 12,2 C 14.5,4.8 14.5,9.2 12,12", size, Brushes.White);
+            var spk = MakeIcon("F1 M 1,5 H 4 L 8,1 V 13 L 4,9 H 1 Z " + (muted ? AlbumVideoPlayerV216.MuteXGeometryV2111 : AlbumVideoPlayerV216.WavesGeometryV2111), size, muted ? (Brush)ToolRevampV216.B(0xF8, 0x71, 0x71) : Brushes.White);
+            spk.Stroke = spk.Fill; spk.StrokeThickness = 1.3;   // v2.1.21: waves and the mute X are strokes
+            return spk;
         }
 
         public static Button MakeTransportButton(UIElement icon, string tag, string tooltip)
         {
-            return new Button
+            var tb = new Button
             {
+                Style = TransportStyle(false),
                 Content = icon,
                 Tag = tag,
                 ToolTip = tooltip,
@@ -136,53 +137,28 @@ namespace SwitchAutoUpdater
                 Foreground = Brushes.White,
                 Cursor = Cursors.Hand
             };
+            return tb;
         }
 
         // Upgrades an existing MusicPreviewPlayerV161 bar with Prev, Next, Mute, and crisp vector icons.
         public static void ApplyVectorControlsV2117(MusicPreviewPlayerV161 mp, Action onPrev, Action onNext, out Button prevBtn, out Button nextBtn, out Button muteBtn)
         {
-            prevBtn = MakeTransportButton(PrevIcon(12), "SoundPlayerPrevV2117", "Previous track / mod");
-            nextBtn = MakeTransportButton(NextIcon(12), "SoundPlayerNextV2117", "Next track / mod");
-            muteBtn = MakeTransportButton(VolumeIcon(12, false), "SoundPlayerMuteV2117", "Mute / unmute");
-
+            // v2.1.21: the player owns the play/pause icon and the shared mute button.
+            prevBtn = new Button { Tag = "SoundPlayerPrevV2117", ToolTip = "Previous track / mod", Cursor = Cursors.Hand };
+            nextBtn = new Button { Tag = "SoundPlayerNextV2117", ToolTip = "Next track / mod", Cursor = Cursors.Hand };
+            StyleTransportV2121(prevBtn, PrevIcon(14), false, false);
+            StyleTransportV2121(nextBtn, NextIcon(14), false, false);
+            muteBtn = mp.MuteButtonV2121;
             prevBtn.Click += (s, e) => { if (onPrev != null) onPrev(); };
             nextBtn.Click += (s, e) => { if (onNext != null) onNext(); };
-
-            bool muted = false;
-            double prevVol = MusicPreviewPlayerV161.DefaultVolume;
-            Button mBtn = muteBtn;
-            muteBtn.Click += (s, e) =>
-            {
-                muted = !muted;
-                if (muted)
-                {
-                    if (mp.VolumeSlider.Value > 0.01) prevVol = mp.VolumeSlider.Value;
-                    mp.VolumeSlider.Value = 0.0;
-                }
-                else
-                {
-                    mp.VolumeSlider.Value = prevVol > 0.01 ? prevVol : MusicPreviewPlayerV161.DefaultVolume;
-                }
-                mBtn.Content = VolumeIcon(12, muted);
-            };
-
             try
             {
-                mp.PlayPauseButton.Content = PlayIcon(12);
-                mp.PlayPauseButton.Width = 34;
-                mp.PlayPauseButton.Height = 26;
                 var ctrlPanel = mp.PlayPauseButton.Parent as StackPanel;
                 if (ctrlPanel != null)
                 {
                     ctrlPanel.Children.Insert(0, prevBtn);
                     int playIdx = ctrlPanel.Children.IndexOf(mp.PlayPauseButton);
                     ctrlPanel.Children.Insert(playIdx + 1, nextBtn);
-                }
-                var volPanel = mp.VolumeSlider.Parent as StackPanel;
-                if (volPanel != null && volPanel.Children.Count > 0)
-                {
-                    volPanel.Children.RemoveAt(0);   // replace emoji speaker with vector mute button
-                    volPanel.Children.Insert(0, muteBtn);
                 }
             }
             catch { }
@@ -252,6 +228,7 @@ namespace SwitchAutoUpdater
                     return;
                 }
                 string f = (filter.Text ?? "").Trim();
+                ResetMainListMirrorsV2121();
                 var allStages = StageModManagerV160.Scan(root) ?? new List<StageModEntryV160>();
                 var stageModNames = new HashSet<string>(allStages.Select(x => (x.ModName ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
                 var allTracks = MusicManagerV1514.ScanAllV190(root, null) ?? new List<BgmTrackV1514>();
@@ -345,8 +322,8 @@ namespace SwitchAutoUpdater
                     {
                         if (onlyConf.IsChecked == true && !e.InConflict) continue;
                             var row = new DockPanel { Tag = "SfxRowV2117" };
-                            var thumb = SoundsThumbResolverV2118.MakeThumb(e.ModPath, e.ModName, SoundsThumbResolverV2118.StageForSfx(e), false, 44, 30);
-                            FullResViewerV2117.TagThumb(thumb, e.ModPath, SoundsThumbResolverV2118.StageForSfx(e), UserLinkedSourceV2118.UrlForFolder(e.ModPath));
+                            var thumb = MakeMainListSoundThumbV2121(e.ModPath, e.ModName, 44, 30, false);
+                            TagSfxThumbV2121(thumb, e);
                             if (!e.Enabled) thumb.Opacity = 0.55;
                             DockPanel.SetDock(thumb, Dock.Left); row.Children.Add(thumb);
                             var txt = ToolTextV1514(e.ModName + "   " + e.Subtitle, 12.5, e.Enabled ? Brushes.White : Brushes.Gray);
@@ -442,7 +419,9 @@ namespace SwitchAutoUpdater
                 {
                     status.Text = WorkspaceStateV217.ToggleWithConflictWarningV2116(win, root, modPath, modName, enabled, null);
                 });
+                string said = status.Text;
                 refresh();
+                if (!string.IsNullOrEmpty(said) && revamp != null) revamp.HoldStatusV2121(said);
             };
 
             revamp = new ToolRevampHostV216(
@@ -476,8 +455,8 @@ namespace SwitchAutoUpdater
                     var sx = li.Tag as SfxEntryV217;
                     if (sx != null)
                     {
-                        var tb = SoundsThumbResolverV2118.MakeThumb(sx.ModPath, sx.ModName, SoundsThumbResolverV2118.StageForSfx(sx), false, 160, 90);
-                        FullResViewerV2117.TagThumb(tb, sx.ModPath, SoundsThumbResolverV2118.StageForSfx(sx), UserLinkedSourceV2118.UrlForFolder(sx.ModPath));
+                        var tb = MakeMainListSoundThumbV2121(sx.ModPath, sx.ModName, 160, 90, true);
+                        TagSfxThumbV2121(tb, sx);
                         return tb;
                     }
                     var m = li.Tag as BgmTrackV1514;

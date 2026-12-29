@@ -609,6 +609,7 @@ namespace SwitchAutoUpdater
                 UpdatePushButton();
                 QueueCategoryRefreshV1420();
                 if (galleryModeV1780) RefreshGalleryV1780();
+                PublishFromMainV2121("profile");   // v2.1.21
             }
             catch (Exception ex) { AppendLog("Profile " + name + " was pushed, but the list could not refresh: " + ex.Message); }
             profileSwitchingV190 = false;

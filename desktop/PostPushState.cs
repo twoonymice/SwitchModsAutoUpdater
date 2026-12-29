@@ -533,6 +533,7 @@ namespace SwitchAutoUpdater
             SourceLinks.ApplyBundleLabels(row);   // v1.4.8
             UpdateSummary();
             UpdatePushButton();
+            ModStateBusV2121.PublishFiles(row, "update");   // v2.1.21
         }
     }
 }

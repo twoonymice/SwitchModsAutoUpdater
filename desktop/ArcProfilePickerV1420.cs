@@ -163,6 +163,7 @@ namespace SwitchAutoUpdater
             catch (Exception ex) { AppendLog("Could not switch ARCropolis profile/workspace: " + ex.Message); }
             RefreshArcProfileChoicesV1420();
             QueueProfileSyncV190();   // v1.9.0
+            PublishFromMainV2121("workspace");   // v2.1.21
         }
 
         public ComboBox ArcProfileBoxForTest { get { return arcProfileBoxV1420; } }

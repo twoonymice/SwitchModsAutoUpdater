@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.1.20.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.20.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.21.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.1.21.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.1.20";
+        public const string AppVersion = "2.1.21";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -3506,7 +3506,7 @@ namespace SwitchAutoUpdater
                     {
                         var dlg = new GameBananaCandidatesDialog(this, row, l => AppendLog(l), () => ReloadLinkedGameBananaRow(row), resultObj as DeepScanGbResult, true);
                         ShowModelessV1736(dlg);
-                    }
+        }
                     else
                     {
                         var dlg = new LinkSourceDialog(this, row, l => AppendLog(l), () => RefreshRowSourceInPlace(row), resultObj as DeepScanGhResult, true);
@@ -4265,6 +4265,7 @@ namespace SwitchAutoUpdater
                         if (activePage == AppPage.Smash) ModConflictDetector.ApplyToRows(allRows, res);
                         UpdateArcProfilePickerVisibilityV1420();   // v1.4.20
                         QueueProfileSyncV190();   // v1.9.0
+                        if (!Program.SelfTestRunV1422) PublishFromMainV2121("scan");   // v2.1.21: gallery cards + open managers
                     }));
                 }
                 catch { }
@@ -4305,8 +4306,9 @@ namespace SwitchAutoUpdater
                     UpdateSummary();
                     UpdatePushButton();
                 }
+            if (disabledFolders != null && disabledFolders.Count > 0) PublishFromMainV2121("detector");   // v2.1.21
             });
-            dlg.JumpToModV2114 = JumpToSmashModV2114;   // v2.1.14: "Jump to" buttons navigate the main mod list
+            dlg.AttachModSyncV2121(); dlg.JumpToModV2114 = JumpToSmashModV2114;   // v2.1.14: "Jump to" buttons navigate the main mod list
             ShowModelessV1736(dlg);
         }
 
@@ -4661,6 +4663,7 @@ namespace SwitchAutoUpdater
             UpdateOverlayBanner(switchRows.Count > 0);
             SetRowStatusMessage("Uninstalled " + (r.Component ?? "item") + " — removed from list in place.");
             AppendLog("Uninstalled " + (r.Component ?? "item") + " — removed row in place (no full rescan).");
+            if (ModConflictDetector.IsArcModRow(r) || r.IsCosmeticMod) PublishFromMainV2121("uninstall");   // v2.1.21
         }
 
         void OnRowUninstallClick(ComponentRow r)
@@ -5821,6 +5824,7 @@ namespace SwitchAutoUpdater
             UpdateSummary();
             UpdatePushButton();
             ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
+            PublishFromMainV2121("install");   // v2.1.21
             if (prof != null && !string.IsNullOrEmpty(prof.ModId))
                 ReloadLinkedGameBananaRow(existing);
         }

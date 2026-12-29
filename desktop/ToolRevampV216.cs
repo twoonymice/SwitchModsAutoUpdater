@@ -262,6 +262,7 @@ namespace SwitchAutoUpdater
         {
             applying = true;
             labelTargetsV2120.Clear();
+            if (!KeepCountsV2121) ManagerConflictCountsV2115.Clear();   // v2.1.21: rows must not read counts from before this refresh
             try
             {
                 foreach (var li in list.Items.OfType<ListBoxItem>().ToList())
@@ -274,7 +275,7 @@ namespace SwitchAutoUpdater
                 }
             }
             finally { applying = false; }
-            ManagerConflictCountsV2115.Clear();   // v2.1.15: re-read conflict counts after each refresh
+            if (!KeepCountsV2121) ManagerConflictCountsV2115.Clear();   // v2.1.15: re-read conflict counts after each refresh
             if (GalleryView) RebuildGallery();
             FillCountsV2120();
             UpdatePane();
@@ -400,6 +401,7 @@ namespace SwitchAutoUpdater
         {
             var li = SelectedItem();
             PaneImage.Source = null;
+            if (paneMirroringV2121) { SoundsThumbV2120.FrameLikeMainList(PaneImage, null, 0); paneMirroringV2121 = false; }
             if (li == null)
             {
                 PaneHint.Text = "Select an item";
@@ -432,6 +434,12 @@ namespace SwitchAutoUpdater
                 }
             }
             PaneImage.Source = src;
+            if (src != null && SoundsThumbV2120.MirrorOf(sharedV2120) != null)
+            {
+                // v2.1.21: framed like the main mod list, scaled to the preview pane.
+                paneMirroringV2121 = true;
+                SoundsThumbV2120.FrameLikeMainList(PaneImage, src as System.Windows.Media.Imaging.BitmapSource, 124);
+            }
             PaneHint.Visibility = src == null ? Visibility.Visible : Visibility.Collapsed;
             PaneHint.Text = "No preview image";
             var s = li.Tag as StageModEntryV160;
