@@ -46,6 +46,13 @@ namespace SwitchAutoUpdater
         readonly CheckBox sortConf = new CheckBox();
         readonly Button apply, undo, cancel, modeBtn, quickAll, deepAll;
         Button deepSelV228;   // v2.2.8
+        // v2.2.10: search + scan-type filter
+        readonly TextBox searchV2210 = new TextBox();
+        readonly ComboBox scanFilterV2210 = new ComboBox();
+        string searchTextV2210 = "", scanFilterTextV2210 = "All";
+        string searchTextSavedV2210 = "", scanFilterSavedV2210 = "All";
+        Dictionary<BulkLinkItemV2125, List<string>> conflictsV2210 = new Dictionary<BulkLinkItemV2125, List<string>>();
+        public Func<List<SourceConflictGroupV2210>, List<BulkLinkItemV2125>> ConflictResolverForTestV2210;
         int threshold, linkThreshold, unlinkThreshold = 100;
         bool scanning, unlinkMode, syncing, closed, renderQueued;
         BulkLinkItemV2125 selected;
@@ -58,6 +65,15 @@ namespace SwitchAutoUpdater
         public List<BulkLinkItemV2125> ItemsForTest { get { return items; } }
         public string SummaryForTest { get { return summary.Text; } }
         public List<BulkLinkItemV2125> ShownForTest { get { return Shown(); } }
+        // v2.2.10 test hooks
+        public void SetShowAllForTestV2210() { filter.SelectedItem = FilterAll; Render(); }
+        public void SetViewFilterForTestV2210(string search, string scanFilter) { searchTextV2210 = search ?? ""; scanFilterTextV2210 = scanFilter ?? "All"; Render(); }
+        public List<string> OrderLabelsForTestV2210()
+        {
+            var res = new List<string>();
+            foreach (var it in Shown()) res.Add(it.OrderLabelV2210 == null ? "" : it.OrderLabelV2210.Text);
+            return res;
+        }
         public void SetThresholdForTest(int v) { slider.Value = v; }
         public void SetFilterForTest(string f) { filter.SelectedItem = f; }
 
@@ -112,7 +128,7 @@ namespace SwitchAutoUpdater
             thresholdLabel.VerticalAlignment = VerticalAlignment.Center; thresholdLabel.Margin = new Thickness(10, 0, 8, 0); thresholdLabel.MinWidth = 190;
             scans.Children.Add(thresholdLabel);
             slider.Minimum = BulkLinkEngineV2125.MinThreshold; slider.Maximum = BulkLinkEngineV2125.MaxThreshold; slider.Value = threshold;
-            slider.TickFrequency = 5; slider.IsSnapToTickEnabled = true; slider.Width = 220; slider.VerticalAlignment = VerticalAlignment.Center;
+            slider.TickFrequency = 1; slider.IsSnapToTickEnabled = true; slider.Width = 220; slider.VerticalAlignment = VerticalAlignment.Center;
             slider.ValueChanged += (s, e) => OnThresholdChanged();
             scans.Children.Add(slider);
             head.Children.Add(scans);
@@ -125,6 +141,17 @@ namespace SwitchAutoUpdater
             sortConf.Content = "Sort by confidence"; sortConf.Foreground = Fg; sortConf.VerticalAlignment = VerticalAlignment.Center; sortConf.Margin = new Thickness(14, 0, 4, 0);
             sortConf.Checked += (s, e) => Render(); sortConf.Unchecked += (s, e) => Render();
             controls.Children.Add(sortConf);
+            // v2.2.10: live search and Deep/Quick scanned filter (view only; checks are kept).
+            controls.Children.Add(new TextBlock { Text = "Search:", Foreground = Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 6, 0) });
+            searchV2210.Width = 200; searchV2210.VerticalAlignment = VerticalAlignment.Center;
+            searchV2210.ToolTip = "Filter by installed mod name, folder name, matched source title or author.";
+            searchV2210.TextChanged += (s, e) => { searchTextV2210 = (searchV2210.Text ?? "").Trim(); Render(); };
+            controls.Children.Add(searchV2210);
+            scanFilterV2210.Width = 190; scanFilterV2210.Margin = new Thickness(8, 0, 8, 0); scanFilterV2210.VerticalAlignment = VerticalAlignment.Center;
+            foreach (var f in new[] { "All", "Show only Deep Scanned", "Show only Quick Scanned" }) scanFilterV2210.Items.Add(f);
+            scanFilterV2210.SelectedIndex = 0;
+            scanFilterV2210.SelectionChanged += (s, e) => { scanFilterTextV2210 = scanFilterV2210.SelectedItem as string ?? "All"; Render(); };
+            controls.Children.Add(scanFilterV2210);
             controls.Children.Add(Btn("Check shown", "default", () => SetShownChecks(true)));
             controls.Children.Add(Btn("Uncheck shown", "default", () => SetShownChecks(false)));
             head.Children.Add(controls);
@@ -319,6 +346,9 @@ namespace SwitchAutoUpdater
             bool unlink = unlinkMode;
             var rows = only ?? scopeRows.ToList();
             foreach (var it in items) it.Busy = false;
+            bool deepBatchV2210 = mode == BulkLinkEngineV2125.Deep;
+            if (deepBatchV2210)
+                foreach (var it in items) if (it.Row != null && rows.Contains(it.Row)) SetDeepStateV2210(it, "queued");
             scanning = true; cancel.Content = "Cancel";
             PageLoadBarV221.Begin(this, rows.Count);   // v2.2.1: determinate, mods scanned out of total
             bar.Maximum = Math.Max(1, rows.Count); bar.Value = 0; bar.Visibility = Visibility.Visible;
@@ -343,6 +373,10 @@ namespace SwitchAutoUpdater
                 bar.Visibility = Visibility.Collapsed;
                 status.Text = ct.IsCancellationRequested ? "Scan cancelled — " + done + " of " + rows.Count + " mod(s) scanned." : (unlink ? "Links checked." : "Scan complete.");
                 cancel.Content = "Close";
+                if (deepBatchV2210)
+                    foreach (var it in items)
+                        if (it.DeepStateV2210 == "queued" || it.DeepStateV2210 == "running")
+                            SetDeepStateV2210(it, ct.IsCancellationRequested ? "cancelled" : (it.Note.StartsWith("Scan failed") ? "failed" : "done"));
                 ScanResultCacheV226.IgnoreCacheV226 = false;   // v2.2.6
                 Render();
             });
@@ -364,7 +398,11 @@ namespace SwitchAutoUpdater
                         {
                             int i = Interlocked.Increment(ref next);
                             if (i >= rows.Count) return;
-                            try { deliver(rows[i], ScanOne(rows[i], mode, unlink, ct)); }
+                            try
+                            {
+                                if (deepBatchV2210) DeepBeginV2210(rows[i], gen);
+                                deliver(rows[i], ScanOne(rows[i], mode, unlink, ct));
+                            }
                             catch (OperationCanceledException) { return; }
                         }
                     });
@@ -381,6 +419,8 @@ namespace SwitchAutoUpdater
             var it = items.FirstOrDefault(x => x.Row == fresh.Row);
             if (it == null) { items.Add(fresh); return; }
             it.Busy = false;
+            if (it.DeepStateV2210 == "running" || it.DeepStateV2210 == "queued")
+                it.DeepStateV2210 = fresh.Note.StartsWith("Scan failed") ? "failed" : "done";
             bool had = it.HasMatch;
             if (fresh.HasMatch)
             {
@@ -404,16 +444,63 @@ namespace SwitchAutoUpdater
             return res;
         }
 
+        void DeepBeginV2210(ComponentRow row, int gen)
+        {
+            var target = items.FirstOrDefault(x => x.Row == row);
+            if (target == null) return;
+            OnUi(() => { if (gen != generation && gen != -1) return; SetDeepStateV2210(target, "running"); target.ProgStageV2210 = "Starting Deep Scan…"; Render(); });
+            var prog = ScanProgressV2210.Current;
+            ScanProgressV2210.Current = (d, t, m) =>
+            {
+                if (prog != null) prog(d, t, m);
+                OnUi(() =>
+                {
+                    if (target.DeepStateV2210 != "running") return;
+                    target.ProgDoneV2210 = d; target.ProgTotalV2210 = t; target.ProgStageV2210 = m;
+                    cards.Remove(target); QueueRender();
+                });
+            };
+        }
+
         public void RescanItem(BulkLinkItemV2125 it, string mode)
         {
             if (it.Busy) return;
-            it.Busy = true; it.Pinned = true; cards.Remove(it); Render();
+            it.Busy = true; it.Pinned = true;
+            bool deepV2210 = mode == BulkLinkEngineV2125.Deep;
+            if (deepV2210) SetDeepStateV2210(it, "running");
+            cards.Remove(it); Render();
+
             int gen = generation; bool unlink = unlinkMode; var ct = life.Token;
             Run(() =>
             {
                 BulkLinkItemV2125 fresh;
-                try { fresh = ScanOne(it.Row, mode, unlink, ct); } catch (OperationCanceledException) { return; }
-                OnUi(() => { if (gen != generation) return; status.Text = mode + " finished for " + it.ModName + "."; Accept(fresh, true); Render(); });
+                if (deepV2210)
+                {
+                    var tt = it;
+                    ScanProgressV2210.Current = (d, t, m) => OnUi(() =>
+                    {
+                        if (tt.DeepStateV2210 != "running") return;
+                        tt.ProgDoneV2210 = d; tt.ProgTotalV2210 = t; tt.ProgStageV2210 = m;
+                        cards.Remove(tt); QueueRender();
+                    });
+                }
+                bool cancelledV2210 = false;
+                try { fresh = ScanOne(it.Row, mode, unlink, ct); }
+                catch (OperationCanceledException) { cancelledV2210 = true; fresh = null; }
+                finally { ScanProgressV2210.Current = null; }
+                if (cancelledV2210)
+                {
+                    OnUi(() => { it.Busy = false; if (deepV2210) SetDeepStateV2210(it, "cancelled"); Render(); });
+                    return;
+                }
+                OnUi(() =>
+                {
+                    if (gen != generation) { it.Busy = false; if (deepV2210 && it.DeepStateV2210 == "running") SetDeepStateV2210(it, "cancelled"); Render(); return; }
+                    status.Text = mode + " finished for " + it.ModName + ".";
+                    Accept(fresh, true);
+                    if (deepV2210 && (it.DeepStateV2210 == "running" || it.DeepStateV2210 == "queued")) SetDeepStateV2210(it, fresh.Note.StartsWith("Scan failed") ? "failed" : "done");
+                    Render();
+                });
             });
         }
 
@@ -475,6 +562,26 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- list ----------------
+        bool ViewFilterActiveV2210 { get { return searchTextV2210.Length > 0 || (scanFilterTextV2210 != "All" && scanFilterTextV2210.Length > 0); } }
+
+        static bool ContainsV2210(string hay, string needle)
+        {
+            return !string.IsNullOrEmpty(hay) && hay.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        bool PassesViewFilterV2210(BulkLinkItemV2125 it)
+        {
+            if (scanFilterTextV2210 == "Show only Deep Scanned" && !it.DeepDoneV2210) return false;
+            if (scanFilterTextV2210 == "Show only Quick Scanned" && !it.QuickOnlyV2210) return false;
+            if (searchTextV2210.Length == 0) return true;
+            string q = searchTextV2210;
+            string folder = "";
+            try { folder = it.Row != null ? (GbLinkHelper.FolderOf(it.Row) ?? "") : ""; } catch { }
+            string mf = it.Row != null ? (it.Row.ModFolder ?? "") : "";
+            return ContainsV2210(it.ModName, q) || ContainsV2210(folder, q) || ContainsV2210(mf, q)
+                || (it.HasMatch && (ContainsV2210(it.Title, q) || ContainsV2210(it.Author, q)));
+        }
+
         List<BulkLinkItemV2125> Shown()
         {
             string f = filter.SelectedItem as string ?? FilterAll;
@@ -484,6 +591,7 @@ namespace SwitchAutoUpdater
             else if (f == FilterBelow) l = l.Where(i => i.Pinned || (i.HasMatch && i.Confidence < threshold));
             else if (f == FilterNone) l = l.Where(i => i.Pinned || !i.HasMatch);
             if (sortConf.IsChecked == true) l = unlinkMode ? l.OrderBy(i => i.Confidence) : l.OrderByDescending(i => i.HasMatch).ThenByDescending(i => i.Confidence);
+            if (ViewFilterActiveV2210) l = l.Where(PassesViewFilterV2210);   // v2.2.10
             return l.ToList();
         }
 
@@ -505,12 +613,26 @@ namespace SwitchAutoUpdater
         void Render()
         {
             var shown = Shown();
-            BulkLinkEngineV2125.SyncChecks(items, shown);
+            // v2.2.10: search / scan-type filters only change the view, never which mods are checked.
+            if (ViewFilterActiveV2210)
+            {
+                
+                searchTextSavedV2210 = searchTextV2210; scanFilterSavedV2210 = scanFilterTextV2210;
+                searchTextV2210 = ""; scanFilterTextV2210 = "All";
+                var baseShown = Shown();
+                searchTextV2210 = searchTextSavedV2210; scanFilterTextV2210 = scanFilterSavedV2210;
+                BulkLinkEngineV2125.SyncChecks(items, baseShown);
+            }
+            else BulkLinkEngineV2125.SyncChecks(items, shown);
+            conflictsV2210 = unlinkMode ? new Dictionary<BulkLinkItemV2125, List<string>>() : SourceConflictsV2210.PanelConflicts(items);
+            int ordV2210 = 0;
             var want = new List<UIElement>();
             foreach (var it in shown)
             {
                 Border c;
+                ordV2210++;
                 if (!cards.TryGetValue(it, out c)) { c = RowUi(it); cards[it] = c; }
+                if (it.OrderLabelV2210 != null) it.OrderLabelV2210.Text = "#" + ordV2210 + " of " + shown.Count;
                 var cb = c.DataContext as CheckBox;
                 if (cb != null && (cb.IsChecked == true) != it.Checked) cb.IsChecked = it.Checked;
                 want.Add(c);
@@ -539,6 +661,19 @@ namespace SwitchAutoUpdater
             summary.Text = unlinkMode
                 ? items.Count + " linked · " + items.Count(i => i.HasMatch && i.Confidence <= threshold) + " at or below " + threshold + "% · " + n + " selected"
                 : BulkLinkEngineV2125.Summary(items, threshold);
+            if (!unlinkMode)
+            {
+                int groups = SourceConflictsV2210.GroupCount(items);
+                if (groups > 0) summary.Text += " · ⚠ " + groups + " duplicate-source conflict" + (groups == 1 ? "" : "s");
+            }
+            if (ViewFilterActiveV2210)
+            {
+                var shownNow = Shown();
+                var vis = new HashSet<BulkLinkItemV2125>(shownNow);
+                int hiddenChecked = items.Count(i => i.Checked && !vis.Contains(i));
+                summary.Text = "Showing " + shownNow.Count + " of " + items.Count + " · " + summary.Text;
+                if (hiddenChecked > 0) summary.Text += " · " + hiddenChecked + " checked mod" + (hiddenChecked == 1 ? " is" : "s are") + " hidden by the filter (still selected)";
+            }
             apply.IsEnabled = n > 0;
             apply.Content = (unlinkMode ? "Unlink (" : "Apply (") + n + ")";
         }
@@ -644,6 +779,9 @@ namespace SwitchAutoUpdater
             };
 
             var outer = new StackPanel();
+            // v2.2.10: list order number, top left.
+            it.OrderLabelV2210 = new TextBlock { Text = "#", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Dim, Margin = new Thickness(0, 0, 0, 2), Tag = "BulkOrderV2210" };
+            outer.Children.Add(it.OrderLabelV2210);
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
@@ -683,7 +821,15 @@ namespace SwitchAutoUpdater
                 if (it.Hints.Length > 0) { var hn = Line(it.Hints, 11, HintFg, false); hn.TextWrapping = TextWrapping.Wrap; hn.MaxHeight = 32; cand.Children.Add(hn); }
             }
             else cand.Children.Add(new TextBlock { Text = it.Note.Length > 0 ? it.Note : "No match", Foreground = Dim, FontStyle = FontStyles.Italic, TextWrapping = TextWrapping.Wrap });
-            if (it.Busy) cand.Children.Add(Line("Scanning…", 11.5, Warn, true));
+            if (it.Busy && it.DeepStateV2210 != "running") cand.Children.Add(Line("Scanning…", 11.5, Warn, true));
+            AddDeepStatusV2210(outer, cand, it);
+            List<string> othersV2210;
+            if (conflictsV2210.TryGetValue(it, out othersV2210) && othersV2210.Count > 0)
+            {
+                var w = Line("⚠ Same source as: " + string.Join(", ", othersV2210.Take(4).ToArray()) + (othersV2210.Count > 4 ? " +" + (othersV2210.Count - 4) + " more" : ""), 11.5, Warn, true);
+                w.TextWrapping = TextWrapping.Wrap; w.Tag = "BulkConflictV2210";
+                outer.Children.Add(w);
+            }
             put(cand, 3);
 
             var acts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -712,6 +858,39 @@ namespace SwitchAutoUpdater
             if (it.Expanded && !unlinkMode) outer.Children.Add(MoreUi(it));
             card.Child = outer;
             return card;
+        }
+
+        // v2.2.10: Deep Scan status badge and per-mod progress bar.
+        void AddDeepStatusV2210(StackPanel outer, StackPanel cand, BulkLinkItemV2125 it)
+        {
+            string st = it.DeepStateV2210;
+            if (st.Length == 0 && it.MatchType == "Deep Scan") st = "done";
+            if (st.Length == 0) return;
+            string text; Brush fg = Dim;
+            if (st == "queued") { text = "⏳ Deep Scan queued"; fg = Warn; }
+            else if (st == "running") { text = "⟳ Deep Scan in progress…"; fg = Warn; }
+            else if (st == "done") { text = "✔ Deep Scan done" + (it.MatchType == "Deep Scan" ? "" : " (kept previous match)"); fg = Good; }
+            else if (st == "cancelled") { text = "✖ Deep Scan cancelled"; fg = Warn; }
+            else { text = "✖ Deep Scan failed"; fg = Warn; }
+            var badge = new Border { Background = Panel, BorderBrush = fg, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Tag = "BulkDeepStateV2210:" + st };
+            badge.Child = new TextBlock { Text = text, Foreground = fg, FontWeight = FontWeights.Bold, FontSize = 11.5 };
+            cand.Children.Add(badge);
+            if (st == "running")
+            {
+                var pb = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 4, 0, 0), Tag = "BulkDeepProgressV2210" };
+                if (it.ProgTotalV2210 > 0) { pb.Value = Math.Max(0, Math.Min(100, 100.0 * it.ProgDoneV2210 / it.ProgTotalV2210)); }
+                else pb.IsIndeterminate = true;
+                outer.Children.Add(pb);
+                outer.Children.Add(Line(it.ProgStageV2210.Length > 0 ? it.ProgStageV2210 : "Starting Deep Scan…", 11, Dim, false));
+            }
+        }
+
+        void SetDeepStateV2210(BulkLinkItemV2125 it, string st)
+        {
+            it.DeepStateV2210 = st;
+            if (st != "running") { it.ProgDoneV2210 = 0; it.ProgTotalV2210 = 0; it.ProgStageV2210 = ""; }
+            cards.Remove(it);
         }
 
         void Paint(Border c, BulkLinkItemV2125 it, bool hover)
@@ -800,7 +979,19 @@ namespace SwitchAutoUpdater
             var chosen = items.Where(i => i.Checked && i.HasMatch && i.Row != null).ToList();
             if (!unlinkMode) chosen = chosen.Where(i => CategoryBulkLinkV1420.IsUnlinked(i.Row)).ToList();
             if (chosen.Count == 0) return;
-            if (scanning) { cts.Cancel(); generation++; scanning = false; bar.Visibility = Visibility.Collapsed; cancel.Content = "Close"; foreach (var it in items) if (it.Busy) { it.Busy = false; cards.Remove(it); } }
+            // v2.2.10: resolve duplicate sources before linking.
+            if (!unlinkMode)
+            {
+                var groupsV2210 = SourceConflictsV2210.ApplyGroups(chosen);
+                if (groupsV2210.Count > 0)
+                {
+                    var resolved = ConflictResolverForTestV2210 != null ? ConflictResolverForTestV2210(groupsV2210) : Program.SelfTestRunV1422 ? chosen : ShowConflictDialogV2210(groupsV2210, chosen);
+                    if (resolved == null) { status.Text = "Apply cancelled. Nothing was changed."; return; }
+                    chosen = resolved;
+                    if (chosen.Count == 0) { status.Text = "Nothing left to link after resolving duplicate sources."; return; }
+                }
+            }
+            if (scanning) { cts.Cancel(); generation++; scanning = false; bar.Visibility = Visibility.Collapsed; cancel.Content = "Close"; foreach (var it in items) if (it.Busy) { it.Busy = false; cards.Remove(it); } foreach (var it in items) if (it.DeepStateV2210 == "queued" || it.DeepStateV2210 == "running") SetDeepStateV2210(it, "cancelled"); }
             try { LinkProfilesV2200.Take((unlinkMode ? "Before unlinking " : "Before linking ") + chosen.Count + " mod" + (chosen.Count == 1 ? "" : "s")); }
             catch (Exception ex) { status.Text = "Could not save a link profile first (" + ex.Message + "). Nothing was changed."; Render(); return; }
             var doneRows = new List<ComponentRow>();
@@ -826,6 +1017,64 @@ namespace SwitchAutoUpdater
             dropped.UnionWith(set);
             status.Text = (unlinkMode ? "Unlinked " : "Linked ") + n + " mod" + (n == 1 ? "" : "s") + ". Use \"" + ProfilesLabel + "\" to go back.";
             Render();
+        }
+
+        // v2.2.10: one resolution per conflict group. Returns null on Cancel.
+        List<BulkLinkItemV2125> ShowConflictDialogV2210(List<SourceConflictGroupV2210> groups, List<BulkLinkItemV2125> chosen)
+        {
+            var decisions = new Dictionary<int, string>();
+            var picks = new Dictionary<int, int>();
+            var w = new Window { Title = "Duplicate sources", Width = 680, Height = 560, Background = Background, Foreground = Fg, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            if (IsVisible) w.Owner = this;
+            UiThemeV1423.ApplyToWindow(w);
+            var dock = new DockPanel { Margin = new Thickness(14) };
+            var info = new TextBlock { Text = groups.Count + " source" + (groups.Count == 1 ? " is" : "s are") + " shared by more than one mod, or already linked to another installed mod. Choose what to do for each.", Foreground = Fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+            DockPanel.SetDock(info, Dock.Top); dock.Children.Add(info);
+            bool ok = false;
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            var go = Btn("Continue", "link", () => { ok = true; w.Close(); });
+            var back = Btn("Cancel", "default", () => w.Close());
+            foreach (var b in new[] { go, back }) { b.MinWidth = 100; b.Height = 30; b.Margin = new Thickness(8, 0, 0, 0); btns.Children.Add(b); }
+            DockPanel.SetDock(btns, Dock.Bottom); dock.Children.Add(btns);
+            var sp = new StackPanel();
+            for (int gi = 0; gi < groups.Count; gi++)
+            {
+                int g = gi;
+                var grp = groups[gi];
+                decisions[g] = SourceConflictsV2210.Pick; picks[g] = 0;
+                var box = new StackPanel { Margin = new Thickness(8) };
+                box.Children.Add(new TextBlock { Text = "Source: " + (grp.Title.Length > 0 ? grp.Title : grp.Key), FontWeight = FontWeights.Bold, Foreground = Fg, TextWrapping = TextWrapping.Wrap });
+                if (grp.OutsideMods.Count > 0)
+                    box.Children.Add(new TextBlock { Text = "⚠ Already linked to installed mod" + (grp.OutsideMods.Count == 1 ? " " : "s ") + string.Join(", ", grp.OutsideMods.ToArray()) + ". That link is kept.", Foreground = Warn, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) });
+                if (grp.Mods.Count >= 2)
+                {
+                    string gn = "conflict" + g;
+                    for (int mi = 0; mi < grp.Mods.Count; mi++)
+                    {
+                        int m = mi;
+                        var rb = new RadioButton { GroupName = gn, IsChecked = mi == 0, Foreground = Fg, Margin = new Thickness(0, 2, 0, 2),
+                            Content = "Link only " + grp.Mods[mi].ModName + " (" + grp.Mods[mi].Confidence + "%" + (mi == 0 ? ", highest confidence" : "") + ")" };
+                        rb.Checked += (s, e) => { decisions[g] = SourceConflictsV2210.Pick; picks[g] = m; };
+                        box.Children.Add(rb);
+                    }
+                    var skip = new RadioButton { GroupName = gn, Foreground = Fg, Margin = new Thickness(0, 2, 0, 2), Content = "Skip this group (link none of these mods)" };
+                    skip.Checked += (s, e) => { decisions[g] = SourceConflictsV2210.Skip; };
+                    box.Children.Add(skip);
+                    var keep = new RadioButton { GroupName = gn, Foreground = Fg, Margin = new Thickness(0, 2, 0, 2), Content = "Keep all (one page can bundle several variants)" };
+                    keep.Checked += (s, e) => { decisions[g] = SourceConflictsV2210.KeepAll; };
+                    box.Children.Add(keep);
+                }
+                else
+                {
+                    box.Children.Add(new TextBlock { Text = grp.Mods[0].ModName + " will still be linked to this source.", Foreground = Dim, TextWrapping = TextWrapping.Wrap });
+                }
+                sp.Children.Add(new Border { BorderBrush = Warn, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 0, 8), Child = box });
+            }
+            dock.Children.Add(new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            w.Content = dock;
+            w.ShowDialog();
+            if (!ok) return null;
+            return SourceConflictsV2210.Resolve(chosen, groups, decisions, picks);
         }
 
         public bool RestoreProfile(LinkProfileV2200 p)

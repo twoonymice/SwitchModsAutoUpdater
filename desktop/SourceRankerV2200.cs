@@ -515,6 +515,7 @@ namespace SwitchAutoUpdater
         public static List<RankedCandidateV2200> Scan(ScanHintsV2200 h, bool deep, int page, CancellationToken ct)
         {
             page = Math.Max(1, page);
+            ScanProgressV2210.Report(0, 0, "Searching GameBanana…");   // v2.2.10
             var pool = new Dictionary<string, RankedCandidateV2200>();
             var queries = Queries(h, deep);
             if (page > 1) queries = queries.Take(deep ? 4 : 2).ToList();
@@ -564,11 +565,16 @@ namespace SwitchAutoUpdater
             }
 
             foreach (var c in pool.Values) Score(h, c);
+            ScanProgressV2210.Report(0, pool.Count, "Comparing candidates 0 of " + pool.Count);
             var ranked = pool.Values.OrderByDescending(c => c.Order).ToList();
             if (deep)
             {
-                foreach (var c in ranked.Take(page == 1 ? 5 : 3))
+                var profV2210 = ranked.Take(page == 1 ? 5 : 3).ToList();
+                int profDoneV2210 = 0;
+                foreach (var c in profV2210)
                 {
+                    ScanProgressV2210.Report(profDoneV2210, profV2210.Count, "Checking candidate pages " + profDoneV2210 + " of " + profV2210.Count);
+                    profDoneV2210++;
                     ct.ThrowIfCancellationRequested();
                     if (c.Profile == null) c.Profile = FetchProfile(c.Gb.ModId);
                     if (c.Profile != null) Score(h, c);
@@ -584,10 +590,14 @@ namespace SwitchAutoUpdater
                         var todo = ranked.Where(c => !c.SkinCheckedV226).Take(300).ToList();
                         foreach (var c in todo) c.SkinCheckedV226 = true;
                         var cheap = new Dictionary<string, double>();
+                        int cmpDoneV2210 = 0, cmpTotalV2210 = todo.Count;
+                        ScanProgressV2210.Report(0, cmpTotalV2210, "Comparing candidates 0 of " + cmpTotalV2210);
                         SkinIndexV228.ForEachParallel(todo, c =>
                         {
                             double pf = SkinFileMatchV226.CheapPathFracV228(local, c.Gb.ModId);
                             lock (cheap) cheap[c.Gb.ModId] = pf;
+                            int cdV2210 = Interlocked.Increment(ref cmpDoneV2210);
+                            ScanProgressV2210.Report(cdV2210, cmpTotalV2210, "Comparing candidates " + cdV2210 + " of " + cmpTotalV2210);
                         }, ct);
                         var plausible = new List<RankedCandidateV2200>();
                         foreach (var c in todo)
@@ -604,10 +614,12 @@ namespace SwitchAutoUpdater
                         // rank plausible candidates by path overlap, then name score
                         plausible = plausible.OrderByDescending(c => c.SkinFracV226).ThenByDescending(c => c.Order).ToList();
                         int confirm = 0;
+                        int sizeDoneV2210 = 0, sizeTotalV2210 = Math.Min(8, plausible.Count);
                         foreach (var c in plausible)
                         {
                             ct.ThrowIfCancellationRequested();
                             bool top = confirm < 8;
+                            if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
                             if (top) confirm++;
                             var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
                             if (fr == null) continue;
@@ -628,7 +640,11 @@ namespace SwitchAutoUpdater
                         }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                         // v2.2.9: break ties between path-only matches (exact path set, RAR header sizes, last-resort download).
+                        var prevTbV2210 = SkinTieBreakV229.Progress;
+                        if (ScanProgressV2210.Current != null)
+                            SkinTieBreakV229.Progress = (d2210, t2210, m2210) => ScanProgressV2210.Report(d2210, t2210, "Tie-break: " + m2210);
                         try { SkinTieBreakV229.BreakTies(local, ranked, ct); } catch (OperationCanceledException) { throw; } catch { }
+                        finally { SkinTieBreakV229.Progress = prevTbV2210; }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     }
                 }
@@ -811,12 +827,25 @@ namespace SwitchAutoUpdater
             // v2.2.6: variant / edition words (Omega vs Alpha, v2, c05...) decide between versions of the same mod.
             var tgV226 = TargetNames(h);
             int varV226 = 0;
+            // v2.2.10: a name that carries no variant word (e.g. folder "Dark Transparent Menu Blue Wifi Glow")
+            // cannot confirm a variant, so it must not cancel a conflict found on a name that does
+            // (display name "Dark Transparent Menu (Omega Mode)" vs "... (Alpha Mode)").
+            var candVarV2210 = VariantTokensV226.Of(cname, tgV226);
+            bool anyModVarV2210 = titles.Any(t => VariantTokensV226.Of(t, tgV226).Count > 0);
+            bool anyCompatV2210 = false, sameTitleV2210 = false, anyConflictV2210 = false;
             foreach (var t in titles)
             {
-                int cmp = VariantTokensV226.Compare(VariantTokensV226.Of(t, tgV226), VariantTokensV226.Of(cname, tgV226));
+                var tvV2210 = VariantTokensV226.Of(t, tgV226);
+                int cmp = VariantTokensV226.Compare(tvV2210, candVarV2210);
                 if (t == titles[0] || cmp > varV226) varV226 = cmp;
-                if (cmp == 0) { varV226 = 0; break; }
+                if (cmp == 2) anyConflictV2210 = true;
+                if (cmp == 0 && (tvV2210.Count > 0 || candVarV2210.Count == 0 || !anyModVarV2210)) anyCompatV2210 = true;
+                if (VariantTokensV226.SameVariantTitle(t, cname)) sameTitleV2210 = true;
             }
+            // A compatible name only clears the result when no other name of this mod conflicts with the candidate,
+            // unless one of the mod's names is exactly the candidate title.
+            if (anyCompatV2210 && (!anyConflictV2210 || sameTitleV2210)) varV226 = 0;
+            else if (anyConflictV2210) varV226 = 2;
             if (exact && titles.All(t => !VariantTokensV226.SameVariantTitle(t, cname)) && varV226 != 0) { exact = false; c.Hints.Remove("exact title ✓"); }
             if (varV226 == 2) { score = Math.Min(score, VariantTokensV226.ConflictCap); c.Hints.Add("variant differs ✗"); }
             else if (varV226 == 1) { score = Math.Min(score, VariantTokensV226.MissingCap); c.Hints.Add("variant missing ✗"); }

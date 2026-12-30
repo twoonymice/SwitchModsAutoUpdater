@@ -36,12 +36,19 @@ namespace SwitchAutoUpdater
         public int MoreShown = 5, QuickPage = 1, DeepPage = 1;
         public List<BulkCandV2200> Candidates = new List<BulkCandV2200>();
         public bool HasMatch { get { return Save != null && !string.IsNullOrEmpty(Save.LinkTarget); } }
+        // v2.2.10: Deep Scan state shown on the panel: "", queued, running, done, cancelled, failed.
+        public string DeepStateV2210 = "";
+        public int ProgDoneV2210, ProgTotalV2210;
+        public string ProgStageV2210 = "";
+        public TextBlock OrderLabelV2210;
+        public bool DeepDoneV2210 { get { return DeepStateV2210 == "done" || (DeepStateV2210.Length == 0 && MatchType == "Deep Scan"); } }
+        public bool QuickOnlyV2210 { get { return !DeepDoneV2210 && (MatchType ?? "").StartsWith("Quick"); } }
     }
 
     public static partial class BulkLinkEngineV2125
     {
         public const int DefaultThreshold = 85;
-        public const int MinThreshold = 50;
+        public const int MinThreshold = 0;   // v2.2.10: slider goes down to 0%
         public const int MaxThreshold = 100;
 
         // Test hook: replaces the whole per-mod lookup (Quick Match + Deep Scan).

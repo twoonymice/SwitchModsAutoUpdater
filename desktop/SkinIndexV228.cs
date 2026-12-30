@@ -20,6 +20,13 @@ namespace SwitchAutoUpdater
         public const int TtlDays = 7;
         public const int MaxParallel = 5;
         public static int NetworkCallsForTest;
+        // v2.2.10: the index stores raw GameBanana listings and file lists, not scores, so a scoring-version bump
+        // must not throw the saved index away (2.2.9 did, which rebuilt whole fighter categories over the network).
+        public static bool IndexVersionOkV2210(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return false;
+            return System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d+\.\d+\.\d+-\d+$");
+        }
         public static int RangeCallsForTest;
         // Test hooks: url -> body / url -> (from, length, total) -> bytes
         public static Func<string, string> TextHookForTest;
@@ -226,7 +233,7 @@ namespace SwitchAutoUpdater
                 string f = CatFile(cid);
                 if (!File.Exists(f)) return null;
                 var lines = File.ReadAllLines(f);
-                if (lines.Length < 2 || lines[0] != "SKINIDX1" || lines[1] != ScanResultCacheV226.SCORING_VERSION) return null;
+                if (lines.Length < 2 || lines[0] != "SKINIDX1" || !SkinIndexV228.IndexVersionOkV2210(lines[1])) return null;
                 var ci = new CatIndex();
                 if (!lines[2].StartsWith("REFRESH\t")) return null;
                 ci.Refreshed = new DateTime(long.Parse(lines[2].Substring(8)), DateTimeKind.Utc);
@@ -368,7 +375,7 @@ namespace SwitchAutoUpdater
                 string f = ModFile(id);
                 if (!File.Exists(f)) return null;
                 var lines = File.ReadAllLines(f);
-                if (lines.Length < 3 || lines[0] != "SKINMOD1" || lines[1] != ScanResultCacheV226.SCORING_VERSION) return null;
+                if (lines.Length < 3 || lines[0] != "SKINMOD1" || !SkinIndexV228.IndexVersionOkV2210(lines[1])) return null;
                 var me = new ModEntry { ModId = id, Fetched = new DateTime(long.Parse(lines[2]), DateTimeKind.Utc) };
                 Upload cur = null; string section = "";
                 for (int i = 3; i < lines.Length; i++)
