@@ -64,13 +64,13 @@ namespace SwitchAutoUpdater
         public string SafetyLevel { get { return safetyLevel; } set { Set(ref safetyLevel, value, "SafetyLevel", "SafetyBrush"); } }
         public string SafetyLabel { get { return safetyLabel; } set { Set(ref safetyLabel, value, "SafetyLabel"); } }
         public string SafetyReason { get { return safetyReason; } set { Set(ref safetyReason, value, "SafetyReason"); } }
-        public System.Windows.Media.Brush SafetyBrush { get { return SafetyClassifier.BrushForLevel(safetyLevel); } }
+        [System.Web.Script.Serialization.ScriptIgnore] public System.Windows.Media.Brush SafetyBrush { get { return SafetyClassifier.BrushForLevel(safetyLevel); } }
         // v1.4.16: ARCropolis mod conflict status (Smash Mods page)
         public int ConflictCount { get { return conflictCount; } set { Set(ref conflictCount, value, "ConflictCount"); } }
         public string ConflictLevel { get { return conflictLevel; } set { Set(ref conflictLevel, value, "ConflictLevel", "ConflictBrush", "IsConflictClickable"); } }
         public string ConflictLabel { get { try { if (ArcPresetStateV1426.ToggleOverride(this) != null) return ArcPresetStateV1426.ToggleOverride(this); } catch { } return conflictLabel; } set { Set(ref conflictLabel, value, "ConflictLabel"); } }   // v1.4.26
         public string ConflictTip { get { return conflictTip; } set { Set(ref conflictTip, value, "ConflictTip"); } }
-        public System.Windows.Media.Brush ConflictBrush { get { return ModConflictDetector.BrushForLevel(conflictLevel); } }
+        [System.Web.Script.Serialization.ScriptIgnore] public System.Windows.Media.Brush ConflictBrush { get { return ModConflictDetector.BrushForLevel(conflictLevel); } }
         public bool IsConflictClickable { get { return conflictLevel == "conflict"; } }
         public string Compat { get { return compat; } set { Set(ref compat, value, "Compat"); } }
         public string Category { get { return category; } set { Set(ref category, value, "Category", "Section", "ShowDetailsButtonV170"); } }     // CFW | Patches | Sysmodule | Overlay | Homebrew App | Smash Plugin | Smash Data | Cosmetic Mod

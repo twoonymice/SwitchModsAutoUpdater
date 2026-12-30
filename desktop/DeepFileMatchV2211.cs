@@ -712,7 +712,6 @@ namespace SwitchAutoUpdater
                         if (RemoteModScanV221.IsAudio(rel)) return null;
                         byte[] cachedSmall = WifiLimitV2212.CachedSmall(rt, rel);
                         if (cachedSmall != null && cachedSmall.Length <= maxBytes) return cachedSmall;
-                        uint fullCrc;
                         LimitV2212(rel, sz);
                         if (WifiLimitV2212.IsFull)
                         {
