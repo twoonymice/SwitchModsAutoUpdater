@@ -97,7 +97,8 @@ namespace SwitchAutoUpdater
                 DeepFileMatchV2211.UploadsHookForTest = id =>
                 {
                     var es = new List<DeepFileMatchV2211.ArcEntry>();
-                    if (useSettled) { es.Add(Entry("info.toml", info)); es.Add(Entry("ui/zen_a.dat", a)); es.Add(Entry("ui/zen_b.dat", b2)); }
+                    if (useSettled && id == "991214") es.Add(Entry("info.toml", info));
+                    else if (useSettled) { es.Add(Entry("ui/zen_a.dat", a)); es.Add(Entry("ui/zen_b.dat", b2)); }
                     else { es.Add(Entry("ui/zen_a.dat", a)); es.Add(Entry("ui/zen_b.dat", b2)); }
                     return new List<DeepFileMatchV2211.UploadIndex> { new DeepFileMatchV2211.UploadIndex { UploadId = "1", FileName = "z.zip", Url = "https://example.invalid/z2212.zip", FileSize = a.Length + b2.Length, Entries = es } };
                 };
@@ -127,7 +128,11 @@ namespace SwitchAutoUpdater
 
                 useSettled = true; SourceRankerV2200.ClearCache();
                 var hs = SourceRankerV2200.Inspect(row2, true);
-                var settled = SourceRankerV2200.Scan(hs, true, 1, CancellationToken.None);
+                // The large files are skipped for the first candidate; info.toml then verifies the second candidate.
+                var settled = DeepFileMatchV2211.RunForNonSkin(hs, new List<RankedCandidateV2200> {
+                    new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "991213", Name = "A" }, Confidence = 45, Order = 45 },
+                    new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "991214", Name = "B" }, Confidence = 40, Order = 40 }
+                }, "", CancellationToken.None, null);
                 bool settledOk = hs.WifiLimitV2212 == null && settled.Count > 0 && settled[0].Confidence >= 90;
                 useSettled = false; SourceRankerV2200.ClearCache();
 
