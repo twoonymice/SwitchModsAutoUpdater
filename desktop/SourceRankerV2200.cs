@@ -648,6 +648,17 @@ namespace SwitchAutoUpdater
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     }
                 }
+                else if (page == 1 && ArchiveMatchV226.ListHookForTest == null)
+                {
+                    // v2.2.11: escalating file matching (Step 1 sizes+CRC32 across all uploads, Step 2 small files, Step 3 layout/textures).
+                    try
+                    {
+                        string cid2211 = CategoryId(h);
+                        ranked = DeepFileMatchV2211.RunForNonSkin(h, ranked, cid2211, ct, url => Parse(Get(url)));
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
+                }
             }
             return ranked;
         }
@@ -861,7 +872,7 @@ namespace SwitchAutoUpdater
                 if (h.DeepV226) { score = Math.Max(score, 99); c.Hints.Insert(0, "GameBanana ID in " + src + " ✓"); }
                 else { score = 99; c.Hints.Insert(0, "GameBanana ID in " + src + " ✓"); }
             }
-            if (h.DeepV226 && c.Profile != null && varV226 != 2 && score >= 60 && h.Kind != "skin")   // v2.2.8: skins use the shared index instead of downloading archives
+            if (ArchiveMatchV226.ListHookForTest != null && h.DeepV226 && c.Profile != null && varV226 != 2 && score >= 60 && h.Kind != "skin")   // v2.2.8: skins use the shared index instead of downloading archives
             {
                 int matched, total;
                 if (ArchiveMatchV226.Compare(h, c, out matched, out total) >= 0 && total > 0)

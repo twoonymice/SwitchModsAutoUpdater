@@ -459,6 +459,49 @@ namespace SwitchAutoUpdater
             finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
         }
 
+        public static List<RarHeadersV229.EntryV2211> SevenZipListWithCrcV2211(string url, long knownSize)
+        {
+            string tmp = null;
+            try
+            {
+                long total;
+                byte[] head = SkinIndexV228.GetRange(url, 0, 32, out total);
+                if (head == null || head.Length < 32) return null;
+                if (head[0] != 0x37 || head[1] != 0x7A || head[2] != 0xBC || head[3] != 0xAF || head[4] != 0x27 || head[5] != 0x1C) return null;
+                long nhOff = BitConverter.ToInt64(head, 12);
+                long nhSize = BitConverter.ToInt64(head, 20);
+                long size = total > 0 ? total : knownSize;
+                if (nhOff < 0 || nhSize <= 0 || nhSize > 2 * 1024 * 1024) return null;
+                long tailStart = 32 + nhOff;
+                if (size <= 0) size = tailStart + nhSize;
+                if (tailStart + nhSize > size) return null;
+                byte[] tail = SkinIndexV228.GetRange(url, tailStart, nhSize, out total);
+                if (tail == null || tail.Length < nhSize) return null;
+                long packPos = EncodedHeaderPackPosV228(tail, (int)nhSize);
+                if (packPos >= 0 && 32 + packPos < tailStart)
+                {
+                    long want = tailStart - (32 + packPos) + nhSize;
+                    if (want > 0 && want <= 2 * 1024 * 1024)
+                    {
+                        tailStart = 32 + packPos;
+                        tail = SkinIndexV228.GetRange(url, tailStart, want, out total);
+                        if (tail == null || tail.Length < want) return null;
+                    }
+                }
+                tmp = Path.Combine(Path.GetTempPath(), "sua_7z2211_" + Guid.NewGuid().ToString("N") + ".7z");
+                using (var o = File.Create(tmp))
+                {
+                    o.SetLength(size);
+                    o.Write(head, 0, 32);
+                    o.Position = tailStart;
+                    o.Write(tail, 0, (int)Math.Min(tail.Length, size - tailStart));
+                }
+                return EmbeddedSharpCompressV1771.ListEntriesWithCrcV2211(tmp);
+            }
+            catch { return null; }
+            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+
         static long SevenZNumV228(byte[] b, ref int i, int end)
         {
             if (i >= end) return -1;

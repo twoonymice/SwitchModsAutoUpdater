@@ -31,11 +31,11 @@ namespace SwitchAutoUpdater
         {
             if (ListHookForTest != null) return ListHookForTest(id);
             if (p == null || p.Files == null) return null;
-            var f = p.Files.FirstOrDefault(x => (x.FileName ?? "").EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+            var f = p.Files.FirstOrDefault(x => (x.FileName ?? "").EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ?? p.Files.FirstOrDefault(x => ArchiveExtractV1761.IsSupportedArchive(x.FileName ?? ""));
             if (f == null || string.IsNullOrEmpty(f.DownloadUrl)) return null;
             if (f.FileSize > MaxArchiveBytes) return null;
             lock (cache) { List<KeyValuePair<string, long>> hit; if (cache.TryGetValue(id, out hit)) return hit; }
-            string tmp = Path.Combine(Path.GetTempPath(), "sua_arc226_" + Guid.NewGuid().ToString("N") + ".zip");
+            string ext2211 = Path.GetExtension(f.FileName ?? ".zip").ToLowerInvariant(); if (ext2211.Length == 0) ext2211 = ".zip"; string tmp = Path.Combine(Path.GetTempPath(), "sua_arc226_" + Guid.NewGuid().ToString("N") + ext2211);
             List<KeyValuePair<string, long>> res = null;
             try
             {
@@ -47,20 +47,27 @@ namespace SwitchAutoUpdater
                 using (var s = r.GetResponseStream())
                 using (var o = File.Create(tmp)) s.CopyTo(o);
                 res = new List<KeyValuePair<string, long>>();
-                using (var z = ZipFile.OpenRead(tmp))
+                var rawEnts = new List<KeyValuePair<string, long>>();
+                if (ext2211 == ".zip")
                 {
-                    var entries = z.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
-                    var names = entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
-                    string prefix = "";
-                    var first = names.Select(n => n.Contains("/") ? n.Split('/')[0] : "").Distinct().ToList();
-                    if (first.Count == 1 && first[0].Length > 0 && !new[] { "fighter", "stage", "ui", "sound", "effect", "camera", "stream;", "prebuilt;" }.Contains(first[0].ToLowerInvariant()))
-                        prefix = first[0] + "/";
-                    for (int i = 0; i < entries.Count; i++)
-                    {
-                        string n = names[i];
-                        if (prefix.Length > 0 && n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) n = n.Substring(prefix.Length);
-                        res.Add(new KeyValuePair<string, long>(n.ToLowerInvariant(), entries[i].Length));
-                    }
+                    using (var z = ZipFile.OpenRead(tmp))
+                        foreach (var e in z.Entries) if (!string.IsNullOrEmpty(e.Name)) rawEnts.Add(new KeyValuePair<string, long>(e.FullName.Replace('\\', '/'), e.Length));
+                }
+                else
+                {
+                    var sc = EmbeddedSharpCompressV1771.ListEntriesV226(tmp);
+                    if (sc != null) foreach (var e in sc) rawEnts.Add(new KeyValuePair<string, long>(e.Key.Replace('\\', '/'), e.Value));
+                }
+                var names = rawEnts.Select(e => e.Key).ToList();
+                string prefix = "";
+                var first = names.Select(n => n.Contains("/") ? n.Split('/')[0] : "").Distinct().ToList();
+                if (first.Count == 1 && first[0].Length > 0 && !new[] { "fighter", "stage", "ui", "sound", "effect", "camera", "stream;", "prebuilt;" }.Contains(first[0].ToLowerInvariant()))
+                    prefix = first[0] + "/";
+                for (int i = 0; i < rawEnts.Count; i++)
+                {
+                    string n = names[i];
+                    if (prefix.Length > 0 && n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) n = n.Substring(prefix.Length);
+                    res.Add(new KeyValuePair<string, long>(n.ToLowerInvariant(), rawEnts[i].Value));
                 }
             }
             catch { res = null; }

@@ -913,7 +913,7 @@ namespace SwitchAutoUpdater
 
         void PickLocalZip()
         {
-            var od = new OpenFileDialog { Title = "Select replacement mod .zip for " + modFolder, Filter = "Zip archives (*.zip)|*.zip|All files (*.*)|*.*" };
+            var od = new OpenFileDialog { Title = "Select replacement mod archive for " + modFolder, Filter = "Mod archives (*.zip;*.7z;*.rar;*.tar;*.gz;*.xz;*.bz2)|*.zip;*.7z;*.rar;*.tar;*.gz;*.xz;*.bz2|All files (*.*)|*.*" };
             if (od.ShowDialog(this) != true) return;
             PushLocalSource(od.FileName);
         }

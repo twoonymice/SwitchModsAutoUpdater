@@ -392,6 +392,8 @@ namespace SwitchAutoUpdater
             var sd = zips.FirstOrDefault(a => AssetName(a).Equals("sdout.zip", StringComparison.OrdinalIgnoreCase));
             if (sd != null) return sd;
             if (zips.Count > 0) return zips[0];
+            var arcs = assets.Where(a => { string n = AssetName(a).ToLowerInvariant(); return (n.EndsWith(".7z") || n.EndsWith(".rar")) && !n.Contains("source"); }).ToList();
+            if (arcs.Count > 0) return arcs[0];
             var bins = assets.Where(a => { string n = AssetName(a).ToLowerInvariant(); return n.EndsWith(".nro") || n.EndsWith(".ovl") || n.EndsWith(".nsp"); }).ToList();
             return bins.Count > 0 ? bins[0] : null;
         }

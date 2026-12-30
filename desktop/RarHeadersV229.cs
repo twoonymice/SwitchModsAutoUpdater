@@ -9,6 +9,14 @@ namespace SwitchAutoUpdater
     // Gives up (null) for encrypted headers, when the header chain is broken, or when the request cap is reached.
     public static class RarHeadersV229
     {
+        public class EntryV2211
+        {
+            public string Name = "";
+            public long Size = -1;
+            public uint Crc32;
+            public bool HasCrc;
+        }
+
         public const int MaxRequests = 200;
         public static int RequestsForTest;
         const int Chunk = 2048;
@@ -40,6 +48,15 @@ namespace SwitchAutoUpdater
 
         public static List<KeyValuePair<string, long>> List(string url, long knownSize)
         {
+            var l = ListWithCrc(url, knownSize);
+            if (l == null) return null;
+            var o = new List<KeyValuePair<string, long>>(l.Count);
+            foreach (var e in l) o.Add(new KeyValuePair<string, long>(e.Name, e.Size));
+            return o;
+        }
+
+        public static List<EntryV2211> ListWithCrc(string url, long knownSize)
+        {
             try
             {
                 var rd = new Reader { Url = url, Size = knownSize };
@@ -70,9 +87,9 @@ namespace SwitchAutoUpdater
             return -1;
         }
 
-        static List<KeyValuePair<string, long>> Rar5(Reader rd)
+        static List<EntryV2211> Rar5(Reader rd)
         {
-            var res = new List<KeyValuePair<string, long>>();
+            var res = new List<EntryV2211>();
             long pos = 8;
             while (pos < rd.Size)
             {
@@ -103,13 +120,14 @@ namespace SwitchAutoUpdater
                     long unp = VInt(b, ref i);
                     VInt(b, ref i);   // attributes
                     if ((ff & 2) != 0) i += 4;
-                    if ((ff & 4) != 0) i += 4;
+                    uint crc5 = 0; bool hasCrc5 = false;
+                    if ((ff & 4) != 0) { if (i + 4 <= b.Length) { crc5 = BitConverter.ToUInt32(b, i); hasCrc5 = true; } i += 4; }
                     VInt(b, ref i);   // compression
                     VInt(b, ref i);   // host OS
                     long nl = VInt(b, ref i);
                     if (ff < 0 || nl < 0 || i + nl > b.Length) return null;
                     string name = Encoding.UTF8.GetString(b, i, (int)nl);
-                    if ((ff & 1) == 0) res.Add(new KeyValuePair<string, long>(name, (ff & 8) != 0 ? -1 : unp));
+                    if ((ff & 1) == 0) res.Add(new EntryV2211 { Name = name, Size = (ff & 8) != 0 ? -1 : unp, Crc32 = crc5, HasCrc = hasCrc5 });
                 }
                 if (htype == 5) break;
                 long next = pos + hstart + hsize + data;
@@ -119,9 +137,9 @@ namespace SwitchAutoUpdater
             return res.Count > 0 ? res : null;
         }
 
-        static List<KeyValuePair<string, long>> Rar4(Reader rd)
+        static List<EntryV2211> Rar4(Reader rd)
         {
-            var res = new List<KeyValuePair<string, long>>();
+            var res = new List<EntryV2211>();
             long pos = 7;
             while (pos < rd.Size)
             {
@@ -157,8 +175,9 @@ namespace SwitchAutoUpdater
                         name = Encoding.UTF8.GetString(h, p, z >= 0 ? z - p : nsize);
                     }
                     else name = Encoding.GetEncoding(437).GetString(h, p, nsize);
+                    uint crc4 = h.Length >= 20 ? BitConverter.ToUInt32(h, 16) : 0;
                     bool dir = (flags & 0x00E0) == 0x00E0;
-                    if (!dir) res.Add(new KeyValuePair<string, long>(name.Replace('\\', '/'), (hiU << 32) | unp));
+                    if (!dir) res.Add(new EntryV2211 { Name = name.Replace('\\', '/'), Size = (hiU << 32) | unp, Crc32 = crc4, HasCrc = h.Length >= 20 });
                     add = (hiP << 32) | pack;
                 }
                 if (htype == 0x7B) break;

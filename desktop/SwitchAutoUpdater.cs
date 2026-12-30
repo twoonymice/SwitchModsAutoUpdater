@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.10.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.10.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.11.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.11.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -652,7 +652,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.10";
+        public const string AppVersion = "2.2.11";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1888,7 +1888,7 @@ namespace SwitchAutoUpdater
             installFromFileSmashBtnV1428.Visibility = Visibility.Collapsed;
             bar.Children.Add(installFromFileSmashBtnV1428);
             // v1.4.7: Install from Link buttons sit directly next to Check for Updates (Eric's request).
-            installModFromLinkBtn = MakeButton("Install Mod from Link…", true, (s, e) => OpenInstallModFromLink());
+            installModFromLinkBtn = MakeButton("Install Mod from Link (Recommended)…", true, (s, e) => OpenInstallModFromLink());
             installModFromLinkBtn.ToolTip = "Install a Smash mod or Skyline plugin from a GameBanana URL, GitHub repo/release URL, or direct .zip/.7z/.rar/.nro link, with optional ARCropolis character slot remapping (c00–c07).";
             installModFromLinkBtn.Visibility = Visibility.Collapsed; // shown on Smash Mods page
             bar.Children.Add(installModFromLinkBtn);
@@ -5179,7 +5179,7 @@ namespace SwitchAutoUpdater
                 using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Select the folder containing the Switch firmware .nca files" })
                     return fb.ShowDialog() == System.Windows.Forms.DialogResult.OK ? fb.SelectedPath : null;
             }
-            var od = new OpenFileDialog { Title = "Select the Switch firmware .zip", Filter = "Firmware zip (*.zip)|*.zip|All files (*.*)|*.*" };
+            var od = new OpenFileDialog { Title = "Select the Switch firmware .zip", Filter = "Firmware archives (*.zip;*.7z;*.rar)|*.zip;*.7z;*.rar|All files (*.*)|*.*" };
             return od.ShowDialog(this) == true ? od.FileName : null;
         }
 

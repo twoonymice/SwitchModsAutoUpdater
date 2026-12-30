@@ -593,7 +593,7 @@ namespace SwitchAutoUpdater
             var usable = rel.Assets.Where(a => GitHubLinkEngine.IsInstallableFileName(a.Name)).ToList();
             foreach (var a in usable)
             {
-                bool pref = a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase);
+                bool pref = a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".rar", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase) || a.Name.EndsWith(".nro", StringComparison.OrdinalIgnoreCase);
                 filePicker.Items.Add(new ComboBoxItem { Content = (pref ? "★ " : "") + a.Name + " (" + ModLinkEngine.FormatBytes(a.Size) + ")", Tag = new GbFileInfo { FileName = a.Name, DownloadUrl = a.DownloadUrl, FileSize = a.Size } });
             }
             if (usable.Count == 0)
@@ -641,12 +641,14 @@ namespace SwitchAutoUpdater
                 MessageBox.Show(this, "This GameBanana mod page has no downloadable archive files.", "No Files Found", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            // Prefer primary .zip file
-            int pickIdx = 0;
+            // Prefer primary .zip, then .7z / .rar archive
+            int pickIdx = -1;
             for (int i = 0; i < prof.Files.Count; i++)
-            {
                 if (prof.Files[i].FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { pickIdx = i; break; }
-            }
+            if (pickIdx < 0)
+                for (int i = 0; i < prof.Files.Count; i++)
+                    if (ArchiveExtractV1761.IsSupportedArchive(prof.Files[i].FileName)) { pickIdx = i; break; }
+            if (pickIdx < 0) pickIdx = 0;
             filePicker.SelectedIndex = pickIdx;
             Log("Loaded \"" + prof.Name + "\" (" + prof.Files.Count + " file(s) available).");
 
@@ -1364,7 +1366,7 @@ namespace SwitchAutoUpdater
 
             bool smash = sw.LooksLikeSmash;
             crossPageBanner.Visibility = smash ? Visibility.Visible : Visibility.Collapsed;
-            if (smash) crossPageText.Text = "⚠ " + sw.SmashReason + " Please use \"Install Mod from Link…\" on the Smash Mods page instead, which handles Smash destinations and character slots.";
+            if (smash) crossPageText.Text = "⚠ " + sw.SmashReason + " Please use \"Install Mod from Link (Recommended)…\" on the Smash Mods page instead, which handles Smash destinations and character slots.";
 
             switchOptionsPanel.Visibility = Visibility.Visible;
             bool hb = sw.Kind == SwitchPackageKind.HomebrewApp && !(smash && sw.NroFiles.All(f => Path.GetFileName(f).StartsWith("lib", StringComparison.OrdinalIgnoreCase)));

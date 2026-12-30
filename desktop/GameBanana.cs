@@ -39,7 +39,7 @@ namespace SwitchAutoUpdater
             get
             {
                 if (Files == null || Files.Count == 0) return null;
-                var zip = Files.FirstOrDefault(f => f.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+                var zip = Files.FirstOrDefault(f => f.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ?? Files.FirstOrDefault(f => ArchiveExtractV1761.IsSupportedArchive(f.FileName));
                 return zip ?? Files[0];
             }
         }

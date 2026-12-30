@@ -1,0 +1,1079 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace SwitchAutoUpdater
+{
+    // v2.2.11: Escalating deep file matching for every mod type:
+    //   Step 1: Archive file lists, sizes and CRC32 via HTTP Range reads (.zip, .7z, .rar) across all uploads,
+    //           with multi-variant subfolder splitting, persistent version-independent cache, and pool widening.
+    //   Step 2: Individual small files (info.toml, config.json, .xmsbt, .prc, readme) via ZIP range reads.
+    //   Step 3: Last-resort UI layout (SARC layout.arc, BFLYT panes) & texture (.bntx/.nutexb) content comparison.
+    public static class DeepFileMatchV2211
+    {
+        public const int MaxStep1Candidates = 8;
+        public const int MaxWidenedCandidates = 15;
+        public const int MaxStep2Candidates = 6;
+        public const int MaxUploadsPerMod = 6;
+        public const int MaxFtpCrcFiles = 4;
+        public const long MaxFtpCrcBytes = 4L * 1024 * 1024;
+        public const long MaxLocalCrcFileBytes = 128L * 1024 * 1024;
+        public const int MaxSmallFileBytes = 256 * 1024;
+        public const long MaxSmallBudgetPerMod = 1024 * 1024;
+        public const long MaxSmallCheapArchiveBytes = 2L * 1024 * 1024;
+        public const int MaxScanSeconds = 90;
+
+        public static string LastDecidingStep = "";
+        public static int FtpCrcReadsForTest;
+        public static long FtpCrcBytesForTest;
+        public static Func<string, List<UploadIndex>> UploadsHookForTest;
+        public static Func<string, ArcEntry, byte[]> EntryBytesHookForTest;
+
+        static readonly string[] KnownRoots = { "ui", "fighter", "stage", "sound", "effect", "camera", "stream;", "prebuilt;", "assist", "item", "spirits", "param", "skyline" };
+        static readonly uint[] CrcTable = MakeCrcTable();
+        static readonly object cacheLock = new object();
+        static readonly object fileLock = new object();
+        static readonly Dictionary<string, ModFileIndex> memCache = new Dictionary<string, ModFileIndex>();
+
+        public sealed class ArcEntry
+        {
+            public string Path = "";
+            public long Size = -1;
+            public uint Crc32;
+            public bool HasCrc;
+            public long CompSize = -1;
+            public int Method = -1;
+            public long LocalHeaderOffset = -1;
+        }
+
+        public sealed class UploadIndex
+        {
+            public string UploadId = "";
+            public string FileName = "";
+            public string Url = "";
+            public long FileSize;
+            public List<ArcEntry> Entries = new List<ArcEntry>();
+        }
+
+        public sealed class ModFileIndex
+        {
+            public string ModId = "";
+            public DateTime Fetched;
+            public List<UploadIndex> Uploads = new List<UploadIndex>();
+        }
+
+        // ---------------- CRC32 ----------------
+        static uint[] MakeCrcTable()
+        {
+            var t = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                t[i] = c;
+            }
+            return t;
+        }
+
+        public static uint Crc32Bytes(byte[] d, int off, int len)
+        {
+            uint c = 0xFFFFFFFFu;
+            int end = off + len;
+            for (int i = off; i < end; i++) c = CrcTable[(c ^ d[i]) & 0xFF] ^ (c >> 8);
+            return c ^ 0xFFFFFFFFu;
+        }
+
+        public static bool TryCrc32File(string path, out uint crc)
+        {
+            crc = 0;
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length > MaxLocalCrcFileBytes) return false;
+                uint c = 0xFFFFFFFFu;
+                var buf = new byte[65536];
+                using (var s = File.OpenRead(path))
+                {
+                    int n;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                        for (int i = 0; i < n; i++) c = CrcTable[(c ^ buf[i]) & 0xFF] ^ (c >> 8);
+                }
+                crc = c ^ 0xFFFFFFFFu;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // ---------------- persistent cache (independent of SCORING_VERSION) ----------------
+        static string CacheDir { get { return Path.Combine(Program.BaseDir ?? ".", "scan_cache_v226", "fileindex_v2211"); } }
+        static string CacheFile(string modId) { return Path.Combine(CacheDir, "mod_" + modId + ".txt"); }
+
+        static string Esc(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\r", "").Replace("\n", " "); }
+        static string Unesc(string s)
+        {
+            if (string.IsNullOrEmpty(s) || !s.Contains("\\")) return s ?? "";
+            var sb = new StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] == '\\' && i + 1 < s.Length) { char c = s[++i]; sb.Append(c == 't' ? '\t' : c); }
+                else sb.Append(s[i]);
+            }
+            return sb.ToString();
+        }
+
+        public static ModFileIndex ReadCache(string modId)
+        {
+            try
+            {
+                string f = CacheFile(modId);
+                if (!File.Exists(f)) return null;
+                var lines = File.ReadAllLines(f);
+                if (lines.Length < 2 || lines[0] != "FIDX2211") return null;
+                var mi = new ModFileIndex { ModId = modId, Fetched = new DateTime(long.Parse(lines[1]), DateTimeKind.Utc) };
+                if ((DateTime.UtcNow - mi.Fetched).TotalDays > ScanResultCacheV226.TtlDays) return null;
+                UploadIndex cur = null;
+                for (int i = 2; i < lines.Length; i++)
+                {
+                    string l = lines[i];
+                    if (l.StartsWith("U\t"))
+                    {
+                        var p = l.Split('\t');
+                        if (p.Length < 5) continue;
+                        cur = new UploadIndex { UploadId = p[1], FileName = Unesc(p[2]), FileSize = long.Parse(p[3]), Url = Unesc(p[4]) };
+                        mi.Uploads.Add(cur);
+                    }
+                    else if (cur != null && l.StartsWith("E\t"))
+                    {
+                        var p = l.Split('\t');
+                        if (p.Length < 8) continue;
+                        cur.Entries.Add(new ArcEntry
+                        {
+                            Path = Unesc(p[1]),
+                            Size = long.Parse(p[2]),
+                            Crc32 = uint.Parse(p[3]),
+                            HasCrc = p[4] == "1",
+                            CompSize = long.Parse(p[5]),
+                            Method = int.Parse(p[6]),
+                            LocalHeaderOffset = long.Parse(p[7])
+                        });
+                    }
+                }
+                return mi;
+            }
+            catch { return null; }
+        }
+
+        public static void WriteCache(ModFileIndex mi)
+        {
+            try
+            {
+                lock (fileLock)
+                {
+                    Directory.CreateDirectory(CacheDir);
+                    var sb = new StringBuilder();
+                    sb.Append("FIDX2211\n").Append(mi.Fetched.Ticks).Append('\n');
+                    foreach (var u in mi.Uploads)
+                    {
+                        sb.Append("U\t").Append(u.UploadId).Append('\t').Append(Esc(u.FileName)).Append('\t').Append(u.FileSize).Append('\t').Append(Esc(u.Url)).Append('\n');
+                        foreach (var e in u.Entries)
+                            sb.Append("E\t").Append(Esc(e.Path)).Append('\t').Append(e.Size).Append('\t').Append(e.Crc32).Append('\t').Append(e.HasCrc ? "1" : "0")
+                              .Append('\t').Append(e.CompSize).Append('\t').Append(e.Method).Append('\t').Append(e.LocalHeaderOffset).Append('\n');
+                    }
+                    string f = CacheFile(mi.ModId), tmp = f + ".tmp";
+                    File.WriteAllText(tmp, sb.ToString());
+                    if (File.Exists(f)) File.Delete(f);
+                    File.Move(tmp, f);
+                }
+            }
+            catch { }
+        }
+
+        public static void ClearMemoryForTest() { lock (cacheLock) memCache.Clear(); }
+
+        // ---------------- ZIP Central Directory & single-entry range reads ----------------
+        public static List<ArcEntry> ReadZipEntries(string url, long knownSize)
+        {
+            try
+            {
+                long total;
+                byte[] tail = SkinIndexV228.GetRange(url, -131072, 131072, out total);
+                if (tail == null || tail.Length < 22) return null;
+                long fsize = total > 0 ? total : knownSize;
+                int eocd = -1;
+                for (int i = tail.Length - 22; i >= 0; i--)
+                    if (tail[i] == 0x50 && tail[i + 1] == 0x4B && tail[i + 2] == 0x05 && tail[i + 3] == 0x06) { eocd = i; break; }
+                if (eocd < 0) return null;
+
+                long cdSize = BitConverter.ToUInt32(tail, eocd + 12);
+                long cdOff = BitConverter.ToUInt32(tail, eocd + 16);
+
+                // ZIP64 EOCD locator sits 20 bytes before EOCD
+                if ((cdSize == 0xFFFFFFFFL || cdOff == 0xFFFFFFFFL) && eocd >= 20
+                    && tail[eocd - 20] == 0x50 && tail[eocd - 19] == 0x4B && tail[eocd - 18] == 0x06 && tail[eocd - 17] == 0x07)
+                {
+                    long z64Off = BitConverter.ToInt64(tail, eocd - 12);
+                    long t2;
+                    byte[] z64 = SkinIndexV228.GetRange(url, z64Off, 56, out t2);
+                    if (z64 != null && z64.Length >= 56 && z64[0] == 0x50 && z64[1] == 0x4B && z64[2] == 0x06 && z64[3] == 0x06)
+                    {
+                        cdSize = BitConverter.ToInt64(z64, 40);
+                        cdOff = BitConverter.ToInt64(z64, 48);
+                    }
+                }
+                if (cdSize <= 0 || cdSize > 4 * 1024 * 1024 || cdOff < 0) return null;
+
+                byte[] cd;
+                long tailStart = fsize > 0 ? Math.Max(0, fsize - tail.Length) : -1;
+                if (tailStart >= 0 && cdOff >= tailStart && (cdOff - tailStart) + cdSize <= tail.Length)
+                {
+                    cd = new byte[cdSize];
+                    Buffer.BlockCopy(tail, (int)(cdOff - tailStart), cd, 0, (int)cdSize);
+                }
+                else
+                {
+                    long t3;
+                    cd = SkinIndexV228.GetRange(url, cdOff, cdSize, out t3);
+                    if (cd == null || cd.Length < cdSize) return null;
+                }
+
+                var res = new List<ArcEntry>();
+                int p = 0;
+                while (p + 46 <= cd.Length && cd[p] == 0x50 && cd[p + 1] == 0x4B && cd[p + 2] == 0x01 && cd[p + 3] == 0x02)
+                {
+                    int method = BitConverter.ToUInt16(cd, p + 10);
+                    uint crc = BitConverter.ToUInt32(cd, p + 16);
+                    long csize = BitConverter.ToUInt32(cd, p + 20);
+                    long usize = BitConverter.ToUInt32(cd, p + 24);
+                    int nl = BitConverter.ToUInt16(cd, p + 28);
+                    int xl = BitConverter.ToUInt16(cd, p + 30);
+                    int cl = BitConverter.ToUInt16(cd, p + 32);
+                    long loff = BitConverter.ToUInt32(cd, p + 42);
+                    if (p + 46 + nl > cd.Length) break;
+                    string name = Encoding.UTF8.GetString(cd, p + 46, nl).Replace('\\', '/');
+
+                    if (usize == 0xFFFFFFFFL || csize == 0xFFFFFFFFL || loff == 0xFFFFFFFFL)
+                    {
+                        int x = p + 46 + nl, xend = Math.Min(cd.Length, x + xl);
+                        while (x + 4 <= xend)
+                        {
+                            int id = BitConverter.ToUInt16(cd, x);
+                            int sz = BitConverter.ToUInt16(cd, x + 2);
+                            if (id == 0x0001)
+                            {
+                                int q = x + 4;
+                                if (usize == 0xFFFFFFFFL && q + 8 <= xend) { usize = BitConverter.ToInt64(cd, q); q += 8; }
+                                if (csize == 0xFFFFFFFFL && q + 8 <= xend) { csize = BitConverter.ToInt64(cd, q); q += 8; }
+                                if (loff == 0xFFFFFFFFL && q + 8 <= xend) { loff = BitConverter.ToInt64(cd, q); }
+                                break;
+                            }
+                            x += 4 + sz;
+                        }
+                    }
+
+                    if (!name.EndsWith("/"))
+                        res.Add(new ArcEntry { Path = name, Size = usize, Crc32 = crc, HasCrc = true, CompSize = csize, Method = method, LocalHeaderOffset = loff });
+                    p += 46 + nl + xl + cl;
+                }
+                return res.Count > 0 ? res : null;
+            }
+            catch { return null; }
+        }
+
+        // Pulls a single entry from a remote .zip using HTTP Range read on LocalHeaderOffset.
+        public static byte[] FetchZipEntry(string url, ArcEntry e, long maxBytes)
+        {
+            if (EntryBytesHookForTest != null) return EntryBytesHookForTest(url, e);
+            if (string.IsNullOrEmpty(url) || e == null || e.LocalHeaderOffset < 0 || e.CompSize < 0) return null;
+            if (e.Size > maxBytes || e.CompSize > maxBytes + 1024) return null;
+            if (e.Method != 0 && e.Method != 8) return null;
+            try
+            {
+                long total;
+                // Read local header + filename + extra + compressed payload in one range request (512 byte slack for extra field)
+                long want = 30 + Encoding.UTF8.GetByteCount(e.Path ?? "") + 512 + e.CompSize;
+                byte[] buf = SkinIndexV228.GetRange(url, e.LocalHeaderOffset, want, out total);
+                if (buf == null || buf.Length < 30) return null;
+                if (buf[0] != 0x50 || buf[1] != 0x4B || buf[2] != 0x03 || buf[3] != 0x04) return null;
+                int nl = BitConverter.ToUInt16(buf, 26);
+                int xl = BitConverter.ToUInt16(buf, 28);
+                int dataOff = 30 + nl + xl;
+                if (dataOff + e.CompSize > buf.Length)
+                {
+                    // Extra field was larger than 512 bytes; fetch exact payload range
+                    buf = SkinIndexV228.GetRange(url, e.LocalHeaderOffset + dataOff, e.CompSize, out total);
+                    if (buf == null || buf.Length < e.CompSize) return null;
+                    dataOff = 0;
+                }
+                if (e.Method == 0)
+                {
+                    var outb = new byte[e.CompSize];
+                    Buffer.BlockCopy(buf, dataOff, outb, 0, (int)e.CompSize);
+                    return outb;
+                }
+                using (var ms = new MemoryStream(buf, dataOff, (int)e.CompSize))
+                using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
+                using (var o = new MemoryStream())
+                {
+                    var tmp = new byte[32768]; int n;
+                    while ((n = ds.Read(tmp, 0, tmp.Length)) > 0)
+                    {
+                        if (o.Length + n > maxBytes) return null;
+                        o.Write(tmp, 0, n);
+                    }
+                    return o.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+
+        // ---------------- load candidate uploads with persistent cache ----------------
+        public static List<UploadIndex> GetModUploads(string modId, GbModProfile profile)
+        {
+            if (UploadsHookForTest != null) return UploadsHookForTest(modId);
+            if (string.IsNullOrEmpty(modId)) return null;
+            lock (cacheLock) { ModFileIndex hit; if (memCache.TryGetValue(modId, out hit)) return hit.Uploads; }
+            var disk = ReadCache(modId);
+            if (disk != null) { lock (cacheLock) memCache[modId] = disk; return disk.Uploads; }
+
+            var mi = new ModFileIndex { ModId = modId, Fetched = DateTime.UtcNow };
+            var files = new List<GbFileInfo>();
+            if (profile != null && profile.Files != null && profile.Files.Count > 0)
+            {
+                files.AddRange(profile.Files.Take(MaxUploadsPerMod));
+            }
+            else
+            {
+                // Fetch lightweight profile JSON
+                string profJson = SkinIndexV228.GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
+                if (!string.IsNullOrEmpty(profJson))
+                {
+                    foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(profJson, "_aFiles") ?? ""))
+                    {
+                        if (files.Count >= MaxUploadsPerMod) break;
+                        long fid = GameBananaClient.JsonLong(o, "_idRow");
+                        if (fid <= 0) continue;
+                        string durl = GameBananaClient.JsonStr(o, "_sDownloadUrl") ?? "";
+                        if (durl.Length == 0) durl = "https://gamebanana.com/dl/" + fid;
+                        files.Add(new GbFileInfo
+                        {
+                            FileName = GameBananaClient.JsonStr(o, "_sFile") ?? "",
+                            DownloadUrl = durl,
+                            FileSize = GameBananaClient.JsonLong(o, "_nFilesize")
+                        });
+                    }
+                }
+            }
+
+            foreach (var f in files)
+            {
+                string fn = f.FileName ?? "";
+                string ext = Path.GetExtension(fn).ToLowerInvariant();
+                string url = f.DownloadUrl ?? "";
+                string fidStr = "";
+                var fm = Regex.Match(url, @"/dl/(\d+)");
+                if (fm.Success) fidStr = fm.Groups[1].Value;
+                var ui = new UploadIndex { UploadId = fidStr, FileName = fn, Url = url, FileSize = f.FileSize };
+                List<ArcEntry> ents = null;
+                if (ext == ".zip" && url.Length > 0) ents = ReadZipEntries(url, f.FileSize);
+                else if (ext == ".rar" && url.Length > 0)
+                {
+                    var rl = RarHeadersV229.ListWithCrc(url, f.FileSize);
+                    if (rl != null) ents = rl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
+                }
+                else if (ext == ".7z" && url.Length > 0)
+                {
+                    var zl = SkinFileMatchV226.SevenZipListWithCrcV2211(url, f.FileSize);
+                    if (zl != null) ents = zl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
+                }
+                if (ents == null && fidStr.Length > 0)
+                {
+                    string raw = SkinIndexV228.GetText("https://gamebanana.com/apiv11/File/" + fidStr + "/RawFileList");
+                    if (!string.IsNullOrEmpty(raw) && !raw.StartsWith("{") && !raw.StartsWith("<"))
+                    {
+                        ents = new List<ArcEntry>();
+                        foreach (var line in raw.Replace("\r", "").Split('\n'))
+                        {
+                            string t = line.Trim().Replace('\\', '/');
+                            if (t.Length > 0 && !t.EndsWith("/")) ents.Add(new ArcEntry { Path = t, Size = -1 });
+                        }
+                    }
+                }
+                if (ents != null) ui.Entries = ents;
+                mi.Uploads.Add(ui);
+            }
+
+            lock (cacheLock) memCache[modId] = mi;
+            WriteCache(mi);
+            return mi.Uploads;
+        }
+
+        // ---------------- multi-variant subfolder splitting ----------------
+        public static bool IsJunk(string rel)
+        {
+            string f = Path.GetFileName((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
+            return f.Length == 0 || f == ".ds_store" || f == "desktop.ini" || f == "thumbs.db" || f.StartsWith("._");
+        }
+
+        static bool IsMetaFile(string rel)
+        {
+            string f = Path.GetFileName((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
+            return f == "info.toml" || f == "config.json" || f.StartsWith("preview.") || f.StartsWith("readme");
+        }
+
+        static string CleanRel(string p)
+        {
+            return (p ?? "").Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+        }
+
+        // Groups archive entries into candidate mod root prefixes (e.g. "dark transparent menu (omega)/blue wifi glow/").
+        public static Dictionary<string, Dictionary<string, ArcEntry>> SplitVariantFolders(List<ArcEntry> entries)
+        {
+            var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            roots.Add("");
+            var clean = new List<KeyValuePair<string, ArcEntry>>();
+            foreach (var e in entries)
+            {
+                string p = CleanRel(e.Path);
+                if (p.Length == 0 || IsJunk(p)) continue;
+                clean.Add(new KeyValuePair<string, ArcEntry>(p, e));
+                var segs = p.Split('/');
+                for (int i = 0; i < segs.Length - 1; i++)
+                {
+                    if (KnownRoots.Contains(segs[i]))
+                    {
+                        string pre = i == 0 ? "" : string.Join("/", segs.Take(i).ToArray()) + "/";
+                        roots.Add(pre);
+                        break;
+                    }
+                }
+                string fn = segs[segs.Length - 1];
+                if (fn == "info.toml" || fn == "config.json" || fn.StartsWith("preview."))
+                {
+                    string pre = segs.Length <= 1 ? "" : string.Join("/", segs.Take(segs.Length - 1).ToArray()) + "/";
+                    roots.Add(pre);
+                }
+            }
+            // If all files share a single top wrapper directory, add it too
+            if (clean.Count > 0)
+            {
+                var first = clean.Select(kv => kv.Key.Contains("/") ? kv.Key.Split('/')[0] : "").Distinct().ToList();
+                if (first.Count == 1 && first[0].Length > 0 && !KnownRoots.Contains(first[0]))
+                    roots.Add(first[0] + "/");
+            }
+
+            var res = new Dictionary<string, Dictionary<string, ArcEntry>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pre in roots)
+            {
+                var map = new Dictionary<string, ArcEntry>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in clean)
+                {
+                    string p = kv.Key;
+                    if (pre.Length > 0)
+                    {
+                        if (!p.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) continue;
+                        p = p.Substring(pre.Length);
+                    }
+                    if (p.Length > 0 && !map.ContainsKey(p)) map[p] = kv.Value;
+                }
+                if (map.Count > 0) res[pre] = map;
+            }
+            return res;
+        }
+
+        // ---------------- local file reader with Wi-Fi FTP budget ----------------
+        sealed class LocalContext
+        {
+            public ScanHintsV2200 Hints;
+            public Dictionary<string, long> Files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, uint> CrcCache = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, byte[]> BytesCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            public bool IsRemote;
+            public int FtpCrcFilesUsed;
+            public long FtpCrcBytesUsed;
+
+            public bool TryGetCrc(string rel, out uint crc)
+            {
+                if (CrcCache.TryGetValue(rel, out crc)) return true;
+                long sz; if (!Files.TryGetValue(rel, out sz) || sz < 0) return false;
+                if (!IsRemote && !string.IsNullOrEmpty(Hints.Dir))
+                {
+                    string full = Path.Combine(Hints.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                    if (TryCrc32File(full, out crc)) { CrcCache[rel] = crc; return true; }
+                    return false;
+                }
+                if (IsRemote)
+                {
+                    if (FtpCrcFilesUsed >= MaxFtpCrcFiles || sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes) return false;
+                    var rt = Hints.TreeV226 as RemoteModTreeV221;
+                    if (rt == null) return false;
+                    byte[] b = rt.ReadImage(rel, (int)Math.Min(MaxFtpCrcBytes, sz + 16));
+                    if (b == null) return false;
+                    FtpCrcFilesUsed++; FtpCrcBytesUsed += b.Length;
+                    FtpCrcReadsForTest++; FtpCrcBytesForTest += b.Length;
+                    crc = Crc32Bytes(b, 0, b.Length);
+                    CrcCache[rel] = crc;
+                    if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b;
+                    return true;
+                }
+                return false;
+            }
+
+            public byte[] ReadBytes(string rel, long maxBytes)
+            {
+                byte[] hit;
+                if (BytesCache.TryGetValue(rel, out hit)) return hit;
+                long sz; if (!Files.TryGetValue(rel, out sz) || sz <= 0 || sz > maxBytes) return null;
+                if (!IsRemote && !string.IsNullOrEmpty(Hints.Dir))
+                {
+                    try
+                    {
+                        string full = Path.Combine(Hints.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                        if (!File.Exists(full)) return null;
+                        byte[] b = File.ReadAllBytes(full);
+                        if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b;
+                        return b;
+                    }
+                    catch { return null; }
+                }
+                if (IsRemote)
+                {
+                    var rt = Hints.TreeV226 as RemoteModTreeV221;
+                    if (rt == null || sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes) return null;
+                    byte[] b = rt.ReadImage(rel, (int)Math.Min(maxBytes, MaxFtpCrcBytes));
+                    if (b != null) { FtpCrcBytesUsed += b.Length; FtpCrcBytesForTest += b.Length; if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b; }
+                    return b;
+                }
+                return null;
+            }
+        }
+
+        static LocalContext BuildLocal(ScanHintsV2200 h)
+        {
+            var raw = ArchiveMatchV226.LocalFiles(h);
+            if (raw == null || raw.Count == 0) return null;
+            var ctx = new LocalContext { Hints = h, IsRemote = h.TreeV226 is RemoteModTreeV221 };
+            foreach (var kv in raw)
+            {
+                string p = CleanRel(kv.Key);
+                if (p.Length == 0 || IsJunk(p)) continue;
+                ctx.Files[p] = kv.Value;
+            }
+            return ctx.Files.Count > 0 ? ctx : null;
+        }
+
+        // ---------------- Step 1: Sizes + Checksums ----------------
+        public sealed class Step1Result
+        {
+            public int InstalledTotal;
+            public int PathMatched;
+            public int SizeMatched;
+            public int CrcMatched;
+            public int CrcChecked;
+            public bool CrcExact;
+            public bool ClearMismatch;
+            public UploadIndex BestUpload;
+            public Dictionary<string, ArcEntry> BestMap;
+        }
+
+        static Step1Result EvalStep1(LocalContext loc, List<UploadIndex> uploads)
+        {
+            var best = new Step1Result { InstalledTotal = loc.Files.Count };
+            if (uploads == null || uploads.Count == 0) return best;
+
+            long minLocalNonMeta = long.MaxValue;
+            int localNonMetaCount = 0;
+            foreach (var kv in loc.Files)
+            {
+                if (!IsMetaFile(kv.Key) && kv.Value > 0) { localNonMetaCount++; if (kv.Value < minLocalNonMeta) minLocalNonMeta = kv.Value; }
+            }
+            bool anyEntries = false;
+            long maxUploadBytes = 0;
+
+            foreach (var u in uploads)
+            {
+                if (u.FileSize > maxUploadBytes) maxUploadBytes = u.FileSize;
+                if (u.Entries == null || u.Entries.Count == 0) continue;
+                anyEntries = true;
+                var variants = SplitVariantFolders(u.Entries);
+                foreach (var vmap in variants.Values)
+                {
+                    int pm = 0, sm = 0;
+                    var sizeHits = new List<KeyValuePair<string, ArcEntry>>();
+                    foreach (var kv in loc.Files)
+                    {
+                        ArcEntry ae;
+                        if (!vmap.TryGetValue(kv.Key, out ae)) continue;
+                        pm++;
+                        if (ae.Size == kv.Value && ae.Size >= 0) { sm++; sizeHits.Add(new KeyValuePair<string, ArcEntry>(kv.Key, ae)); }
+                    }
+                    if (sm > best.SizeMatched || (sm == best.SizeMatched && pm > best.PathMatched))
+                    {
+                        best.PathMatched = pm; best.SizeMatched = sm; best.BestUpload = u; best.BestMap = vmap;
+                    }
+                }
+            }
+
+            // Compute CRC32 on size-matched files of the best variant folder
+            if (best.BestMap != null && best.SizeMatched > 0)
+            {
+                // Order smallest non-meta first for FTP budget efficiency, then meta files
+                var checkOrder = loc.Files.Where(kv => best.BestMap.ContainsKey(kv.Key) && best.BestMap[kv.Key].Size == kv.Value && best.BestMap[kv.Key].HasCrc)
+                    .OrderBy(kv => IsMetaFile(kv.Key) ? 1 : 0).ThenBy(kv => kv.Value).ToList();
+                int cm = 0, cc = 0;
+                foreach (var kv in checkOrder)
+                {
+                    uint lcrc;
+                    if (!loc.TryGetCrc(kv.Key, out lcrc)) continue;
+                    cc++;
+                    if (lcrc == best.BestMap[kv.Key].Crc32) cm++;
+                }
+                best.CrcMatched = cm; best.CrcChecked = cc;
+                double crcFrac = (double)cm / loc.Files.Count;
+                if ((cm >= 2 && crcFrac >= 0.85) || (loc.Files.Count == 1 && cm == 1 && loc.Files.First().Value >= 1024))
+                    best.CrcExact = true;
+            }
+
+            // Clear mismatch: we saw the candidate's archive entries, nothing matched by size, and either no path matched or every file disagreed
+            if (anyEntries && best.SizeMatched == 0 && best.CrcMatched == 0)
+            {
+                double pathFrac = (double)best.PathMatched / loc.Files.Count;
+                if (pathFrac < 0.25 || (localNonMetaCount > 0 && maxUploadBytes > 0 && maxUploadBytes < minLocalNonMeta / 4))
+                    best.ClearMismatch = true;
+            }
+            return best;
+        }
+
+        static bool ApplyStep1(RankedCandidateV2200 c, Step1Result r)
+        {
+            if (r == null || r.InstalledTotal == 0) return false;
+            if (r.CrcExact)
+            {
+                c.Confidence = 100;
+                c.Order = 100.5;
+                c.Hints.RemoveAll(x => x.Contains("variant differs") || x.Contains("variant missing"));
+                c.Hints.Insert(0, r.CrcMatched + "/" + r.InstalledTotal + " files match (CRC32 verified) ✓");
+                c.Gb.HintsV2200 = c.HintText;
+                LastDecidingStep = "step1-crc";
+                return true;
+            }
+            double sizeFrac = (double)r.SizeMatched / r.InstalledTotal;
+            if (r.SizeMatched >= 2 && sizeFrac >= 0.85)
+            {
+                int sc = r.CrcChecked > 0 && r.CrcMatched == 0 ? Math.Min(c.Confidence, 55) : (sizeFrac >= 0.99 ? 99 : 96);
+                if (r.CrcChecked > 0 && r.CrcMatched == 0)
+                {
+                    c.Confidence = Math.Min(c.Confidence, 55);
+                    c.Order = Math.Min(c.Order, 55);
+                    c.Hints.Add("same sizes, CRC32 differs ✗");
+                }
+                else
+                {
+                    c.Confidence = Math.Max(c.Confidence, sc);
+                    c.Order = Math.Max(c.Order, sc);
+                    c.Hints.Insert(0, r.SizeMatched + "/" + r.InstalledTotal + " file sizes match ✓");
+                    LastDecidingStep = "step1-size";
+                }
+                c.Gb.HintsV2200 = c.HintText;
+                return c.Confidence >= 96;
+            }
+            if (r.ClearMismatch)
+            {
+                if (!c.HintText.Contains("GameBanana ID"))
+                {
+                    c.Confidence = Math.Min(c.Confidence, 25);
+                    c.Order = Math.Min(c.Order, 25);
+                    c.Hints.Add("files differ ✗");
+                    c.Gb.HintsV2200 = c.HintText;
+                }
+            }
+            return false;
+        }
+
+        // ---------------- Step 2: Individual small files ----------------
+        static bool IsSmallTarget(string rel)
+        {
+            string f = Path.GetFileName(rel).ToLowerInvariant();
+            return f == "info.toml" || f == "config.json" || f.EndsWith(".xmsbt") || f.EndsWith(".prc") || f == "readme.txt" || f == "readme.md";
+        }
+
+        static HashSet<string> Tokens(string s)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match m in Regex.Matches((s ?? "").ToLowerInvariant(), @"[a-z0-9_]{3,}")) set.Add(m.Value);
+            return set;
+        }
+
+        static double TokenJaccard(string a, string b)
+        {
+            var sa = Tokens(a); var sb = Tokens(b);
+            if (sa.Count == 0 || sb.Count == 0) return 0;
+            int inter = 0; foreach (var x in sa) if (sb.Contains(x)) inter++;
+            return (double)inter / (sa.Count + sb.Count - inter);
+        }
+
+        static byte[] FetchSmallFromArchiveFallback(UploadIndex u, ArcEntry ae)
+        {
+            if (EntryBytesHookForTest != null) return EntryBytesHookForTest(u.Url, ae);
+            if (u == null || string.IsNullOrEmpty(u.Url) || u.FileSize <= 0 || u.FileSize > MaxSmallCheapArchiveBytes) return null;
+            string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+            if (!ArchiveExtractV1761.IsSupportedArchive(u.FileName ?? "")) return null;
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_s2_" + Guid.NewGuid().ToString("N") + ext);
+            string dir = Path.Combine(Path.GetTempPath(), "sua_s2d_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(u.Url);
+                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+                req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 30000;
+                using (var r = req.GetResponse())
+                using (var st = r.GetResponseStream())
+                using (var fo = File.Create(tmp))
+                {
+                    var buf = new byte[32768]; int n; long got = 0;
+                    while ((n = st.Read(buf, 0, buf.Length)) > 0) { got += n; if (got > MaxSmallCheapArchiveBytes) return null; fo.Write(buf, 0, n); }
+                }
+                Directory.CreateDirectory(dir);
+                string err;
+                if (!ArchiveExtractV1761.TryExtract(tmp, dir, out err)) return null;
+                string want = Path.GetFileName(ae.Path ?? "");
+                var hit = Directory.GetFiles(dir, want, SearchOption.AllDirectories).FirstOrDefault();
+                if (hit != null && new FileInfo(hit).Length <= MaxSmallFileBytes) return File.ReadAllBytes(hit);
+            }
+            catch { }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+            }
+            return null;
+        }
+
+        static bool EvalStep2(LocalContext loc, RankedCandidateV2200 c, Step1Result s1, ref long budgetUsed)
+        {
+            if (s1 == null || s1.BestUpload == null || s1.BestMap == null) return false;
+            string ext = Path.GetExtension(s1.BestUpload.FileName ?? "").ToLowerInvariant();
+            bool isZip = ext == ".zip";
+            if (!isZip && (s1.BestUpload.FileSize <= 0 || s1.BestUpload.FileSize > MaxSmallCheapArchiveBytes)) return false;
+
+            var targets = loc.Files.Where(kv => IsSmallTarget(kv.Key) && kv.Value > 0 && kv.Value <= MaxSmallFileBytes && s1.BestMap.ContainsKey(kv.Key))
+                .Take(4).ToList();
+            if (targets.Count == 0) return false;
+
+            int infoScore = 0;
+            double bestSim = 0;
+            var notes = new List<string>();
+            foreach (var kv in targets)
+            {
+                if (budgetUsed >= MaxSmallBudgetPerMod) break;
+                var ae = s1.BestMap[kv.Key];
+                if (ae.Size > MaxSmallFileBytes) continue;
+                byte[] rb = isZip ? FetchZipEntry(s1.BestUpload.Url, ae, MaxSmallFileBytes) : FetchSmallFromArchiveFallback(s1.BestUpload, ae);
+                if (rb == null) continue;
+                budgetUsed += rb.Length;
+                byte[] lb = loc.ReadBytes(kv.Key, MaxSmallFileBytes);
+                if (lb == null) continue;
+
+                string fn = Path.GetFileName(kv.Key).ToLowerInvariant();
+                if (fn == "info.toml")
+                {
+                    var li = GameBananaClient.ParseInfoToml(Encoding.UTF8.GetString(lb));
+                    var ri = GameBananaClient.ParseInfoToml(Encoding.UTF8.GetString(rb));
+                    if (li != null && ri != null)
+                    {
+                        bool dSame = li.DisplayName.Length > 0 && string.Equals(li.DisplayName, ri.DisplayName, StringComparison.OrdinalIgnoreCase);
+                        bool aSame = li.Authors.Length > 0 && string.Equals(li.Authors, ri.Authors, StringComparison.OrdinalIgnoreCase);
+                        if (dSame && aSame) { infoScore = 95; notes.Add("info.toml matches ✓"); }
+                        else if (dSame) { infoScore = Math.Max(infoScore, 88); notes.Add("info.toml title ✓"); }
+                        else if (aSame) { infoScore = Math.Max(infoScore, 76); notes.Add("info.toml author ✓"); }
+                    }
+                }
+                else if (fn == "config.json" || fn.StartsWith("readme"))
+                {
+                    double sim = TokenJaccard(Encoding.UTF8.GetString(lb), Encoding.UTF8.GetString(rb));
+                    if (sim > bestSim) bestSim = sim;
+                    if (sim >= 0.6) notes.Add(fn + " " + (int)Math.Round(sim * 100) + "%");
+                }
+                else
+                {
+                    // .xmsbt / .prc: compare printable text tokens (shared files like msg_menu.xmsbt give a modest signal only)
+                    double sim = TokenJaccard(Encoding.UTF8.GetString(lb), Encoding.UTF8.GetString(rb));
+                    if (sim >= 0.7 && notes.Count == 0) { bestSim = Math.Max(bestSim, sim * 0.65); notes.Add(fn + " text matches"); }
+                }
+            }
+
+            int boost = infoScore;
+            if (bestSim >= 0.6) boost = Math.Max(boost, (int)Math.Round(70 + 22 * bestSim));
+            boost = Math.Min(95, boost);   // Step 2 never produces 100% on its own
+            if (boost > c.Confidence && notes.Count > 0)
+            {
+                c.Confidence = boost;
+                c.Order = Math.Max(c.Order, boost);
+                c.Hints.Insert(0, string.Join(", ", notes.ToArray()));
+                c.Gb.HintsV2200 = c.HintText;
+                LastDecidingStep = "step2-small";
+                return boost >= 90;
+            }
+            return false;
+        }
+
+        // ---------------- Step 3: Last-resort layout/texture content comparison ----------------
+        static bool IsLayoutOrTexture(string rel)
+        {
+            string l = rel.ToLowerInvariant();
+            return l.EndsWith(".arc") || l.EndsWith(".bntx") || l.EndsWith(".nutexb");
+        }
+
+        static byte[] FetchCandidateEntryForStep3(UploadIndex u, ArcEntry ae)
+        {
+            if (EntryBytesHookForTest != null) return EntryBytesHookForTest(u.Url, ae);
+            string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+            if (ext == ".zip")
+            {
+                byte[] b = FetchZipEntry(u.Url, ae, LayoutContentMatchV2211.MaxEntryBytes);
+                if (b != null) return b;            }
+            // Fallback full archive download (<= 100 MB), temp file always deleted
+            if (string.IsNullOrEmpty(u.Url) || u.FileSize <= 0 || u.FileSize > LayoutContentMatchV2211.MaxFullArchiveBytes) return null;
+            if (ext != ".zip" && ext != ".7z" && ext != ".rar") return null;
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_s3_" + Guid.NewGuid().ToString("N") + ext);
+            string extDir = Path.Combine(Path.GetTempPath(), "sua_s3d_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(u.Url);
+                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+                req.AllowAutoRedirect = true; req.Timeout = 30000; req.ReadWriteTimeout = 90000;
+                using (var r = req.GetResponse())
+                using (var st = r.GetResponseStream())
+                using (var fo = File.Create(tmp))
+                {
+                    var buf = new byte[81920]; int n; long got = 0;
+                    while ((n = st.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        got += n;
+                        if (got > LayoutContentMatchV2211.MaxFullArchiveBytes) return null;
+                        fo.Write(buf, 0, n);
+                    }
+                }
+                if (ext == ".zip")
+                {
+                    using (var z = ZipFile.OpenRead(tmp))
+                    {
+                        var ze = z.Entries.FirstOrDefault(x => string.Equals(x.FullName.Replace('\\', '/'), ae.Path, StringComparison.OrdinalIgnoreCase));
+                        if (ze == null || ze.Length > LayoutContentMatchV2211.MaxEntryBytes) return null;
+                        using (var zs = ze.Open())
+                        using (var ms = new MemoryStream()) { zs.CopyTo(ms); return ms.ToArray(); }
+                    }
+                }
+                else
+                {
+                    Directory.CreateDirectory(extDir);
+                    string err;
+                    if (!ArchiveExtractV1761.TryExtract(tmp, extDir, out err)) return null;
+                    string want = Path.GetFileName(ae.Path);
+                    var hit = Directory.GetFiles(extDir, want, SearchOption.AllDirectories).FirstOrDefault();
+                    if (hit != null && new FileInfo(hit).Length <= LayoutContentMatchV2211.MaxEntryBytes)
+                        return File.ReadAllBytes(hit);
+                }
+            }
+            catch { }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                try { if (Directory.Exists(extDir)) Directory.Delete(extDir, true); } catch { }
+            }
+            return null;
+        }
+
+        static void RunStep3(LocalContext loc, List<RankedCandidateV2200> cands, Dictionary<string, Step1Result> s1Map, Stopwatch sw, CancellationToken ct)
+        {
+            var localTargets = loc.Files.Where(kv => IsLayoutOrTexture(kv.Key) && kv.Value > 0 && kv.Value <= LayoutContentMatchV2211.MaxEntryBytes)
+                .OrderByDescending(kv => kv.Key.EndsWith(".arc") ? 1 : 0).ThenByDescending(kv => kv.Value).Take(2).ToList();
+            if (localTargets.Count == 0) return;
+
+            var localSigs = new Dictionary<string, LayoutContentMatchV2211.LayoutSig>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in localTargets)
+            {
+                byte[] b = loc.ReadBytes(kv.Key, LayoutContentMatchV2211.MaxEntryBytes);
+                if (b == null) continue;
+                var sig = LayoutContentMatchV2211.Extract(kv.Key, b);
+                if (sig.HasData) localSigs[kv.Key] = sig;
+            }
+            if (localSigs.Count == 0) return;
+
+            var pool = cands.Where(c => s1Map.ContainsKey(c.Gb.ModId) && s1Map[c.Gb.ModId].BestUpload != null && s1Map[c.Gb.ModId].BestMap != null)
+                .Where(c => localSigs.Keys.Any(k => s1Map[c.Gb.ModId].BestMap.ContainsKey(k)))
+                .Take(LayoutContentMatchV2211.MaxCandidates).ToList();
+
+            int done = 0;
+            foreach (var c in pool)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (sw.Elapsed.TotalSeconds > MaxScanSeconds) break;
+                ScanProgressV2210.Report(done, pool.Count, "Inspecting layout/textures " + (done + 1) + " of " + pool.Count);
+                done++;
+                var s1 = s1Map[c.Gb.ModId];
+                LayoutContentMatchV2211.CompareResult best = null;
+                foreach (var kv in localSigs)
+                {
+                    ArcEntry ae;
+                    if (!s1.BestMap.TryGetValue(kv.Key, out ae)) continue;
+                    byte[] rb = FetchCandidateEntryForStep3(s1.BestUpload, ae);
+                    if (rb == null) continue;
+                    var csig = LayoutContentMatchV2211.Extract(kv.Key, rb);
+                    var cmp = LayoutContentMatchV2211.Compare(kv.Value, csig);
+                    if (best == null || cmp.Score > best.Score) best = cmp;
+                }
+                if (best != null && best.Score > c.Confidence)
+                {
+                    c.Confidence = Math.Min(LayoutContentMatchV2211.MaxScore, best.Score);
+                    c.Order = Math.Max(c.Order, c.Confidence);
+                    if (best.Hint.Length > 0) c.Hints.Insert(0, best.Hint);
+                    c.Gb.HintsV2200 = c.HintText;
+                    LastDecidingStep = "step3-layout";
+                }
+            }
+        }
+
+        // ---------------- Cheap pool widening for renamed / low-score mods ----------------
+        static List<string> PathKeywords(LocalContext loc, ScanHintsV2200 h)
+        {
+            var kw = new List<string>();
+            Action<string> add = w => { if (w.Length >= 3 && !kw.Contains(w)) kw.Add(w); };
+            foreach (var p in loc.Files.Keys)
+            {
+                if (p.Contains("/main_menu/")) add("menu");
+                if (p.Contains("/chara_select/")) add("css");
+                if (p.Contains("/stage_select/")) add("sss");
+                if (p.Contains("/title/")) add("title");
+                if (p.Contains("/online_room/")) add("arena");
+                if (p.Contains("/result/")) add("result");
+            }
+            if (!string.IsNullOrEmpty(h.Authors))
+            {
+                var a = h.Authors.Split(',')[0].Trim();
+                if (a.Length >= 3) add(a);
+            }
+            return kw.Take(2).ToList();
+        }
+
+        // ---------------- Main entry point called from SourceRankerV2200.Scan ----------------
+        public static List<RankedCandidateV2200> RunForNonSkin(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, string cid, CancellationToken ct,
+            Func<string, List<RankedCandidateV2200>> fetchIndexUrl)
+        {
+            LastDecidingStep = "none";
+            var loc = BuildLocal(h);
+            if (loc == null) return ranked;
+            var sw = Stopwatch.StartNew();
+            var s1Map = new Dictionary<string, Step1Result>();
+            var checkedIds = new HashSet<string>();
+
+            // Step 1 on top candidates (even below 60%!) — prefetch archive headers in parallel for speed.
+            var top1 = ranked.Take(MaxStep1Candidates).ToList();
+            bool settled = false;
+            // Fast path: check #1 candidate first; if it already settles via CRC32, skip all other network calls!
+            if (top1.Count > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                var c0 = top1[0];
+                checkedIds.Add(c0.Gb.ModId);
+                ScanProgressV2210.Report(0, top1.Count, "Checking archive files & CRC32 1 of " + top1.Count);
+                var r0 = EvalStep1(loc, GetModUploads(c0.Gb.ModId, c0.Profile));
+                s1Map[c0.Gb.ModId] = r0;
+                if (ApplyStep1(c0, r0)) settled = true;
+            }
+            if (!settled && top1.Count > 1)
+            {
+                var rest1 = top1.Skip(1).ToList();
+                var upsMap = new Dictionary<string, List<UploadIndex>>();
+                int pDone = 1;
+                SkinIndexV228.ForEachParallel(rest1, c =>
+                {
+                    if (sw.Elapsed.TotalSeconds > MaxScanSeconds) return;
+                    var u = GetModUploads(c.Gb.ModId, c.Profile);
+                    lock (upsMap) upsMap[c.Gb.ModId] = u;
+                    int d = Interlocked.Increment(ref pDone);
+                    ScanProgressV2210.Report(d, top1.Count, "Checking archive files & CRC32 " + d + " of " + top1.Count);
+                }, ct);
+                foreach (var c in rest1)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    checkedIds.Add(c.Gb.ModId);
+                    List<UploadIndex> ups;
+                    if (!upsMap.TryGetValue(c.Gb.ModId, out ups)) continue;
+                    var r1 = EvalStep1(loc, ups);
+                    s1Map[c.Gb.ModId] = r1;
+                    if (ApplyStep1(c, r1)) { settled = true; break; }
+                }
+            }
+
+            // Cheap pool widening if nothing settled yet
+            if (!settled && fetchIndexUrl != null && !string.IsNullOrEmpty(cid) && sw.Elapsed.TotalSeconds < MaxScanSeconds)
+            {
+                var extra = new List<RankedCandidateV2200>();
+                var existing = new HashSet<string>(ranked.Select(x => x.Gb.ModId));
+                foreach (var kw in PathKeywords(loc, h))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string url = "https://gamebanana.com/apiv11/Mod/Index?_nPage=1&_nPerpage=15&_aFilters[Generic_Category]=" + cid + "&_aFilters[Generic_Name]=contains," + Uri.EscapeDataString(kw);
+                    try
+                    {
+                        foreach (var nc in fetchIndexUrl(url))
+                            if (existing.Add(nc.Gb.ModId)) { SourceRankerV2200.Score(h, nc); extra.Add(nc); ranked.Add(nc); }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
+                }
+                var checkExtra = extra.Where(x => !checkedIds.Contains(x.Gb.ModId)).OrderByDescending(x => x.Order).Take(MaxWidenedCandidates).ToList();
+                var extraUps = new Dictionary<string, List<UploadIndex>>();
+                int eDone = 0;
+                SkinIndexV228.ForEachParallel(checkExtra, c =>
+                {
+                    if (sw.Elapsed.TotalSeconds > MaxScanSeconds) return;
+                    var u = GetModUploads(c.Gb.ModId, c.Profile);
+                    lock (extraUps) extraUps[c.Gb.ModId] = u;
+                    int d = Interlocked.Increment(ref eDone);
+                    ScanProgressV2210.Report(d, checkExtra.Count, "Checking widened candidates " + d + " of " + checkExtra.Count);
+                }, ct);
+                foreach (var c in checkExtra)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    checkedIds.Add(c.Gb.ModId);
+                    List<UploadIndex> ups;
+                    if (!extraUps.TryGetValue(c.Gb.ModId, out ups)) continue;
+                    var r1 = EvalStep1(loc, ups);
+                    s1Map[c.Gb.ModId] = r1;
+                    if (ApplyStep1(c, r1)) { settled = true; break; }
+                }
+            }
+
+            ranked = ranked.OrderByDescending(c => c.Order).ToList();
+            if (settled) return ranked;
+
+            // Step 2: Small files on top candidates that had path overlap
+            long smallBudget = 0;
+            var top2 = ranked.Where(c => s1Map.ContainsKey(c.Gb.ModId) && s1Map[c.Gb.ModId].PathMatched > 0).Take(MaxStep2Candidates).ToList();
+            for (int i = 0; i < top2.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (sw.Elapsed.TotalSeconds > MaxScanSeconds || smallBudget >= MaxSmallBudgetPerMod) break;
+                ScanProgressV2210.Report(i, top2.Count, "Comparing small files " + (i + 1) + " of " + top2.Count);
+                if (EvalStep2(loc, top2[i], s1Map[top2[i].Gb.ModId], ref smallBudget)) { settled = true; break; }
+            }
+
+            ranked = ranked.OrderByDescending(c => c.Order).ToList();
+            if (settled || (ranked.Count > 0 && ranked[0].Confidence >= 85 && s1Map.ContainsKey(ranked[0].Gb.ModId) && s1Map[ranked[0].Gb.ModId].SizeMatched > 0))
+                return ranked;
+
+            // Step 3: Last-resort layout/texture inspection
+            RunStep3(loc, ranked, s1Map, sw, ct);
+            return ranked.OrderByDescending(c => c.Order).ToList();
+        }
+    }
+}

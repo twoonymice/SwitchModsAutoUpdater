@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.10" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.10.0";
-                    check("1. App version is 2.2.10 (2.2.10.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.11" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.11.0";
+                    check("1. App version is 2.2.11 (2.2.11.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.10 (2.2.10.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.11 (2.2.11.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1798,7 +1798,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.10")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.11")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4732,6 +4732,7 @@ namespace SwitchAutoUpdater
             SelfTestV228.Run(check);   // v2.2.8 skin index, 7z headers, Quick-only Link Sources dialogs
             SelfTestV229.Run(check);   // v2.2.9 RAR headers and path-only tie-breaking
             SelfTestV2210.Run(check);   // v2.2.10 index reuse, variants, slider, conflicts, search and filters
+            SelfTestV2211.Run(check);   // v2.2.11 escalating file matching (sizes+CRC32, small files, layout/textures)
 
             RunEmulatorTestsV200(check);
 
