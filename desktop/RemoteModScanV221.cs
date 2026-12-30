@@ -120,10 +120,40 @@ namespace SwitchAutoUpdater
             return result;
         }
 
+        public FsEntry FindV2212(string rel) { return Find((rel ?? "").Trim('/')); }
+
+        // v2.2.12: user-requested full check. Read-only, streamed, up to the 128 MB per-file cap.
+        // Does not use or replace the small in-memory image cache (which may hold a cached null).
+        public bool StreamFullV2212(string rel, Action<byte[], int, int> sink, System.Threading.CancellationToken ct)
+        {
+            rel = (rel ?? "").Trim('/');
+            ct.ThrowIfCancellationRequested();
+            var e = Find(rel);
+            if (e == null || e.IsDir || e.Size < 0 || e.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) return false;
+            if (EmulatorModeV200.On) return false;
+            ReadCalls++;
+            var ftp = Fs as FtpFs;
+            if (ftp != null) return ftp.StreamReadV2212(Full(rel), sink, ct);
+            var usb = Fs as RemoteUsbFsV210;
+            if (usb != null) return usb.StreamReadV2212(Full(rel), e.Size, sink, ct);
+            long off = 0;
+            while (off < e.Size)
+            {
+                ct.ThrowIfCancellationRequested();
+                int want = (int)Math.Min(1024 * 1024, e.Size - off);
+                byte[] b = Fs.ReadRange(Full(rel), off, want);
+                if (b == null || b.Length == 0) return false;
+                sink(b, 0, b.Length);
+                off += b.Length;
+            }
+            return true;
+        }
+
         // Downloads one in-mod image (never textures other than .bntx UI images, never audio), capped.
         public byte[] ReadImage(string rel, int cap)
         {
             rel = (rel ?? "").Trim('/');
+            if (WifiLimitV2212.IsFull && !RemoteModScanV221.IsAudio(rel)) return ReadImage(rel, cap, true);
             byte[] hit;
             lock (Images) { if (Images.TryGetValue(rel, out hit)) return hit; }
             byte[] b = null;
@@ -135,6 +165,36 @@ namespace SwitchAutoUpdater
             catch { b = null; }
             lock (Images) Images[rel] = b;
             return b;
+        }
+
+        // v2.2.12: full-check overload. Allows files above the normal Wi-Fi limit, up to 128 MB, and ignores
+        // cached misses from the limited scan. CRC checks use StreamFullV2212 instead of holding the file in memory.
+        public byte[] ReadImage(string rel, int cap, bool fullV2212)
+        {
+            rel = (rel ?? "").Trim('/');
+            if (!fullV2212) return ReadImage(rel, cap);
+            lock (Images)
+            {
+                byte[] hit;
+                if (Images.TryGetValue(rel, out hit) && hit != null && hit.Length <= cap) return hit;
+            }
+            var e = Find(rel);
+            if (e == null || e.IsDir || e.Size < 0 || e.Size > cap || e.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) return null;
+            using (var ms = new MemoryStream())
+            {
+                var ct = WifiLimitV2212.Full != null ? WifiLimitV2212.Full.Ct : System.Threading.CancellationToken.None;
+                try
+                {
+                    bool ok = StreamFullV2212(rel, (b, o, n) =>
+                    {
+                        if (ms.Length + n > cap) throw new IOException("File is larger than the read limit.");
+                        ms.Write(b, o, n);
+                    }, ct);
+                    return ok && ms.Length == e.Size ? ms.ToArray() : null;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { ct.ThrowIfCancellationRequested(); return null; }
+            }
         }
 
         public List<KeyValuePair<string, long>> AllFiles()

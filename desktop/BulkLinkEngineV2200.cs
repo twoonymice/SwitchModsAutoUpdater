@@ -68,6 +68,7 @@ namespace SwitchAutoUpdater
                     return hitV226;
                 }
                 var freshV226 = CandidatesUncachedV226(row, mode, page, ct);
+                if (WifiLimitV2212.IsFull) ct.ThrowIfCancellationRequested();
                 ScanResultCacheV226.Put(row, mode, page, freshV226);
                 return freshV226;
             }
@@ -87,7 +88,9 @@ namespace SwitchAutoUpdater
             if (!CategoryBulkLinkV1420.UsesGameBanana(row)) return WithGate(() => GitHubCandidates(row, deep, page, ct), ct);
             var hints = SourceRankerV2200.Inspect(row, deep);
             var list = WithGate(() => SourceRankerV2200.Scan(hints, deep, page, ct), ct);
-            return list.Select(c => FromGb(row, c.Gb, c.Confidence, deep ? Deep : Quick, c.HintText)).ToList();
+            var mappedV2212 = list.Select(c => FromGb(row, c.Gb, c.Confidence, deep ? Deep : Quick, c.HintText)).ToList();
+            if (deep && page == 1) WifiLimitV2212.Attach(mappedV2212, hints.WifiLimitV2212);
+            return mappedV2212;
         }
 
         static List<BulkCandV2200> GitHubCandidates(ComponentRow row, bool deep, int page, CancellationToken ct)
@@ -178,6 +181,8 @@ namespace SwitchAutoUpdater
                     if (deepHitV228 != null && deepHitV228.Count > 0) { foreach (var c in deepHitV228) c.CachedV226 = true; list = deepHitV228; }
                 }
                 it.Candidates = list;
+                it.WifiLimitV2212 = WifiLimitV2212.Of(list);
+                it.WifiLimitKnownV2212 = mode == Deep || it.WifiLimitV2212 != null;
                 if (list.Count > 0) Choose(it, list[0]);
                 else it.Note = it.IsGameBanana ? "No GameBanana match" : "No GitHub source found";
             }
@@ -217,6 +222,7 @@ namespace SwitchAutoUpdater
                     try
                     {
                         var found = WithGate(() => SourceRankerV2200.Scan(h, deep, 1, ct), ct).FirstOrDefault(x => x.Gb.ModId == m.ModId);
+                        if (deep) { it.WifiLimitV2212 = h.WifiLimitV2212; it.WifiLimitKnownV2212 = true; }
                         if (found != null) rc = found;
                         else if (deep && SourceRankerV2200.HttpHookForTest == null)
                         {

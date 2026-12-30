@@ -394,6 +394,36 @@ namespace SwitchAutoUpdater
             catch { return null; }
         }
 
+        // v2.2.12: read-only streaming download; keeps only one 64 KB buffer in memory.
+        public virtual bool StreamReadV2212(string rel, Action<byte[], int, int> sink, System.Threading.CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var req = Req(rel, WebRequestMethods.Ftp.DownloadFile);
+            try
+            {
+                using (ct.Register(() => { try { req.Abort(); } catch { } }))
+                using (var r = req.GetResponse())
+                using (var s = r.GetResponseStream())
+                {
+                    var buf = new byte[65536];
+                    int n;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        sink(buf, 0, n);
+                    }
+                }
+                ct.ThrowIfCancellationRequested();
+                return true;
+            }
+            catch (OperationCanceledException) { try { req.Abort(); } catch { } throw; }
+            catch
+            {
+                ct.ThrowIfCancellationRequested();
+                throw;
+            }
+        }
+
         // Reads count bytes starting at offset (FTP REST). Used for NRO asset/NACP metadata without downloading whole apps.
         public virtual byte[] ReadRange(string rel, long offset, int count)
         {

@@ -16,7 +16,7 @@ using System.Windows.Threading;
 namespace SwitchAutoUpdater
 {
     // Shared dialog. category == null means every category; page narrows it to one page (null = all).
-    public class BulkLinkSourcesDialogV2125 : Window
+    public partial class BulkLinkSourcesDialogV2125 : Window
     {
         public const string FilterAbove = "Above threshold", FilterBelow = "Below threshold", FilterAtOrBelow = "At or below threshold", FilterAll = "All", FilterNone = "No match";
         public const string ProfilesLabel = "Undo/Switch to Previous Links";
@@ -131,6 +131,7 @@ namespace SwitchAutoUpdater
             slider.TickFrequency = 1; slider.IsSnapToTickEnabled = true; slider.Width = 220; slider.VerticalAlignment = VerticalAlignment.Center;
             slider.ValueChanged += (s, e) => OnThresholdChanged();
             scans.Children.Add(slider);
+            InitWifiLimitV2212(head, scans);   // v2.2.12
             head.Children.Add(scans);
 
             var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -206,6 +207,8 @@ namespace SwitchAutoUpdater
                 var it = new BulkLinkItemV2125 { Row = r, IsGameBanana = CategoryBulkLinkV1420.UsesGameBanana(r) };
                 BulkLinkEngineV2125.FillNames(it, r);
                 it.Candidates = list;
+                it.WifiLimitV2212 = WifiLimitV2212.Of(list);
+                it.WifiLimitKnownV2212 = it.WifiLimitV2212 != null;
                 if (list.Count > 0) BulkLinkEngineV2125.Choose(it, list[0]);
                 Accept(it, false);
             }
@@ -419,6 +422,11 @@ namespace SwitchAutoUpdater
             var it = items.FirstOrDefault(x => x.Row == fresh.Row);
             if (it == null) { items.Add(fresh); return; }
             it.Busy = false;
+            if (!fresh.Note.StartsWith("Scan failed") && (fresh.WifiLimitKnownV2212 || fresh.WifiLimitV2212 != null))
+            {
+                it.WifiLimitV2212 = fresh.WifiLimitV2212;
+                it.WifiLimitKnownV2212 = true;
+            }
             if (it.DeepStateV2210 == "running" || it.DeepStateV2210 == "queued")
                 it.DeepStateV2210 = fresh.Note.StartsWith("Scan failed") ? "failed" : "done";
             bool had = it.HasMatch;
@@ -656,6 +664,7 @@ namespace SwitchAutoUpdater
 
         void UpdateFooter()
         {
+            UpdateWifiLimitV2212();
             int n = items.Count(i => i.Checked && i.HasMatch);
             if (deepSelV228 != null) deepSelV228.Content = "Deep Scan Selected (" + items.Count(i => i.Checked) + ")";
             summary.Text = unlinkMode
@@ -822,6 +831,7 @@ namespace SwitchAutoUpdater
             }
             else cand.Children.Add(new TextBlock { Text = it.Note.Length > 0 ? it.Note : "No match", Foreground = Dim, FontStyle = FontStyles.Italic, TextWrapping = TextWrapping.Wrap });
             if (it.Busy && it.DeepStateV2210 != "running") cand.Children.Add(Line("Scanning…", 11.5, Warn, true));
+            AddWifiLimitV2212(cand, it);
             AddDeepStatusV2210(outer, cand, it);
             List<string> othersV2210;
             if (conflictsV2210.TryGetValue(it, out othersV2210) && othersV2210.Count > 0)

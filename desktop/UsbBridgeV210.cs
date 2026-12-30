@@ -590,6 +590,29 @@ namespace SwitchAutoUpdater
             }
         }
 
+        // v2.2.12: one read-only transfer, streamed to the caller in chunks.
+        public bool StreamReadV2212(string rel, long count, Action<byte[], int, int> sink, System.Threading.CancellationToken ct)
+        {
+            string r = UsbPathV210.Norm(rel);
+            if (r.Length == 0) return false;
+            ct.ThrowIfCancellationRequested();
+            lock (Gate)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    ReadCore(r, 0, count, new SinkStreamV2212((b, o, n) => { ct.ThrowIfCancellationRequested(); sink(b, o, n); }));
+                    ct.ThrowIfCancellationRequested();
+                    return true;
+                }
+                catch
+                {
+                    ct.ThrowIfCancellationRequested();
+                    throw;
+                }
+            }
+        }
+
         public bool Download(string rel, string localFile)
         {
             string r = UsbPathV210.Norm(rel);

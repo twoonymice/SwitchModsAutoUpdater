@@ -29,6 +29,7 @@ namespace SwitchAutoUpdater
             public long SavedTicks;
             public bool Cached;   // runtime only
             public List<BulkCandV2200> Items = new List<BulkCandV2200>();
+            public WifiLimitInfoV2212 WifiLimitV2212;   // v2.2.12 optional; older cached results stay valid
         }
 
         static readonly object gate = new object();
@@ -128,6 +129,7 @@ namespace SwitchAutoUpdater
                 if (e.Fingerprint != Fingerprint(row)) { MissesForTest++; return null; }
                 stale = DateTime.UtcNow.Ticks - e.SavedTicks > TimeSpan.FromDays(TtlDays).Ticks;
                 HitsForTest++;
+                WifiLimitV2212.Attach(e.Items, e.WifiLimitV2212);
                 return e.Items;
             }
             catch { return null; }
@@ -139,6 +141,7 @@ namespace SwitchAutoUpdater
             try
             {
                 var e = new Entry { Key = ModKey(row), Fingerprint = Fingerprint(row), Scoring = SCORING_VERSION, SavedTicks = DateTime.UtcNow.Ticks, Items = items };
+                e.WifiLimitV2212 = WifiLimitV2212.Of(items);
                 string path = FileFor(DeviceId(row), ModKey(row), mode, page);
                 string tmp = path + ".tmp";
                 File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = 50 * 1024 * 1024 }.Serialize(e));
@@ -146,6 +149,36 @@ namespace SwitchAutoUpdater
                 File.Move(tmp, path);
             }
             catch { }
+        }
+
+        // The single-mod dialog keeps its own marker in the same cache, without changing other cached results.
+        public static void PutSingleWifiLimitV2212(ComponentRow row, WifiLimitInfoV2212 info)
+        {
+            if (row == null) return;
+            try
+            {
+                if (info == null || info.Count() == 0)
+                {
+                    string old = FileFor(DeviceId(row), ModKey(row), "Single Deep Scan limit v2212", 1);
+                    if (File.Exists(old)) File.Delete(old);
+                    return;
+                }
+                var list = new List<BulkCandV2200>();
+                WifiLimitV2212.Attach(list, info);
+                Put(row, "Single Deep Scan limit v2212", 1, list);
+            }
+            catch { }
+        }
+
+        public static WifiLimitInfoV2212 GetSingleWifiLimitV2212(ComponentRow row)
+        {
+            try
+            {
+                if (row == null || WifiLimitV2212.RemoteFor(row) == null) return null;
+                bool stale;
+                return WifiLimitV2212.Of(TryGet(row, "Single Deep Scan limit v2212", 1, out stale));
+            }
+            catch { return null; }
         }
 
         public static void ClearAll()

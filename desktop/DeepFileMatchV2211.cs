@@ -147,6 +147,12 @@ namespace SwitchAutoUpdater
             return c ^ 0xFFFFFFFFu;
         }
 
+        public static uint CrcUpdateV2212(uint c, byte[] d, int off, int len)
+        {
+            for (int i = off; i < off + len; i++) c = CrcTable[(c ^ d[i]) & 0xFF] ^ (c >> 8);
+            return c;
+        }
+
         public static bool TryCrc32File(string path, out uint crc)
         {
             crc = 0;
@@ -606,6 +612,41 @@ namespace SwitchAutoUpdater
             public bool IsRemote;
             public int FtpCrcFilesUsed;
             public long FtpCrcBytesUsed;
+            // v2.2.12: files left unread because of the Wi-Fi / USB limits.
+            public Dictionary<string, long> SkippedV2212 = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            public HashSet<string> FailedV2212 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public HashSet<string> LayoutTargetsV2212 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public bool ContentSettledV2212;
+            public CancellationToken CtV2212;
+
+            public bool FullReadV2212(string rel, out uint crc)
+            {
+                crc = 0;
+                var rt = Hints.TreeV226 as RemoteModTreeV221;
+                if (rt == null) return false;
+                long sz; if (!Files.TryGetValue(rel, out sz)) return false;
+                CtV2212.ThrowIfCancellationRequested();
+                if (sz > MaxLocalCrcFileBytes || sz < 0) { SkippedV2212[rel] = sz; return false; }
+                if (WifiLimitV2212.TryCached(rt, rel, out crc))
+                {
+                    CrcCache[rel] = crc; SkippedV2212.Remove(rel); return true;
+                }
+                if (!WifiLimitV2212.IsFull) return false;
+                if (FailedV2212.Contains(rel)) { SkippedV2212[rel] = sz; return false; }
+                var started = DateTime.UtcNow;
+                bool ok = WifiLimitV2212.Check(rt, rel, LayoutTargetsV2212.Contains(rel), CtV2212, out crc);
+                // User-requested downloads do not consume the 55-second matching budget.
+                if (BudgetDeadlineUtc != DateTime.MaxValue) BudgetDeadlineUtc += DateTime.UtcNow - started;
+                if (ok) { CrcCache[rel] = crc; SkippedV2212.Remove(rel); return true; }
+                FailedV2212.Add(rel); SkippedV2212[rel] = sz;
+                return false;
+            }
+
+            public void LimitV2212(string rel, long sz)
+            {
+                uint ignored;
+                if (!FullReadV2212(rel, out ignored)) SkippedV2212[rel] = sz;
+            }
 
             public bool TryGetCrc(string rel, out uint crc)
             {
@@ -619,7 +660,11 @@ namespace SwitchAutoUpdater
                 }
                 if (IsRemote)
                 {
-                    if (FtpCrcFilesUsed >= MaxFtpCrcFiles || sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes) return false;
+                    if (FtpCrcFilesUsed >= MaxFtpCrcFiles || sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes)
+                    {
+                        if (RemoteModScanV221.IsAudio(rel)) return false;   // audio was never read remotely by the normal scan
+                        return FullOrSkipV2212(rel, sz, out crc);
+                    }
                     var rt = Hints.TreeV226 as RemoteModTreeV221;
                     if (rt == null) return false;
                     byte[] b = rt.ReadImage(rel, (int)Math.Min(MaxFtpCrcBytes, sz + 16));
@@ -631,6 +676,13 @@ namespace SwitchAutoUpdater
                     if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b;
                     return true;
                 }
+                return false;
+            }
+
+            bool FullOrSkipV2212(string rel, long sz, out uint crc)
+            {
+                if (FullReadV2212(rel, out crc)) return true;
+                SkippedV2212[rel] = sz;
                 return false;
             }
 
@@ -654,7 +706,21 @@ namespace SwitchAutoUpdater
                 if (IsRemote)
                 {
                     var rt = Hints.TreeV226 as RemoteModTreeV221;
-                    if (rt == null || sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes) return null;
+                    if (rt == null) return null;
+                    if (sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes)
+                    {
+                        if (RemoteModScanV221.IsAudio(rel)) return null;
+                        byte[] cachedSmall = WifiLimitV2212.CachedSmall(rt, rel);
+                        if (cachedSmall != null && cachedSmall.Length <= maxBytes) return cachedSmall;
+                        uint fullCrc;
+                        LimitV2212(rel, sz);
+                        if (WifiLimitV2212.IsFull)
+                        {
+                            cachedSmall = WifiLimitV2212.CachedSmall(rt, rel);
+                            if (cachedSmall != null && cachedSmall.Length <= maxBytes) return cachedSmall;
+                        }
+                        return null;
+                    }
                     byte[] b = rt.ReadImage(rel, (int)Math.Min(maxBytes, MaxFtpCrcBytes));
                     if (b != null) { FtpCrcBytesUsed += b.Length; FtpCrcBytesForTest += b.Length; if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b; }
                     return b;
@@ -1059,7 +1125,16 @@ namespace SwitchAutoUpdater
             long ftpUsed = 0;
             foreach (var kv in localTargets)
             {
-                if (loc.IsRemote && (kv.Value > MaxFtpStep3Bytes || ftpUsed + kv.Value > MaxFtpStep3Bytes)) continue;   // Wi-Fi FTP budget for step 3
+                if (loc.IsRemote && (kv.Value > MaxFtpStep3Bytes || ftpUsed + kv.Value > MaxFtpStep3Bytes))   // Wi-Fi FTP budget for step 3
+                {
+                    var rt2212 = loc.Hints.TreeV226 as RemoteModTreeV221;
+                    uint fullCrc2212;
+                    bool read2212 = loc.FullReadV2212(kv.Key, out fullCrc2212);
+                    if (!read2212) { loc.SkippedV2212[kv.Key] = kv.Value; continue; }
+                    var cachedSig2212 = WifiLimitV2212.CachedSig(rt2212, kv.Key);
+                    if (cachedSig2212 != null && cachedSig2212.HasData) localSigs[kv.Key] = cachedSig2212;
+                    continue;
+                }
                 byte[] b = loc.ReadBytes(kv.Key, LayoutContentMatchV2211.MaxEntryBytes);
                 if (b == null) continue;
                 if (loc.IsRemote) ftpUsed += b.Length;
@@ -1152,11 +1227,55 @@ namespace SwitchAutoUpdater
             Func<string, List<RankedCandidateV2200>> fetchIndexUrl)
         {
             LastDecidingStep = "none";
+            if (h != null) h.WifiLimitV2212 = null;
             var loc = BuildLocal(h);
             if (loc == null) return ranked;
-            BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(MaxScanSeconds);
-            ScanLocalFiles = loc.Files;
-            try { return RunForNonSkinCore(h, ranked, cid, ct, fetchIndexUrl, loc); }
+            loc.CtV2212 = ct;
+            try
+            {
+                if (loc.IsRemote)
+                {
+                    foreach (var t in loc.Files.Where(kv => IsLayoutOrTexture(kv.Key) && kv.Value > 0 && kv.Value <= LayoutContentMatchV2211.MaxEntryBytes)
+                        .OrderByDescending(kv => kv.Key.EndsWith(".arc") ? 1 : 0).ThenByDescending(kv => kv.Value).Take(2))
+                        loc.LayoutTargetsV2212.Add(t.Key);
+                    var full = WifiLimitV2212.Full;
+                    if (full != null && full.Info != null && full.Info.Files != null)
+                    {
+                        foreach (var f in full.Info.Files)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            if (f == null) continue;
+                            uint ignored;
+                            string rel = CleanRel(f.Path);
+                            if (loc.Files.ContainsKey(rel)) loc.FullReadV2212(rel, out ignored);
+                        }
+                    }
+                }
+                BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(MaxScanSeconds);
+                ScanLocalFiles = loc.Files;
+                var result = RunForNonSkinCore(h, ranked, cid, ct, fetchIndexUrl, loc);
+                if (loc.IsRemote && loc.SkippedV2212.Count > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var rt = h.TreeV226 as RemoteModTreeV221;
+                    // A content-verified match settles the mod. A size-only match still needs the warning,
+                    // because reading the skipped files is what confirms or rejects it.
+                    bool verified = loc.ContentSettledV2212 && result.Any(c => c.Confidence >= 85);
+                    if (!verified && result.Count > 0 && result[0].Confidence >= 99 && result[0].HintText.Contains("GameBanana ID in ")) verified = true;
+                    if (!verified)
+                    {
+                        var info = new WifiLimitInfoV2212 { Connection = WifiLimitV2212.Connection(rt.Fs), Base = rt.Base };
+                        if (info.Connection.Length == 0) info.Connection = "Wi-Fi";
+                        foreach (var kv in loc.SkippedV2212.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                        {
+                            if (loc.CrcCache.ContainsKey(kv.Key)) continue;
+                            info.Files.Add(new WifiLimitFileV2212 { Path = kv.Key, Size = kv.Value });
+                        }
+                        if (info.Files.Count > 0 && !EmulatorModeV200.On) h.WifiLimitV2212 = info;
+                    }
+                }
+                return result;
+            }
             finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); }
         }
 
@@ -1179,7 +1298,7 @@ namespace SwitchAutoUpdater
                 ScanProgressV2210.Report(0, top1.Count, "Checking archive files & CRC32 1 of " + top1.Count);
                 var r0 = EvalStep1(loc, GetModUploads(c0.Gb.ModId, c0.Profile));
                 s1Map[c0.Gb.ModId] = r0;
-                if (ApplyStep1(c0, r0)) settled = true;
+                if (ApplyStep1(c0, r0)) { settled = true; loc.ContentSettledV2212 = r0.CrcExact; }
             }
             if (!settled && top1.Count > 1)
             {
@@ -1202,7 +1321,7 @@ namespace SwitchAutoUpdater
                     if (!upsMap.TryGetValue(c.Gb.ModId, out ups)) continue;
                     var r1 = EvalStep1(loc, ups);
                     s1Map[c.Gb.ModId] = r1;
-                    if (ApplyStep1(c, r1)) { settled = true; break; }
+                    if (ApplyStep1(c, r1)) { settled = true; loc.ContentSettledV2212 = r1.CrcExact; break; }
                 }
             }
 
@@ -1242,7 +1361,7 @@ namespace SwitchAutoUpdater
                     if (!extraUps.TryGetValue(c.Gb.ModId, out ups)) continue;
                     var r1 = EvalStep1(loc, ups);
                     s1Map[c.Gb.ModId] = r1;
-                    if (ApplyStep1(c, r1)) { settled = true; break; }
+                    if (ApplyStep1(c, r1)) { settled = true; loc.ContentSettledV2212 = r1.CrcExact; break; }
                 }
             }
 
@@ -1257,7 +1376,7 @@ namespace SwitchAutoUpdater
                 ct.ThrowIfCancellationRequested();
                 if (sw.Elapsed.TotalSeconds > MaxScanSeconds || smallBudget >= MaxSmallBudgetPerMod) break;
                 ScanProgressV2210.Report(i, top2.Count, "Comparing small files " + (i + 1) + " of " + top2.Count);
-                if (EvalStep2(loc, top2[i], s1Map[top2[i].Gb.ModId], ref smallBudget)) { settled = true; break; }
+                if (EvalStep2(loc, top2[i], s1Map[top2[i].Gb.ModId], ref smallBudget)) { settled = true; loc.ContentSettledV2212 = true; break; }
             }
 
             ranked = ranked.OrderByDescending(c => c.Order).ToList();

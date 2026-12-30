@@ -36,6 +36,9 @@ namespace SwitchAutoUpdater
         public string Summary = "";
         public bool Cancelled = false;
         public string Error = "";
+        public WifiLimitInfoV2212 WifiLimitV2212;
+        public string WifiConnectionV2212 = "", WifiNoticeV2212 = "";
+        public ISwitchFs WifiFsV2212;
     }
 
     public class DeepScanGhCandidate

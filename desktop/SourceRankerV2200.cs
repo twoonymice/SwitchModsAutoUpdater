@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
         public List<string> Keywords = new List<string>();
         public string Manual = "";
         public string RemoteError = "";   // v2.2.1: Wi-Fi FTP read problem, if any
+        public WifiLimitInfoV2212 WifiLimitV2212;   // v2.2.12
         public IModTreeV221 TreeV226; public bool DeepV226; public string DirectSourceV226 = "";
     }
 
@@ -933,6 +934,14 @@ namespace SwitchAutoUpdater
                 SkinTieBreakV229.Progress = progress;   // v2.2.9: tie-break downloads report progress
                 List<RankedCandidateV2200> scanV229;
                 try { scanV229 = Scan(h, true, 1, ct); } finally { SkinTieBreakV229.Progress = prevProgV229; }
+                res.WifiConnectionV2212 = h.TreeV226 is RemoteModTreeV221 ? WifiLimitV2212.Connection(((RemoteModTreeV221)h.TreeV226).Fs) : "";
+                res.WifiNoticeV2212 = h.TreeV226 is RemoteModTreeV221 ? WifiLimitV2212.Notice(((RemoteModTreeV221)h.TreeV226).Fs) : "";
+                if (h.TreeV226 is RemoteModTreeV221)
+                {
+                    res.WifiFsV2212 = ((RemoteModTreeV221)h.TreeV226).Fs;
+                    res.WifiLimitV2212 = h.WifiLimitV2212;
+                    ScanResultCacheV226.PutSingleWifiLimitV2212(row, h.WifiLimitV2212);
+                }
                 foreach (var c in scanV229.Take(15))
                     res.Candidates.Add(new DeepScanGbCandidate { Candidate = c.Gb, DeepScore = c.Confidence, MatchReasons = c.Hints.Count > 0 ? c.Hints : new List<string> { "Search result" } });
                 res.Summary = (res.Signals.Count > 0 ? string.Join(", ", res.Signals.ToArray()) + " · " : "") + res.Candidates.Count + " deep candidates";

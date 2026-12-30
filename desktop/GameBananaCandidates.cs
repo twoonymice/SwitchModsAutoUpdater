@@ -236,7 +236,7 @@ namespace SwitchAutoUpdater
         }
     }
 
-    public class GameBananaCandidatesDialog : Window
+    public partial class GameBananaCandidatesDialog : Window
     {
         static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1B));
         static readonly Brush Fg = new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEE));
@@ -381,6 +381,7 @@ namespace SwitchAutoUpdater
                 }
                 deepPanel.Children.Add(new ScrollViewer { Content = listStack, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             }
+            AddWifiLimitV2212(deepPanel, row, log, onDone, deepResult);   // v2.2.12
             page2View = deepPanel;
             root.Children.Add(page2View);
 

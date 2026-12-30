@@ -37,6 +37,26 @@ namespace SwitchAutoUpdater
             if (!files.TryGetValue((rel ?? "").Trim('/'), out b)) return null;
             return b.Length > maxBytes ? b.Take(maxBytes).ToArray() : b;
         }
+        public int StreamReadsV2212;
+        public long StreamBytesV2212;
+        public Action StreamHookV2212;
+        public override bool StreamReadV2212(string rel, Action<byte[], int, int> sink, System.Threading.CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Reads++; StreamReadsV2212++;
+            byte[] b;
+            if (!files.TryGetValue((rel ?? "").Trim('/'), out b)) return false;
+            for (int off = 0; off < b.Length; off += 65536)
+            {
+                ct.ThrowIfCancellationRequested();
+                int n = Math.Min(65536, b.Length - off);
+                StreamBytesV2212 += n;
+                sink(b, off, n);
+                if (StreamHookV2212 != null) StreamHookV2212();
+            }
+            ct.ThrowIfCancellationRequested();
+            return true;
+        }
         public new bool DeleteFile(string rel) { Writes++; return false; }
 
         public new string Describe() { return "fake Wi-Fi FTP"; }

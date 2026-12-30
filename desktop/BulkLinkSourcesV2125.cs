@@ -36,6 +36,8 @@ namespace SwitchAutoUpdater
         public int MoreShown = 5, QuickPage = 1, DeepPage = 1;
         public List<BulkCandV2200> Candidates = new List<BulkCandV2200>();
         public bool HasMatch { get { return Save != null && !string.IsNullOrEmpty(Save.LinkTarget); } }
+        public WifiLimitInfoV2212 WifiLimitV2212;   // v2.2.12
+        public bool WifiLimitKnownV2212;
         // v2.2.10: Deep Scan state shown on the panel: "", queued, running, done, cancelled, failed.
         public string DeepStateV2210 = "";
         public int ProgDoneV2210, ProgTotalV2210;
