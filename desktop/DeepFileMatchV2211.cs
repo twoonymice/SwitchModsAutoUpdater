@@ -27,8 +27,17 @@ namespace SwitchAutoUpdater
         public const long MaxLocalCrcFileBytes = 128L * 1024 * 1024;
         public const int MaxSmallFileBytes = 256 * 1024;
         public const long MaxSmallBudgetPerMod = 1024 * 1024;
-        public const long MaxSmallCheapArchiveBytes = 2L * 1024 * 1024;
-        public const int MaxScanSeconds = 90;
+        public const long MaxSmallCheapArchiveBytes = 25L * 1024 * 1024;   // 7z / solid RAR capped download (step 2), reused by step 3
+        public const int MaxCheapArchiveCandidates = 2;
+        public const long MaxRarEntryPackedBytes = 8L * 1024 * 1024;
+        public const int MaxScanSeconds = 55;
+        public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;
+
+        // Scan time budget shared with downloads and header walks (checked inside read loops).
+        public static DateTime BudgetDeadlineUtc = DateTime.MaxValue;
+        public static bool BudgetExpired { get { return DateTime.UtcNow > BudgetDeadlineUtc; } }
+        public static Dictionary<string, long> ScanLocalFiles;
+        public static int RarHeaderWalksForTest, RarHeaderSkipsForTest, RarEntryFetchesForTest, CheapDownloadsForTest;
 
         public static string LastDecidingStep = "";
         public static int FtpCrcReadsForTest;
@@ -51,6 +60,54 @@ namespace SwitchAutoUpdater
             public long CompSize = -1;
             public int Method = -1;
             public long LocalHeaderOffset = -1;
+            // v2.2.11 RAR single-entry reads
+            public long HeaderEnd = -1;
+            public bool Solid;
+            public long PrefixEnd = -1;
+        }
+
+        public sealed class DlBudgetStream : Stream
+        {
+            readonly Stream inner;
+            public DlBudgetStream(Stream s) { inner = s; }
+            public override int Read(byte[] b, int o, int c) { if (BudgetExpired) throw new IOException("scan budget exceeded"); return inner.Read(b, o, c); }
+            public override bool CanRead { get { return true; } }
+            public override bool CanSeek { get { return false; } }
+            public override bool CanWrite { get { return false; } }
+            public override long Length { get { throw new NotSupportedException(); } }
+            public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin r) { throw new NotSupportedException(); }
+            public override void SetLength(long v) { throw new NotSupportedException(); }
+            public override void Write(byte[] b, int o, int c) { throw new NotSupportedException(); }
+            protected override void Dispose(bool d) { if (d) inner.Dispose(); base.Dispose(d); }
+        }
+
+        // Full download honouring the scan budget; returns false on failure / cap / budget.
+        public static bool DownloadCapped(string url, string dest, long cap)
+        {
+            try
+            {
+                if (BudgetExpired) return false;
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
+                req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 20000;
+                using (var r = req.GetResponse())
+                using (var st = new DlBudgetStream(r.GetResponseStream()))
+                using (var fo = File.Create(dest))
+                {
+                    var buf = new byte[81920]; int n; long got = 0;
+                    while ((n = st.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        got += n;
+                        if (got > cap || BudgetExpired) return false;
+                        fo.Write(buf, 0, n);
+                    }
+                }
+                return true;
+            }
+            catch { return false; }
         }
 
         public sealed class UploadIndex
@@ -161,7 +218,10 @@ namespace SwitchAutoUpdater
                             HasCrc = p[4] == "1",
                             CompSize = long.Parse(p[5]),
                             Method = int.Parse(p[6]),
-                            LocalHeaderOffset = long.Parse(p[7])
+                            LocalHeaderOffset = long.Parse(p[7]),
+                            HeaderEnd = p.Length > 8 ? long.Parse(p[8]) : -1,
+                            Solid = p.Length > 9 && p[9] == "1",
+                            PrefixEnd = p.Length > 10 ? long.Parse(p[10]) : -1
                         });
                     }
                 }
@@ -184,7 +244,8 @@ namespace SwitchAutoUpdater
                         sb.Append("U\t").Append(u.UploadId).Append('\t').Append(Esc(u.FileName)).Append('\t').Append(u.FileSize).Append('\t').Append(Esc(u.Url)).Append('\n');
                         foreach (var e in u.Entries)
                             sb.Append("E\t").Append(Esc(e.Path)).Append('\t').Append(e.Size).Append('\t').Append(e.Crc32).Append('\t').Append(e.HasCrc ? "1" : "0")
-                              .Append('\t').Append(e.CompSize).Append('\t').Append(e.Method).Append('\t').Append(e.LocalHeaderOffset).Append('\n');
+                              .Append('\t').Append(e.CompSize).Append('\t').Append(e.Method).Append('\t').Append(e.LocalHeaderOffset)
+                              .Append('\t').Append(e.HeaderEnd).Append('\t').Append(e.Solid ? "1" : "0").Append('\t').Append(e.PrefixEnd).Append('\n');
                     }
                     string f = CacheFile(mi.ModId), tmp = f + ".tmp";
                     File.WriteAllText(tmp, sb.ToString());
@@ -382,29 +443,30 @@ namespace SwitchAutoUpdater
                 var ui = new UploadIndex { UploadId = fidStr, FileName = fn, Url = url, FileSize = f.FileSize };
                 List<ArcEntry> ents = null;
                 if (ext == ".zip" && url.Length > 0) ents = ReadZipEntries(url, f.FileSize);
-                else if (ext == ".rar" && url.Length > 0)
+                else if ((ext == ".rar" || ext == ".7z") && url.Length > 0)
                 {
-                    var rl = RarHeadersV229.ListWithCrc(url, f.FileSize);
-                    if (rl != null) ents = rl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
-                }
-                else if (ext == ".7z" && url.Length > 0)
-                {
-                    var zl = SkinFileMatchV226.SevenZipListWithCrcV2211(url, f.FileSize);
-                    if (zl != null) ents = zl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
-                }
-                if (ents == null && fidStr.Length > 0)
-                {
-                    string raw = SkinIndexV228.GetText("https://gamebanana.com/apiv11/File/" + fidStr + "/RawFileList");
-                    if (!string.IsNullOrEmpty(raw) && !raw.StartsWith("{") && !raw.StartsWith("<"))
+                    // Cheap GameBanana RawFileList first: skip expensive RAR/7z header walks when paths don't overlap the installed mod.
+                    List<ArcEntry> rawEnts = fidStr.Length > 0 ? ReadRawFileList(fidStr) : null;
+                    bool skipWalk = rawEnts != null && rawEnts.Count > 0 && ScanLocalFiles != null && !PathsOverlap(ScanLocalFiles, rawEnts);
+                    if (skipWalk) { ents = rawEnts; Interlocked.Increment(ref RarHeaderSkipsForTest); }
+                    else if (!BudgetExpired)
                     {
-                        ents = new List<ArcEntry>();
-                        foreach (var line in raw.Replace("\r", "").Split('\n'))
+                        Interlocked.Increment(ref RarHeaderWalksForTest);
+                        if (ext == ".rar")
                         {
-                            string t = line.Trim().Replace('\\', '/');
-                            if (t.Length > 0 && !t.EndsWith("/")) ents.Add(new ArcEntry { Path = t, Size = -1 });
+                            var rl = RarHeadersV229.ListWithCrc(url, f.FileSize);
+                            if (rl != null) ents = rl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc,
+                                CompSize = x.PackedSize, Method = x.Method, LocalHeaderOffset = x.HeaderOffset, HeaderEnd = x.HeaderEnd, Solid = x.Solid, PrefixEnd = x.PrefixEnd }).ToList();
+                        }
+                        else
+                        {
+                            var zl = SkinFileMatchV226.SevenZipListWithCrcV2211(url, f.FileSize);
+                            if (zl != null) ents = zl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
                         }
                     }
+                    if (ents == null && rawEnts != null) ents = rawEnts;
                 }
+                if (ents == null && fidStr.Length > 0 && ext != ".rar" && ext != ".7z") ents = ReadRawFileList(fidStr);
                 if (ents != null) ui.Entries = ents;
                 mi.Uploads.Add(ui);
             }
@@ -414,11 +476,58 @@ namespace SwitchAutoUpdater
             return mi.Uploads;
         }
 
+        static List<ArcEntry> ReadRawFileList(string fidStr)
+        {
+            try
+            {
+                if (BudgetExpired) return null;
+                string raw = SkinIndexV228.GetText("https://gamebanana.com/apiv11/File/" + fidStr + "/RawFileList");
+                if (string.IsNullOrEmpty(raw) || raw.StartsWith("{") || raw.StartsWith("<")) return null;
+                var ents = new List<ArcEntry>();
+                foreach (var line in raw.Replace("\r", "").Split('\n'))
+                {
+                    string t = line.Trim().Replace('\\', '/');
+                    if (t.Length > 0 && !t.EndsWith("/")) ents.Add(new ArcEntry { Path = t, Size = -1 });
+                }
+                return ents;
+            }
+            catch { return null; }
+        }
+
+        // True when any installed path appears (as a path suffix) in the archive listing.
+        public static bool PathsOverlap(Dictionary<string, long> local, List<ArcEntry> ents)
+        {
+            if (local == null || ents == null) return true;
+            foreach (var e in ents)
+            {
+                string p = CleanRel(e.Path);
+                if (p.Length == 0) continue;
+                foreach (var k in local.Keys)
+                {
+                    if (p == k || p.EndsWith("/" + k, StringComparison.Ordinal)) return true;
+                }
+            }
+            return false;
+        }
+
         // ---------------- multi-variant subfolder splitting ----------------
         public static bool IsJunk(string rel)
         {
             string f = Path.GetFileName((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
             return f.Length == 0 || f == ".ds_store" || f == "desktop.ini" || f == "thumbs.db" || f.StartsWith("._");
+        }
+
+        // Generic files are often byte-identical across unrelated mods (shared msg/config/metadata), so they never prove a 100% match alone.
+        static bool IsGenericFile(string rel)
+        {
+            string f = Path.GetFileName(rel).ToLowerInvariant();
+            return IsMetaFile(rel) || f.EndsWith(".xmsbt") || f.EndsWith(".msbt") || f.EndsWith(".txt") || f.EndsWith(".md");
+        }
+
+        static bool CrcCacheEquals(LocalContext loc, string rel, uint crc)
+        {
+            uint c;
+            return loc.CrcCache.TryGetValue(rel, out c) && c == crc;
         }
 
         static bool IsMetaFile(string rel)
@@ -636,7 +745,8 @@ namespace SwitchAutoUpdater
                 }
                 best.CrcMatched = cm; best.CrcChecked = cc;
                 double crcFrac = (double)cm / loc.Files.Count;
-                if ((cm >= 2 && crcFrac >= 0.85) || (loc.Files.Count == 1 && cm == 1 && loc.Files.First().Value >= 1024))
+                int distinctive = checkOrder.Count(kv => !IsGenericFile(kv.Key) && CrcCacheEquals(loc, kv.Key, best.BestMap[kv.Key].Crc32));
+                if (distinctive >= 1 && ((cm >= 2 && crcFrac >= 0.85) || (loc.Files.Count == 1 && cm == 1 && loc.Files.First().Value >= 1024)))
                     best.CrcExact = true;
             }
 
@@ -697,6 +807,13 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- Step 2: Individual small files ----------------
+        // Useful small files carry mod-specific info; shared msg files alone don't justify a capped archive download.
+        static bool IsUsefulSmall(string rel)
+        {
+            string f = Path.GetFileName(rel).ToLowerInvariant();
+            return f == "info.toml" || f == "config.json" || f == "readme.txt" || f == "readme.md";
+        }
+
         static bool IsSmallTarget(string rel)
         {
             string f = Path.GetFileName(rel).ToLowerInvariant();
@@ -718,41 +835,108 @@ namespace SwitchAutoUpdater
             return (double)inter / (sa.Count + sb.Count - inter);
         }
 
-        static byte[] FetchSmallFromArchiveFallback(UploadIndex u, ArcEntry ae)
+        // Downloaded archives kept for reuse by step 3 (deleted at the end of the scan).
+        static readonly Dictionary<string, string> downloadedArchives = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static readonly List<string> downloadedDirs = new List<string>();
+        static int cheapDownloadsUsed;
+
+        static void CleanupDownloads()
         {
-            if (EntryBytesHookForTest != null) return EntryBytesHookForTest(u.Url, ae);
-            if (u == null || string.IsNullOrEmpty(u.Url) || u.FileSize <= 0 || u.FileSize > MaxSmallCheapArchiveBytes) return null;
+            lock (downloadedArchives)
+            {
+                foreach (var f in downloadedArchives.Values) { try { if (File.Exists(f)) File.Delete(f); } catch { } }
+                foreach (var d in downloadedDirs) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } }
+                downloadedArchives.Clear(); downloadedDirs.Clear();
+            }
+            cheapDownloadsUsed = 0;
+        }
+
+        static string GetDownloadedArchive(UploadIndex u, long cap, bool countCheap)
+        {
+            lock (downloadedArchives)
+            {
+                string hit;
+                if (downloadedArchives.TryGetValue(u.Url, out hit) && File.Exists(hit)) return hit;
+            }
+            if (string.IsNullOrEmpty(u.Url) || u.FileSize <= 0 || u.FileSize > cap || BudgetExpired) return null;
+            if (countCheap && cheapDownloadsUsed >= MaxCheapArchiveCandidates) return null;
             string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
-            if (!ArchiveExtractV1761.IsSupportedArchive(u.FileName ?? "")) return null;
-            string tmp = Path.Combine(Path.GetTempPath(), "sua_s2_" + Guid.NewGuid().ToString("N") + ext);
-            string dir = Path.Combine(Path.GetTempPath(), "sua_s2d_" + Guid.NewGuid().ToString("N"));
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_dl2211_" + Guid.NewGuid().ToString("N") + ext);
+            if (countCheap) cheapDownloadsUsed++;
+            CheapDownloadsForTest++;
+            if (!DownloadCapped(u.Url, tmp, cap)) { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } return null; }
+            lock (downloadedArchives) downloadedArchives[u.Url] = tmp;
+            return tmp;
+        }
+
+        static byte[] ExtractEntryFromLocalArchive(string archive, string entryPath, long maxBytes)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "sua_xd2211_" + Guid.NewGuid().ToString("N"));
             try
             {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(u.Url);
-                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 30000;
-                using (var r = req.GetResponse())
-                using (var st = r.GetResponseStream())
-                using (var fo = File.Create(tmp))
-                {
-                    var buf = new byte[32768]; int n; long got = 0;
-                    while ((n = st.Read(buf, 0, buf.Length)) > 0) { got += n; if (got > MaxSmallCheapArchiveBytes) return null; fo.Write(buf, 0, n); }
-                }
                 Directory.CreateDirectory(dir);
                 string err;
-                if (!ArchiveExtractV1761.TryExtract(tmp, dir, out err)) return null;
-                string want = Path.GetFileName(ae.Path ?? "");
-                var hit = Directory.GetFiles(dir, want, SearchOption.AllDirectories).FirstOrDefault();
-                if (hit != null && new FileInfo(hit).Length <= MaxSmallFileBytes) return File.ReadAllBytes(hit);
+                if (!ArchiveExtractV1761.TryExtract(archive, dir, out err)) return null;
+                string want = CleanRel(entryPath);
+                string best = null;
+                foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    string rel = CleanRel(f.Substring(dir.Length).TrimStart('/', '\\'));
+                    if (rel == want || rel.EndsWith("/" + want, StringComparison.Ordinal)) { best = f; break; }
+                }
+                if (best == null)
+                {
+                    string fn = Path.GetFileName(want);
+                    best = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).FirstOrDefault(f => Path.GetFileName(f).ToLowerInvariant() == fn);
+                }
+                if (best != null && new FileInfo(best).Length <= maxBytes) return File.ReadAllBytes(best);
             }
             catch { }
-            finally
-            {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
-            }
+            finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { } }
             return null;
+        }
+
+        // RAR non-solid: range-read the entry header + packed data, splice it behind the archive signature/main header,
+        // and extract that single entry with the embedded extractor.
+        public static byte[] FetchRarEntry(string url, ArcEntry ae, long maxBytes)
+        {
+            if (ae == null || ae.Solid || ae.LocalHeaderOffset < 0 || ae.HeaderEnd <= ae.LocalHeaderOffset || ae.CompSize < 0 || ae.PrefixEnd <= 0) return null;
+            if (ae.Size > maxBytes || ae.CompSize > MaxRarEntryPackedBytes || BudgetExpired) return null;
+            string mini = Path.Combine(Path.GetTempPath(), "sua_rarent_" + Guid.NewGuid().ToString("N") + ".rar");
+            try
+            {
+                long total;
+                byte[] prefix = SkinIndexV228.GetRange(url, 0, ae.PrefixEnd, out total);
+                if (prefix == null || prefix.Length < ae.PrefixEnd) return null;
+                long len = ae.HeaderEnd - ae.LocalHeaderOffset + ae.CompSize;
+                byte[] body = SkinIndexV228.GetRange(url, ae.LocalHeaderOffset, len, out total);
+                if (body == null || body.Length < len) return null;
+                using (var fo = File.Create(mini)) { fo.Write(prefix, 0, prefix.Length); fo.Write(body, 0, body.Length); }
+                RarEntryFetchesForTest++;
+                byte[] outb = ExtractEntryFromLocalArchive(mini, ae.Path, maxBytes);
+                if (outb != null && ae.HasCrc && Crc32Bytes(outb, 0, outb.Length) != ae.Crc32) return null;
+                return outb;
+            }
+            catch { return null; }
+            finally { try { if (File.Exists(mini)) File.Delete(mini); } catch { } }
+        }
+
+        // Step 2 fallback for non-zip uploads.
+        static byte[] FetchSmallFromArchiveFallback(UploadIndex u, ArcEntry ae, bool localHasUsefulSmall)
+        {
+            if (EntryBytesHookForTest != null) return EntryBytesHookForTest(u.Url, ae);
+            if (u == null || string.IsNullOrEmpty(u.Url)) return null;
+            string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+            if (ext == ".rar" && !ae.Solid && ae.LocalHeaderOffset >= 0)
+            {
+                byte[] b = FetchRarEntry(u.Url, ae, MaxSmallFileBytes);
+                if (b != null) return b;
+            }
+            // 7z / solid RAR (or RAR without offsets): capped download, at most 2 candidates, only if local has useful small files.
+            if (!localHasUsefulSmall) return null;
+            string arc = GetDownloadedArchive(u, MaxSmallCheapArchiveBytes, true);
+            if (arc == null) return null;
+            return ExtractEntryFromLocalArchive(arc, ae.Path, MaxSmallFileBytes);
         }
 
         static bool EvalStep2(LocalContext loc, RankedCandidateV2200 c, Step1Result s1, ref long budgetUsed)
@@ -760,11 +944,10 @@ namespace SwitchAutoUpdater
             if (s1 == null || s1.BestUpload == null || s1.BestMap == null) return false;
             string ext = Path.GetExtension(s1.BestUpload.FileName ?? "").ToLowerInvariant();
             bool isZip = ext == ".zip";
-            if (!isZip && (s1.BestUpload.FileSize <= 0 || s1.BestUpload.FileSize > MaxSmallCheapArchiveBytes)) return false;
-
             var targets = loc.Files.Where(kv => IsSmallTarget(kv.Key) && kv.Value > 0 && kv.Value <= MaxSmallFileBytes && s1.BestMap.ContainsKey(kv.Key))
                 .Take(4).ToList();
             if (targets.Count == 0) return false;
+            bool useful = targets.Any(kv => IsUsefulSmall(kv.Key));
 
             int infoScore = 0;
             double bestSim = 0;
@@ -774,7 +957,7 @@ namespace SwitchAutoUpdater
                 if (budgetUsed >= MaxSmallBudgetPerMod) break;
                 var ae = s1.BestMap[kv.Key];
                 if (ae.Size > MaxSmallFileBytes) continue;
-                byte[] rb = isZip ? FetchZipEntry(s1.BestUpload.Url, ae, MaxSmallFileBytes) : FetchSmallFromArchiveFallback(s1.BestUpload, ae);
+                byte[] rb = isZip ? FetchZipEntry(s1.BestUpload.Url, ae, MaxSmallFileBytes) : FetchSmallFromArchiveFallback(s1.BestUpload, ae, useful);
                 if (rb == null) continue;
                 budgetUsed += rb.Length;
                 byte[] lb = loc.ReadBytes(kv.Key, MaxSmallFileBytes);
@@ -837,58 +1020,33 @@ namespace SwitchAutoUpdater
             if (ext == ".zip")
             {
                 byte[] b = FetchZipEntry(u.Url, ae, LayoutContentMatchV2211.MaxEntryBytes);
-                if (b != null) return b;            }
-            // Fallback full archive download (<= 100 MB), temp file always deleted
-            if (string.IsNullOrEmpty(u.Url) || u.FileSize <= 0 || u.FileSize > LayoutContentMatchV2211.MaxFullArchiveBytes) return null;
+                if (b != null) return b;
+            }
+            if (ext == ".rar" && !ae.Solid && ae.LocalHeaderOffset >= 0)
+            {
+                byte[] b = FetchRarEntry(u.Url, ae, LayoutContentMatchV2211.MaxEntryBytes);
+                if (b != null) return b;
+            }
+            // Reuse an archive already downloaded in step 2
+            lock (downloadedArchives)
+            {
+                string have;
+                if (downloadedArchives.TryGetValue(u.Url ?? "", out have) && File.Exists(have))
+                    return ExtractEntryFromLocalArchive(have, ae.Path, LayoutContentMatchV2211.MaxEntryBytes);
+            }
+            // Fallback full archive download (<= 100 MB), temp file kept until scan end for reuse, then deleted
             if (ext != ".zip" && ext != ".7z" && ext != ".rar") return null;
-            string tmp = Path.Combine(Path.GetTempPath(), "sua_s3_" + Guid.NewGuid().ToString("N") + ext);
-            string extDir = Path.Combine(Path.GetTempPath(), "sua_s3d_" + Guid.NewGuid().ToString("N"));
-            try
-            {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(u.Url);
-                req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 30000; req.ReadWriteTimeout = 90000;
-                using (var r = req.GetResponse())
-                using (var st = r.GetResponseStream())
-                using (var fo = File.Create(tmp))
-                {
-                    var buf = new byte[81920]; int n; long got = 0;
-                    while ((n = st.Read(buf, 0, buf.Length)) > 0)
-                    {
-                        got += n;
-                        if (got > LayoutContentMatchV2211.MaxFullArchiveBytes) return null;
-                        fo.Write(buf, 0, n);
-                    }
-                }
-                if (ext == ".zip")
-                {
-                    using (var z = ZipFile.OpenRead(tmp))
-                    {
-                        var ze = z.Entries.FirstOrDefault(x => string.Equals(x.FullName.Replace('\\', '/'), ae.Path, StringComparison.OrdinalIgnoreCase));
-                        if (ze == null || ze.Length > LayoutContentMatchV2211.MaxEntryBytes) return null;
-                        using (var zs = ze.Open())
-                        using (var ms = new MemoryStream()) { zs.CopyTo(ms); return ms.ToArray(); }
-                    }
-                }
-                else
-                {
-                    Directory.CreateDirectory(extDir);
-                    string err;
-                    if (!ArchiveExtractV1761.TryExtract(tmp, extDir, out err)) return null;
-                    string want = Path.GetFileName(ae.Path);
-                    var hit = Directory.GetFiles(extDir, want, SearchOption.AllDirectories).FirstOrDefault();
-                    if (hit != null && new FileInfo(hit).Length <= LayoutContentMatchV2211.MaxEntryBytes)
-                        return File.ReadAllBytes(hit);
-                }
-            }
-            catch { }
-            finally
-            {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-                try { if (Directory.Exists(extDir)) Directory.Delete(extDir, true); } catch { }
-            }
-            return null;
+            string arc = GetDownloadedArchive(u, LayoutContentMatchV2211.MaxFullArchiveBytes, false);
+            if (arc == null) return null;
+            return ExtractEntryFromLocalArchive(arc, ae.Path, LayoutContentMatchV2211.MaxEntryBytes);
+        }
+
+        // Step 3 signature cache (candidate entries), keyed by upload URL + entry path + size + CRC.
+        static string SigCachePath(UploadIndex u, ArcEntry ae)
+        {
+            string key = (u.Url ?? "") + "|" + (ae.Path ?? "") + "|" + ae.Size + "|" + ae.Crc32;
+            uint h = Crc32Bytes(Encoding.UTF8.GetBytes(key), 0, Encoding.UTF8.GetByteCount(key));
+            return Path.Combine(Program.BaseDir ?? ".", "scan_cache_v226", "layoutsig_v2211", h.ToString("x8") + "_" + Math.Abs((long)key.GetHashCode()).ToString("x") + ".txt");
         }
 
         static void RunStep3(LocalContext loc, List<RankedCandidateV2200> cands, Dictionary<string, Step1Result> s1Map, Stopwatch sw, CancellationToken ct)
@@ -898,10 +1056,13 @@ namespace SwitchAutoUpdater
             if (localTargets.Count == 0) return;
 
             var localSigs = new Dictionary<string, LayoutContentMatchV2211.LayoutSig>(StringComparer.OrdinalIgnoreCase);
+            long ftpUsed = 0;
             foreach (var kv in localTargets)
             {
+                if (loc.IsRemote && (kv.Value > MaxFtpStep3Bytes || ftpUsed + kv.Value > MaxFtpStep3Bytes)) continue;   // Wi-Fi FTP budget for step 3
                 byte[] b = loc.ReadBytes(kv.Key, LayoutContentMatchV2211.MaxEntryBytes);
                 if (b == null) continue;
+                if (loc.IsRemote) ftpUsed += b.Length;
                 var sig = LayoutContentMatchV2211.Extract(kv.Key, b);
                 if (sig.HasData) localSigs[kv.Key] = sig;
             }
@@ -911,33 +1072,56 @@ namespace SwitchAutoUpdater
                 .Where(c => localSigs.Keys.Any(k => s1Map[c.Gb.ModId].BestMap.ContainsKey(k)))
                 .Take(LayoutContentMatchV2211.MaxCandidates).ToList();
 
+            // Gather candidate signatures first so evidence shared across candidates can be discounted.
+            var candSigs = new Dictionary<string, Dictionary<string, LayoutContentMatchV2211.LayoutSig>>();
             int done = 0;
             foreach (var c in pool)
             {
                 ct.ThrowIfCancellationRequested();
-                if (sw.Elapsed.TotalSeconds > MaxScanSeconds) break;
+                if (sw.Elapsed.TotalSeconds > MaxScanSeconds || BudgetExpired) break;
                 ScanProgressV2210.Report(done, pool.Count, "Inspecting layout/textures " + (done + 1) + " of " + pool.Count);
                 done++;
                 var s1 = s1Map[c.Gb.ModId];
-                LayoutContentMatchV2211.CompareResult best = null;
+                var m = new Dictionary<string, LayoutContentMatchV2211.LayoutSig>(StringComparer.OrdinalIgnoreCase);
                 foreach (var kv in localSigs)
                 {
                     ArcEntry ae;
                     if (!s1.BestMap.TryGetValue(kv.Key, out ae)) continue;
+                    string cp = SigCachePath(s1.BestUpload, ae);
+                    var cached = LayoutContentMatchV2211.LoadSig(cp);
+                    if (cached != null) { m[kv.Key] = cached; continue; }
                     byte[] rb = FetchCandidateEntryForStep3(s1.BestUpload, ae);
                     if (rb == null) continue;
                     var csig = LayoutContentMatchV2211.Extract(kv.Key, rb);
-                    var cmp = LayoutContentMatchV2211.Compare(kv.Value, csig);
+                    if (csig.HasData) { m[kv.Key] = csig; LayoutContentMatchV2211.SaveSig(cp, csig); }
+                }
+                if (m.Count > 0) candSigs[c.Gb.ModId] = m;
+            }
+
+            foreach (var c in pool)
+            {
+                Dictionary<string, LayoutContentMatchV2211.LayoutSig> mine;
+                if (!candSigs.TryGetValue(c.Gb.ModId, out mine)) continue;
+                LayoutContentMatchV2211.CompareResult best = null;
+                foreach (var kv in mine)
+                {
+                    var peers = new List<LayoutContentMatchV2211.LayoutSig>();
+                    foreach (var other in candSigs)
+                    {
+                        LayoutContentMatchV2211.LayoutSig os;
+                        if (other.Key != c.Gb.ModId && other.Value.TryGetValue(kv.Key, out os)) peers.Add(os);
+                    }
+                    var cmp = LayoutContentMatchV2211.Compare(localSigs[kv.Key], kv.Value, peers);
                     if (best == null || cmp.Score > best.Score) best = cmp;
                 }
-                if (best != null && best.Score > c.Confidence)
-                {
-                    c.Confidence = Math.Min(LayoutContentMatchV2211.MaxScore, best.Score);
-                    c.Order = Math.Max(c.Order, c.Confidence);
-                    if (best.Hint.Length > 0) c.Hints.Insert(0, best.Hint);
-                    c.Gb.HintsV2200 = c.HintText;
-                    LastDecidingStep = "step3-layout";
-                }
+                if (best == null || best.Score <= c.Confidence) continue;
+                bool variantConflict = c.HintText.Contains("variant differs") || c.HintText.Contains("variant missing");
+                if (variantConflict && !best.Distinctive) continue;   // weak layout evidence never overrides a variant conflict
+                c.Confidence = Math.Min(LayoutContentMatchV2211.MaxScore, best.Score);
+                c.Order = Math.Max(c.Order, c.Confidence);
+                if (best.Hint.Length > 0) c.Hints.Insert(0, best.Hint);
+                c.Gb.HintsV2200 = c.HintText;
+                LastDecidingStep = "step3-layout";
             }
         }
 
@@ -970,6 +1154,15 @@ namespace SwitchAutoUpdater
             LastDecidingStep = "none";
             var loc = BuildLocal(h);
             if (loc == null) return ranked;
+            BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(MaxScanSeconds);
+            ScanLocalFiles = loc.Files;
+            try { return RunForNonSkinCore(h, ranked, cid, ct, fetchIndexUrl, loc); }
+            finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); }
+        }
+
+        static List<RankedCandidateV2200> RunForNonSkinCore(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, string cid, CancellationToken ct,
+            Func<string, List<RankedCandidateV2200>> fetchIndexUrl, LocalContext loc)
+        {
             var sw = Stopwatch.StartNew();
             var s1Map = new Dictionary<string, Step1Result>();
             var checkedIds = new HashSet<string>();

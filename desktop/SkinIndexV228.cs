@@ -75,6 +75,7 @@ namespace SwitchAutoUpdater
             if (SourceRankerV2200.HttpHookForTest != null) { CountNet(); return SourceRankerV2200.HttpHookForTest(url) ?? ""; }
             for (int attempt = 0; attempt < 4; attempt++)
             {
+                if (DeepFileMatchV2211.BudgetExpired) return "";
                 WaitHost(url);
                 gate.WaitOne();
                 try
@@ -111,6 +112,7 @@ namespace SwitchAutoUpdater
             if (SourceRankerV2200.HttpHookForTest != null) return null;   // offline tests never touch the network
             for (int attempt = 0; attempt < 4; attempt++)
             {
+                if (DeepFileMatchV2211.BudgetExpired) return null;
                 WaitHost(url);
                 gate.WaitOne();
                 try
@@ -137,7 +139,7 @@ namespace SwitchAutoUpdater
                         int slash = cr.LastIndexOf('/');
                         if (slash > 0) long.TryParse(cr.Substring(slash + 1).Trim(), out total);
                         using (var st = r.GetResponseStream())
-                        using (var ms = new MemoryStream()) { st.CopyTo(ms); return ms.ToArray(); }
+                        using (var ms = new MemoryStream()) { using (var bs = new DeepFileMatchV2211.DlBudgetStream(st)) bs.CopyTo(ms); return ms.ToArray(); }
                     }
                 }
                 catch (Exception ex)

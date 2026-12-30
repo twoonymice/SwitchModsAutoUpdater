@@ -15,6 +15,14 @@ namespace SwitchAutoUpdater
             public long Size = -1;
             public uint Crc32;
             public bool HasCrc;
+            // v2.2.11: offsets for single-entry range reads (non-solid archives only)
+            public long HeaderOffset = -1;
+            public long HeaderEnd = -1;
+            public long PackedSize = -1;
+            public int Method = -1;
+            public bool Solid;
+            public bool Rar5;
+            public long PrefixEnd = -1;   // end of signature + main header (bytes before the first file header block)
         }
 
         public const int MaxRequests = 200;
@@ -35,7 +43,7 @@ namespace SwitchAutoUpdater
                 {
                     var b = new byte[len]; Array.Copy(Buf, pos - BufStart, b, 0, len); return b;
                 }
-                if (Requests >= MaxRequests) return null;
+                if (Requests >= MaxRequests || DeepFileMatchV2211.BudgetExpired) return null;
                 int want = (int)Math.Min(Math.Max(len, Chunk), Size - pos);
                 Requests++; RequestsForTest++;
                 long total;
@@ -90,6 +98,7 @@ namespace SwitchAutoUpdater
         static List<EntryV2211> Rar5(Reader rd)
         {
             var res = new List<EntryV2211>();
+            bool archiveSolid = false; long prefixEnd = -1;
             long pos = 8;
             while (pos < rd.Size)
             {
@@ -114,6 +123,12 @@ namespace SwitchAutoUpdater
                 if ((flags & 2) != 0) data = VInt(b, ref i);
                 if (htype < 0 || extra < 0 || data < 0) return null;
                 if (htype == 4) return null;   // archive encryption header: file headers are encrypted
+                if (htype == 1)
+                {
+                    long af = VInt(b, ref i);
+                    if ((af & 4) != 0) archiveSolid = true;   // MHD_SOLID
+                    if (prefixEnd < 0) prefixEnd = pos + hstart + hsize;
+                }
                 if (htype == 2)
                 {
                     long ff = VInt(b, ref i);
@@ -122,12 +137,18 @@ namespace SwitchAutoUpdater
                     if ((ff & 2) != 0) i += 4;
                     uint crc5 = 0; bool hasCrc5 = false;
                     if ((ff & 4) != 0) { if (i + 4 <= b.Length) { crc5 = BitConverter.ToUInt32(b, i); hasCrc5 = true; } i += 4; }
-                    VInt(b, ref i);   // compression
+                    long comp5 = VInt(b, ref i);   // compression info: bit 6 = solid, bits 7..9 = method
                     VInt(b, ref i);   // host OS
                     long nl = VInt(b, ref i);
                     if (ff < 0 || nl < 0 || i + nl > b.Length) return null;
                     string name = Encoding.UTF8.GetString(b, i, (int)nl);
-                    if ((ff & 1) == 0) res.Add(new EntryV2211 { Name = name, Size = (ff & 8) != 0 ? -1 : unp, Crc32 = crc5, HasCrc = hasCrc5 });
+                    if ((ff & 1) == 0)
+                    {
+                        bool sol5 = archiveSolid || (comp5 >= 0 && (comp5 & 0x40) != 0);
+                        res.Add(new EntryV2211 { Name = name, Size = (ff & 8) != 0 ? -1 : unp, Crc32 = crc5, HasCrc = hasCrc5,
+                            HeaderOffset = pos, HeaderEnd = pos + hstart + hsize, PackedSize = data, Method = comp5 >= 0 ? (int)((comp5 >> 7) & 7) : -1,
+                            Solid = sol5, Rar5 = true, PrefixEnd = prefixEnd });
+                    }
                 }
                 if (htype == 5) break;
                 long next = pos + hstart + hsize + data;
@@ -140,6 +161,7 @@ namespace SwitchAutoUpdater
         static List<EntryV2211> Rar4(Reader rd)
         {
             var res = new List<EntryV2211>();
+            bool archiveSolid = false; long prefixEnd = -1;
             long pos = 7;
             while (pos < rd.Size)
             {
@@ -157,6 +179,7 @@ namespace SwitchAutoUpdater
                     add = BitConverter.ToUInt32(a, 0);
                 }
                 if (htype == 0x73 && (flags & 0x0080) != 0) return null;   // encrypted headers
+                if (htype == 0x73) { if ((flags & 0x0008) != 0) archiveSolid = true; if (prefixEnd < 0) prefixEnd = pos + hsize; }
                 if (htype == 0x74)
                 {
                     byte[] h = rd.Read(pos, hsize);
@@ -177,7 +200,9 @@ namespace SwitchAutoUpdater
                     else name = Encoding.GetEncoding(437).GetString(h, p, nsize);
                     uint crc4 = h.Length >= 20 ? BitConverter.ToUInt32(h, 16) : 0;
                     bool dir = (flags & 0x00E0) == 0x00E0;
-                    if (!dir) res.Add(new EntryV2211 { Name = name.Replace('\\', '/'), Size = (hiU << 32) | unp, Crc32 = crc4, HasCrc = h.Length >= 20 });
+                    if (!dir) res.Add(new EntryV2211 { Name = name.Replace('\\', '/'), Size = (hiU << 32) | unp, Crc32 = crc4, HasCrc = h.Length >= 20,
+                        HeaderOffset = pos, HeaderEnd = pos + hsize, PackedSize = add, Method = h.Length > 25 ? h[25] - 0x30 : -1,
+                        Solid = archiveSolid || (flags & 0x0010) != 0, Rar5 = false, PrefixEnd = prefixEnd });
                     add = (hiP << 32) | pack;
                 }
                 if (htype == 0x7B) break;

@@ -5179,7 +5179,7 @@ namespace SwitchAutoUpdater
                 using (var fb = new System.Windows.Forms.FolderBrowserDialog { Description = "Select the folder containing the Switch firmware .nca files" })
                     return fb.ShowDialog() == System.Windows.Forms.DialogResult.OK ? fb.SelectedPath : null;
             }
-            var od = new OpenFileDialog { Title = "Select the Switch firmware .zip", Filter = "Firmware archives (*.zip;*.7z;*.rar)|*.zip;*.7z;*.rar|All files (*.*)|*.*" };
+            var od = new OpenFileDialog { Title = "Select the Switch firmware .zip", Filter = "Firmware zip (*.zip)|*.zip|All files (*.*)|*.*" };
             return od.ShowDialog(this) == true ? od.FileName : null;
         }
 

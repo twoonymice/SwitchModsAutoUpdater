@@ -47,6 +47,9 @@ namespace SwitchAutoUpdater
             public double PaneJaccard;
             public double TextureSim;
             public string Hint = "";
+            public bool Distinctive;        // unique inner CRC matches or uniquely strong visual similarity
+            public int UniqueInner;
+            public double VisualSim = -1;
         }
 
         // 8x8 grayscale dHash (9x8 sample -> 64 horizontal gradient bits). Cheap perceptual hash.
@@ -239,89 +242,148 @@ namespace SwitchAutoUpdater
             return uni > 0 ? (double)inter / uni : 0;
         }
 
+        public const int WeakCap = 84;          // step 3 stays below 85% unless distinctive evidence is strong
+        public const double StrongVisual = 0.90;
+
+        static string TexKey(TextureSig t) { return (t.Name ?? "").ToLowerInvariant() + "|" + t.Width + "x" + t.Height; }
+
+        static double BestVisual(LayoutSig local, LayoutSig cand, out int compared)
+        {
+            compared = 0;
+            double sum = 0;
+            foreach (var lt in local.Textures)
+            {
+                if (!lt.HasDHash) continue;
+                double best = -1;
+                foreach (var ct in cand.Textures)
+                {
+                    if (!ct.HasDHash) continue;
+                    if (lt.Name.Length > 0 && !string.Equals(lt.Name, ct.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    double d = DHashSimilarity(lt.DHash, ct.DHash);
+                    if (d > best) best = d;
+                }
+                if (best >= 0) { sum += best; compared++; }
+            }
+            return compared > 0 ? sum / compared : -1;
+        }
+
         public static CompareResult Compare(LayoutSig local, LayoutSig cand)
+        {
+            return Compare(local, cand, new List<LayoutSig>());
+        }
+
+        // peers: signatures of the other inspected candidates for the same file. Evidence that also appears in a peer
+        // (identical vanilla inner entries, shared panes, shared textures) is discounted; only evidence unique to this
+        // candidate counts as distinctive.
+        public static CompareResult Compare(LayoutSig local, LayoutSig cand, List<LayoutSig> peers)
         {
             var r = new CompareResult();
             if (local == null || cand == null || !local.HasData || !cand.HasData) return r;
-
-            double weightSum = 0, scoreSum = 0;
+            if (peers == null) peers = new List<LayoutSig>();
+            bool havePeers = peers.Count > 0;
             var parts = new List<string>();
 
-            // 1. SARC inner file names & per-entry CRC32 hashes
+            // 1. SARC inner entries: CRC matches, split into unique vs shared-with-peers
+            int nameHit = 0, crcHit = 0, shared = 0, unique = 0;
             if (local.SarcEntryCrc.Count > 0 && cand.SarcEntryCrc.Count > 0)
             {
-                int nameHit = 0, crcHit = 0;
                 foreach (var kv in local.SarcEntryCrc)
                 {
                     uint cc;
-                    if (cand.SarcEntryCrc.TryGetValue(kv.Key, out cc))
+                    if (!cand.SarcEntryCrc.TryGetValue(kv.Key, out cc)) continue;
+                    nameHit++;
+                    if (cc != kv.Value) continue;
+                    crcHit++;
+                    bool inPeer = false;
+                    foreach (var p in peers)
                     {
-                        nameHit++;
-                        if (cc == kv.Value) crcHit++;
+                        uint pc;
+                        if (p.SarcEntryCrc.TryGetValue(kv.Key, out pc) && pc == kv.Value) { inPeer = true; break; }
                     }
+                    if (inPeer) shared++; else unique++;
                 }
                 r.InnerMatched = crcHit;
                 r.InnerTotal = local.SarcEntryCrc.Count;
-                double nameFrac = (double)nameHit / local.SarcEntryCrc.Count;
-                double crcFrac = (double)crcHit / local.SarcEntryCrc.Count;
-                scoreSum += (0.75 * crcFrac + 0.25 * nameFrac) * 0.55;
-                weightSum += 0.55;
-                parts.Add(crcHit + "/" + local.SarcEntryCrc.Count + " inner files match");
+                r.UniqueInner = unique;
+                parts.Add(crcHit + "/" + local.SarcEntryCrc.Count + " inner files match" + (havePeers ? " (" + unique + " unique)" : ""));
             }
 
-            // 2. BFLYT pane names
+            // 2. BFLYT pane names (generic: panes are shared by every mod of the same menu)
             if (local.BflytPanes.Count > 0 && cand.BflytPanes.Count > 0)
-            {
                 r.PaneJaccard = Jaccard(local.BflytPanes, cand.BflytPanes);
-                if (r.PaneJaccard >= 0)
-                {
-                    scoreSum += r.PaneJaccard * 0.15;
-                    weightSum += 0.15;
-                    if (r.PaneJaccard >= 0.5) parts.Add("panes " + (int)Math.Round(r.PaneJaccard * 100) + "%");
-                }
-            }
 
-            // 3. BNTX / NUTEXB texture names, dimensions, and dHash visual similarity
-            if (local.Textures.Count > 0 && cand.Textures.Count > 0)
+            // 3. Textures: names/dimensions are generic; dHash visual similarity can be distinctive if unique to this candidate
+            int cmpN;
+            double vis = BestVisual(local, cand, out cmpN);
+            r.VisualSim = vis;
+            double peerVis = -1;
+            foreach (var p in peers)
             {
-                var cmap = new Dictionary<string, TextureSig>(StringComparer.OrdinalIgnoreCase);
-                foreach (var ct in cand.Textures) if (ct.Name.Length > 0 && !cmap.ContainsKey(ct.Name)) cmap[ct.Name] = ct;
-                int nameDimHit = 0, dhashCount = 0;
-                double dhashSum = 0;
-                foreach (var lt in local.Textures)
-                {
-                    TextureSig ct;
-                    if (lt.Name.Length > 0 && cmap.TryGetValue(lt.Name, out ct))
-                    {
-                        if (ct.Width == lt.Width && ct.Height == lt.Height) nameDimHit++;
-                        if (lt.HasDHash && ct.HasDHash) { dhashSum += DHashSimilarity(lt.DHash, ct.DHash); dhashCount++; }
-                    }
-                    else if (local.Textures.Count == 1 && cand.Textures.Count == 1)
-                    {
-                        ct = cand.Textures[0];
-                        if (ct.Width == lt.Width && ct.Height == lt.Height) nameDimHit++;
-                        if (lt.HasDHash && ct.HasDHash) { dhashSum += DHashSimilarity(lt.DHash, ct.DHash); dhashCount++; }
-                    }
-                }
-                double ndFrac = (double)nameDimHit / local.Textures.Count;
-                double texSim = dhashCount > 0 ? (0.4 * ndFrac + 0.6 * (dhashSum / dhashCount)) : ndFrac;
-                r.TextureSim = texSim;
-                scoreSum += texSim * 0.30;
-                weightSum += 0.30;
-                if (dhashCount > 0) parts.Add("textures " + (int)Math.Round((dhashSum / dhashCount) * 100) + "% visual");
-                else if (nameDimHit > 0) parts.Add(nameDimHit + "/" + local.Textures.Count + " textures");
+                int n2;
+                double v = BestVisual(local, p, out n2);
+                if (v > peerVis) peerVis = v;
             }
+            if (vis >= 0) parts.Add("textures " + (int)Math.Round(vis * 100) + "% visual");
 
-            if (weightSum <= 0) return r;
-            r.Similarity = Math.Max(0.0, Math.Min(1.0, scoreSum / weightSum));
-            // Partial similarity never produces 100% (strictly capped at MaxScore = 94).
-            if (r.Similarity >= 0.35)
+            int total = Math.Max(1, local.SarcEntryCrc.Count);
+            double crcFrac = (double)crcHit / total;
+            double uniqueFrac = (double)unique / total;
+            double generic = 0.5 * crcFrac + 0.25 * Math.Max(0, (double)nameHit / total) + 0.25 * Math.Max(0, r.PaneJaccard);
+            if (local.SarcEntryCrc.Count == 0) generic = Math.Max(0, r.PaneJaccard) * 0.5 + (vis >= 0 ? vis * 0.5 : 0);
+            int weak = (int)Math.Round(45.0 + 35.0 * Math.Max(0, Math.Min(1, generic)));
+            weak = Math.Min(WeakCap - 4, weak);   // generic evidence alone tops out at 80
+
+            bool uniqueCrcStrong = havePeers ? ((unique >= 3 && uniqueFrac >= 0.05) || (unique >= 2 && crcFrac >= 0.999)) : crcFrac >= 0.999 && crcHit >= 2;
+            bool visualStrong = vis >= StrongVisual && (!havePeers ? false : vis >= peerVis + 0.06);
+            int score = weak;
+            if (uniqueCrcStrong)
             {
-                int sc = (int)Math.Round(55.0 + 39.0 * r.Similarity);
-                r.Score = Math.Min(MaxScore, Math.Max(0, sc));
+                double f = havePeers ? uniqueFrac : crcFrac;
+                score = Math.Max(score, (int)Math.Round(85.0 + 9.0 * Math.Min(1.0, Math.Max(f, unique >= 2 ? 0.5 : 0.2))));
             }
-            if (parts.Count > 0) r.Hint = "layout/texture: " + string.Join(", ", parts.ToArray());
+            if (visualStrong)
+                score = Math.Max(score, (int)Math.Round(85.0 + 9.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual))));
+            r.Distinctive = uniqueCrcStrong || visualStrong;
+            if (!r.Distinctive) score = Math.Min(score, WeakCap);
+            r.Score = Math.Max(0, Math.Min(MaxScore, score));
+            r.Similarity = r.Score / 100.0;
+            if (parts.Count > 0) r.Hint = "layout/texture: " + string.Join(", ", parts.ToArray()) + (r.Distinctive ? " ✓" : " (generic)");
             return r;
+        }
+
+        // ---- signature cache ----
+        public static void SaveSig(string path, LayoutSig s)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var sb = new StringBuilder("LSIG2211\n");
+                foreach (var kv in s.SarcEntryCrc) sb.Append("S\t").Append(kv.Key.Replace('\t', ' ')).Append('\t').Append(kv.Value).Append('\n');
+                foreach (var p in s.BflytPanes) sb.Append("P\t").Append(p.Replace('\t', ' ')).Append('\n');
+                foreach (var t in s.Textures) sb.Append("T\t").Append((t.Name ?? "").Replace('\t', ' ')).Append('\t').Append(t.Width).Append('\t').Append(t.Height).Append('\t').Append(t.DHash).Append('\t').Append(t.HasDHash ? "1" : "0").Append('\n');
+                File.WriteAllText(path, sb.ToString());
+            }
+            catch { }
+        }
+
+        public static LayoutSig LoadSig(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var lines = File.ReadAllLines(path);
+                if (lines.Length == 0 || lines[0] != "LSIG2211") return null;
+                var s = new LayoutSig();
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    var p = lines[i].Split('\t');
+                    if (p[0] == "S" && p.Length >= 3) s.SarcEntryCrc[p[1]] = uint.Parse(p[2]);
+                    else if (p[0] == "P" && p.Length >= 2) s.BflytPanes.Add(p[1]);
+                    else if (p[0] == "T" && p.Length >= 6) s.Textures.Add(new TextureSig { Name = p[1], Width = int.Parse(p[2]), Height = int.Parse(p[3]), DHash = ulong.Parse(p[4]), HasDHash = p[5] == "1" });
+                }
+                return s.HasData ? s : null;
+            }
+            catch { return null; }
         }
     }
 }
