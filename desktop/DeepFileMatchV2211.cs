@@ -31,7 +31,9 @@ namespace SwitchAutoUpdater
         public const int MaxCheapArchiveCandidates = 2;
         public const long MaxRarEntryPackedBytes = 8L * 1024 * 1024;
         public const int MaxScanSeconds = 55;
-        public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;
+        public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;   // v2.2.13: superseded by the per-connection limits
+        public const long StreamCrcAboveV2213 = 8L * 1024 * 1024;
+        public static int CapIntV2213(long v) { return v > int.MaxValue - 2 ? int.MaxValue - 2 : (int)Math.Max(0, v); }
 
         // Scan time budget shared with downloads and header walks (checked inside read loops).
         public static DateTime BudgetDeadlineUtc = DateTime.MaxValue;
@@ -159,7 +161,7 @@ namespace SwitchAutoUpdater
             try
             {
                 var fi = new FileInfo(path);
-                if (!fi.Exists || fi.Length > MaxLocalCrcFileBytes) return false;
+                if (!fi.Exists || fi.Length > FileReadLimitV2213.LocalLimitBytes) return false;   // v2.2.13 SD card / USB limit
                 uint c = 0xFFFFFFFFu;
                 var buf = new byte[65536];
                 using (var s = File.OpenRead(path))
@@ -610,6 +612,10 @@ namespace SwitchAutoUpdater
             public Dictionary<string, uint> CrcCache = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
             public Dictionary<string, byte[]> BytesCache = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             public bool IsRemote;
+            // v2.2.13: per-connection limits (Wi-Fi FTP vs USB Bridge / MTP vs local SD card / emulator folder).
+            public long LimitBytesV2213 = FileReadLimitV2213.LocalLimitBytes;
+            public int MaxCrcFilesV2213 = int.MaxValue;
+            public long FullCapBytesV2213 = MaxLocalCrcFileBytes;
             public int FtpCrcFilesUsed;
             public long FtpCrcBytesUsed;
             // v2.2.12: files left unread because of the Wi-Fi / USB limits.
@@ -626,7 +632,7 @@ namespace SwitchAutoUpdater
                 if (rt == null) return false;
                 long sz; if (!Files.TryGetValue(rel, out sz)) return false;
                 CtV2212.ThrowIfCancellationRequested();
-                if (sz > MaxLocalCrcFileBytes || sz < 0) { SkippedV2212[rel] = sz; return false; }
+                if (sz > FullCapBytesV2213 || sz < 0) { SkippedV2212[rel] = sz; return false; }
                 if (WifiLimitV2212.TryCached(rt, rel, out crc))
                 {
                     CrcCache[rel] = crc; SkippedV2212.Remove(rel); return true;
@@ -655,19 +661,31 @@ namespace SwitchAutoUpdater
                 if (!IsRemote && !string.IsNullOrEmpty(Hints.Dir))
                 {
                     string full = Path.Combine(Hints.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                    if (sz > LimitBytesV2213) return false;   // v2.2.13 SD card limit
                     if (TryCrc32File(full, out crc)) { CrcCache[rel] = crc; return true; }
                     return false;
                 }
                 if (IsRemote)
                 {
-                    if (FtpCrcFilesUsed >= MaxFtpCrcFiles || sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes)
+                    if (FtpCrcFilesUsed >= MaxCrcFilesV2213 || sz > LimitBytesV2213 || FtpCrcBytesUsed + sz > LimitBytesV2213)
                     {
                         if (RemoteModScanV221.IsAudio(rel)) return false;   // audio was never read remotely by the normal scan
                         return FullOrSkipV2212(rel, sz, out crc);
                     }
                     var rt = Hints.TreeV226 as RemoteModTreeV221;
                     if (rt == null) return false;
-                    byte[] b = rt.ReadImage(rel, (int)Math.Min(MaxFtpCrcBytes, sz + 16));
+                    byte[] b;
+                    if (sz > StreamCrcAboveV2213)
+                    {
+                        // v2.2.13: large files allowed by a higher USB / Wi-Fi limit are checksummed in 64 KB chunks.
+                        uint sc;
+                        if (!WifiLimitV2212.Check(rt, rel, false, CtV2212, out sc)) return false;
+                        FtpCrcFilesUsed++; FtpCrcBytesUsed += sz;
+                        FtpCrcReadsForTest++; FtpCrcBytesForTest += sz;
+                        crc = sc; CrcCache[rel] = crc;
+                        return true;
+                    }
+                    b = rt.ReadImage(rel, CapIntV2213(Math.Min(LimitBytesV2213, sz + 16)));
                     if (b == null) return false;
                     FtpCrcFilesUsed++; FtpCrcBytesUsed += b.Length;
                     FtpCrcReadsForTest++; FtpCrcBytesForTest += b.Length;
@@ -697,6 +715,7 @@ namespace SwitchAutoUpdater
                     {
                         string full = Path.Combine(Hints.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
                         if (!File.Exists(full)) return null;
+                        if (sz > LimitBytesV2213) return null;   // v2.2.13 SD card limit
                         byte[] b = File.ReadAllBytes(full);
                         if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b;
                         return b;
@@ -707,7 +726,7 @@ namespace SwitchAutoUpdater
                 {
                     var rt = Hints.TreeV226 as RemoteModTreeV221;
                     if (rt == null) return null;
-                    if (sz > MaxFtpCrcBytes || FtpCrcBytesUsed + sz > MaxFtpCrcBytes)
+                    if (sz > LimitBytesV2213 || FtpCrcBytesUsed + sz > LimitBytesV2213)
                     {
                         if (RemoteModScanV221.IsAudio(rel)) return null;
                         byte[] cachedSmall = WifiLimitV2212.CachedSmall(rt, rel);
@@ -720,7 +739,12 @@ namespace SwitchAutoUpdater
                         }
                         return null;
                     }
-                    byte[] b = rt.ReadImage(rel, (int)Math.Min(maxBytes, MaxFtpCrcBytes));
+                    byte[] b;
+                    if (sz > StreamCrcAboveV2213 && WifiLimitV2212.IsFull)
+                    {
+                        b = rt.ReadImage(rel, CapIntV2213(Math.Min(maxBytes, sz + 16)), true);
+                    }
+                    else b = rt.ReadImage(rel, CapIntV2213(Math.Min((long)maxBytes, LimitBytesV2213)));
                     if (b != null) { FtpCrcBytesUsed += b.Length; FtpCrcBytesForTest += b.Length; if (b.Length <= MaxSmallFileBytes) BytesCache[rel] = b; }
                     return b;
                 }
@@ -733,6 +757,13 @@ namespace SwitchAutoUpdater
             var raw = ArchiveMatchV226.LocalFiles(h);
             if (raw == null || raw.Count == 0) return null;
             var ctx = new LocalContext { Hints = h, IsRemote = h.TreeV226 is RemoteModTreeV221 };
+            var rtLim = h.TreeV226 as RemoteModTreeV221;
+            if (rtLim != null)
+            {
+                ctx.LimitBytesV2213 = FileReadLimitV2213.RemoteLimitBytes(rtLim.Fs);
+                ctx.MaxCrcFilesV2213 = FileReadLimitV2213.RemoteMaxCrcFiles(rtLim.Fs);
+                ctx.FullCapBytesV2213 = FileReadLimitV2213.StreamCapBytes(rtLim.Fs);
+            }
             foreach (var kv in raw)
             {
                 string p = CleanRel(kv.Key);
@@ -1124,7 +1155,8 @@ namespace SwitchAutoUpdater
             long ftpUsed = 0;
             foreach (var kv in localTargets)
             {
-                if (loc.IsRemote && (kv.Value > MaxFtpStep3Bytes || ftpUsed + kv.Value > MaxFtpStep3Bytes))   // Wi-Fi FTP budget for step 3
+                long step3Lim = loc.IsRemote ? loc.LimitBytesV2213 : Math.Min(loc.LimitBytesV2213, LayoutContentMatchV2211.MaxEntryBytes);
+                if (kv.Value > step3Lim || (loc.IsRemote && ftpUsed + kv.Value > step3Lim))   // v2.2.13 per-connection limit for step 3
                 {
                     var rt2212 = loc.Hints.TreeV226 as RemoteModTreeV221;
                     uint fullCrc2212;

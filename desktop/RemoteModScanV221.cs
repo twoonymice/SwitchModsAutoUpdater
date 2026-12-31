@@ -129,7 +129,7 @@ namespace SwitchAutoUpdater
             rel = (rel ?? "").Trim('/');
             ct.ThrowIfCancellationRequested();
             var e = Find(rel);
-            if (e == null || e.IsDir || e.Size < 0 || e.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) return false;
+            if (e == null || e.IsDir || e.Size < 0 || e.Size > FileReadLimitV2213.StreamCapBytes(Fs)) return false;   // v2.2.13
             if (EmulatorModeV200.On) return false;
             ReadCalls++;
             var ftp = Fs as FtpFs;
@@ -155,7 +155,15 @@ namespace SwitchAutoUpdater
             rel = (rel ?? "").Trim('/');
             if (WifiLimitV2212.IsFull && !RemoteModScanV221.IsAudio(rel)) return ReadImage(rel, cap, true);
             byte[] hit;
-            lock (Images) { if (Images.TryGetValue(rel, out hit)) return hit; }
+            bool cached;
+            lock (Images) { cached = Images.TryGetValue(rel, out hit); }
+            // v2.2.13: a cached miss from a smaller limit is retried when the file fits the current read cap.
+            if (cached && hit != null) return hit;
+            if (cached)
+            {
+                var ce = Find(rel);
+                if (ce == null || ce.IsDir || ce.Size > cap) return null;
+            }
             byte[] b = null;
             try
             {
@@ -179,7 +187,7 @@ namespace SwitchAutoUpdater
                 if (Images.TryGetValue(rel, out hit) && hit != null && hit.Length <= cap) return hit;
             }
             var e = Find(rel);
-            if (e == null || e.IsDir || e.Size < 0 || e.Size > cap || e.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) return null;
+            if (e == null || e.IsDir || e.Size < 0 || e.Size > cap || e.Size > FileReadLimitV2213.StreamCapBytes(Fs)) return null;
             using (var ms = new MemoryStream())
             {
                 var ct = WifiLimitV2212.Full != null ? WifiLimitV2212.Full.Ct : System.Threading.CancellationToken.None;

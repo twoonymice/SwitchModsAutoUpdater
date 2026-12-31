@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.13
+
+- **Adjustable Deep Scan file size limits.** The single 4 MB read limit for Wi-Fi and USB is replaced by two sliders in **Settings > Appearance & QoL > Deep Scan file size limits**:
+  - **SD card / USB limit** (default 100 MB, range 4 MB to 512 MB, plus **No limit**). Applies to a plugged-in SD card, Emulator Mode folders, USB Bridge and USB (MTP).
+  - **Wi-Fi (FTP) limit** (default 4 MB, range 1 MB to 100 MB). Applies to Wi-Fi FTP.
+- Each slider shows its current value and a one-line explanation of what it limits. A **?** button next to each slider shows why the limit exists: each mod gets up to 55 seconds, large files such as a 60 MB `layout.arc` take a long time over Wi-Fi, and a higher limit can make matches more accurate but scans slower. Emulator Mode shows only the SD card / USB slider. Limits are saved in `ui_prefs.json`.
+- The checksum file-count cap now applies only to Wi-Fi and grows with the Wi-Fi limit (4 files at the default 4 MB). USB connections no longer have a file-count cap.
+- The Wi-Fi / USB notice and per-mod markers now show the current limit, for example **Wi-Fi limit (4 MB): 2 files (10.0 MB) checked by size only** or **USB Bridge limit (100 MB): ...**. A marker still appears only when files were actually skipped. Files allowed by a higher limit above 8 MB are checksummed in small chunks instead of being held in memory.
+- Full check can read skipped files up to 128 MB, or up to the connection limit when that is higher (any size when the SD card / USB limit is No limit).
+
 ## What's new in v2.2.12
 
 - **Wi-Fi and USB Deep Scan limit notice.** Over Wi-Fi FTP, USB Bridge and USB MTP, **Link Sources for All Mods**, **Link Sources for Category** and the single-mod **Deep Scan** dialog explain the existing limit: Deep Scan reads up to 4 MB of each mod's files, checksums up to 4 files, and compares the remaining files by size. Layout and texture inspection has a separate 4 MB limit.

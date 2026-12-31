@@ -1,0 +1,106 @@
+// v2.2.13 (Eric): Deep Scan file size limit sliders in Settings (Appearance & QoL tab).
+// Emulator Mode shows only the SD card / USB slider, because Wi-Fi does not apply there.
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace SwitchAutoUpdater
+{
+    public partial class SettingsWindow
+    {
+        Slider sdUsbLimitSliderV2213, wifiLimitSliderV2213;
+        TextBlock sdUsbLimitValV2213, wifiLimitValV2213;
+        int sdUsbLimitSavedV2213, wifiLimitSavedV2213;
+        bool limitsReadyV2213;
+
+        public Slider SdUsbLimitSliderForTestV2213 { get { return sdUsbLimitSliderV2213; } }
+        public Slider WifiLimitSliderForTestV2213 { get { return wifiLimitSliderV2213; } }
+
+        void AddDeepScanLimitsV2213(StackPanel sp)
+        {
+            sdUsbLimitSavedV2213 = FileReadLimitV2213.SdUsbMb;
+            wifiLimitSavedV2213 = FileReadLimitV2213.WifiMb;
+            sp.Children.Add(H("Deep Scan file size limits", 18));
+            sp.Children.Add(new TextBlock
+            {
+                Text = "Deep Scan compares your installed mod files with the files on GameBanana. These limits set how large a file it will read to compare. Files over the limit are compared by size only.",
+                Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4)
+            });
+
+            sdUsbLimitSliderV2213 = new Slider
+            {
+                Minimum = FileReadLimitV2213.MinSdUsbMb, Maximum = FileReadLimitV2213.MaxSdUsbMb + 1,
+                Value = FileReadLimitV2213.SdUsbSliderFromMb(sdUsbLimitSavedV2213),
+                Width = 260, TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 10,
+                VerticalAlignment = VerticalAlignment.Center, Tag = "SettingsSdUsbLimitSliderV2213"
+            };
+            sdUsbLimitValV2213 = ValueLabelV2213("SettingsSdUsbLimitValueV2213");
+            sp.Children.Add(LimitBlockV2213("SD card / USB limit", sdUsbLimitSliderV2213, sdUsbLimitValV2213,
+                FileReadLimitV2213.SdUsbExplainer, FileReadLimitV2213.SdUsbDetails, "SettingsSdUsbLimitHelpV2213", "SettingsSdUsbLimitDetailsV2213"));
+            sdUsbLimitSliderV2213.ValueChanged += delegate { UpdateLimitLabelsV2213(); };
+
+            if (!EmulatorModeV200.On)
+            {
+                wifiLimitSliderV2213 = new Slider
+                {
+                    Minimum = FileReadLimitV2213.MinWifiMb, Maximum = FileReadLimitV2213.MaxWifiMb,
+                    Value = wifiLimitSavedV2213,
+                    Width = 260, TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 5,
+                    VerticalAlignment = VerticalAlignment.Center, Tag = "SettingsWifiLimitSliderV2213"
+                };
+                wifiLimitValV2213 = ValueLabelV2213("SettingsWifiLimitValueV2213");
+                sp.Children.Add(LimitBlockV2213("Wi-Fi (FTP) limit", wifiLimitSliderV2213, wifiLimitValV2213,
+                    FileReadLimitV2213.WifiExplainer, FileReadLimitV2213.WifiDetails, "SettingsWifiLimitHelpV2213", "SettingsWifiLimitDetailsV2213"));
+                wifiLimitSliderV2213.ValueChanged += delegate { UpdateLimitLabelsV2213(); };
+            }
+            limitsReadyV2213 = true;
+            UpdateLimitLabelsV2213();
+        }
+
+        TextBlock ValueLabelV2213(string tag)
+        {
+            return new TextBlock { Foreground = Fg, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MinWidth = 70, Tag = tag };
+        }
+
+        UIElement LimitBlockV2213(string title, Slider slider, TextBlock value, string explainer, string details, string helpTag, string detailsTag)
+        {
+            var box = new StackPanel { Margin = new Thickness(0, 6, 0, 4) };
+            box.Children.Add(new TextBlock { Text = title, Foreground = Fg, Margin = new Thickness(0, 4, 0, 2) });
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(slider);
+            row.Children.Add(value);
+            var help = new Button
+            {
+                Content = "?", Width = 24, Height = 24, Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, Tag = helpTag, ToolTip = "Why is there a limit?"
+            };
+            var detail = new TextBlock
+            {
+                Text = details, Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2),
+                Visibility = Visibility.Collapsed, Tag = detailsTag
+            };
+            help.Click += delegate { detail.Visibility = detail.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; };
+            row.Children.Add(help);
+            box.Children.Add(row);
+            box.Children.Add(new TextBlock { Text = explainer, Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            box.Children.Add(detail);
+            return box;
+        }
+
+        void UpdateLimitLabelsV2213()
+        {
+            if (sdUsbLimitValV2213 != null && sdUsbLimitSliderV2213 != null)
+                sdUsbLimitValV2213.Text = FileReadLimitV2213.Label(FileReadLimitV2213.SdUsbMbFromSlider(sdUsbLimitSliderV2213.Value));
+            if (wifiLimitValV2213 != null && wifiLimitSliderV2213 != null)
+                wifiLimitValV2213.Text = FileReadLimitV2213.Label(FileReadLimitV2213.ClampWifi(wifiLimitSliderV2213.Value));
+        }
+
+        void SaveDeepScanLimitsV2213()
+        {
+            if (!limitsReadyV2213) return;
+            if (sdUsbLimitSliderV2213 != null) FileReadLimitV2213.SdUsbMb = FileReadLimitV2213.SdUsbMbFromSlider(sdUsbLimitSliderV2213.Value);
+            if (wifiLimitSliderV2213 != null) FileReadLimitV2213.WifiMb = FileReadLimitV2213.ClampWifi(wifiLimitSliderV2213.Value);
+        }
+    }
+}

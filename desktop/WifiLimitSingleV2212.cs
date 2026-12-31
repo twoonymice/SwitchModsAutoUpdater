@@ -99,7 +99,7 @@ namespace SwitchAutoUpdater
                         foreach (var f in info.Files)
                         {
                             uint c;
-                            if (f.Size <= DeepFileMatchV2211.MaxLocalCrcFileBytes && !WifiLimitV2212.TryCached(rt, f.Path, out c)) req.Total += f.Size;
+                            if (f.Size <= info.FullCap() && !WifiLimitV2212.TryCached(rt, f.Path, out c)) req.Total += f.Size;
                         }
                         WifiLimitV2212.Full = req;
                         ScanProgressV2210.Current = report;

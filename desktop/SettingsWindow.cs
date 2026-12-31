@@ -460,6 +460,8 @@ namespace SwitchAutoUpdater
             };
             sp.Children.Add(rememberBoundsChk);
 
+            AddDeepScanLimitsV2213(sp);   // v2.2.13
+
             return MakeTab("Appearance & QoL", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabAppearanceQolV166");
         }
 
@@ -731,6 +733,7 @@ namespace SwitchAutoUpdater
             UiPrefsV166.CompactRowDensity = densityBox.SelectedIndex == 1;
             UiPrefsV166.AutoCheckAppUpdates = autoCheckUpdateChk.IsChecked == true;
             UiPrefsV166.RememberWindowBounds = rememberBoundsChk.IsChecked == true;
+            SaveDeepScanLimitsV2213();   // v2.2.13
             var mw = OwnerMain();
             if (mw != null)
             {

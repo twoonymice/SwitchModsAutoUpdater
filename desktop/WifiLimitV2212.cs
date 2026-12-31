@@ -23,18 +23,22 @@ namespace SwitchAutoUpdater
         public List<WifiLimitFileV2212> Files = new List<WifiLimitFileV2212>();
         public string Connection = "Wi-Fi";
         public string Base = "";
+        public string LimitTextV2213;   // v2.2.13 optional; display uses the current limit when empty
 
         public long Total() { return Files == null ? 0 : Files.Where(f => f != null).Sum(f => f.Size); }
         public int Count() { return Files == null ? 0 : Files.Count; }
-        public long Downloadable() { return Files == null ? 0 : Files.Where(f => f != null && f.Size <= DeepFileMatchV2211.MaxLocalCrcFileBytes).Sum(f => f.Size); }
-        public bool HasReadable() { return Files != null && Files.Any(f => f != null && f.Size >= 0 && f.Size <= DeepFileMatchV2211.MaxLocalCrcFileBytes); }
-        public int Oversized() { return Files == null ? 0 : Files.Count(f => f != null && f.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes); }
+        // v2.2.13: Full check ceiling follows the connection limit (never below the old 128 MB).
+        public long FullCap() { return WifiLimitV2212.FullCapForConnection(Connection); }
+        public long Downloadable() { return Files == null ? 0 : Files.Where(f => f != null && f.Size <= FullCap()).Sum(f => f.Size); }
+        public bool HasReadable() { return Files != null && Files.Any(f => f != null && f.Size >= 0 && f.Size <= FullCap()); }
+        public int Oversized() { return Files == null ? 0 : Files.Count(f => f != null && f.Size > FullCap()); }
 
         public string Marker()
         {
             int n = Count();
-            string s = Connection + " limit: " + n + (n == 1 ? " file (" : " files (") + WifiLimitV2212.Size(Total()) + ") checked by size only";
-            if (Oversized() > 0) s += " · " + Oversized() + " over 128 MB";
+            string lim = LimitTextV2213 != null && LimitTextV2213.Length > 0 ? LimitTextV2213 : WifiLimitV2212.LimitTextForConnection(Connection);
+            string s = Connection + " limit (" + lim + "): " + n + (n == 1 ? " file (" : " files (") + WifiLimitV2212.Size(Total()) + ") checked by size only";
+            if (Oversized() > 0) s += " · " + Oversized() + " over " + WifiLimitV2212.Size(FullCap());
             return s;
         }
     }
@@ -104,12 +108,29 @@ namespace SwitchAutoUpdater
             return "Wi-Fi / USB";
         }
 
+        public static bool IsUsbConnectionName(string c) { return c != null && c.StartsWith("USB", StringComparison.Ordinal); }
+        public static string LimitTextForConnection(string c)
+        {
+            return FileReadLimitV2213.Label(IsUsbConnectionName(c) ? FileReadLimitV2213.SdUsbMb : FileReadLimitV2213.WifiMb);
+        }
+        public static long FullCapForConnection(string c)
+        {
+            int mb = IsUsbConnectionName(c) ? FileReadLimitV2213.SdUsbMb : FileReadLimitV2213.WifiMb;
+            return Math.Max(DeepFileMatchV2211.MaxLocalCrcFileBytes, FileReadLimitV2213.ToBytes(mb));
+        }
+
         public static string Notice(ISwitchFs fs)
         {
             string c = Connection(fs);
             if (c.Length == 0) return "";
             string over = c == "Wi-Fi" ? "Wi-Fi FTP" : c;
-            return over + ": Deep Scan only reads up to 4 MB of each mod's files (and up to 4 files for checksums). Larger files and files beyond this limit are compared by size only. Use Full check on a marked mod to read the rest.";
+            // v2.2.13: report the user's current limit for this connection type.
+            bool usb = fs is RemoteUsbFsV210;
+            int mb = FileReadLimitV2213.RemoteLimitMb(fs);
+            if (mb == FileReadLimitV2213.NoLimit)
+                return over + ": Deep Scan has no file size limit (SD card / USB limit is set to No limit). Use Full check on a marked mod to read any files that were skipped.";
+            string files = usb ? "" : " (and up to " + FileReadLimitV2213.RemoteMaxCrcFiles(fs) + " files for checksums)";
+            return over + ": Deep Scan only reads up to " + FileReadLimitV2213.Label(mb) + " of each mod's files" + files + ". Larger files and files beyond this limit are compared by size only. Use Full check on a marked mod to read the rest. You can change this limit in Settings.";
         }
 
         public static ISwitchFs RemoteFor(ComponentRow row)
@@ -143,13 +164,13 @@ namespace SwitchAutoUpdater
                 foreach (var f in m.Files)
                 {
                     files++;
-                    if (f.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) { over++; continue; }
+                    if (f.Size > m.FullCap()) { over++; continue; }
                 }
                 RemoteModTreeV221 rt = null;
                 try { rt = RemoteModScanV221.OpenFor(it.Row, preferred); } catch { }
                 foreach (var f in m.Files)
                 {
-                    if (f.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) continue;
+                    if (f.Size > m.FullCap()) continue;
                     uint crc;
                     if (rt == null || !TryCached(rt, f.Path, out crc)) download += f.Size;
                 }
@@ -157,7 +178,7 @@ namespace SwitchAutoUpdater
             string who = targets.Count == 1 ? "\"" + targets[0].ModName + "\"" : targets.Count + " mods";
             string s = "Full check " + who + "?\n\nDownload size: " + Size(download) + " (" + files + (files == 1 ? " file" : " files") + ").";
             if (download < total) s += "\n" + Size(total - download) + " is already cached and will not be downloaded again.";
-            if (over > 0) s += "\n" + over + (over == 1 ? " file is" : " files are") + " over the 128 MB per-file limit and will still be compared by size only.";
+            if (over > 0) s += "\n" + over + (over == 1 ? " file is" : " files are") + " too large for Full check and will still be compared by size only.";
             return s + "\n\nRead-only: nothing on the Switch is changed. You can cancel at any time.";
         }
 
@@ -247,7 +268,7 @@ namespace SwitchAutoUpdater
             if (TryCached(rt, rel, out crc)) return true;
             if (rt == null) return false;
             var e = rt.FindV2212(rel);
-            if (e == null || e.IsDir || e.Size < 0 || e.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes) return false;
+            if (e == null || e.IsDir || e.Size < 0 || e.Size > FileReadLimitV2213.StreamCapBytes(rt.Fs)) return false;
             string cp = CachePath(rt, rel);
             if (cp == null) return false;
             uint c = 0xFFFFFFFFu;
@@ -269,7 +290,7 @@ namespace SwitchAutoUpdater
                 {
                     ct.ThrowIfCancellationRequested();
                     got += n;
-                    if (got > e.Size || got > DeepFileMatchV2211.MaxLocalCrcFileBytes) throw new IOException("The file on the Switch changed size.");
+                    if (got > e.Size || got > FileReadLimitV2213.StreamCapBytes(rt.Fs)) throw new IOException("The file on the Switch changed size.");
                     c = DeepFileMatchV2211.CrcUpdateV2212(c, buf, off, n);
                     if (small != null) small.Write(buf, off, n);
                     if (spool != null) spool.Write(buf, off, n);

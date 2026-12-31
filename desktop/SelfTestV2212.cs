@@ -195,6 +195,9 @@ namespace SwitchAutoUpdater
                     && repeat.WifiLimitV2212 == null && repeat.Confidence == 100 && progress == 0;
 
                 var usb = new Usb(ftp);
+                string prevPrefs2213 = UiPrefsV166.OverridePathForTest;
+                UiPrefsV166.OverridePathForTest = Path.Combine(tmp, "ui_prefs.json");
+                FileReadLimitV2213.SdUsbMb = 4;   // v2.2.13: USB default is now 100 MB; use 4 MB so the USB marker still applies
                 var usbTree = new RemoteModTreeV221(usb, "ultimate/mods/" + mod);
                 var uh = new ScanHintsV2200 { Display = mod, Folder = mod, Kind = "ui", Dir = "remote:/" + usbTree.Base, TreeV226 = usbTree, DeepV226 = true };
                 DeepFileMatchV2211.RunForNonSkin(uh, new List<RankedCandidateV2200> { new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "991212", Name = mod }, Confidence = 40, Order = 40 } }, "", CancellationToken.None, null);
@@ -203,6 +206,8 @@ namespace SwitchAutoUpdater
                 try { DeepFileMatchV2211.RunForNonSkin(uh, new List<RankedCandidateV2200> { new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "991212", Name = mod }, Confidence = 40, Order = 40 } }, "", CancellationToken.None, null); }
                 finally { WifiLimitV2212.Full = null; }
                 usbOk = usbOk && uh.WifiLimitV2212 == null && usb.Writes == 0;
+                FileReadLimitV2213.SdUsbMb = FileReadLimitV2213.DefaultSdUsbMb;
+                UiPrefsV166.OverridePathForTest = prevPrefs2213;
 
                 RemoteModScanV221.FsOverrideForTest = new LocalSdFs(tmp);
                 all.SetShowAllForTestV2210();

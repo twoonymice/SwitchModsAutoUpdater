@@ -66,13 +66,13 @@ namespace SwitchAutoUpdater
             var line = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             var marker = new TextBlock { Text = "⚠ " + m.Marker(), Foreground = Warn, FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center, Tag = "WifiLimitMarkerV2212" };
-            marker.ToolTip = string.Join("\n", m.Files.Take(20).Select(f => f.Path + " — " + WifiLimitV2212.Size(f.Size) + (f.Size > DeepFileMatchV2211.MaxLocalCrcFileBytes ? " (over 128 MB)" : "")).ToArray())
+            marker.ToolTip = string.Join("\n", m.Files.Take(20).Select(f => f.Path + " — " + WifiLimitV2212.Size(f.Size) + (f.Size > m.FullCap() ? " (too large for Full check)" : "")).ToArray())
                 + (m.Files.Count > 20 ? "\n…" : "");
             var b = Btn("Full check (" + WifiLimitV2212.Size(m.Downloadable()) + ")", "update", () => FullCheckV2212(new List<BulkLinkItemV2125> { it }));
             b.Tag = "FullCheckV2212";
             b.IsEnabled = !it.Busy && !fullRunningV2212 && !unlinkMode && m.HasReadable();
             b.ToolTip = m.HasReadable() ? "Read the previously skipped files from the Switch and run Deep Scan again. Read-only on the Switch."
-                : "All skipped files are over the 128 MB per-file limit.";
+                : "All skipped files are too large for Full check.";
             line.Children.Add(marker);
             line.Children.Add(b);
             cand.Children.Add(line);
@@ -118,7 +118,7 @@ namespace SwitchAutoUpdater
                         bool previousBypass = ScanResultCacheV226.BypassThreadV226;
                         try
                         {
-                            req.Total = req.Info.Files.Where(f => f.Size <= DeepFileMatchV2211.MaxLocalCrcFileBytes).Sum(f => f.Size);
+                            req.Total = req.Info.Files.Where(f => f.Size <= req.Info.FullCap()).Sum(f => f.Size);
                             var rt = RemoteModScanV221.OpenFor(it.Row, null);
                             if (rt == null) throw new InvalidOperationException("The Switch is no longer connected over Wi-Fi or USB.");
                             if (rt.Base != req.Info.Base) throw new InvalidOperationException("The selected mod folder changed. Run Deep Scan again.");
@@ -126,7 +126,7 @@ namespace SwitchAutoUpdater
                             foreach (var f in req.Info.Files)
                             {
                                 uint c;
-                                if (f.Size <= DeepFileMatchV2211.MaxLocalCrcFileBytes && WifiLimitV2212.TryCached(rt, f.Path, out c)) cached += f.Size;
+                                if (f.Size <= req.Info.FullCap() && WifiLimitV2212.TryCached(rt, f.Path, out c)) cached += f.Size;
                             }
                             req.Total -= cached;
                             WifiLimitV2212.Full = req;

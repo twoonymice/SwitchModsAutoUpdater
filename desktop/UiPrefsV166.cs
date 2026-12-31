@@ -164,6 +164,10 @@ namespace SwitchAutoUpdater
         // v2.1.25: shared remembered bulk Link Sources confidence threshold (percent) and last bulk-link undo marker.
         public static double BulkLinkThresholdV2125 { get { return ReadDouble("bulk_link_threshold", 85); } set { WriteDouble("bulk_link_threshold", value); } }
 
+        // v2.2.13: Deep Scan file size limits (MB). SD card / USB default 100 (0 = No limit); Wi-Fi default 4.
+        public static double DeepScanSdUsbLimitMbV2213 { get { return ReadDouble("deep_scan_sd_usb_limit_mb", 100); } set { WriteDouble("deep_scan_sd_usb_limit_mb", value); } }
+        public static double DeepScanWifiLimitMbV2213 { get { return ReadDouble("deep_scan_wifi_limit_mb", 4); } set { WriteDouble("deep_scan_wifi_limit_mb", value); } }
+
         static readonly object prefGateV181 = new object();
         static string cachedPathV181 = null;
         static string cachedRawV181 = null;
