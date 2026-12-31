@@ -287,7 +287,7 @@ namespace SwitchAutoUpdater
             if (w == null) return null;
             var host = w.Content as Grid;
             if (host == null || !Equals(host.Tag, HostTag) || host.Children.Count < 1) return null;
-            var clip = host.Children[0] as Grid;
+            var clip = host.Children[0] as Panel;   // v2.2.16: CenterFillPanelV2216
             if (clip == null || clip.Children.Count < 1) return null;
             return clip.Children[0] as Image;
         }

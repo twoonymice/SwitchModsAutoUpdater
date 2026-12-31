@@ -31,6 +31,7 @@ namespace SwitchAutoUpdater
             BulkScopePickerV2200 picker = null, plain = null;
             Window fitting = null;
             BulkLinkSourcesDialogV2125 bulk = null;
+            string fitInfo = "";
             Rect? prevWork = WindowWorkAreaV2214.WorkAreaOverrideForTest;
             try
             {
@@ -80,10 +81,13 @@ namespace SwitchAutoUpdater
                 fitting = new Window { Width = 500, Height = 360, Left = 100, Top = 60, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, Content = new Grid() };
                 fitting.Show();
                 Idle(fitting);
+                fitting.Left = 100; fitting.Top = 60;   // the self-test guard parks windows off-screen on Loaded
+                Idle(fitting);
                 WindowWorkAreaV2214.Attach(fitting);
                 Idle(fitting);
                 bool fitOk = Math.Abs(fitting.Width - 500) < 1 && Math.Abs(fitting.Height - 360) < 1 && Math.Abs(fitting.ActualWidth - 500) < 1.5 && Math.Abs(fitting.ActualHeight - 360) < 1.5
                     && Math.Abs(fitting.Left - 100) < 1 && Math.Abs(fitting.Top - 60) < 1 && !HasScrollWrapper(fitting, 0);
+                fitInfo = "fit " + fitting.ActualWidth.ToString("0.#") + "x" + fitting.ActualHeight.ToString("0.#") + " @" + fitting.Left.ToString("0.#") + "," + fitting.Top.ToString("0.#") + " W=" + fitting.Width + " H=" + fitting.Height + " max=" + fitting.MaxWidth + "x" + fitting.MaxHeight + " wrap=" + HasScrollWrapper(fitting, 0);
 
                 // The multi-mod Link Sources list (1180x760 designed) on a 1366x728 work area is only shrunk in height to the work area.
                 bulk = new BulkLinkSourcesDialogV2125(null, null, new List<ComponentRow>());
@@ -96,7 +100,7 @@ namespace SwitchAutoUpdater
 
                 check(n1, compact && blurred && controls && stacked && noWrap && fitOk && bulkOk,
                     "chooser=" + w1.ToString("0.#") + "x" + h1.ToString("0.#") + " ref=" + refW.ToString("0.#") + "x" + refH.ToString("0.#") + " compact=" + compact + " blurred=" + blurred
-                    + " controls=" + controls + " stacked=" + stacked + " noWrap=" + noWrap + " fit=" + fitOk + " bulk=" + bulkOk + " " + (bulk != null ? bulk.ActualWidth.ToString("0.#") + "x" + bulk.ActualHeight.ToString("0.#") : ""));
+                    + " controls=" + controls + " stacked=" + stacked + " noWrap=" + noWrap + " fit=" + fitOk + " [" + fitInfo + "]" + " bulk=" + bulkOk + " " + (bulk != null ? bulk.ActualWidth.ToString("0.#") + "x" + bulk.ActualHeight.ToString("0.#") : ""));
             }
             catch (Exception ex) { check(n1, false, ex.ToString()); }
             finally
