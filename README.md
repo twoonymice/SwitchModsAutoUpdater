@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.14
+
+- **Windows stay above the taskbar.** The main window and every dialog, menu and picker (including Settings, Link Sources, Install from Link, the duplicate-source dialog, Full check prompts and Emulator Mode windows) now size and position themselves inside the live work area of the monitor they are on, which excludes the taskbar. This fixes windows whose bottom edge, including OK / Apply / Cancel buttons, was hidden behind the taskbar, for example on a 1366x768 laptop screen.
+- The work area is read from Windows for the window's current monitor, so any taskbar size or position (bottom, top, left or right), DPI scaling and multiple monitors are handled. Open windows adjust right away when the taskbar is resized or moved, auto-hide is turned on or off, the display changes, or a window moves to another monitor.
+- A window that is taller or wider than the work area is shrunk to fit, and its minimum size is relaxed only when needed. Dialogs whose content no longer fits become scrollable, while bottom button rows stay pinned where the layout allows it.
+- Maximized windows, including borderless ones, are kept inside the work area. When the taskbar is auto-hidden, maximized windows leave a 2 px gap on the taskbar edge so the taskbar can still pop up.
+
 ## What's new in v2.2.13
 
 - **Adjustable Deep Scan file size limits.** The single 4 MB read limit for Wi-Fi and USB is replaced by two sliders in **Settings > Appearance & QoL > Deep Scan file size limits**:

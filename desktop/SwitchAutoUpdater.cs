@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.13.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.13.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.14.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.14.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -245,6 +245,7 @@ namespace SwitchAutoUpdater
             ScriptPath = Path.Combine(BaseDir, "switch_updater.ps1");
 
             if (args.Length >= 1 && (args[0].StartsWith("--test-", StringComparison.Ordinal) || args[0].StartsWith("--selftest-", StringComparison.Ordinal))) { SelfTestRunV1422 = true; SelfTestWindowGuardV1423.InstallGlobal(); }   // v1.4.22/v1.4.23: no background Switch reads & hidden off-screen windows during self-tests
+            WindowWorkAreaV2214.InstallGlobal();   // v2.2.14: work-area clamp for every window (inactive for off-screen self-test windows)
 
             if (args.Length >= 2 && (args[0].StartsWith("--test-v20", StringComparison.Ordinal)
                 || args[0].StartsWith("--selftest-v20", StringComparison.Ordinal)
@@ -462,6 +463,7 @@ namespace SwitchAutoUpdater
 
             var app = new Application();
             UiThemeV1423.ApplyGlobal();
+            WindowWorkAreaV2214.InstallGlobal();   // v2.2.14: keep every window inside its monitor's work area (above the taskbar)
             TabThemeV167.RegisterGlobal();   // v1.6.7: high-contrast dark tabs app-wide
             MainWindow.HookGlobalTabThemeV167();
             app.DispatcherUnhandledException += (s, e) =>
@@ -652,7 +654,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.13";
+        public const string AppVersion = "2.2.14";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();

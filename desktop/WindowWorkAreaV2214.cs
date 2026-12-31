@@ -1,0 +1,498 @@
+// v2.2.14 (Eric): keep every app window inside the live work area of its current monitor (the area not covered by
+// the taskbar), so the bottom of the main window and dialogs is never hidden behind the taskbar.
+// The work area comes from GetMonitorInfo rcWork (never a fixed taskbar height), converted to WPF DIPs, so any
+// taskbar size, position (bottom / top / left / right), DPI scale and monitor is handled. Open windows are
+// re-clamped when the taskbar is resized or moved or auto-hide is toggled (WM_SETTINGCHANGE / SPI_SETWORKAREA,
+// WM_DISPLAYCHANGE, SystemParameters.StaticPropertyChanged, SystemEvents.DisplaySettingsChanged) and when a
+// window moves to another monitor. Maximized windows get WM_GETMINMAXINFO filled from the work area (fixes the
+// WPF overlap for borderless windows); with an auto-hidden taskbar, maximized windows leave a 2 px gap on the
+// taskbar edge so the taskbar can still pop up.
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace SwitchAutoUpdater
+{
+    public static class WindowWorkAreaV2214
+    {
+        public const string ScrollTag = "WorkAreaScrollV2214";
+        public const int AutoHideGapPx = 2;
+
+        static bool installed;
+        static readonly List<WeakReference> tracked = new List<WeakReference>();
+        static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached("StateV2214", typeof(WinState), typeof(WindowWorkAreaV2214));
+        static DispatcherTimer debounce;
+
+        public static bool IsInstalled { get { return installed; } }
+
+        // Test hooks: when set, used instead of the live monitor work area (DIPs).
+        public static Rect? WorkAreaOverrideForTest;
+        public static bool[] AutoHideEdgesOverrideForTest;   // left, top, right, bottom
+
+        sealed class WinState
+        {
+            public bool Hooked;
+            public bool Applying;
+            public bool HaveOrig;
+            public double MinW, MinH, MaxW, MaxH;
+            public bool ShrunkByUs;
+            public double UserW = double.NaN, UserH = double.NaN;   // size the window had before we shrank it
+            public bool ScrollDone;
+        }
+
+        public static void InstallGlobal()
+        {
+            if (installed) return;
+            installed = true;
+            try
+            {
+                EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded), true);
+            }
+            catch { }
+            try
+            {
+                SystemParameters.StaticPropertyChanged += (s, e) =>
+                {
+                    if (e.PropertyName == "WorkArea" || e.PropertyName == "PrimaryScreenHeight" || e.PropertyName == "PrimaryScreenWidth" || string.IsNullOrEmpty(e.PropertyName))
+                        ScheduleReclampAll();
+                };
+            }
+            catch { }
+            try { SystemEvents.DisplaySettingsChanged += (s, e) => ScheduleReclampAll(); } catch { }
+            try { SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.General) ScheduleReclampAll(); }; } catch { }
+        }
+
+        static bool SkipWindow(Window w)
+        {
+            if (w == null) return true;
+            if (Program.SelfTestRunV1422) return true;   // self-test windows stay off-screen and keep their test sizes
+            if (w.Left <= -10000.0 || w.Top <= -10000.0) return true;   // hidden helper windows
+            if (Equals(w.Tag, "DragGhostPreviewWindowV170")) return true;   // drag preview follows the cursor
+            if (w.WindowStyle == WindowStyle.None && w.AllowsTransparency && !w.ShowActivated && !w.IsHitTestVisible && w.Topmost) return true;
+            return false;
+        }
+
+        static void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            var w = sender as Window;
+            if (w == null || !ReferenceEquals(e.OriginalSource, sender)) return;
+            Attach(w);
+        }
+
+        public static void Attach(Window w)
+        {
+            if (w == null) return;
+            var st = w.GetValue(StateProperty) as WinState;
+            if (st == null)
+            {
+                st = new WinState();
+                w.SetValue(StateProperty, st);
+                tracked.Add(new WeakReference(w));
+                w.Closed += (s, e) => { try { tracked.RemoveAll(r => !r.IsAlive || ReferenceEquals(r.Target, s)); } catch { } };
+                w.SizeChanged += (s, e) => { var ww = s as Window; if (ww != null) Clamp(ww, false); };
+                w.LocationChanged += (s, e) => { var ww = s as Window; if (ww != null) Clamp(ww, false); };
+                w.StateChanged += (s, e) => { var ww = s as Window; if (ww != null) Clamp(ww, true); };
+                w.ContentRendered += (s, e) => { var ww = s as Window; if (ww != null) Clamp(ww, true); };
+            }
+            HookSource(w, st);
+            Clamp(w, true);
+        }
+
+        public static bool IsTracked(Window w)
+        {
+            return w != null && w.GetValue(StateProperty) is WinState;
+        }
+
+        static void HookSource(Window w, WinState st)
+        {
+            if (st.Hooked) return;
+            try
+            {
+                var src = PresentationSource.FromVisual(w) as HwndSource;
+                if (src == null) return;
+                src.AddHook(WndProc);
+                st.Hooked = true;
+            }
+            catch { }
+        }
+
+        const int WM_SETTINGCHANGE = 0x001A;
+        const int WM_DISPLAYCHANGE = 0x007E;
+        const int WM_GETMINMAXINFO = 0x0024;
+        const int WM_DPICHANGED = 0x02E0;
+        const int SPI_SETWORKAREA = 0x002F;
+
+        static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            try
+            {
+                if (msg == WM_GETMINMAXINFO) ApplyMinMaxInfo(hwnd, lParam);
+                else if (msg == WM_SETTINGCHANGE || msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED) ScheduleReclampAll();
+            }
+            catch { }
+            return IntPtr.Zero;
+        }
+
+        // ---------- Win32 ----------
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public int dwFlags; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MINMAXINFO { public POINT ptReserved; public POINT ptMaxSize; public POINT ptMaxPosition; public POINT ptMinTrackSize; public POINT ptMaxTrackSize; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public RECT rc; public IntPtr lParam; }
+
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO mi);
+        [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
+
+        const uint MONITOR_DEFAULTTONEAREST = 2;
+        const uint ABM_GETSTATE = 4, ABM_GETAUTOHIDEBAREX = 11;
+        const int ABS_AUTOHIDE = 1;
+
+        // Monitor and work area of the window's current monitor, in physical pixels.
+        static bool GetMonitorRects(Window w, out RECT mon, out RECT work, out double sx, out double sy)
+        {
+            mon = new RECT(); work = new RECT();
+            sx = 1; sy = 1;
+            try
+            {
+                var src = PresentationSource.FromVisual(w) as HwndSource;
+                if (src != null && src.CompositionTarget != null)
+                {
+                    sx = src.CompositionTarget.TransformToDevice.M11;
+                    sy = src.CompositionTarget.TransformToDevice.M22;
+                }
+                else
+                {
+                    var wa = SystemParameters.WorkArea;
+                    mon.Left = 0; mon.Top = 0; mon.Right = (int)SystemParameters.PrimaryScreenWidth; mon.Bottom = (int)SystemParameters.PrimaryScreenHeight;
+                    work.Left = (int)wa.Left; work.Top = (int)wa.Top; work.Right = (int)wa.Right; work.Bottom = (int)wa.Bottom;
+                    return true;
+                }
+                IntPtr hmon = MonitorFromWindow(src.Handle, MONITOR_DEFAULTTONEAREST);
+                var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                if (hmon == IntPtr.Zero || !GetMonitorInfo(hmon, ref mi)) return false;
+                mon = mi.rcMonitor; work = mi.rcWork;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // Auto-hide taskbar edges on the monitor (left, top, right, bottom).
+        static bool[] AutoHideEdges(RECT monPx)
+        {
+            var edges = new bool[4];
+            if (AutoHideEdgesOverrideForTest != null) return AutoHideEdgesOverrideForTest;
+            try
+            {
+                var st = new APPBARDATA(); st.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+                if (((int)SHAppBarMessage(ABM_GETSTATE, ref st).ToUInt64() & ABS_AUTOHIDE) == 0) return edges;
+                for (uint edge = 0; edge < 4; edge++)
+                {
+                    var d = new APPBARDATA(); d.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+                    d.uEdge = edge; d.rc = monPx;
+                    if (SHAppBarMessage(ABM_GETAUTOHIDEBAREX, ref d) != UIntPtr.Zero) edges[edge] = true;
+                }
+            }
+            catch { }
+            return edges;
+        }
+
+
+        // Live work area of the window's current monitor in WPF DIPs (same coordinate space as Window.Left/Top).
+        public static bool TryGetWorkArea(Window w, bool maximizedGap, out Rect work)
+        {
+            work = Rect.Empty;
+            if (WorkAreaOverrideForTest.HasValue) { work = WorkAreaOverrideForTest.Value; return true; }
+            RECT mon, wk; double sx, sy;
+            if (!GetMonitorRects(w, out mon, out wk, out sx, out sy)) return false;
+            if (sx <= 0) sx = 1; if (sy <= 0) sy = 1;
+            int l = wk.Left, t = wk.Top, r = wk.Right, b = wk.Bottom;
+            if (maximizedGap)
+            {
+                var e = AutoHideEdges(mon);
+                if (e[0] && l <= mon.Left) l += AutoHideGapPx;
+                if (e[1] && t <= mon.Top) t += AutoHideGapPx;
+                if (e[2] && r >= mon.Right) r -= AutoHideGapPx;
+                if (e[3] && b >= mon.Bottom) b -= AutoHideGapPx;
+            }
+            work = new Rect(l / sx, t / sy, Math.Max(0, r - l) / sx, Math.Max(0, b - t) / sy);
+            return work.Width > 0 && work.Height > 0;
+        }
+
+        static void ApplyMinMaxInfo(IntPtr hwnd, IntPtr lParam)
+        {
+            var src = HwndSource.FromHwnd(hwnd);
+            var w = src != null ? src.RootVisual as Window : null;
+            if (w == null || SkipWindow(w)) return;
+            RECT mon, wk; double sx, sy;
+            if (!GetMonitorRects(w, out mon, out wk, out sx, out sy)) return;
+            int l = wk.Left, t = wk.Top, r = wk.Right, b = wk.Bottom;
+            var e = AutoHideEdges(mon);
+            if (e[0] && l <= mon.Left) l += AutoHideGapPx;
+            if (e[1] && t <= mon.Top) t += AutoHideGapPx;
+            if (e[2] && r >= mon.Right) r -= AutoHideGapPx;
+            if (e[3] && b >= mon.Bottom) b -= AutoHideGapPx;
+            var mmi = (MINMAXINFO)Marshal.PtrToStructure(lParam, typeof(MINMAXINFO));
+            mmi.ptMaxPosition.X = l - mon.Left;
+            mmi.ptMaxPosition.Y = t - mon.Top;
+            mmi.ptMaxSize.X = Math.Max(0, r - l);
+            mmi.ptMaxSize.Y = Math.Max(0, b - t);
+            Marshal.StructureToPtr(mmi, lParam, false);
+        }
+
+        // ---------- clamp math (pure, testable) ----------
+        // Fits a window rectangle inside the work area: shrinks it if larger, then moves it fully inside.
+        public static Rect ClampRect(Rect win, Rect work)
+        {
+            double width = win.Width, height = win.Height;
+            if (double.IsNaN(width) || width > work.Width) width = work.Width;
+            if (double.IsNaN(height) || height > work.Height) height = work.Height;
+            double left = win.Left, top = win.Top;
+            if (double.IsNaN(left)) left = work.Left + (work.Width - width) / 2;
+            if (double.IsNaN(top)) top = work.Top + (work.Height - height) / 2;
+            if (left + width > work.Right) left = work.Right - width;
+            if (top + height > work.Bottom) top = work.Bottom - height;
+            if (left < work.Left) left = work.Left;
+            if (top < work.Top) top = work.Top;
+            return new Rect(left, top, width, height);
+        }
+
+        // ---------- applying ----------
+        public static void Clamp(Window w, bool force)
+        {
+            Clamp(w, force, false);
+        }
+
+        public static void Clamp(Window w, bool force, bool allowGrowBack)
+        {
+            if (SkipWindow(w)) return;
+            var st = w.GetValue(StateProperty) as WinState;
+            if (st == null) return;
+            if (st.Applying) return;
+            if (!w.IsLoaded && !force) return;
+            if (w.WindowState == WindowState.Minimized) return;
+            HookSource(w, st);
+            st.Applying = true;
+            try
+            {
+                if (!st.HaveOrig)
+                {
+                    st.HaveOrig = true;
+                    st.MinW = w.MinWidth; st.MinH = w.MinHeight; st.MaxW = w.MaxWidth; st.MaxH = w.MaxHeight;
+                }
+                bool maximized = w.WindowState == WindowState.Maximized;
+                Rect work;
+                if (!TryGetWorkArea(w, maximized, out work)) return;
+
+                // Size limits follow the live work area (also caps SizeToContent growth).
+                double maxW = Math.Min(st.MaxW, work.Width), maxH = Math.Min(st.MaxH, work.Height);
+                if (w.MaxWidth != maxW) w.MaxWidth = maxW;
+                if (w.MaxHeight != maxH) w.MaxHeight = maxH;
+                double minW = Math.Min(st.MinW, maxW), minH = Math.Min(st.MinH, maxH);
+                if (w.MinWidth != minW) w.MinWidth = minW;
+                if (w.MinHeight != minH) w.MinHeight = minH;
+
+                if (maximized) return;   // WM_GETMINMAXINFO keeps maximized windows in the work area
+
+                double width = w.ActualWidth > 0 ? w.ActualWidth : w.Width;
+                double height = w.ActualHeight > 0 ? w.ActualHeight : w.Height;
+                if (double.IsNaN(width) || double.IsNaN(height)) return;
+
+                // Give back size we took away earlier if the work area grew again (e.g. taskbar auto-hide turned on).
+                if (st.ShrunkByUs && allowGrowBack)
+                {
+                    double wantW = double.IsNaN(st.UserW) ? width : st.UserW;
+                    double wantH = double.IsNaN(st.UserH) ? height : st.UserH;
+                    if (w.SizeToContent == SizeToContent.WidthAndHeight || w.SizeToContent == SizeToContent.Width) wantW = Math.Max(wantW, width);
+                    if (w.SizeToContent == SizeToContent.WidthAndHeight || w.SizeToContent == SizeToContent.Height) wantH = Math.Max(wantH, height);
+                    double newW = Math.Min(wantW, work.Width), newH = Math.Min(wantH, work.Height);
+                    if (newW > width + 0.5 && w.SizeToContent != SizeToContent.WidthAndHeight && w.SizeToContent != SizeToContent.Width) { w.Width = newW; width = newW; }
+                    if (newH > height + 0.5 && w.SizeToContent != SizeToContent.WidthAndHeight && w.SizeToContent != SizeToContent.Height) { w.Height = newH; height = newH; }
+                    if (width >= wantW - 0.5 && height >= wantH - 0.5) { st.ShrunkByUs = false; st.UserW = double.NaN; st.UserH = double.NaN; }
+                }
+
+                Rect cur = new Rect(w.Left, w.Top, width, height);
+                Rect fit = ClampRect(cur, work);
+                bool shrinkW = fit.Width < width - 0.5, shrinkH = fit.Height < height - 0.5;
+                if (shrinkW || shrinkH)
+                {
+                    if (!st.ShrunkByUs) { st.UserW = width; st.UserH = height; }
+                    st.ShrunkByUs = true;
+                    if (shrinkW && w.SizeToContent != SizeToContent.WidthAndHeight && w.SizeToContent != SizeToContent.Width) w.Width = fit.Width;
+                    if (shrinkH && w.SizeToContent != SizeToContent.WidthAndHeight && w.SizeToContent != SizeToContent.Height) w.Height = fit.Height;
+                }
+                if (!double.IsNaN(w.Left) && Math.Abs(fit.Left - w.Left) > 0.5) w.Left = fit.Left;
+                if (!double.IsNaN(w.Top) && Math.Abs(fit.Top - w.Top) > 0.5) w.Top = fit.Top;
+
+                bool atCap = (w.ActualHeight >= maxH - 1.0) || (w.ActualWidth >= maxW - 1.0);
+                if (st.ShrunkByUs || shrinkW || shrinkH || (atCap && w.SizeToContent != SizeToContent.Manual)) EnsureScrollable(w, st);
+            }
+            catch { }
+            finally { st.Applying = false; }
+        }
+
+        static void ScheduleReclampAll()
+        {
+            try
+            {
+                var disp = Application.Current != null ? Application.Current.Dispatcher : Dispatcher.CurrentDispatcher;
+                disp.BeginInvoke(new Action(() =>
+                {
+                    if (debounce == null)
+                    {
+                        debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                        debounce.Tick += (s, e) => { debounce.Stop(); ReclampAll(); };
+                    }
+                    debounce.Stop(); debounce.Start();
+                }));
+            }
+            catch { }
+        }
+
+        public static void ReclampAll()
+        {
+            var list = new List<Window>();
+            foreach (var r in tracked.ToArray()) { var w = r.Target as Window; if (w != null) list.Add(w); }
+            try { if (Application.Current != null) foreach (Window w in Application.Current.Windows) if (!list.Contains(w)) list.Add(w); } catch { }
+            foreach (var w in list)
+            {
+                try
+                {
+                    if (!IsTracked(w)) Attach(w);
+                    else Clamp(w, true, true);
+                    if (w.WindowState == WindowState.Maximized && !SkipWindow(w)) RefreshMaximized(w);
+                }
+                catch { }
+            }
+        }
+
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
+
+        // A maximized window does not re-read WM_GETMINMAXINFO until it is re-maximized.
+        static void RefreshMaximized(Window w)
+        {
+            try
+            {
+                var src = PresentationSource.FromVisual(w) as HwndSource;
+                if (src == null) return;
+                RECT mon, wk; double sx, sy;
+                if (!GetMonitorRects(w, out mon, out wk, out sx, out sy)) return;
+                int l = wk.Left, t = wk.Top, r = wk.Right, b = wk.Bottom;
+                var e = AutoHideEdges(mon);
+                if (e[0] && l <= mon.Left) l += AutoHideGapPx;
+                if (e[1] && t <= mon.Top) t += AutoHideGapPx;
+                if (e[2] && r >= mon.Right) r -= AutoHideGapPx;
+                if (e[3] && b >= mon.Bottom) b -= AutoHideGapPx;
+                SetWindowPos(src.Handle, IntPtr.Zero, l, t, r - l, b - t, 0x0004 | 0x0010);   // SWP_NOZORDER | SWP_NOACTIVATE
+            }
+            catch { }
+        }
+
+        // ---------- scrolling when content no longer fits ----------
+        static bool IsButtonBar(UIElement e)
+        {
+            if (e is Button) return true;
+            var p = e as Panel;
+            if (p == null)
+            {
+                var b = e as Border;
+                if (b != null) return IsButtonBar(b.Child);
+                return false;
+            }
+            int buttons = 0, others = 0;
+            foreach (UIElement c in p.Children)
+            {
+                if (c is Button) buttons++;
+                else if (c is Panel || c is Border) { if (IsButtonBar(c)) buttons++; else others++; }
+                else if (c is TextBlock && ((TextBlock)c).Text.Trim().Length == 0) { }
+                else others++;
+            }
+            return buttons > 0 && others == 0;
+        }
+
+        static ScrollViewer MakeScroll(UIElement content)
+        {
+            return new ScrollViewer
+            {
+                Content = content,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Focusable = false,
+                Tag = ScrollTag
+            };
+        }
+
+        static void EnsureScrollable(Window w, WinState st)
+        {
+            if (w is MainWindow) return;   // the main window's lists already scroll
+            var root = w.Content as FrameworkElement;
+            if (root == null || root is ScrollViewer || Equals(root.Tag, ScrollTag)) return;
+            try
+            {
+                var dock = root as DockPanel;
+                if (dock != null)
+                {
+                    var bottoms = new List<UIElement>();
+                    var mids = new List<UIElement>();
+                    foreach (UIElement c in dock.Children)
+                    {
+                        var d = DockPanel.GetDock(c);
+                        if (d == Dock.Bottom) bottoms.Add(c); else if (d != Dock.Top) mids.Add(c);
+                    }
+                    if (mids.Count == 1 && mids[0] is ScrollViewer) { st.ScrollDone = true; return; }
+                    if (mids.Count == 0) return;
+                    if (mids.Count == 1)
+                    {
+                        var only = mids[0];
+                        int idx = dock.Children.IndexOf(only);
+                        var dd = DockPanel.GetDock(only);
+                        dock.Children.RemoveAt(idx);
+                        var sv1 = MakeScroll(only);
+                        DockPanel.SetDock(sv1, dd);
+                        dock.Children.Insert(idx, sv1);
+                    }
+                    else
+                    {
+                        var inner = new DockPanel { LastChildFill = dock.LastChildFill };
+                        foreach (var m in mids) { var dd = DockPanel.GetDock(m); dock.Children.Remove(m); DockPanel.SetDock(m, dd); inner.Children.Add(m); }
+                        dock.Children.Add(MakeScroll(inner));
+                    }
+                    st.ScrollDone = true;
+                    return;
+                }
+                var sp = root as StackPanel;
+                if (sp != null && sp.Orientation == Orientation.Vertical)
+                {
+                    UIElement last = sp.Children.Count > 0 ? sp.Children[sp.Children.Count - 1] : null;
+                    var outer = new DockPanel { Margin = sp.Margin };
+                    sp.Margin = new Thickness(0);
+                    if (last != null && sp.Children.Count > 1 && IsButtonBar(last))
+                    {
+                        sp.Children.Remove(last);
+                        DockPanel.SetDock(last, Dock.Bottom);
+                        outer.Children.Add(last);
+                    }
+                    outer.Children.Add(MakeScroll(sp));
+                    w.Content = outer;
+                    st.ScrollDone = true;
+                    return;
+                }
+                w.Content = null;
+                w.Content = MakeScroll(root);
+                st.ScrollDone = true;
+            }
+            catch { }
+        }
+    }
+}
