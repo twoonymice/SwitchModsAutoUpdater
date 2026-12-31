@@ -16,7 +16,7 @@ namespace SwitchAutoUpdater
             get { if (allowedV2218 == null) allowedV2218 = new HashSet<RankedCandidateV2200>(); return allowedV2218; }
         }
 
-        public static void Begin(List<RankedCandidateV2200> ranked) { Ranked = ranked; Candidate = null; }   // keeps VerifiedThisScan from the cheap pass
+        public static void Begin(List<RankedCandidateV2200> ranked) { Ranked = ranked; Candidate = null; allowedV2218 = new HashSet<RankedCandidateV2200>(); }   // keeps VerifiedThisScan from the cheap pass
         public static void StartScan() { VerifiedThisScan = false; allowedV2218 = new HashSet<RankedCandidateV2200>(); Ranked = null; Candidate = null; }
         public static void End() { Ranked = null; Candidate = null; }
 

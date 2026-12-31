@@ -84,10 +84,10 @@ namespace SwitchAutoUpdater
             bool l2 = BigDownloadGateV2218.Allow("step3", lad[1], 1024);
             bool l3 = BigDownloadGateV2218.Allow("step3", lad[2], 1024);
             bool l4 = BigDownloadGateV2218.Allow("step3", lad[3], 1024);
-            BigDownloadGateV2218.NoteVerified();
+            BigDownloadGateV2218.StartScan();   // fresh scan, cheap pass verified nothing
             BigDownloadGateV2218.Begin(lad);
             bool l5 = BigDownloadGateV2218.Allow("tie", lad[0], 1024);
-            BigDownloadGateV2218.NoteVerified();
+            BigDownloadGateV2218.NoteVerified();   // that download verified the candidate
             bool l6 = BigDownloadGateV2218.Allow("tie", lad[1], 1024);
             BigDownloadGateV2218.StartScan();
             BigDownloadGateV2218.NoteVerified();   // cheap checksum pass verified a candidate
