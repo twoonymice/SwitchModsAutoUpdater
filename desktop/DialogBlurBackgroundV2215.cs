@@ -12,6 +12,38 @@ using System.Windows.Media.Imaging;
 
 namespace SwitchAutoUpdater
 {
+    // v2.2.16: measures as 0x0 (so it never affects a window's SizeToContent size) and arranges its child
+    // centered, scaled uniformly to fill the panel (even crop on opposite edges).
+    public sealed class CenterFillPanelV2216 : Panel
+    {
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            foreach (UIElement c in InternalChildren)
+                if (c != null) c.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return new Size(0, 0);
+        }
+
+        public static Rect CenterFillRect(Size natural, Size final)
+        {
+            if (natural.Width <= 0 || natural.Height <= 0 || final.Width <= 0 || final.Height <= 0) return new Rect(final);
+            double scale = Math.Max(final.Width / natural.Width, final.Height / natural.Height);
+            double aw = natural.Width * scale, ah = natural.Height * scale;
+            return new Rect((final.Width - aw) / 2, (final.Height - ah) / 2, aw, ah);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            foreach (UIElement c in InternalChildren)
+            {
+                if (c == null) continue;
+                var fe = c as FrameworkElement;
+                Size nat = c.DesiredSize;   // DesiredSize already includes the child's margin
+                c.Arrange(CenterFillRect(nat, finalSize));
+            }
+            return finalSize;
+        }
+    }
+
     public static class DialogBlurBackgroundV2215
     {
         public const string HostTag = "DialogBlurHostV2215";
@@ -181,7 +213,10 @@ namespace SwitchAutoUpdater
                 };
                 RenderOptions.SetBitmapScalingMode(blurImg, BitmapScalingMode.LowQuality);
 
-                var clipLayer = new Grid
+                // v2.2.16 (Eric): center the blurred background (uniform-to-fill, cropped evenly on both sides)
+                // and never let the 1280x720 image inflate SizeToContent windows.
+                blurImg.Stretch = Stretch.Fill;
+                var clipLayer = new CenterFillPanelV2216
                 {
                     ClipToBounds = true,
                     IsHitTestVisible = false

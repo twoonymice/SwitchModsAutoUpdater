@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.15.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.15.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.16.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.16.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -654,7 +654,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.15";
+        public const string AppVersion = "2.2.16";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1906,7 +1906,7 @@ namespace SwitchAutoUpdater
             // v1.4.28: Light-blue Install from File/Folder… button sits right before Install from Link… (Switch Mods).
             installFromFileSwitchBtnV1428 = MakeInstallFromFileButtonV1428();
             bar.Children.Add(installFromFileSwitchBtnV1428);
-            installFromLinkSwitchBtn = MakeButton("Install from Link…", true, (s, e) => OpenInstallFromLinkSwitch());
+            installFromLinkSwitchBtn = MakeButton("Install from Link (Recommended)…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
             // v2.1.4 (Eric): Install from Link -> Browse Mods -> Switch Album / Replays (caramel) -> Ping Switch Wi-Fi.

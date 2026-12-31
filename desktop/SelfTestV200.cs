@@ -4737,6 +4737,7 @@ namespace SwitchAutoUpdater
             SelfTestV2213.Run(check);   // v2.2.13 per-connection Deep Scan file size limits
             SelfTestV2214.Run(check);   // v2.2.14 windows stay inside the monitor work area (taskbar)
             SelfTestV2215.Run(check);   // v2.2.15 image matching, blurred dialog backgrounds, auto-hide taskbar room
+            SelfTestV2216.Run(check);   // v2.2.16 dialog sizing regression, centered blurred backgrounds, Switch page button wording
 
             RunEmulatorTestsV200(check);
 

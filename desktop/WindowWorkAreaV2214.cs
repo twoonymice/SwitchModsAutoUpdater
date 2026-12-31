@@ -93,9 +93,12 @@ namespace SwitchAutoUpdater
             try { SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.General) ScheduleReclampAll(); }; } catch { }
         }
 
+        public static bool ForceForTestV2216;   // v2.2.16: lets the self-test exercise the clamp on its hidden off-screen windows
+
         static bool SkipWindow(Window w)
         {
             if (w == null) return true;
+            if (ForceForTestV2216) return Equals(w.Tag, "DragGhostPreviewWindowV170");
             if (Program.SelfTestRunV1422) return true;   // self-test windows stay off-screen and keep their test sizes
             if (w.Left <= -10000.0 || w.Top <= -10000.0) return true;   // hidden helper windows
             if (Equals(w.Tag, "DragGhostPreviewWindowV170")) return true;   // drag preview follows the cursor
@@ -519,6 +522,7 @@ namespace SwitchAutoUpdater
                 Rect cur = new Rect(w.Left, w.Top, width, height);
                 Rect fit = ClampRect(cur, work);
                 bool shrinkW = fit.Width < width - 0.5, shrinkH = fit.Height < height - 0.5;
+                bool overflowed = shrinkW || shrinkH;
                 if (shrinkW || shrinkH)
                 {
                     if (!st.ShrunkByUs) { st.UserW = width; st.UserH = height; }
@@ -529,8 +533,14 @@ namespace SwitchAutoUpdater
                 if (!double.IsNaN(w.Left) && Math.Abs(fit.Left - w.Left) > 0.5) w.Left = fit.Left;
                 if (!double.IsNaN(w.Top) && Math.Abs(fit.Top - w.Top) > 0.5) w.Top = fit.Top;
 
-                bool atCap = (w.ActualHeight >= maxH - 1.0) || (w.ActualWidth >= maxW - 1.0);
-                if (st.ShrunkByUs || shrinkW || shrinkH || (atCap && w.SizeToContent != SizeToContent.Manual)) EnsureScrollable(w, st);
+                // v2.2.16 (Eric): only windows that were actually shrunk because they overflow the work area get the
+                // scroll wrapper / pinned bottom button row. Windows that fit keep their designed layout untouched
+                // (2.2.14/2.2.15 also wrapped SizeToContent windows that merely sat at their MaxWidth/MaxHeight cap,
+                // which pinned "All Mods" to the bottom of the Link Sources chooser).
+                bool cappedByUs = false;
+                if (!overflowed && w.SizeToContent != SizeToContent.Manual && ((w.ActualHeight >= maxH - 1.0) || (w.ActualWidth >= maxW - 1.0)))
+                    cappedByUs = ContentWantsMoreThanV2216(w, maxW, maxH);
+                if (overflowed || cappedByUs) EnsureScrollable(w, st);
             }
             catch { }
             finally { st.Applying = false; }
@@ -626,6 +636,28 @@ namespace SwitchAutoUpdater
                 Focusable = false,
                 Tag = ScrollTag
             };
+        }
+
+        // v2.2.16: true when a SizeToContent window sits at the work-area cap because its content is larger than the
+        // work area (the cap is what keeps it inside). A window whose own MaxWidth/MaxHeight caps it is left alone.
+        static bool ContentWantsMoreThanV2216(Window w, double maxW, double maxH)
+        {
+            try
+            {
+                var content = w.Content as UIElement;
+                if (content == null) return false;
+                content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Size want = content.DesiredSize;
+                double chromeW = Math.Max(0, w.ActualWidth - ((content as FrameworkElement) != null ? ((FrameworkElement)content).ActualWidth : w.ActualWidth));
+                double chromeH = Math.Max(0, w.ActualHeight - ((content as FrameworkElement) != null ? ((FrameworkElement)content).ActualHeight : w.ActualHeight));
+                bool hCapped = w.SizeToContent == SizeToContent.Height || w.SizeToContent == SizeToContent.WidthAndHeight;
+                bool wCapped = w.SizeToContent == SizeToContent.Width || w.SizeToContent == SizeToContent.WidthAndHeight;
+                bool tooTall = hCapped && w.ActualHeight >= maxH - 1.0 && maxH <= w.MaxHeight + 0.5 && want.Height + chromeH > maxH + 1.0;
+                bool tooWide = wCapped && w.ActualWidth >= maxW - 1.0 && want.Width + chromeW > maxW + 1.0;
+                w.InvalidateMeasure();
+                return tooTall || tooWide;
+            }
+            catch { return false; }
         }
 
         static void EnsureScrollable(Window w, WinState st)

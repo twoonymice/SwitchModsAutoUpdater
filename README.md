@@ -9,6 +9,14 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.16
+
+- **Fixed: small menus stretched to almost the whole screen.** Since 2.2.15 the small **Link Sources** chooser ("Which mods do you want to link?") and other windows that size themselves to their content opened nearly full screen, with **All Mods** pushed to the very bottom. The new blurred dialog background image was being measured as part of the window content, so these windows grew to the image's size (up to the screen). The background no longer affects window size. Windows now keep their designed size and position and are only shrunk or moved when they would actually extend past the taskbar area.
+- **Bottom buttons are only pinned in windows that had to shrink.** The scroll wrapper and bottom button-row pinning from 2.2.14 now apply only to windows that overflow the work area, so compact choosers keep all options stacked together.
+- **Centered blurred backgrounds.** The blurred background of every dialog is now centered and scaled uniformly to fill the window, cropped evenly on opposite sides.
+- **Switch page button wording.** The Switch Mods page button is now **Install from Link (Recommended)…**, matching **Install Mod from Link (Recommended)…** on the Smash Mods page (Hardware Mode and Emulator Mode).
+- Emulator Mode gets the same fixes.
+
 ## What's new in v2.2.15
 
 - **Image matching for Quick Scan and Deep Scan / Link Sources.** Alongside text and file evidence, the app now fingerprints each mod's own preview image (`preview.webp` / `preview.png` / `preview.jpg`) and character/UI textures (`chara_*.bntx`, `.nutexb`, etc.) using 64-bit perceptual dHash, and compares them against every image on each candidate's GameBanana page (thumbnail plus the full media gallery). Multi-tile hashing (full image, center crop, 2x2 grid, 3x3 grid, and mirror-flipped variants) lets single portraits match inside GameBanana collages and in-game shots. Fingerprints are cached on disk per GameBanana image URL. Visual matches act strictly as a confidence boost (capped at +12, 84% max on weak title matches, 94% max overall, never decisive alone and never penalizing misses) and appear as `image match (XX%) ✓` evidence. Works across plugged-in SD cards, Emulator Mode, USB, and Wi-Fi FTP while respecting the per-connection file size limits.
