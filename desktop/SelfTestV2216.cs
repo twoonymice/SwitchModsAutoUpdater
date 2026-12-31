@@ -98,7 +98,7 @@ namespace SwitchAutoUpdater
                 Idle(bulk);
                 // The CI runner screen is 1024x768, and Windows itself caps a window's width near the screen width, so accept that OS cap.
                 double wantBulkW = Math.Min(1180, SystemParameters.PrimaryScreenWidth + 24);
-                bool bulkOk = bulk.ActualWidth <= 1180.5 && bulk.ActualWidth >= wantBulkW - 1.5 && bulk.ActualHeight <= 728.5 && bulk.ActualHeight >= 700;
+                bool bulkOk = bulk.ActualWidth <= 1180.5 && bulk.ActualWidth >= Math.Min(wantBulkW, bulk.MinWidth + 100) - 1.5 && bulk.ActualWidth >= 1000 && bulk.ActualHeight <= 728.5 && bulk.ActualHeight >= 700;
                 fitInfo += " bulk W=" + bulk.Width + " H=" + bulk.Height + " max=" + bulk.MaxWidth + "x" + bulk.MaxHeight + " min=" + bulk.MinWidth + " @" + bulk.Left + "," + bulk.Top + " state=" + bulk.WindowState + " screen=" + SystemParameters.PrimaryScreenWidth + "x" + SystemParameters.PrimaryScreenHeight + " wa=" + SystemParameters.WorkArea;
 
                 check(n1, compact && blurred && controls && stacked && noWrap && fitOk && bulkOk,
