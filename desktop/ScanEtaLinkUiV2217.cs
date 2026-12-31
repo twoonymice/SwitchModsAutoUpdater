@@ -59,7 +59,16 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
-        internal BulkLinkItemV2125 ItemsForTestV2217() { return items.Count > 0 ? items[0] : null; }
+        internal BulkLinkItemV2125 ItemsForTestV2217()
+        {
+            if (items.Count == 0)
+            {
+                foreach (var r in scopeRows)
+                    items.Add(new BulkLinkItemV2125 { Row = r, ModName = r.Component ?? "", IsGameBanana = true });
+                SetShowAllForTestV2210();
+            }
+            return items.Count > 0 ? items[0] : null;
+        }
         internal void ShowRunningDeepForTestV2217(BulkLinkItemV2125 it)
         {
             SetDeepStateV2210(it, "running");

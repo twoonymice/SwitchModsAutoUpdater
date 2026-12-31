@@ -100,7 +100,7 @@ namespace SwitchAutoUpdater
                 dlg.Show();
                 dlg.UpdateLayout();
                 var it = dlg.ItemsForTestV2217();
-                bool label = false; string txt = "";
+                bool label = false; string txt = "items=" + (it != null);
                 if (it != null)
                 {
                     dlg.ShowRunningDeepForTestV2217(it);
