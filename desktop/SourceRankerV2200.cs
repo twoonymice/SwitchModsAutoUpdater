@@ -782,6 +782,7 @@ namespace SwitchAutoUpdater
             for (int i = 0; i < queries.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
+                if (i > 0 && DeepFileMatchV2211.BudgetExpired) break;
                 int pg = deep && page > 1 ? page + 1 : page;
                 try
                 {
@@ -860,14 +861,20 @@ namespace SwitchAutoUpdater
                     {
                         SkinFileMatchV226.BeginModV227();
                         // v2.2.8 cheap-first: path overlap from cached RawFileList for every candidate (parallel, cached).
-                        var todo = ranked.Where(c => !c.SkinCheckedV226).Take(300).ToList();
+                        // v2.2.22: prioritize archive-root folder matches (e.g. buffLoogi -> Swole Luigi) and strong name matches FIRST
+                        // before CheapPathFracV228 runs, and reserve 15 s of the 60 s budget for CRC verification.
+                        var todo = ranked.Where(c => !c.SkinCheckedV226)
+                            .OrderByDescending(c => SkinCrcVerifyV2217.ArchiveRootMatchesFolder(c.Gb.ModId, h.Folder) ? 1 : 0)
+                            .ThenByDescending(c => SkinCrcVerifyV2217.HasStrongNameEvidence(c) ? 1 : 0)
+                            .ThenByDescending(c => c.Order)
+                            .Take(300).ToList();
                         foreach (var c in todo) c.SkinCheckedV226 = true;
                         var cheap = new Dictionary<string, double>();
                         int cmpDoneV2210 = 0, cmpTotalV2210 = todo.Count;
                         ScanProgressV2210.Report(0, cmpTotalV2210, "Comparing candidates 0 of " + cmpTotalV2210);
                         var savedCheapDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
                         if (savedCheapDeadlineV2218 != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
-                            DeepFileMatchV2211.BudgetDeadlineUtc = savedCheapDeadlineV2218.AddSeconds(-8);   // v2.2.18: leave time for the archive-root CRC check
+                            DeepFileMatchV2211.BudgetDeadlineUtc = savedCheapDeadlineV2218.AddSeconds(-15);   // v2.2.22: reserve 15 s for archive-root and top CRC checks
                         try
                         {
                         SkinIndexV228.ForEachParallel(todo, c =>
@@ -932,7 +939,8 @@ namespace SwitchAutoUpdater
                             {
                                 ct.ThrowIfCancellationRequested();
                                 var savedRootV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
-                                if (!ExtraCheckConsentV2218.AllowExtraNow && (savedRootV2218 == DateTime.MaxValue || (savedRootV2218 - DateTime.UtcNow).TotalSeconds < 15))
+                                if (DeepFileMatchV2211.BudgetExpired) break;
+                                if (!ExtraCheckConsentV2218.AllowExtraNow && savedRootV2218 == DateTime.MaxValue)
                                     DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
                                 try
                                 {
@@ -1019,7 +1027,7 @@ namespace SwitchAutoUpdater
                                 if (top && (!DeepFileMatchV2211.BudgetExpired || rootSmallV2218) && fr.SlotlessFrac >= 0.6 && crcReader != null)
                                 {
                                     var savedDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
-                                    if (rootSmallV2218) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(12);
+                                    if (rootSmallV2218 && savedDeadlineV2218 == DateTime.MaxValue) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(12);
                                     try { crcRes = SkinCrcVerifyV2217.Verify(crcReader, local, c, ct); }
                                     finally { if (rootSmallV2218) DeepFileMatchV2211.BudgetDeadlineUtc = savedDeadlineV2218; }
                                 }
@@ -1038,7 +1046,7 @@ namespace SwitchAutoUpdater
                         var prevTbV2210 = SkinTieBreakV229.Progress;
                         if (ScanProgressV2210.Current != null)
                             SkinTieBreakV229.Progress = (d2210, t2210, m2210) => ScanProgressV2210.Report(d2210, t2210, "Tie-break: " + m2210);
-                        try { SkinTieBreakV229.BreakTies(local, ranked, ct); } catch (OperationCanceledException) { throw; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
+                        if (!DeepFileMatchV2211.BudgetExpired) try { SkinTieBreakV229.BreakTies(local, ranked, ct); } catch (OperationCanceledException) { throw; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                         finally { SkinTieBreakV229.Progress = prevTbV2210; }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     }
@@ -1059,10 +1067,11 @@ namespace SwitchAutoUpdater
             {
                 try
                 {
-                    ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
+                    if (!DeepFileMatchV2211.BudgetExpired) ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
                     if (deep) ranked = DemoteGenericUiLookalikeV2218(h, ranked);
+                    if (deep) ranked = CapUnverifiedCssUiV2222(h, ranked);
                     if (deep) ranked = PreferSameSlotUnverifiedV2218(h, ranked);   // v2.2.18: image boost must not beat a same-slot title match when CRC32 was not available
                     if (deep && h.Kind == "skin") ranked = RetryRootCrcV2218(h, ranked, ct);
                     if (deep && h.Kind == "skin") ranked = ResolveCrcTieV2218(h, ranked, ct);   // v2.2.18: break a same-title tie with checksums
@@ -1077,7 +1086,7 @@ namespace SwitchAutoUpdater
             if (deep && page == 1)
             {
                 ct.ThrowIfCancellationRequested();
-                try { ranked = AddonPartV2218.ApplyToScan(h, ranked, ct); }   // v2.2.18 add-on / partial folders, including pages missing from search
+                if (!DeepFileMatchV2211.BudgetExpired) try { ranked = AddonPartV2218.ApplyToScan(h, ranked, ct); }   // v2.2.18 add-on / partial folders, including pages missing from search
                 catch (OperationCanceledException) { throw; }
                 catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             }
@@ -1088,7 +1097,7 @@ namespace SwitchAutoUpdater
                 var prevUpV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
                 if (deep && prevUpV2218 == DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.ScanStartedUtcV2218 != DateTime.MinValue)
                     DeepFileMatchV2211.BudgetDeadlineUtc = DeepFileMatchV2211.ScanStartedUtcV2218.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
-                try { UploadMatchV2218.AfterScan(h, ranked, deep, ct); }
+                if (!DeepFileMatchV2211.BudgetExpired) try { UploadMatchV2218.AfterScan(h, ranked, deep, ct); }
                 finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevUpV2218; }
             }
             return ranked;
@@ -1170,7 +1179,8 @@ namespace SwitchAutoUpdater
                         long est = 0;
                         try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null) est += u.Size; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                         if (est <= 0 || est > 25L * 1024 * 1024) continue;
-                        if (!ExtraCheckConsentV2218.AllowExtraNow) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
+                        if (DeepFileMatchV2211.BudgetExpired) return ranked;
+                if (!ExtraCheckConsentV2218.AllowExtraNow && saved == DateTime.MaxValue) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
                         var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
                         if (fr == null || fr.SlotlessFrac < 0.6) continue;
                         var crc = SkinCrcVerifyV2217.Verify(reader, local, c, ct);
@@ -1225,7 +1235,8 @@ namespace SwitchAutoUpdater
                         long est = 0;
                         try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null && u.Size > 0 && u.Size <= 25L * 1024 * 1024) est += u.Size; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                         if (est <= 0 || est > 40L * 1024 * 1024) continue;
-                        if (!ExtraCheckConsentV2218.AllowExtraNow) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
+                        if (DeepFileMatchV2211.BudgetExpired) return ranked;
+                if (!ExtraCheckConsentV2218.AllowExtraNow && saved == DateTime.MaxValue) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
                         var crc = SkinCrcVerifyV2217.Verify(reader, local, c, ct);
                         if (crc == null || crc.CrcChecked < 1) continue;
                         var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
@@ -1414,6 +1425,43 @@ namespace SwitchAutoUpdater
                 if (!c.Hints.Contains("generic layout only, weak")) c.Hints.Add("generic layout only, weak");
                 if (c.Gb != null) c.Gb.HintsV2200 = c.HintText;
                 changed = true;
+            }
+            return changed ? ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList() : ranked;
+        }
+
+
+        // v2.2.22: CSS / SSS single-layout UI mods all replace the same layout.arc path.
+        // Without exact CRC32 / checksum proof, cap confidence at 70% so unverified layout lookalikes don't look high-confidence.
+        internal static List<RankedCandidateV2200> CapUnverifiedCssUiV2222(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || h.Kind != "ui" || ranked == null || ranked.Count == 0) return ranked;
+            bool isCssLayout = false;
+            if (h.TreeV226 != null)
+            {
+                if (h.TreeV226.Has("ui/layout/menu/chara_select") || h.TreeV226.Has("ui/layout/menu/select_bg"))
+                    isCssLayout = true;
+            }
+            if (!isCssLayout)
+            {
+                string fn = (h.Folder ?? "").ToLowerInvariant();
+                if (Regex.IsMatch(fn, @"(?<![a-z])(css|sss)(?![a-z])")) isCssLayout = true;
+            }
+            if (!isCssLayout) return ranked;
+            bool changed = false;
+            foreach (var c in ranked)
+            {
+                string ht = c.HintText ?? "";
+                if (ht.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (ht.IndexOf("CRC32 verified", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (ht.IndexOf("GameBanana ID", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (SkinCrcVerifyV2217.HasStrongContentProof(c)) continue;
+                if (c.Confidence > 70)
+                {
+                    c.Confidence = 70;
+                    c.Order = Math.Min(c.Order, 70);
+                    if (c.Gb != null) { c.Gb.Score = 0.70; c.Gb.Confidence = "medium"; }
+                    changed = true;
+                }
             }
             return changed ? ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList() : ranked;
         }

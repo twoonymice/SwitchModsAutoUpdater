@@ -318,12 +318,13 @@ namespace SwitchAutoUpdater
 
         internal static string HttpGet(string url)
         {
+            if (DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.BudgetExpired)
+                throw new IOException("scan budget exceeded");
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
             req.Accept = "application/json";
-            req.Timeout = 10000;
-            req.ReadWriteTimeout = 15000;
+            DeepFileMatchV2211.ClampScanTimeoutV2218(req, 10000, 15000);
             using (var resp = req.GetResponse())
             using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                 return sr.ReadToEnd();
@@ -365,6 +366,7 @@ namespace SwitchAutoUpdater
                 string[] models = PreferredModel(modId) == "Mod" ? new[] { "Mod", "Wip", "Sound" } : new[] { PreferredModel(modId), "Mod", "Wip", "Sound" };
                 foreach (var model in models.Distinct())
                 {
+                    if (DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.BudgetExpired) break;
                     try { json = HttpGet("https://gamebanana.com/apiv11/" + model + "/" + modId + "/ProfilePage"); } catch { json = null; }
                     if (!string.IsNullOrEmpty(json) && json.Contains("_idRow")) break;
                     json = null;
