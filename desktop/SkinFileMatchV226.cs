@@ -79,11 +79,13 @@ namespace SwitchAutoUpdater
             lock (mem) mem[modId] = res;
             try
             {
-                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
+                bool saveCacheV2218 = !StorageJanitorV2218.SkipOptionalCaching;   // v2.2.18: low disk, skip optional caching
+                if (saveCacheV2218) {
                 Directory.CreateDirectory(CacheDir);
                 var sb = new System.Text.StringBuilder();
                 foreach (var l in res) { sb.Append("##FILE \n"); foreach (var p in l) sb.Append(p).Append('\n'); }
                 File.WriteAllText(cf, sb.ToString());
+                }
             }
             catch { }
             return res;
@@ -402,11 +404,13 @@ namespace SwitchAutoUpdater
             lock (sized) sized[modId] = res;
             try
             {
-                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
+                bool saveCacheV2218 = !StorageJanitorV2218.SkipOptionalCaching;   // v2.2.18: low disk, skip optional caching
+                if (saveCacheV2218) {
                 Directory.CreateDirectory(CacheDir);
                 var sb = new System.Text.StringBuilder();
                 foreach (var l in res) { sb.Append("##FILE\n"); foreach (var kv in l) sb.Append(kv.Value).Append('\t').Append(kv.Key).Append('\n'); }
                 File.WriteAllText(cf, sb.ToString());
+                }
             }
             catch { }
             return res;
