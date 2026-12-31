@@ -14,7 +14,8 @@ namespace SwitchAutoUpdater
     public static class ScanResultCacheV226
     {
         public const string SCORING_VERSION = "2.2.18-3";   // v2.2.17: image matching (2.2.15) changed scores
-        public const int TtlDays = 7;
+        public const int TtlDays = 7;   // v2.2.19: no longer used for per-mod scan results (kept for other caches)
+        public const int ConfidentPercentV2219 = 85;
         public static string DirOverrideForTest;
         public static bool IgnoreCacheV226;
         [ThreadStatic] public static bool BypassThreadV226;          // "Rescan all (ignore cache)"
@@ -137,8 +138,12 @@ namespace SwitchAutoUpdater
                 // and refreshed in the background instead of blocking on a rescan.
                 if (olderScoringV2217 && !IsScoringVersionV2217(e.Scoring)) { MissesForTest++; return null; }
                 if (e.Fingerprint != Fingerprint(row)) { MissesForTest++; return null; }
-                stale = olderScoringV2217 || DateTime.UtcNow.Ticks - e.SavedTicks > TimeSpan.FromDays(TtlDays).Ticks;
-                ProvisionalForCallerV2217 = olderScoringV2217;
+                // v2.2.19: no time-based expiry. A saved result stays valid until the mod's files change,
+                // the scoring version changes, or the source turns out to be missing. After a scoring change only
+                // results that were not confidently matched (best pick under 85%) are refreshed in the background.
+                bool confidentV2219 = e.Items.Count > 0 && e.Items.Max(c => c != null ? c.Confidence : 0) >= ConfidentPercentV2219;
+                stale = olderScoringV2217 && !confidentV2219;
+                ProvisionalForCallerV2217 = stale;
                 HitsForTest++;
                 WifiLimitV2212.Attach(e.Items, e.WifiLimitV2212);
                 return e.Items;

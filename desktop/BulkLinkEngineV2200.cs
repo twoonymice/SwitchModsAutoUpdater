@@ -97,7 +97,7 @@ namespace SwitchAutoUpdater
                     bool provV2217 = ScanResultCacheV226.LastHitProvisionalV2217;   // v2.2.17
                     foreach (var c in hitV226) { c.CachedV226 = true; if (provV2217) c.ProvisionalV2217 = true; }
                     ScanResultCacheV226.EnsureBackgroundRefreshV2217();
-                    if (staleV226 && ScanResultCacheV226.BackgroundRefreshV226 != null)
+                    if (staleV226 && ScanResultCacheV226.BackgroundRefreshV226 != null && !LinkedStatusRule.IsLinked(row))   // v2.2.19: linked mods are never rescanned automatically
                         try { ScanResultCacheV226.BackgroundRefreshV226(row, mode); } catch { }
                     return hitV226;
                 }
@@ -217,7 +217,7 @@ namespace SwitchAutoUpdater
                         bool provDeepV2217 = ScanResultCacheV226.LastHitProvisionalV2217;   // v2.2.17
                         foreach (var c in deepHitV228) { c.CachedV226 = true; if (provDeepV2217) c.ProvisionalV2217 = true; }
                         ScanResultCacheV226.EnsureBackgroundRefreshV2217();
-                        if (staleDeepV228 && ScanResultCacheV226.BackgroundRefreshV226 != null)
+                        if (staleDeepV228 && ScanResultCacheV226.BackgroundRefreshV226 != null && !LinkedStatusRule.IsLinked(row))   // v2.2.19
                             try { ScanResultCacheV226.BackgroundRefreshV226(row, Deep); } catch { }
                         list = deepHitV228;
                     }

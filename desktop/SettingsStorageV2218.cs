@@ -51,7 +51,7 @@ namespace SwitchAutoUpdater
                 "Only the app's own temporary folders are checked, such as sua_* folders in the Windows temp folder and overlay_install_stage_* folders next to the app.", "Temp");
             cacheBoxV2218 = StorageLimitRowV2218(sp, "Scan and image caches (MB)", lim.CacheTotalMb.ToString(),
                 "Scan caches and thumbnail caches together are capped at this size (default 500 MB), least recently used removed first.",
-                "Scan cache entries also expire after their normal 7 days. The skin index is always kept.", "Caches");
+                "Saved scan results are kept until the mod's files change, the scoring changes or its source goes missing. The skin index is always kept.", "Caches");
             logBoxV2218 = StorageLimitRowV2218(sp, "Logs total size (MB)", lim.LogTotalMb.ToString(),
                 "Logs are rotated and kept to about this total size (default 10 MB).",
                 "Old app copies left by self-updates are not limited here: only the previous version is kept.", "Logs");

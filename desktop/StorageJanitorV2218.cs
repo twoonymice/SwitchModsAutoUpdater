@@ -559,7 +559,7 @@ namespace SwitchAutoUpdater
                     foreach (var f in Directory.GetFiles(scan, "*", SearchOption.AllDirectories))
                     {
                         if (IsUnder(f, SkinIndexDir)) continue;
-                        try { if ((Now - File.GetLastWriteTimeUtc(f)).TotalDays > ScanResultCacheV226.TtlDays) DeleteItem(f, roots, res, "scan cache (expired)"); } catch { }
+                        // v2.2.19: saved per-mod scan results no longer expire by age; only the size cap trims caches (least recently used first).
                     }
             }
             catch { }
