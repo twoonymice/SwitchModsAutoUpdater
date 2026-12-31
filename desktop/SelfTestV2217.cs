@@ -22,6 +22,16 @@ namespace SwitchAutoUpdater
             return null;
         }
 
+        static int CountTag(DependencyObject d, string tag)
+        {
+            if (d == null) return 0;
+            int c = 0;
+            var fe = d as FrameworkElement;
+            if (fe != null && Equals(fe.Tag, tag)) c++;
+            foreach (object o in LogicalTreeHelper.GetChildren(d)) { var dd = o as DependencyObject; if (dd != null) c += CountTag(dd, tag); }
+            return c;
+        }
+
         public static void Run(Action<string, bool, string> check)
         {
             const string n1 = "213. v2.2.17: ETA estimator: steady rate gives the right time, smoothing limits jitter, 'Estimating…' before enough data, historical seed used, never negative";
@@ -108,7 +118,8 @@ namespace SwitchAutoUpdater
                     var lab = FindTag<TextBlock>(dlg, ScanEtaUiV2217.Tag);
                     var pb = FindTag<ProgressBar>(dlg, "BulkDeepProgressV2210");
                     label = lab != null && pb != null;
-                    txt = lab != null ? lab.Text : "";
+                    int pbs = CountTag(dlg, "BulkDeepProgressV2210"), labs = CountTag(dlg, ScanEtaUiV2217.Tag);
+                    txt = (lab != null ? lab.Text : "") + " pbs=" + pbs + " labs=" + labs + " state=" + it.DeepStateV2210 + " shown=" + dlg.ShownForTest.Count;
                 }
                 double w = dlg.ActualWidth;
                 bool sizeOk = w < 1366;
