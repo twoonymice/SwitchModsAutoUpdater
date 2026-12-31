@@ -107,6 +107,14 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
+        public static void NoteRateLimitForTest(int retryAfterSeconds)
+        {
+            var s = current;
+            if (s == null) return;
+            s.Hits++;
+            if (retryAfterSeconds > s.RetryAfterSeconds) s.RetryAfterSeconds = retryAfterSeconds;
+        }
+
         // Records time lost waiting because of rate limiting.
         public static void NoteWait(double seconds)
         {

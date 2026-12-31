@@ -4743,6 +4743,7 @@ namespace SwitchAutoUpdater
             SelfTestV2218.Run(check);   // v2.2.18 auto limits, download gate, no reliable match
             SelfTestV2219.Run(check);   // v2.2.19 scan-once rules
             SelfTestV2220.Run(check);   // v2.2.20 plugin flag, durable results store
+            SelfTestV2221.Run(check);   // v2.2.21 rate-limit rescans
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);
