@@ -53,7 +53,7 @@ namespace SwitchAutoUpdater
                 if (DateUpdated > 0)
                 {
                     try { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(DateUpdated).ToString("yyyy-MM-dd"); }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                 }
                 return "GameBanana #" + ModId;
             }
@@ -479,7 +479,7 @@ namespace SwitchAutoUpdater
                         map[m.Folder] = m;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return map;
         }
 

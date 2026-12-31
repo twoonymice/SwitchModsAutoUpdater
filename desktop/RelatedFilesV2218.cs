@@ -74,7 +74,7 @@ namespace SwitchAutoUpdater
                 Directory.CreateDirectory(Path.GetDirectoryName(p));
                 File.WriteAllLines(p, files.Select(kv => kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\t" + kv.Key).ToArray());
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
         }
 
         public static void RememberScan(ScanHintsV2200 h)
@@ -84,7 +84,7 @@ namespace SwitchAutoUpdater
                 if (h == null || h.TreeV226 == null || string.IsNullOrEmpty(h.Folder)) return;
                 Remember(h.Folder, Set(h.TreeV226.AllFiles()), true);
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
         }
 
         public static Dictionary<string, long> FolderFiles(string folder, string siblingDir)
@@ -139,7 +139,7 @@ namespace SwitchAutoUpdater
                     return s;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return empty;
         }
 
@@ -375,7 +375,7 @@ namespace SwitchAutoUpdater
                     }
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return FolderFiles(f, null);
         }
 
@@ -400,7 +400,7 @@ namespace SwitchAutoUpdater
                     if (r.Length > 0) return r;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return "";
         }
 
@@ -463,7 +463,7 @@ namespace SwitchAutoUpdater
                     return main;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return null;
         }
 
@@ -576,7 +576,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { }
+                catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                 if (cached != null) lock (gate) headerCache[u.Url] = cached;
             }
             if (cached == null) return u;

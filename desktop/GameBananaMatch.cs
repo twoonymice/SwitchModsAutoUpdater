@@ -122,7 +122,7 @@ namespace SwitchAutoUpdater
                     string id = ExtractGameBananaIdFromText(Encoding.UTF8.GetString(b));
                     if (id.Length > 0) return id;
                 }
-                catch { }
+                catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             }
             return "";
         }
@@ -330,7 +330,7 @@ namespace SwitchAutoUpdater
                         foreach (var r in ParseSearchRecords(Get(um)))
                             if (!recs.Any(x => x.ModId == r.ModId && x.ProfileUrl == r.ProfileUrl)) recs.Add(r);
                     }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                 }
             }
             // GameBanana's relevance search is fuzzy; the SSBU Subfeed _sName filter is a literal title match and
@@ -341,7 +341,7 @@ namespace SwitchAutoUpdater
                 foreach (var r in ParseSearchRecords(Get(url2)))
                     if (!recs.Any(x => x.ModId == r.ModId)) recs.Add(r);
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             lock (QueryCache) QueryCache[query] = recs;
             return recs;
         }

@@ -59,7 +59,7 @@ namespace SwitchAutoUpdater
                     return cached;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             var res = new List<List<string>>();
             string prof = Http("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
             if (string.IsNullOrEmpty(prof)) return null;
@@ -87,7 +87,7 @@ namespace SwitchAutoUpdater
                 File.WriteAllText(cf, sb.ToString());
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return res;
         }
 
@@ -231,7 +231,7 @@ namespace SwitchAutoUpdater
                 req.Method = "HEAD";
                 using (var r = (HttpWebResponse)req.GetResponse()) if (r.ContentLength > 0) return r.ContentLength;
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             try
             {
                 var req = (HttpWebRequest)WebRequest.Create(url);
@@ -246,7 +246,7 @@ namespace SwitchAutoUpdater
                     if (slash > 0 && long.TryParse(cr.Substring(slash + 1).Trim(), out t)) return t;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return -1;
         }
 
@@ -353,7 +353,7 @@ namespace SwitchAutoUpdater
                 return NormListV227(list);
             }
             catch { return null; }
-            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         // Archive file lists of a candidate: path -> uncompressed size (-1 when only the path is known).
@@ -377,7 +377,7 @@ namespace SwitchAutoUpdater
                     return cached;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             var ups = UploadsV227(modId);
             if (ups == null) return null;
             var raw = ArchiveLists(modId);   // cached RawFileList paths, one list per upload
@@ -412,7 +412,7 @@ namespace SwitchAutoUpdater
                 File.WriteAllText(cf, sb.ToString());
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return res;
         }
 
@@ -462,7 +462,7 @@ namespace SwitchAutoUpdater
                 return EmbeddedSharpCompressV1771.ListEntriesV226(tmp);
             }
             catch { return null; }
-            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         public static List<RarHeadersV229.EntryV2211> SevenZipListWithCrcV2211(string url, long knownSize)
@@ -505,7 +505,7 @@ namespace SwitchAutoUpdater
                 return EmbeddedSharpCompressV1771.ListEntriesWithCrcV2211(tmp);
             }
             catch { return null; }
-            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         static long SevenZNumV228(byte[] b, ref int i, int end)

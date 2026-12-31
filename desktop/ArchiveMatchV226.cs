@@ -71,7 +71,7 @@ namespace SwitchAutoUpdater
                 }
             }
             catch { res = null; }
-            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
             if (res != null) lock (cache) cache[id] = res;
             return res;
         }

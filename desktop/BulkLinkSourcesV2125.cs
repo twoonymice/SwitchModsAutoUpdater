@@ -121,9 +121,10 @@ namespace SwitchAutoUpdater
                     catch (System.Net.WebException wex)
                     {
                         var resp = wex.Response as System.Net.HttpWebResponse;
-                        if (resp != null && (int)resp.StatusCode == 429 && attempt < 3)
+                        RateLimitRetryV2221.NoteException(wex);   // v2.2.21
+                        if (resp != null && ((int)resp.StatusCode == 429 || (int)resp.StatusCode == 503) && attempt < 3)
                         {
-                            Thread.Sleep(1000 * (attempt + 1) * (attempt + 1));   // honor 429 with backoff
+                            RateLimitRetryV2221.BackoffSleep(1000 * (attempt + 1) * (attempt + 1));   // honor 429 with backoff
                             continue;
                         }
                         throw;

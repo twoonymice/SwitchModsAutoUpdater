@@ -52,7 +52,7 @@ namespace SwitchAutoUpdater
         // Scan time budget shared with downloads and header walks (checked inside read loops).
         public static DateTime BudgetDeadlineUtc = DateTime.MaxValue;
         public static DateTime ScanStartedUtcV2218 = DateTime.MinValue;   // v2.2.18: start of the current Deep Scan, used to keep later steps inside 60 s
-        public static bool BudgetExpired { get { return DateTime.UtcNow > BudgetDeadlineUtc; } }
+        public static bool BudgetExpired { get { return DateTime.UtcNow > BudgetDeadlineUtc || RateLimitRetryV2221.WallCapReached(); } }
         public static Dictionary<string, long> ScanLocalFiles;
         public static int RarHeaderWalksForTest, RarHeaderSkipsForTest, RarEntryFetchesForTest, CheapDownloadsForTest;
 
@@ -282,7 +282,7 @@ namespace SwitchAutoUpdater
                     File.Move(tmp, f);
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
         }
 
         public static void ClearMemoryForTest() { lock (cacheLock) memCache.Clear(); }
@@ -465,7 +465,7 @@ namespace SwitchAutoUpdater
                 return RarHeadersV229.ListWithCrcFile(tmp);
             }
             catch { return null; }
-            finally { BudgetDeadlineUtc = prevDeadlineV2218; try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            finally { BudgetDeadlineUtc = prevDeadlineV2218; try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         // ---------------- load candidate uploads with persistent cache ----------------
@@ -1070,8 +1070,8 @@ namespace SwitchAutoUpdater
         {
             lock (downloadedArchives)
             {
-                foreach (var f in downloadedArchives.Values) { try { if (File.Exists(f)) File.Delete(f); } catch { } }
-                foreach (var d in downloadedDirs) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } }
+                foreach (var f in downloadedArchives.Values) { try { if (File.Exists(f)) File.Delete(f); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
+                foreach (var d in downloadedDirs) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
                 downloadedArchives.Clear(); downloadedDirs.Clear();
             }
             cheapDownloadsUsed = 0;
@@ -1090,7 +1090,7 @@ namespace SwitchAutoUpdater
             string tmp = Path.Combine(Path.GetTempPath(), "sua_dl2211_" + Guid.NewGuid().ToString("N") + ext);
             if (countCheap) cheapDownloadsUsed++;
             CheapDownloadsForTest++;
-            if (!DownloadCapped(u.Url, tmp, cap)) { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } return null; }
+            if (!DownloadCapped(u.Url, tmp, cap)) { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } return null; }
             lock (downloadedArchives) downloadedArchives[u.Url] = tmp;
             return tmp;
         }
@@ -1117,8 +1117,8 @@ namespace SwitchAutoUpdater
                 }
                 if (best != null && new FileInfo(best).Length <= maxBytes) return File.ReadAllBytes(best);
             }
-            catch { }
-            finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { } }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
+            finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
             return null;
         }
 
@@ -1144,7 +1144,7 @@ namespace SwitchAutoUpdater
                 return outb;
             }
             catch { return null; }
-            finally { try { if (File.Exists(mini)) File.Delete(mini); } catch { } }
+            finally { try { if (File.Exists(mini)) File.Delete(mini); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         // Step 2 fallback for non-zip uploads.
@@ -1317,7 +1317,7 @@ namespace SwitchAutoUpdater
             foreach (var c in pool)
             {
                 ct.ThrowIfCancellationRequested();
-                if (sw.Elapsed.TotalSeconds > MaxScanSeconds || BudgetExpired) break;
+                if (RateLimitRetryV2221.ElapsedSeconds(sw) > MaxScanSeconds || BudgetExpired) break;
                 ScanProgressV2210.Report(done, pool.Count, "Inspecting layout/textures " + (done + 1) + " of " + pool.Count);
                 done++;
                 BigDownloadGateV2218.Candidate = c;   // v2.2.18
@@ -1452,7 +1452,7 @@ namespace SwitchAutoUpdater
                 }
                 return result;
             }
-            finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); try { StorageJanitorV2218.AfterBigOperation("deep scan"); } catch { } }
+            finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); try { StorageJanitorV2218.AfterBigOperation("deep scan"); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         static List<RankedCandidateV2200> RunForNonSkinCore(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, string cid, CancellationToken ct,
@@ -1483,7 +1483,7 @@ namespace SwitchAutoUpdater
                 int pDone = 1;
                 SkinIndexV228.ForEachParallel(rest1, c =>
                 {
-                    if (sw.Elapsed.TotalSeconds > MaxScanSeconds) return;
+                    if (RateLimitRetryV2221.ElapsedSeconds(sw) > MaxScanSeconds) return;
                     var u = GetModUploads(c.Gb.ModId, c.Profile);
                     lock (upsMap) upsMap[c.Gb.ModId] = u;
                     int d = Interlocked.Increment(ref pDone);
@@ -1502,7 +1502,7 @@ namespace SwitchAutoUpdater
             }
 
             // Cheap pool widening if nothing settled yet
-            if (!settled && fetchIndexUrl != null && !string.IsNullOrEmpty(cid) && sw.Elapsed.TotalSeconds < MaxScanSeconds)
+            if (!settled && fetchIndexUrl != null && !string.IsNullOrEmpty(cid) && RateLimitRetryV2221.ElapsedSeconds(sw) < MaxScanSeconds)
             {
                 var extra = new List<RankedCandidateV2200>();
                 var existing = new HashSet<string>(ranked.Select(x => x.Gb.ModId));
@@ -1516,14 +1516,14 @@ namespace SwitchAutoUpdater
                             if (existing.Add(nc.Gb.ModId)) { SourceRankerV2200.Score(h, nc); extra.Add(nc); ranked.Add(nc); }
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                 }
                 var checkExtra = extra.Where(x => !checkedIds.Contains(x.Gb.ModId)).OrderByDescending(x => x.Order).Take(MaxWidenedCandidates).ToList();
                 var extraUps = new Dictionary<string, List<UploadIndex>>();
                 int eDone = 0;
                 SkinIndexV228.ForEachParallel(checkExtra, c =>
                 {
-                    if (sw.Elapsed.TotalSeconds > MaxScanSeconds) return;
+                    if (RateLimitRetryV2221.ElapsedSeconds(sw) > MaxScanSeconds) return;
                     var u = GetModUploads(c.Gb.ModId, c.Profile);
                     lock (extraUps) extraUps[c.Gb.ModId] = u;
                     int d = Interlocked.Increment(ref eDone);
@@ -1550,7 +1550,7 @@ namespace SwitchAutoUpdater
             for (int i = 0; i < top2.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                if (sw.Elapsed.TotalSeconds > MaxScanSeconds || smallBudget >= MaxSmallBudgetPerMod) break;
+                if (RateLimitRetryV2221.ElapsedSeconds(sw) > MaxScanSeconds || smallBudget >= MaxSmallBudgetPerMod) break;
                 ScanProgressV2210.Report(i, top2.Count, "Comparing small files " + (i + 1) + " of " + top2.Count);
                 if (EvalStep2(loc, top2[i], s1Map[top2[i].Gb.ModId], ref smallBudget)) { settled = true; loc.ContentSettledV2212 = true; BigDownloadGateV2218.NoteVerified(); break; }
             }

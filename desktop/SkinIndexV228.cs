@@ -71,7 +71,12 @@ namespace SwitchAutoUpdater
                     double remain = (DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
                     if (remain < cap) cap = Math.Max(0, remain);
                 }
-                if (cap > 0) Thread.Sleep((int)Math.Min(ms, cap));
+                if (cap > 0)
+                {
+                    var w0 = DateTime.UtcNow;
+                    RateLimitRetryV2221.BackoffSleep((int)Math.Min(ms, cap));   // v2.2.21: records the wait; pauses the budget during retries
+                    RateLimitRetryV2221.NoteWait(0);
+                }
             }
         }
 
@@ -115,6 +120,7 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex)
                 {
+                    RateLimitRetryV2221.NoteException(ex);   // v2.2.21
                     if (!Retryable(ex) || attempt == 3) return "";
                     PauseHost(url, attempt);
                 }
@@ -168,6 +174,7 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex)
                 {
+                    RateLimitRetryV2221.NoteException(ex);   // v2.2.21
                     if (!Retryable(ex) || attempt == 3) return null;
                     PauseHost(url, attempt);
                 }

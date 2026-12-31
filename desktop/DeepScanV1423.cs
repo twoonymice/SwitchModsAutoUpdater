@@ -142,7 +142,7 @@ namespace SwitchAutoUpdater
                     res.Add(cand);
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return ModsOnlyV2124(res);
         }
 
@@ -341,7 +341,7 @@ namespace SwitchAutoUpdater
                     }
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
 
             // 4. Score & attach match-reason badges
             string titleLow = (res.DetectedTitle ?? "").ToLowerInvariant();
@@ -444,7 +444,7 @@ namespace SwitchAutoUpdater
                     if (n.Length > 0 && !assets.Contains(n)) assets.Add(n);
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return assets;
         }
 

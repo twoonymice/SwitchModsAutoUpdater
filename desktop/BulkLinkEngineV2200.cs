@@ -101,7 +101,14 @@ namespace SwitchAutoUpdater
                         try { ScanResultCacheV226.BackgroundRefreshV226(row, mode); } catch { }
                     return hitV226;
                 }
-                var freshV226 = CandidatesUncachedV226(row, mode, page, ct);
+                RateLimitRetryV2221.BeginScan();   // v2.2.21: include rate limits hit while reading hints
+                List<BulkCandV2200> freshV226;
+                try { freshV226 = CandidatesUncachedV226(row, mode, page, ct); }
+                finally
+                {
+                    if (RateLimitRetryV2221.Current != null) RateLimitRetryV2221.EndScan(null);
+                    RateLimitRetryV2221.StoreFor(row, RateLimitRetryV2221.LastCompleted);
+                }
                 if (WifiLimitV2212.IsFull) ct.ThrowIfCancellationRequested();
                 ScanResultCacheV226.Put(row, mode, page, freshV226);
                 return freshV226;

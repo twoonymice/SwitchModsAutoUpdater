@@ -106,7 +106,7 @@ namespace SwitchAutoUpdater
                 foreach (var kv in cached) s.Files[kv.Key] = kv.Value;
             }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return s;
         }
 
@@ -137,12 +137,12 @@ namespace SwitchAutoUpdater
             if (profile == null) profile = CachedProfile(id);
             if (profile == null && CanNetwork(network))
             {
-                try { profile = GameBananaClient.FetchProfile(id, true); } catch { }
+                try { profile = GameBananaClient.FetchProfile(id, true); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             }
             SkinIndexV228.ModEntry skin = null;
             List<DeepFileMatchV2211.UploadIndex> deep = null;
-            try { skin = SkinIndexV228.GetMod(id); } catch { }
-            try { deep = DeepFileMatchV2211.CachedUploadsV2218(id); } catch { }
+            try { skin = SkinIndexV228.GetMod(id); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
+            try { deep = DeepFileMatchV2211.CachedUploadsV2218(id); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
 
             if (profile != null && profile.Files != null && profile.Files.Count > 0)
             {
@@ -186,7 +186,7 @@ namespace SwitchAutoUpdater
                 if (u.Entries.Count == 0 && CanNetwork(network) && !Program.SelfTestRunV1422)
                 {
                     string raw = "";
-                    try { if (u.Id.Length > 0) raw = SkinIndexV228.GetText("https://gamebanana.com/apiv11/File/" + u.Id + "/RawFileList"); } catch { }
+                    try { if (u.Id.Length > 0) raw = SkinIndexV228.GetText("https://gamebanana.com/apiv11/File/" + u.Id + "/RawFileList"); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                     var ents = new List<DeepFileMatchV2211.ArcEntry>();
                     if (!string.IsNullOrEmpty(raw) && !raw.StartsWith("{") && !raw.StartsWith("<"))
                         foreach (var line in raw.Replace("\r", "").Split('\n'))
@@ -260,7 +260,7 @@ namespace SwitchAutoUpdater
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
         }
     }
 }

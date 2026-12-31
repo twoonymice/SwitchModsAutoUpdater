@@ -320,7 +320,7 @@ namespace SwitchAutoUpdater
                         }
                     }
                 }
-                catch { }
+                catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             }
             if (h.Kind.Length == 0)
             {
@@ -404,7 +404,7 @@ namespace SwitchAutoUpdater
                     if (h.PackNamesV2218.Count > 0) return;
                 }
             }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
         }
 
         static bool SameBytesV2218(string a, string b)
@@ -594,7 +594,7 @@ namespace SwitchAutoUpdater
                         }
                         lock (SkinCats) if (SkinCats.TryGetValue(Norm(h.Fighter), out id)) return id;
                     }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                     return "3330";
             }
             return "";
@@ -625,9 +625,19 @@ namespace SwitchAutoUpdater
             if (deep && page == 1) DeepFileMatchV2211.ScanStartedUtcV2218 = DateTime.UtcNow;
             BigDownloadGateV2218.StartScan();   // v2.2.18
             if (deep && page == 1) ExtraCheckConsentV2218.BeginMod(null, h != null ? h.Folder : "");
+            bool trackRlV2221 = deep && page == 1 && RateLimitRetryV2221.Current == null;
+            if (trackRlV2221) RateLimitRetryV2221.BeginScan();
             try { return ScanCoreV2218(h, deep, page, ct, scanClockV2218); }
             finally
             {
+                if (trackRlV2221)
+                {
+                    var stV2221 = RateLimitRetryV2221.Current;
+                    if (stV2221 != null)
+                        stV2221.BudgetRanOut = !ExtraCheckConsentV2218.AllowExtraNow
+                            && (DeepFileMatchV2211.BudgetExpired || RateLimitRetryV2221.ElapsedSeconds(scanClockV2218) >= DeepFileMatchV2211.MaxScanSeconds);
+                    RateLimitRetryV2221.EndScan(null);
+                }
                 if (deep && page == 1) ExtraCheckConsentV2218.EndMod();
                 if (ownDeadlineV2218) DeepFileMatchV2211.BudgetDeadlineUtc = prevScanDeadlineV2218;
             }
@@ -649,7 +659,7 @@ namespace SwitchAutoUpdater
                 {
                     // Exactly the URL Browse Mods uses: same endpoint, default relevance order.
                     Merge(pool, Parse(Get(PopularSearchV1427.GbSearchUrl(queries[i], pg))), i == 0, (pg - 1) * 15);
-                    if (deep && i == 0 && page == 1) { try { Merge(pool, Parse(Get(PopularSearchV1427.GbSearchUrl(queries[i], 2))), true, 15); } catch { } }
+                    if (deep && i == 0 && page == 1) { try { Merge(pool, Parse(Get(PopularSearchV1427.GbSearchUrl(queries[i], 2))), true, 15); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
                 }
                 catch (Exception ex) { failures++; last = ex; if (failures >= 2 && pool.Count == 0) break; }
             }
@@ -664,7 +674,7 @@ namespace SwitchAutoUpdater
                         if (fallback != null && fallback.Count > 0) { RelatedFilesV2218.RememberScan(h); return fallback; }
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                 }
                 throw last;
             }
@@ -679,17 +689,17 @@ namespace SwitchAutoUpdater
                     foreach (var w in kw)
                     {
                         ct.ThrowIfCancellationRequested();
-                        try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Mod/Index?_nPage=" + page + "&_nPerpage=15&_aFilters[Generic_Category]=" + cid + "&_aFilters[Generic_Name]=contains," + Uri.EscapeDataString(w))), false, 5); } catch { }
+                        try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Mod/Index?_nPage=" + page + "&_nPerpage=15&_aFilters[Generic_Category]=" + cid + "&_aFilters[Generic_Name]=contains," + Uri.EscapeDataString(w))), false, 5); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                     }
                 if (page == 1 && queries.Count > 0)
                 {
-                    try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Game/" + GameBananaClient.SsbuGameId + "/Subfeed?_nPage=1&_sName=" + Uri.EscapeDataString(queries[0]))), false, 5); } catch { }
+                    try { Merge(pool, Parse(Get("https://gamebanana.com/apiv11/Game/" + GameBananaClient.SsbuGameId + "/Subfeed?_nPage=1&_sName=" + Uri.EscapeDataString(queries[0]))), false, 5); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                     // v2.2.6: fighter skins are often renamed folders whose titles GameBanana search does not return;
                     // add the fighter's whole Skins category so the file-list comparison can find the source.
                     if (h.Kind == "skin" && h.Fighter.Length > 0 && cid.Length > 0 && cid != "3330")
                     {
                         // v2.2.8: shared per-fighter category index (cached in the app folder).
-                        try { Merge(pool, SkinIndexV228.Category(cid, ct).Select(m => SkinIndexV228.ToCandidate(m)).ToList(), false, 8); } catch (OperationCanceledException) { throw; } catch { }
+                        try { Merge(pool, SkinIndexV228.Category(cid, ct).Select(m => SkinIndexV228.ToCandidate(m)).ToList(), false, 8); } catch (OperationCanceledException) { throw; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                     }
                     if (h.DirectId.Length > 0 && !pool.ContainsKey(h.DirectId))
                     {
@@ -839,7 +849,7 @@ namespace SwitchAutoUpdater
                                 if (!earlySettled && DeepFileMatchV2211.BudgetExpired && topConfirmSet.Contains(c) && !ExtraCheckConsentV2218.AllowExtraNow)
                                 {
                                     long estV2218 = 0;
-                                    try { if (c.Profile != null && c.Profile.Files != null) estV2218 = c.Profile.Files.Sum(f => f != null ? f.FileSize : 0); } catch { }
+                                    try { if (c.Profile != null && c.Profile.Files != null) estV2218 = c.Profile.Files.Sum(f => f != null ? f.FileSize : 0); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                                     ExtraCheckConsentV2218.Note("budget", estV2218);
                                 }
                                 // v2.2.18: a renamed folder whose archive root matches (buffLoogi -> Swole Luigi) still gets its cheap zip CRC
@@ -848,7 +858,7 @@ namespace SwitchAutoUpdater
                                 if (DeepFileMatchV2211.BudgetExpired && !earlySettled && rootMatch.Contains(c) && !ExtraCheckConsentV2218.AllowExtraNow)
                                 {
                                     long estRootV2218 = 0;
-                                    try { if (c.Profile != null && c.Profile.Files != null) estRootV2218 = c.Profile.Files.Sum(f => f != null ? f.FileSize : 0); } catch { }
+                                    try { if (c.Profile != null && c.Profile.Files != null) estRootV2218 = c.Profile.Files.Sum(f => f != null ? f.FileSize : 0); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                                     if (estRootV2218 <= 0)
                                     {
                                         try
@@ -856,7 +866,7 @@ namespace SwitchAutoUpdater
                                             var meRoot = SkinIndexV228.EnsureRaw(c.Gb.ModId);
                                             if (meRoot != null && meRoot.Uploads != null) estRootV2218 = meRoot.Uploads.Sum(u => u != null ? u.Size : 0);
                                         }
-                                        catch { }
+                                        catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                                     }
                                     rootSmallV2218 = estRootV2218 > 0 && estRootV2218 <= 25L * 1024 * 1024;
                                 }
@@ -874,7 +884,7 @@ namespace SwitchAutoUpdater
                                         var meLate = SkinIndexV228.EnsureRaw(c.Gb.ModId);
                                         if (meLate != null && meLate.Uploads != null) estLateV2218 = meLate.Uploads.Sum(u => u != null ? u.Size : 0);
                                     }
-                                    catch { }
+                                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                                     rootSmallV2218 = estLateV2218 > 0 && estLateV2218 <= 25L * 1024 * 1024;
                                     if (rootSmallV2218) top = true;
                                 }
@@ -900,7 +910,7 @@ namespace SwitchAutoUpdater
                         var prevTbV2210 = SkinTieBreakV229.Progress;
                         if (ScanProgressV2210.Current != null)
                             SkinTieBreakV229.Progress = (d2210, t2210, m2210) => ScanProgressV2210.Report(d2210, t2210, "Tie-break: " + m2210);
-                        try { SkinTieBreakV229.BreakTies(local, ranked, ct); } catch (OperationCanceledException) { throw; } catch { }
+                        try { SkinTieBreakV229.BreakTies(local, ranked, ct); } catch (OperationCanceledException) { throw; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                         finally { SkinTieBreakV229.Progress = prevTbV2210; }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     }
@@ -914,7 +924,7 @@ namespace SwitchAutoUpdater
                         ranked = DeepFileMatchV2211.RunForNonSkin(h, ranked, cid2211, ct, url => Parse(Get(url)));
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                 }
             }
             if (page == 1 && ranked.Count > 0)
@@ -933,14 +943,14 @@ namespace SwitchAutoUpdater
                     if (deep) ranked = PreferPackNameV2218(h, ranked);
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { }
+                catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             }
             if (deep && page == 1)
             {
                 ct.ThrowIfCancellationRequested();
                 try { ranked = AddonPartV2218.ApplyToScan(h, ranked, ct); }   // v2.2.18 add-on / partial folders, including pages missing from search
                 catch (OperationCanceledException) { throw; }
-                catch { }
+                catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             }
             if (page == 1 && !ct.IsCancellationRequested) RelatedFilesV2218.RememberScan(h);
             if (page == 1 && !ct.IsCancellationRequested)
@@ -1029,7 +1039,7 @@ namespace SwitchAutoUpdater
                     {
                         ct.ThrowIfCancellationRequested();
                         long est = 0;
-                        try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null) est += u.Size; } catch { }
+                        try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null) est += u.Size; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                         if (est <= 0 || est > 25L * 1024 * 1024) continue;
                         if (!ExtraCheckConsentV2218.AllowExtraNow) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
                         var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
@@ -1044,7 +1054,7 @@ namespace SwitchAutoUpdater
                 if (any) ranked = ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
             }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return ranked;
         }
 
@@ -1073,7 +1083,7 @@ namespace SwitchAutoUpdater
                         var me = SkinIndexV228.EnsureRaw(c.Gb.ModId);
                         if (me != null && me.Uploads != null && me.Uploads.Any(u => u != null && string.Equals(Path.GetExtension(u.Name ?? ""), ".zip", StringComparison.OrdinalIgnoreCase))) return 0;
                     }
-                    catch { }
+                    catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                     return 1;
                 }).ToList();
                 var saved = DeepFileMatchV2211.BudgetDeadlineUtc;
@@ -1084,7 +1094,7 @@ namespace SwitchAutoUpdater
                     {
                         ct.ThrowIfCancellationRequested();
                         long est = 0;
-                        try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null && u.Size > 0 && u.Size <= 25L * 1024 * 1024) est += u.Size; } catch { }
+                        try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null && u.Size > 0 && u.Size <= 25L * 1024 * 1024) est += u.Size; } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
                         if (est <= 0 || est > 40L * 1024 * 1024) continue;
                         if (!ExtraCheckConsentV2218.AllowExtraNow) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
                         var crc = SkinCrcVerifyV2217.Verify(reader, local, c, ct);
@@ -1100,7 +1110,7 @@ namespace SwitchAutoUpdater
                 if (any) ranked = ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
             }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
             return ranked;
         }
 
@@ -1652,7 +1662,7 @@ namespace SwitchAutoUpdater
                 var prevProgV229 = SkinTieBreakV229.Progress;
                 SkinTieBreakV229.Progress = progress;   // v2.2.9: tie-break downloads report progress
                 List<RankedCandidateV2200> scanV229;
-                try { scanV229 = Scan(h, true, 1, ct); } finally { SkinTieBreakV229.Progress = prevProgV229; }
+                try { scanV229 = Scan(h, true, 1, ct); } finally { SkinTieBreakV229.Progress = prevProgV229; RateLimitRetryV2221.StoreFor(row, RateLimitRetryV2221.LastCompleted); }   // v2.2.21
                 res.WifiConnectionV2212 = h.TreeV226 is RemoteModTreeV221 ? WifiLimitV2212.Connection(((RemoteModTreeV221)h.TreeV226).Fs) : "";
                 res.WifiNoticeV2212 = h.TreeV226 is RemoteModTreeV221 ? WifiLimitV2212.Notice(((RemoteModTreeV221)h.TreeV226).Fs) : "";
                 if (h.TreeV226 is RemoteModTreeV221)
