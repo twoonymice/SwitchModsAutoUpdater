@@ -9,6 +9,15 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.21
+
+- **Rate-limited Deep Scans are retried.** Each Deep Scan now records whether GameBanana rate-limited it (429, Retry-After, or 503 throttling) and how long it waited. A mod counts as affected only if it was rate-limited and its result came out weak: best pick under 85%, "No reliable match found", or the 60-second limit ran out before the checks finished. Strong results are not rescanned.
+- **Deep Scan All and background passes.** At the end, affected mods are rechecked one at a time after a cooldown (GameBanana's Retry-After, otherwise about 45 seconds). Each mod gets at most 2 retry rounds, and the better of the original and retry results is kept. The progress readout shows "Rechecking N mods that were rate-limited". This also covers the background Deep Scan of quick-scan-only mods and the background refresh of saved results.
+- **Single-mod Deep Scan.** If it was affected, it retries once automatically after the cooldown, with a short status note.
+- **Retry time limit.** During a retry, time spent waiting on rate limits does not count against the 60-second scan limit, but a retry still stops after 3 minutes of total time.
+- **Still busy.** If a mod is still affected after its retries, its result shows "GameBanana was busy — scan again later". It is not marked as a missing source.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.20
 
 - **Plugins: source missing.** Skyline plugins linked to GameBanana now get the same **Source missing – scan again** status as Smash mods when their GameBanana page is deleted, withheld, private or trashed, or no longer has the linked file. The row shows a **Link Sources** button, and the right-click menu offers **Link Source… (source missing)**, because plugins are re-linked through Link Sources. Network errors and GameBanana rate limits never flag a plugin. A plugin's saved GameBanana link is now kept on the row after an update check.
