@@ -4741,6 +4741,7 @@ namespace SwitchAutoUpdater
             SelfTestV2216.Run(check);   // v2.2.17 dialog sizing regression, centered blurred backgrounds, Switch page button wording
             SelfTestDeepMatchV2217.Run(check);   // v2.2.17 Deep Scan false-match prevention (CRC32 + weak path/size + visual mismatch)
             SelfTestV2218.Run(check);   // v2.2.18 auto limits, download gate, no reliable match
+            SelfTestV2219.Run(check);   // v2.2.19 scan-once rules
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);
