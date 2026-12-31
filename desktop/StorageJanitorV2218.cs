@@ -597,7 +597,7 @@ namespace SwitchAutoUpdater
             if (!n.StartsWith("SwitchModsAutoUpdater", StringComparison.OrdinalIgnoreCase)) return false;
             if (n.EndsWith(".exe.old", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".exe.bak", StringComparison.OrdinalIgnoreCase)) return true;
             if (!n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false;
-            if (Regex.IsMatch(n, @"_running\.exe$", RegexOptions.IgnoreCase)) return true;
+            if (Regex.IsMatch(n, @"[_-]running\.exe$", RegexOptions.IgnoreCase)) return true;
             if (Regex.IsMatch(n, @"\.old\.", RegexOptions.IgnoreCase)) return true;
             return false;
         }
