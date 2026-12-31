@@ -73,6 +73,7 @@ namespace SwitchAutoUpdater
                     }
                     LinkedStatusRule.ApplyToRow(row);   // v1.4.12
                     if (row.Status == "Installed" && !string.IsNullOrEmpty(row.GameBananaId)) { row.Status = "Up to date (GameBanana)"; row.StatusKind = "ok"; }
+                    SourceMissingV2219.ApplyAfterUpdateCheck(row, id, prof, mapRef);   // v2.2.19
                     row.RaiseToggleChanged();
                     row.RaiseBrowserLinkChanged();   // v1.4.18
                     UpdateSummary();

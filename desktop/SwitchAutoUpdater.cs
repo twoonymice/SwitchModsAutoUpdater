@@ -56,8 +56,10 @@ namespace SwitchAutoUpdater
         // v1.4.24: the Installed column never shows "Disabled" (Status/Toggle already show the disabled state); show "Installed" instead.
         public string Installed { get { return installed; } set { Set(ref installed, value != null && value.Trim().Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Installed" : value, "Installed", "ShowDetailsButtonV170", "ActionButtonTextV1810", "RowActionStateV1810"); } }
         public string Latest { get { return latest; } set { Set(ref latest, value, "Latest"); } }
-        public string Status { get { return status; } set { Set(ref status, value, "Status"); } }
+        public string Status { get { return status; } set { Set(ref status, value, "Status", "SourceMissingScanVisibilityV2219"); } }
         public string StatusKind { get { return statusKind; } set { Set(ref statusKind, value, "StatusKind", "ActionButtonTextV1810", "RowActionStateV1810"); } }   // ok | update | error | unknown | none | checking
+        // v2.2.19: one-click Deep Scan button, shown only while the linked GameBanana source is missing.
+        public Visibility SourceMissingScanVisibilityV2219 { get { return SourceMissingV2219.IsFlagged(this) ? Visibility.Visible : Visibility.Collapsed; } }
         public string UpdateType { get { return updateType; } set { Set(ref updateType, value, "UpdateType", "Section"); } }
         public string OnSwitch { get { return onSwitch; } set { Set(ref onSwitch, value, "OnSwitch", "ActionButtonTextV1810", "RowActionStateV1810"); } }
         // v1.4.15: Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods)
@@ -162,6 +164,7 @@ namespace SwitchAutoUpdater
             ModAuthors = o.ModAuthors; ModFolder = o.ModFolder; CompanionPaths = o.CompanionPaths; GbInfoToml = o.GbInfoToml;
             LikelyCandidates = o.LikelyCandidates; GameBananaId = o.GameBananaId; LatestTip = o.LatestTip;
             Latest = o.Latest; Status = o.Status; StatusKind = o.StatusKind;
+            Raise("SourceMissingScanVisibilityV2219");   // v2.2.19
             ActionLabel = o.ActionLabel; SourceLinked = o.SourceLinked; SourceOverridden = o.SourceOverridden;   // v1.4.8
             RaiseToggleChanged();   // v1.4.12
             RaiseBrowserLinkChanged();   // v1.4.14
@@ -2066,6 +2069,14 @@ namespace SwitchAutoUpdater
                 var rr = b.DataContext as ComponentRow;
                 if (rr != null) new RevertDialogV1727(this, rr, OpenSwitchFunc(), l => AppendLog(l), () => { if (!busy) RunUniversalScan("Refresh after revert", null, false); }).Show();   // v1.7.52: modeless
             }));
+            grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v2.2.19: one-click Deep Scan for a mod whose source is missing
+            {
+                var b = e2.OriginalSource as Button;
+                if (b == null || !(b.Tag is string) || (string)b.Tag != "SourceMissingScanV2219") return;
+                e2.Handled = true;
+                var rr = b.DataContext as ComponentRow;
+                if (rr != null) StartBackgroundDeepScanV1423(rr, true);
+            }));
             grid.AddHandler(Button.ClickEvent, new RoutedEventHandler((s2, e2) =>   // v1.4.16: click conflict badge to inspect mod conflicts
             {
                 var b = e2.OriginalSource as Button;
@@ -2394,6 +2405,7 @@ namespace SwitchAutoUpdater
             string xaml =
                 "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
                 "<DockPanel LastChildFill='True'>" +
+                "<Button DockPanel.Dock='Right' Tag='SourceMissingScanV2219' Content='Deep Scan' ToolTip='The linked GameBanana source is missing. Deep Scan this mod to find its source again. The link is kept.' Visibility='{Binding SourceMissingScanVisibilityV2219}' VerticalAlignment='Center' Margin='6,0,0,0' Padding='7,0,7,0' Height='20' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False' Background='#4A1E1E' BorderBrush='#FF6B6B' Foreground='#FFB2B2'/>" +
                 "<Button DockPanel.Dock='Right' Tag='RevertMod' Content='Revert' ToolTip='Revert to a previous version (local backup or online release)' VerticalAlignment='Center' Margin='6,0,0,0' Padding='7,0,7,0' Height='20' MinWidth='54' FontSize='10.5' FontWeight='SemiBold' Cursor='Hand' BorderThickness='1' Focusable='False' Background='#4A2A0E' BorderBrush='#E07B1F' Foreground='#FFB25E'/>" +
                 "<TextBlock Text='{Binding Status}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' ToolTip='{Binding Status}' FontWeight='SemiBold'>" +
                 "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='#9AA1B2'/>" +
@@ -4227,7 +4239,9 @@ namespace SwitchAutoUpdater
             rebooted.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) DismissRebootReminder(r.Component); };
             var syncMeta = new MenuItem { Header = "Sync ARCropolis Metadata (info.toml & preview.webp)…", Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEE, 0xF8)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };   // v1.4.30
             syncMeta.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) OpenPerModMetadataDialogV1430(r); };
-            cm.Items.Add(link); cm.Items.Add(syncMeta); cm.Items.Add(reset); cm.Items.Add(rebooted);
+            var rescanMissingV2219 = new MenuItem { Header = "Deep Scan again (source missing)", Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB2, 0xB2)), Background = new SolidColorBrush(Color.FromRgb(0x1C, 0x22, 0x30)) };
+            rescanMissingV2219.Click += (s, e) => { var r = RowFromMenu(s); if (r != null) StartBackgroundDeepScanV1423(r, true); };
+            cm.Items.Add(link); cm.Items.Add(rescanMissingV2219); cm.Items.Add(syncMeta); cm.Items.Add(reset); cm.Items.Add(rebooted);
             cm.Opened += (s, e) =>
             {
                 var r = cm.PlacementTarget is FrameworkElement ? ((FrameworkElement)cm.PlacementTarget).DataContext as ComponentRow : null;
@@ -4236,6 +4250,7 @@ namespace SwitchAutoUpdater
                 reset.Visibility = r != null && SourceLinks.HasCustom(SourceLinks.RowKey(r)) ? Visibility.Visible : Visibility.Collapsed;
                 syncMeta.Visibility = ArcMetadataV1430.IsArcModV17127(r) ? Visibility.Visible : Visibility.Collapsed;   // v1.7.127 unsourced too   // v1.4.30
                 rebooted.Visibility = r != null && PostPushState.IsPendingReboot(r.Component) ? Visibility.Visible : Visibility.Collapsed;   // v1.4.9
+                rescanMissingV2219.Visibility = SourceMissingV2219.IsFlagged(r) ? Visibility.Visible : Visibility.Collapsed;   // v2.2.19
             };
             return cm;
         }

@@ -1715,6 +1715,7 @@ namespace SwitchAutoUpdater
                             catch { }
                         }
                         SafetyClassifier.ApplyToRow(row, c.ModFiles, prof != null ? prof.IsWifiSafe : (bool?)null);
+                        SourceMissingV2219.ApplyAfterUpdateCheck(row, gbId, prof, c.GbMapping);   // v2.2.19
                     }
                     else
                     {

@@ -370,6 +370,7 @@ namespace SwitchAutoUpdater
                     json = null;
                 }
                 if (json == null) return null;
+                SourceMissingV2219.NoteProfileJson(modId, json);   // v2.2.19: remember withheld / private / trashed flags
                 var p = ParseProfilePageJson(json, modId);
                 if (p != null) { lock (ProfileCache) ProfileCache[modId] = p; }
                 return p;
