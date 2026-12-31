@@ -88,7 +88,60 @@ namespace SwitchAutoUpdater
             return Regex.Replace(s, @"\s+", " ").Trim(' ', '-', '.');
         }
 
-        static string SplitCamel(string s) { return Regex.Replace(s ?? "", @"(?<=[a-z]{2})(?=[A-Z][a-z])", " "); }
+        static string SplitCamel(string s)
+        {
+            s = Regex.Replace(s ?? "", @"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ");
+            s = Regex.Replace(s, @"(?<=\d)(?=[A-Za-z])", " ");
+            s = Regex.Replace(s, @"(?<=[A-Za-z]{2})(?=\d)", " ");
+            return Regex.Replace(s, @"\s+", " ").Trim();
+        }
+
+        // v2.2.22: general Smash/gaming abbreviation expansion for search queries and title comparison.
+        static readonly Dictionary<string, string> AbbrevV2222 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            {"p5", "persona 5"}, {"p4", "persona 4"}, {"p3", "persona 3"}, {"dk", "donkey kong"},
+            {"kof", "king of fighters"}, {"fd", "final destination"}, {"ps2", "pokemon stadium 2"},
+            {"ps1", "pokemon stadium"}, {"sbf", "small battlefield"}, {"botw", "breath of the wild"},
+            {"totk", "tears of the kingdom"}, {"ff7", "final fantasy 7"}, {"kh", "kingdom hearts"},
+            {"dbz", "dragon ball z"}, {"dbs", "dragon ball super"}, {"opm", "one punch man"},
+            {"zss", "zero suit samus"}, {"gnw", "game and watch"}, {"mk", "meta knight"},
+            {"tnc", "town and city"}, {"hb", "hollow bastion"}
+        };
+
+        public static string ExpandAbbrevV2222(string s)
+        {
+            string split = SplitCamel(Clean(s ?? ""));
+            var words = split.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            bool changed = false;
+            var outW = new List<string>();
+            foreach (var w in words)
+            {
+                string exp;
+                if (AbbrevV2222.TryGetValue(w, out exp)) { outW.Add(exp); changed = true; }
+                else outW.Add(w);
+            }
+            return changed ? string.Join(" ", outW.ToArray()) : "";
+        }
+
+        // v2.2.22: true when two >=6-char words are within Levenshtein distance 1 (e.g. mementoes/mementos, vaporwave/vaporware).
+        public static bool EditDist1V2222(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+            if (a.Length < 6 || b.Length < 6) return false;
+            int diff = Math.Abs(a.Length - b.Length);
+            if (diff > 1) return false;
+            int i = 0, j = 0, edits = 0;
+            while (i < a.Length && j < b.Length)
+            {
+                if (a[i] == b[j]) { i++; j++; continue; }
+                if (++edits > 1) return false;
+                if (a.Length > b.Length) i++;
+                else if (b.Length > a.Length) j++;
+                else { i++; j++; }
+            }
+            if (i < a.Length || j < b.Length) edits++;
+            return edits <= 1;
+        }
 
         static readonly Dictionary<string, string[]> Aliases = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
@@ -507,18 +560,36 @@ namespace SwitchAutoUpdater
             string core = Core(h.Display.Length > 0 ? h.Display : h.Folder, h);
             string target = h.Fighter.Length > 0 ? h.Fighter.Replace(" / ", " ") : "";
             bool coreUseful = core.Length >= 3 && Norm(core) != Norm(primary) && Words(core).Any(w => !Generic.Contains(w));
+            // v2.2.22: prioritize info.toml author + title and abbreviation-expanded queries early so they are never truncated.
+            string au = FirstAuthor(h.Authors);
+            if (deep && au.Length > 0) add((coreUseful ? core : primary) + " " + au);
+            string expPrimary = ExpandAbbrevV2222(primary);
+            if (expPrimary.Length >= 3) add(expPrimary);
+            string expFolder = ExpandAbbrevV2222(h.Folder);
+            if (expFolder.Length >= 3) add(expFolder);
             if (coreUseful) add(core);
             else if (target.Length > 0 && !HasPhrase(Norm(primary), Norm(target))) add(primary + " " + target);
             add(Clean(h.Folder));
-            add(SplitCamel(primary));
+            string splitP = SplitCamel(primary);
+            add(splitP);
+            // v2.2.22: for UI/CSS joined names (e.g. "VaporwaveCSS+SSS" -> "Vaporwave CSS SSS"), also search the first 2 tokens ("Vaporwave CSS").
+            if (h.Kind == "ui")
+            {
+                var uiW = Words(splitP);
+                if (uiW.Count >= 3) add(uiW[0] + " " + uiW[1]);
+            }
             string ung = UnglueV226(h);
             if (ung.Length >= 3) { add(ung); if (h.Fighter.Length > 0 && !HasPhrase(Norm(ung), Norm(h.Fighter))) add(ung + " " + h.Fighter); }
             if (!deep) return q.Take(3).ToList();
 
+            // v2.2.22: common -oes -> -os plural spelling variant (e.g. Mementoes -> Mementos).
+            string oesFix = Regex.Replace(splitP, @"(?i)\b([a-z]{4,})oes\b", "$1os");
+            if (Norm(oesFix) != Norm(splitP)) add(oesFix);
+
             string fcore = Core(h.Folder, h);
             if (fcore.Length >= 3) add(fcore);
             if (coreUseful && target.Length > 0) add(core + " " + target);
-            string basis = Norm(coreUseful ? core : primary);
+            string basis = Norm(expPrimary.Length >= 3 ? expPrimary : (coreUseful ? core : splitP));
             foreach (var syn in Synonyms)
                 if (HasPhrase(" " + Norm(primary) + " ", syn[0]) || HasPhrase(basis, syn[0]))
                 {
@@ -529,8 +600,6 @@ namespace SwitchAutoUpdater
             var kw = Words(basis).Where(w => !Stop.Contains(w) && !Generic.Contains(w) && w.Length >= 3).ToList();
             if (kw.Count >= 3) add(string.Join(" ", kw.Take(2).ToArray()));
             if (kw.Count >= 2) add(kw.OrderByDescending(w => w.Length).First());
-            string au = FirstAuthor(h.Authors);
-            if (au.Length > 0) add((coreUseful ? core : primary) + " " + au);
             if (h.Stage.Length > 0 && coreUseful) add(core + " " + h.Stage);
             if (h.Keywords.Count >= 2 && kw.Count > 0) add(kw[0] + " " + h.Keywords[0]);
             if (h.Version.Length > 0 && VersionOf(h.Folder).Length > 0) add(primary + " v" + h.Version);
@@ -538,10 +607,10 @@ namespace SwitchAutoUpdater
             if (h.Kind == "skin" && h.Fighter.Length > 0)
             {
                 string fn = Norm(h.Fighter);
-                var kws = Words(ung.Length >= 3 ? ung : (coreUseful ? core : primary)).Concat(h.Keywords).Where(w => w.Length >= 3 && !Stop.Contains(w) && !HasPhrase(fn, w) && !Regex.IsMatch(w, @"^c?\d+$")).Distinct().ToList();
+                var kws = Words(expFolder.Length >= 3 ? expFolder : (ung.Length >= 3 ? ung : (coreUseful ? core : splitP))).Concat(h.Keywords).Where(w => w.Length >= 3 && !Stop.Contains(w) && !HasPhrase(fn, w) && !Regex.IsMatch(w, @"^c?\d+$")).Distinct().ToList();
                 foreach (var w in kws.Take(2)) add(w + " " + h.Fighter.Replace(" / ", " "));
             }
-            return q.Take(h.Kind == "skin" ? 11 : 8).ToList();
+            return q.Take(h.Kind == "skin" ? 11 : 10).ToList();
         }
 
         // v2.2.6: "galactaknightc06" -> "galacta knight", "DarkMetaKnight(c01)" -> "Dark Meta Knight".
@@ -999,6 +1068,7 @@ namespace SwitchAutoUpdater
                     if (deep && h.Kind == "skin") ranked = ResolveCrcTieV2218(h, ranked, ct);   // v2.2.18: break a same-title tie with checksums
                     if (deep) ranked = PreferBrowseLeadOnUnverifiedTieV2218(h, ranked);   // v2.2.18: Deadpool tie without checksums
                     if (deep) ranked = PreferExactTitleAmongVerifiedV2218(h, ranked);
+                    if (deep) ranked = PreferAuthorAndVersionV2222(h, ranked);
                     if (deep) ranked = PreferPackNameV2218(h, ranked);
                 }
                 catch (OperationCanceledException) { throw; }
@@ -1262,6 +1332,31 @@ namespace SwitchAutoUpdater
             return ranked;
         }
 
+        // v2.2.22: when info.toml names an author and a compatible candidate matches that author (or a version/variant upload matches),
+        // prefer it over a different-author candidate that lacks CRC/checksum proof (e.g. King Kai's Planet V2 by Tofu vs InnerMobius).
+        internal static List<RankedCandidateV2200> PreferAuthorAndVersionV2222(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || ranked == null || ranked.Count < 2) return ranked;
+            var top = ranked[0];
+            if (top == null || SkinCrcVerifyV2217.HasStrongContentProof(top)) return ranked;
+            bool changed = false;
+            if (!string.IsNullOrWhiteSpace(h.Authors) && (top.Gb == null || !top.Gb.AuthorMatch))
+            {
+                var authBest = ranked.FirstOrDefault(c => c != null && c.Gb != null && c.Gb.AuthorMatch
+                    && c.Confidence >= 55
+                    && !Regex.IsMatch(c.HintText ?? "", @"(?:fighter|type|stage):[^·]*✗", RegexOptions.IgnoreCase));
+                if (authBest != null && authBest != top)
+                {
+                    authBest.Confidence = Math.Max(authBest.Confidence, Math.Min(92, top.Confidence + 2));
+                    authBest.Order = Math.Max(authBest.Order, top.Order + 2);
+                    if (authBest.Gb != null) authBest.Gb.Score = authBest.Confidence / 100.0;
+                    changed = true;
+                }
+            }
+            if (changed) ranked = ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+            return ranked;
+        }
+
         internal static List<RankedCandidateV2200> PreferPackNameV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
         {
             if (h == null || ranked == null || ranked.Count == 0 || h.PackNamesV2218 == null || h.PackNamesV2218.Count == 0) return ranked;
@@ -1310,7 +1405,8 @@ namespace SwitchAutoUpdater
                 string candName = ((c.Gb != null ? c.Gb.Name : "") ?? "").ToLowerInvariant();
                 bool nameHit = false;
                 string candCompactV2218 = CompactNameV2218(candName);
-                foreach (var w in words) if (candName.Contains(w) || candCompactV2218.Contains(w)) { nameHit = true; break; }   // v2.2.18: "EdoSZ" vs "Edo SZ"
+                var candWordsV2222 = Regex.Split(candName, "[^a-z0-9]+");
+                foreach (var w in words) if (candName.Contains(w) || candCompactV2218.Contains(w) || candWordsV2222.Any(cw => EditDist1V2222(w, cw))) { nameHit = true; break; }   // v2.2.18/22: "EdoSZ" vs "Edo SZ", "vaporwave" vs "vaporware"
                 if (nameHit) continue;
                 if (c.Confidence > 49) c.Confidence = 49;
                 c.Order = Math.Min(c.Order, c.Confidence);
@@ -1498,7 +1594,7 @@ namespace SwitchAutoUpdater
         {
             if (a.Count == 0 || b.Count == 0) return 0;
             string bj = string.Join("", b.ToArray());
-            int hit = a.Count(w => b.Contains(w) || (w.Length >= 5 && bj.Contains(w)) || b.Any(x => x.Length >= 5 && w.Length >= 5 && (x.StartsWith(w) || w.StartsWith(x))));
+            int hit = a.Count(w => b.Contains(w) || (w.Length >= 5 && bj.Contains(w)) || b.Any(x => (x.Length >= 5 && w.Length >= 5 && (x.StartsWith(w) || w.StartsWith(x))) || EditDist1V2222(w, x)));
             return (double)hit / a.Count;
         }
 
@@ -1530,7 +1626,8 @@ namespace SwitchAutoUpdater
         {
             c.Hints = new List<string>();
             var titles = new List<string>();
-            foreach (var t in new[] { h.Manual, h.Display, h.Folder }) if (!string.IsNullOrWhiteSpace(t) && !titles.Contains(t)) titles.Add(t);
+            foreach (var t in new[] { h.Manual, h.Display, h.Folder, ExpandAbbrevV2222(h.Display), ExpandAbbrevV2222(h.Folder) })
+                if (!string.IsNullOrWhiteSpace(t) && !titles.Contains(t)) titles.Add(t);
             string cname = c.Gb.Name ?? "";
             string cnorm = Norm(Clean(cname));
             if (cnorm.Length == 0) cnorm = Norm(cname);
@@ -1618,7 +1715,7 @@ namespace SwitchAutoUpdater
                     string fn = Regex.Replace(f.FileName ?? "", @"\.(zip|rar|7z)$", "", RegexOptions.IgnoreCase);
                     detail += " " + fn + " " + f.Description;
                     string nn = Norm(Clean(Regex.Replace(fn, @"_[0-9a-f]{5}$", ""))).Replace(" ", "");
-                    if (fold.Length >= 5 && nn == fold) fileHit = true;
+                    if (fold.Length >= 5 && (nn == fold || (nn.Length >= 7 && fold.Length >= 7 && (nn.StartsWith(fold) || fold.StartsWith(nn))))) fileHit = true;
                 }
                 if (fileHit) { score += 8; c.Hints.Add("file name ✓"); }
                 string dn = Norm(detail);
@@ -1651,17 +1748,28 @@ namespace SwitchAutoUpdater
             // cannot confirm a variant, so it must not cancel a conflict found on a name that does
             // (display name "Dark Transparent Menu (Omega Mode)" vs "... (Alpha Mode)").
             var candVarV2210 = VariantTokensV226.Of(cname, tgV226);
+            var upVarV2222 = VariantTokensV226.OfUploads(c.Profile, tgV226);
             bool anyModVarV2210 = titles.Any(t => VariantTokensV226.Of(t, tgV226).Count > 0);
-            bool anyCompatV2210 = false, sameTitleV2210 = false, anyConflictV2210 = false;
+            bool anyCompatV2210 = false, sameTitleV2210 = false, anyConflictV2210 = false, uploadVarHitV2222 = false;
             foreach (var t in titles)
             {
                 var tvV2210 = VariantTokensV226.Of(t, tgV226);
-                int cmp = VariantTokensV226.Compare(tvV2210, candVarV2210);
+                var effCand = candVarV2210;
+                if (tvV2210.Count > 0 && upVarV2222.Count > 0 && tvV2210.Any(x => upVarV2222.Contains(x)))
+                {
+                    effCand = new HashSet<string>(candVarV2210, StringComparer.OrdinalIgnoreCase);
+                    foreach (var uv in upVarV2222) if (tvV2210.Contains(uv)) effCand.Add(uv);
+                    uploadVarHitV2222 = true;
+                }
+                int cmp = VariantTokensV226.Compare(tvV2210, effCand);
+                // If an upload filename directly satisfies all mod variant tokens, clear a title-only version conflict (e.g. "Ver. 2" page with "final" archive).
+                if (cmp == 2 && uploadVarHitV2222 && tvV2210.All(x => effCand.Contains(x))) cmp = 0;
                 if (t == titles[0] || cmp > varV226) varV226 = cmp;
                 if (cmp == 2) anyConflictV2210 = true;
-                if (cmp == 0 && (tvV2210.Count > 0 || candVarV2210.Count == 0 || !anyModVarV2210)) anyCompatV2210 = true;
+                if (cmp == 0 && (tvV2210.Count > 0 || effCand.Count == 0 || !anyModVarV2210)) anyCompatV2210 = true;
                 if (VariantTokensV226.SameVariantTitle(t, cname)) sameTitleV2210 = true;
             }
+            if (uploadVarHitV2222) { score += 6; c.Hints.Add("variant upload ✓"); }
             // A compatible name only clears the result when no other name of this mod conflicts with the candidate,
             // unless one of the mod's names is exactly the candidate title.
             if (anyCompatV2210 && (!anyConflictV2210 || sameTitleV2210)) varV226 = 0;
