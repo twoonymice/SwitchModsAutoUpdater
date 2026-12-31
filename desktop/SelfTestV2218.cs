@@ -413,6 +413,43 @@ namespace SwitchAutoUpdater
             }
             catch (Exception ex) { slotErr = ex.ToString(); }
             check("243. v2.2.18: without CRC32 proof, a same-slot title match stays ahead of an image-boosted candidate in another slot", slotPref, slotErr);
+
+            // 244-245. v2.2.18 extra download consent
+            bool consentText = false, consentChoice = false; string consentErr = "";
+            try
+            {
+                ExtraCheckConsentV2218.FreeBytesOverrideForTest = 11L * 1024 * 1024 * 1024;
+                ExtraCheckConsentV2218.AlwaysOverrideForTest = 0;
+                var one = new List<ExtraCheckV2218> { new ExtraCheckV2218 { Folder = "Dark Bowser", Bytes = 68L * 1024 * 1024, Reason = "rar" } };
+                string d = ExtraCheckConsentV2218.Describe(one, false);
+                string b = ExtraCheckConsentV2218.Describe(new List<ExtraCheckV2218> {
+                    new ExtraCheckV2218 { Folder = "A", Bytes = 200L * 1024 * 1024 },
+                    new ExtraCheckV2218 { Folder = "B", Bytes = 140L * 1024 * 1024 } }, true);
+                consentText = d.Contains("68") && d.Contains("deleted right after") && d.Contains("temporary storage")
+                    && b.StartsWith("2 mods could be checked more thoroughly") && b.Contains("340 MB total");
+                int prompts = 0;
+                ExtraCheckConsentV2218.PromptHookForTest = text => { prompts++; return 1; };
+                bool allowed = ExtraCheckConsentV2218.Ask(null, one, false);
+                bool always = ExtraCheckConsentV2218.AlwaysBytes() >= 68L * 1024 * 1024 && ExtraCheckConsentV2218.PreApproved(60L * 1024 * 1024);
+                ExtraCheckConsentV2218.PromptHookForTest = text => { prompts++; return 2; };
+                bool skipped = !ExtraCheckConsentV2218.Ask(null, one, true);
+                ExtraCheckConsentV2218.FreeBytesOverrideForTest = 2L * 1024 * 1024 * 1024 + 10L * 1024 * 1024;
+                bool low = ExtraCheckConsentV2218.LowDiskBlocks(68L * 1024 * 1024) && ExtraCheckConsentV2218.Describe(one, false).Contains("can't be allowed");
+                ExtraCheckConsentV2218.PromptHookForTest = text => 0;
+                bool lowDenied = !ExtraCheckConsentV2218.Ask(null, one, false);
+                consentChoice = allowed && always && skipped && low && lowDenied && prompts == 2;
+                if (!consentChoice) consentErr = "allowed=" + allowed + " always=" + always + " skipped=" + skipped + " low=" + low + " lowDenied=" + lowDenied;
+                if (!consentText) consentErr += " single=" + d + " batch=" + b;
+            }
+            catch (Exception ex) { consentErr = ex.ToString(); }
+            finally
+            {
+                ExtraCheckConsentV2218.PromptHookForTest = null;
+                ExtraCheckConsentV2218.FreeBytesOverrideForTest = -1;
+                ExtraCheckConsentV2218.AlwaysOverrideForTest = -1;
+            }
+            check("244. v2.2.18: extra-check prompt shows size, temporary storage, free space and that the temp file is deleted", consentText, consentErr);
+            check("245. v2.2.18: Allow once / Always / Skip choices, and low disk disables allowing", consentChoice, consentErr);
         }
     }
 }

@@ -73,7 +73,19 @@ namespace SwitchAutoUpdater
             if (topSettled || !(close || topWeak)) { Skip(kind); return false; }
 
             // (c) cap and remaining ceiling
-            if (!FitsCap(archiveSize)) { Skip(kind); return false; }
+            if (!FitsCap(archiveSize))
+            {
+                // v2.2.18: a worthwhile check over the cap or budget is offered to the user instead of being skipped silently.
+                if (archiveSize > 0 && ExtraCheckConsentV2218.PreApproved(archiveSize))
+                {
+                    ExtraCheckConsentV2218.LiftBudgetForAllowedDownload();
+                    AutoLimitsV2218.CountBigDownload(kind + "_done");
+                    return true;
+                }
+                ExtraCheckConsentV2218.Note(kind, archiveSize);
+                Skip(kind);
+                return false;
+            }
             AutoLimitsV2218.CountBigDownload(kind + "_done");
             return true;
         }

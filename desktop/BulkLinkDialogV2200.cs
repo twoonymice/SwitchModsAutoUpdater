@@ -405,6 +405,7 @@ namespace SwitchAutoUpdater
                             SetDeepStateV2210(it, ct.IsCancellationRequested ? "cancelled" : (it.Note.StartsWith("Scan failed") ? "failed" : "done"));
                 ScanResultCacheV226.IgnoreCacheV226 = false;   // v2.2.6
                 Render();
+                if (deepBatchV2210 && !ct.IsCancellationRequested) OfferBatchExtraChecksV2218();
             });
             if (Program.SelfTestRunV1422)
             {
@@ -412,8 +413,12 @@ namespace SwitchAutoUpdater
                 finish();
                 return;
             }
+            if (deepBatchV2210) ExtraCheckConsentV2218.TakeBatch();
             Run(() =>
             {
+                bool prevBatchV2218 = ExtraCheckConsentV2218.BatchMode;
+                if (deepBatchV2210) ExtraCheckConsentV2218.BatchMode = true;
+                try {
                 int next = -1;
                 var workers = new List<Thread>();
                 for (int w = 0; w < Math.Min(2, Math.Max(1, rows.Count)); w++)
@@ -435,8 +440,65 @@ namespace SwitchAutoUpdater
                     th.IsBackground = true; workers.Add(th); th.Start();
                 }
                 foreach (var th in workers) th.Join();
+                }
+                finally { ExtraCheckConsentV2218.BatchMode = prevBatchV2218; }
                 finish();
             });
+        }
+
+
+        // v2.2.18: single-mod Deep Scan asks inline when a worthwhile check was skipped for budget or size.
+        void OfferSingleExtraCheckV2218(BulkLinkItemV2125 it)
+        {
+            try
+            {
+                if (it == null || it.Row == null) return;
+                string folder = it.Row.ModFolder ?? it.Row.Component ?? "";
+                var pending = ExtraCheckConsentV2218.TakeLast(folder);
+                if (pending.Count == 0) return;
+                foreach (var p in pending) p.Row = it.Row;
+                if (!ExtraCheckConsentV2218.Ask(this, pending, false)) return;
+                var row = it.Row;
+                Run(() =>
+                {
+                    ExtraCheckConsentV2218.AllowExtraNow = true;
+                    BulkLinkItemV2125 again;
+                    ScanResultCacheV226.IgnoreCacheV226 = true;
+                    try { again = ScanOne(row, BulkLinkEngineV2125.Deep, unlinkMode, life.Token); }
+                    finally { ExtraCheckConsentV2218.AllowExtraNow = false; ScanResultCacheV226.IgnoreCacheV226 = false; }
+                    OnUi(() => { Accept(again, true); Render(); });
+                });
+            }
+            catch { }
+        }
+
+        // v2.2.18: Deep Scan All asks once at the end, then rechecks only the collected mods.
+        void OfferBatchExtraChecksV2218()
+        {
+            try
+            {
+                var pending = ExtraCheckConsentV2218.TakeBatch();
+                if (pending.Count == 0) return;
+                if (!ExtraCheckConsentV2218.Ask(this, pending, true)) return;
+                var rows = items.Where(x => x.Row != null && pending.Any(p => string.Equals(p.Folder, x.Row.ModFolder ?? x.Row.Component ?? "", StringComparison.OrdinalIgnoreCase))).Select(x => x.Row).ToList();
+                if (rows.Count == 0) return;
+                bool unlink = unlinkMode;
+                Run(() =>
+                {
+                    ExtraCheckConsentV2218.AllowExtraNow = true;
+                    try
+                    {
+                        ScanResultCacheV226.IgnoreCacheV226 = true;
+                        foreach (var r in rows)
+                        {
+                            var again = ScanOne(r, BulkLinkEngineV2125.Deep, unlink, life.Token);
+                            OnUi(() => { Accept(again, true); Render(); });
+                        }
+                    }
+                    finally { ExtraCheckConsentV2218.AllowExtraNow = false; ScanResultCacheV226.IgnoreCacheV226 = false; }
+                });
+            }
+            catch { }
         }
 
         void Accept(BulkLinkItemV2125 fresh, bool manual)
@@ -535,6 +597,7 @@ namespace SwitchAutoUpdater
                     if (gen != generation) { it.Busy = false; if (deepV2210 && it.DeepStateV2210 == "running") SetDeepStateV2210(it, "cancelled"); Render(); return; }
                     status.Text = mode + " finished for " + it.ModName + ".";
                     Accept(fresh, true);
+                    if (deepV2210) OfferSingleExtraCheckV2218(it);
                     if (deepV2210 && (it.DeepStateV2210 == "running" || it.DeepStateV2210 == "queued")) SetDeepStateV2210(it, fresh.Note.StartsWith("Scan failed") ? "failed" : "done");
                     Render();
                 });

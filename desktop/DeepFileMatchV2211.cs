@@ -426,15 +426,23 @@ namespace SwitchAutoUpdater
 
         static List<RarHeadersV229.EntryV2211> DownloadRarAndListV2218(string url, long size)
         {
-            if (string.IsNullOrEmpty(url) || size <= 0 || size > RarDownloadMaxBytesV2218 || BudgetExpired) return null;
+            bool extraOkV2218 = ExtraCheckConsentV2218.PreApproved(size);
+            if (string.IsNullOrEmpty(url) || size <= 0) return null;
+            if ((size > RarDownloadMaxBytesV2218 || BudgetExpired) && !extraOkV2218)
+            {
+                ExtraCheckConsentV2218.Note("rar", size);
+                return null;
+            }
             string tmp = Path.Combine(Path.GetTempPath(), "sua_rarhdr2218_" + Guid.NewGuid().ToString("N") + ".rar");
+            var prevDeadlineV2218 = BudgetDeadlineUtc;
+            if (extraOkV2218) BudgetDeadlineUtc = DateTime.MaxValue;   // user allowed the extra download time
             try
             {
-                if (!DownloadCapped(url, tmp, RarDownloadMaxBytesV2218)) return null;
+                if (!DownloadCapped(url, tmp, Math.Max(RarDownloadMaxBytesV2218, size))) return null;
                 return RarHeadersV229.ListWithCrcFile(tmp);
             }
             catch { return null; }
-            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            finally { BudgetDeadlineUtc = prevDeadlineV2218; try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
         }
 
         // ---------------- load candidate uploads with persistent cache ----------------

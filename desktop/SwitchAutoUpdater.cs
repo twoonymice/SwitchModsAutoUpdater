@@ -3462,6 +3462,30 @@ namespace SwitchAutoUpdater
             AppendLog("Deep Scan cancelled.");
         }
 
+        // v2.2.18: after a background Deep Scan, offer the checks that were skipped for budget or size.
+        void OfferBackgroundExtraChecksV2218(ComponentRow row)
+        {
+            try
+            {
+                var pending = ExtraCheckConsentV2218.TakeBatch();
+                if (pending.Count == 0 || row == null) return;
+                if (!ExtraCheckConsentV2218.Ask(this, pending, true)) return;
+                Task.Factory.StartNew(() =>
+                {
+                    ExtraCheckConsentV2218.AllowExtraNow = true;
+                    try
+                    {
+                        ScanResultCacheV226.IgnoreCacheV226 = true;
+                        try { BulkLinkEngineV2125.ScanItem(row, BulkLinkEngineV2125.Deep, CancellationToken.None); }
+                        finally { ScanResultCacheV226.IgnoreCacheV226 = false; }
+                    }
+                    catch { }
+                    finally { ExtraCheckConsentV2218.AllowExtraNow = false; }
+                });
+            }
+            catch { }
+        }
+
         public void StartBackgroundDeepScanV1423(ComponentRow row, bool isGameBanana)
         {
             if (row == null) return;
@@ -3506,7 +3530,13 @@ namespace SwitchAutoUpdater
 
                 object resultObj = null;
                 bool cancelled = false;
-                if (isGameBanana) { var r = SourceRankerV2200.DeepForDialog(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
+                if (isGameBanana)
+                {
+                    bool prevBatchV2218 = ExtraCheckConsentV2218.BatchMode;
+                    ExtraCheckConsentV2218.BatchMode = true;   // v2.2.18: background scan asks once at the end
+                    try { var r = SourceRankerV2200.DeepForDialog(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
+                    finally { ExtraCheckConsentV2218.BatchMode = prevBatchV2218; }
+                }
                 else { var r = DeepScanEngineV1423.ScanGitHubMod(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
 
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -3517,6 +3547,7 @@ namespace SwitchAutoUpdater
                     SyncProgressPillV213();   // v2.1.3
                     if (cancelled || token.IsCancellationRequested) return;
                     AppendLog("Deep Scan finished for " + row.Component + ".");
+                    OfferBackgroundExtraChecksV2218(row);
                     if (DeepScanCompleteHookForTest != null) { DeepScanCompleteHookForTest(row, isGameBanana, resultObj); return; }
                     if (isGameBanana)
                     {
