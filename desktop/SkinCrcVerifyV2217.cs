@@ -25,6 +25,42 @@ namespace SwitchAutoUpdater
 
         public const int MaxSampleFilesPerCandidate = 4;
 
+        // v2.2.17: zero-cost check whether any cached RawFileList entry in the candidate's archive
+        // starts with a wrapper folder matching the local mod folder name (e.g. "buffLoogi/fighter/luigi/...").
+        public static bool ArchiveRootMatchesFolder(string modId, string localFolder)
+        {
+            if (string.IsNullOrEmpty(modId) || string.IsNullOrEmpty(localFolder)) return false;
+            if (SkinFileMatchV226.ListsHookForTest != null) return false;
+            // Strip trailing slot tag like " (c04)" or " c04" or "(c01)"
+            string clean = System.Text.RegularExpressions.Regex.Replace(localFolder.ToLowerInvariant(), @"\s*\(?c0\d\)?\s*", " ").Trim();
+            clean = System.Text.RegularExpressions.Regex.Replace(clean, @"[^a-z0-9]+", "");
+            if (clean.Length < 4) return false;
+            try
+            {
+                var me = SkinIndexV228.EnsureRaw(modId);
+                if (me == null || me.Uploads == null) return false;
+                foreach (var u in me.Uploads)
+                {
+                    if (u == null || u.Raw == null) continue;
+                    foreach (var rawPath in u.Raw)
+                    {
+                        if (string.IsNullOrEmpty(rawPath)) continue;
+                        int slash = rawPath.IndexOf('/');
+                        if (slash <= 0) slash = rawPath.IndexOf('\\');
+                        if (slash <= 0) continue;
+                        string top = rawPath.Substring(0, slash).ToLowerInvariant();
+                        if (top == "fighter" || top == "ui" || top == "sound" || top == "stage" || top == "effect" || top == "ultimate" || top == "mods")
+                            continue;
+                        string topClean = System.Text.RegularExpressions.Regex.Replace(top, @"[^a-z0-9]+", "");
+                        if (topClean.Length >= 4 && (topClean == clean || topClean.Contains(clean) || clean.Contains(topClean)))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static bool IsStandardTextureFile(string normPath)
         {
             if (string.IsNullOrEmpty(normPath)) return false;
@@ -61,6 +97,7 @@ namespace SwitchAutoUpdater
             CancellationToken ct)
         {
             if (reader == null || local == null || local.Count == 0 || cand == null || cand.Gb == null) return null;
+            if (DeepFileMatchV2211.BudgetExpired) return null;
             // In offline skin tests using SkinFileMatchV226.ListsHookForTest (with no CRC hook), skip network CRC fetches.
             if (SkinFileMatchV226.ListsHookForTest != null && UploadsHookForTest == null && DeepFileMatchV2211.UploadsHookForTest == null)
                 return null;

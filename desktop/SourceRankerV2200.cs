@@ -617,33 +617,52 @@ namespace SwitchAutoUpdater
                         var preOrder = new Dictionary<RankedCandidateV2200, double>();
                         foreach (var c in plausible) { preConf[c] = c.Confidence; preOrder[c] = c.Order; }
 
-                        // Rank plausible candidates by rounded path overlap, then Quick Scan score (so name matches are checked FIRST).
-                        plausible = plausible.OrderByDescending(c => Math.Round(c.SkinFracV226, 2)).ThenByDescending(c => c.Order).ToList();
-                        var topConfirmSet = new HashSet<RankedCandidateV2200>(plausible.Take(10));
+                        // Check zero-cost archive root folder matches (e.g. buffLoogi/ inside Swole Luigi Remastered zip).
+                        var rootMatch = new HashSet<RankedCandidateV2200>();
+                        foreach (var c in plausible)
+                            if (SkinCrcVerifyV2217.ArchiveRootMatchesFolder(c.Gb.ModId, h.Folder))
+                                rootMatch.Add(c);
+
+                        // Prioritize archive-root matches, then Quick Scan strong name matches, then rounded path overlap + Quick Scan order.
+                        plausible = plausible
+                            .OrderByDescending(c => rootMatch.Contains(c) ? 1 : 0)
+                            .ThenByDescending(c => SkinCrcVerifyV2217.HasStrongNameEvidence(c) ? 1 : 0)
+                            .ThenByDescending(c => Math.Round(c.SkinFracV226, 2))
+                            .ThenByDescending(c => c.Order)
+                            .ToList();
+                        var topConfirmSet = new HashSet<RankedCandidateV2200>(plausible.Take(6));
                         foreach (var qc in plausible.OrderByDescending(c => preOrder[c]).Take(4)) topConfirmSet.Add(qc);
+                        foreach (var rc in rootMatch.Take(3)) topConfirmSet.Add(rc);
 
                         var crcReader = DeepFileMatchV2211.CreateLocalCrcReaderV2217(h, ct);
+                        var prevDeadline = DeepFileMatchV2211.BudgetDeadlineUtc;
+                        if (prevDeadline == DateTime.MaxValue)
+                            DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(45);
                         int sizeDoneV2210 = 0, sizeTotalV2210 = topConfirmSet.Count;
                         bool earlySettled = false;
-                        for (int pi = 0; pi < plausible.Count; pi++)
+                        try
                         {
-                            var c = plausible[pi];
-                            ct.ThrowIfCancellationRequested();
-                            bool top = !earlySettled && topConfirmSet.Contains(c);
-                            if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes & checksums " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
-                            var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
-                            if (fr == null) continue;
-                            c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
-                            SkinCrcVerifyV2217.CrcVerifyResult crcRes = null;
-                            if (top && fr.SlotlessFrac >= 0.6 && crcReader != null)
-                                crcRes = SkinCrcVerifyV2217.Verify(crcReader, local, c, ct);
-                            ApplySkinV226(c, fr, preConf[c], preOrder[c], crcRes);
-                            // Only stop early on definitive CRC32 proof OR offline name+size 100% match.
-                            bool settledByCrc = crcRes != null && crcRes.CrcMatched >= 2;
-                            bool settledOffline = SkinFileMatchV226.ListsHookForTest != null && fr.SizesKnown && fr.SlotlessFrac >= 0.9 && fr.Frac >= 0.9 && fr.SlotlessMatched >= 3 && c.Confidence == 100;
-                            if (top && (settledByCrc || settledOffline))
-                                earlySettled = true;
+                            for (int pi = 0; pi < plausible.Count; pi++)
+                            {
+                                var c = plausible[pi];
+                                ct.ThrowIfCancellationRequested();
+                                bool top = !earlySettled && !DeepFileMatchV2211.BudgetExpired && topConfirmSet.Contains(c);
+                                if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes & checksums " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
+                                var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
+                                if (fr == null) continue;
+                                c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
+                                SkinCrcVerifyV2217.CrcVerifyResult crcRes = null;
+                                if (top && !DeepFileMatchV2211.BudgetExpired && fr.SlotlessFrac >= 0.6 && crcReader != null)
+                                    crcRes = SkinCrcVerifyV2217.Verify(crcReader, local, c, ct);
+                                ApplySkinV226(c, fr, preConf[c], preOrder[c], crcRes);
+                                // Stop early on definitive CRC32 proof (>=1 exact CRC32 match on >=1KB file) OR offline name+size 100%.
+                                bool settledByCrc = crcRes != null && crcRes.CrcMatched >= 1;
+                                bool settledOffline = SkinFileMatchV226.ListsHookForTest != null && fr.SizesKnown && fr.SlotlessFrac >= 0.9 && fr.Frac >= 0.9 && fr.SlotlessMatched >= 3 && c.Confidence == 100;
+                                if (top && (settledByCrc || settledOffline))
+                                    earlySettled = true;
+                            }
                         }
+                        finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevDeadline; }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                         // v2.2.9: break ties between path-only matches (exact path set, RAR header sizes, last-resort download).
                         var prevTbV2210 = SkinTieBreakV229.Progress;
