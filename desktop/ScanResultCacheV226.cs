@@ -45,8 +45,10 @@ namespace SwitchAutoUpdater
         {
             get
             {
-                string d = DirOverrideForTest ?? Path.Combine(Program.BaseDir ?? ".", "scan_cache_v226");
+                // v2.2.20: durable store next to settings, outside scan_cache_v226 (never cleaned by the storage janitor).
+                string d = DirOverrideForTest ?? Path.Combine(Program.BaseDir ?? ".", "scan_results");
                 try { Directory.CreateDirectory(d); } catch { }
+                if (DirOverrideForTest == null) { try { MigrateV2220(d); } catch { } }
                 return d;
             }
         }
@@ -156,8 +158,8 @@ namespace SwitchAutoUpdater
             if (row == null || items == null) return;
             try
             {
-                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
-                var e = new Entry { Key = ModKey(row), Fingerprint = Fingerprint(row), Scoring = SCORING_VERSION, SavedTicks = DateTime.UtcNow.Ticks, Items = items };
+                // v2.2.20: saved results are durable, so low-disk mode does not skip writing them.
+                var e = new Entry { Key = ModKey(row), Fingerprint = Fingerprint(row), Scoring = SCORING_VERSION, SavedTicks = DateTime.UtcNow.Ticks, Items = CompactV2220(items) };
                 e.WifiLimitV2212 = WifiLimitV2212.Of(items);
                 string path = FileFor(DeviceId(row), ModKey(row), mode, page);
                 string tmp = path + ".tmp";
@@ -196,6 +198,105 @@ namespace SwitchAutoUpdater
                 return WifiLimitV2212.Of(TryGet(row, "Single Deep Scan limit v2212", 1, out stale));
             }
             catch { return null; }
+        }
+
+        // ---------------- v2.2.20: durable saved scan results ----------------
+        public const int KeepCandidatesV2220 = 5;
+        static bool migratedV2220;
+        public static string LegacyDirV2220 { get { return Path.Combine(Program.BaseDir ?? ".", "scan_cache_v226"); } }
+        public static string StoreDirV2220 { get { return Dir; } }
+
+        // Keeps the top candidates with the fields needed to show results and pick links; drops the row back-reference.
+        public static List<BulkCandV2200> CompactV2220(List<BulkCandV2200> items)
+        {
+            var res = new List<BulkCandV2200>();
+            if (items == null) return res;
+            foreach (var c in items.OrderByDescending(x => x != null ? x.Confidence : -1).Take(KeepCandidatesV2220))
+            {
+                if (c == null) continue;
+                var n = new BulkCandV2200 { Title = c.Title, Author = c.Author, Url = c.Url, MatchType = c.MatchType, Hints = c.Hints, Confidence = c.Confidence, Gb = c.Gb };
+                if (c.Save != null)
+                {
+                    var sv = c.Save;
+                    n.Save = new BulkLinkCandidateV1420 { IsGameBanana = sv.IsGameBanana, CandidateName = sv.CandidateName, Url = sv.Url, Confidence = sv.Confidence,
+                        ConfidenceLabel = sv.ConfidenceLabel, LinkTarget = sv.LinkTarget, Note = sv.Note, Gb = sv.Gb, Mode = sv.Mode, BundleId = sv.BundleId, MemberFile = sv.MemberFile,
+                        BundleFlagged = sv.BundleFlagged, BundleBadge = sv.BundleBadge, BundleWarning = sv.BundleWarning };
+                }
+                res.Add(n);
+            }
+            return res;
+        }
+
+        // Moves saved per-mod results from scan_cache_v226\*.json into scan_results, then deletes the old copies.
+        public static int MigrateV2220(string dest)
+        {
+            lock (gate)
+            {
+                if (migratedV2220) return 0;
+                migratedV2220 = true;
+            }
+            int moved = 0;
+            try
+            {
+                string legacy = LegacyDirV2220;
+                if (!Directory.Exists(legacy)) return 0;
+                foreach (var f in Directory.GetFiles(legacy, "*.json", SearchOption.TopDirectoryOnly))
+                {
+                    try
+                    {
+                        string target = Path.Combine(dest, Path.GetFileName(f));
+                        if (!File.Exists(target))
+                        {
+                            Entry e = null;
+                            try { e = new JavaScriptSerializer { MaxJsonLength = 50 * 1024 * 1024 }.Deserialize<Entry>(File.ReadAllText(f)); } catch { }
+                            if (e == null || e.Items == null || string.IsNullOrEmpty(e.Key)) { File.Delete(f); continue; }   // not a per-mod result
+                            e.Items = CompactV2220(e.Items);
+                            string tmp = target + ".tmp";
+                            File.WriteAllText(tmp, new JavaScriptSerializer { MaxJsonLength = 50 * 1024 * 1024 }.Serialize(e));
+                            File.Move(tmp, target);
+                            moved++;
+                        }
+                        File.Delete(f);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return moved;
+        }
+
+        public static void ResetMigrationForTestV2220() { lock (gate) migratedV2220 = false; }
+
+        // Removes every saved result (Quick and Deep, all pages) of one mod, e.g. after it is uninstalled.
+        public static int RemoveModV2220(ComponentRow row)
+        {
+            int n = 0;
+            if (row == null) return 0;
+            try
+            {
+                string key = ModKey(row);
+                foreach (var f in Directory.GetFiles(Dir, "*.json"))
+                {
+                    try
+                    {
+                        var e = new JavaScriptSerializer { MaxJsonLength = 50 * 1024 * 1024 }.Deserialize<Entry>(File.ReadAllText(f));
+                        if (e != null && string.Equals(e.Key ?? "", key, StringComparison.OrdinalIgnoreCase)) { File.Delete(f); n++; }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return n;
+        }
+
+        public static long StoreSizeV2220()
+        {
+            try { return Directory.Exists(Dir) ? Directory.GetFiles(Dir, "*.json").Sum(f => new FileInfo(f).Length) : 0; } catch { return 0; }
+        }
+
+        public static int StoreCountV2220()
+        {
+            try { return Directory.Exists(Dir) ? Directory.GetFiles(Dir, "*.json").Length : 0; } catch { return 0; }
         }
 
         public static void ClearAll()
