@@ -105,7 +105,7 @@ namespace SwitchAutoUpdater
                 SkinFileMatchV226.ListsHookForTest = id => (id == "434760" || id == "174236") ? samePathAndSize : new List<List<KeyValuePair<string, long>>>();
                 SkinCrcVerifyV2217.UploadsHookForTest = id =>
                 {
-                    var u = new DeepFileMatchV2211.UploadIndex { FileId = "1", FileName = "mod.zip" };
+                    var u = new DeepFileMatchV2211.UploadIndex { FileName = "mod.zip" };
                     bool right = id == "174236";
                     u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = f1, Size = colBytes.Length, HasCrc = true, Crc32 = right ? crc1 : (crc1 ^ 0x12345678u) });
                     u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = f2, Size = eggBytes.Length, HasCrc = true, Crc32 = right ? crc2 : (crc2 ^ 0x87654321u) });
