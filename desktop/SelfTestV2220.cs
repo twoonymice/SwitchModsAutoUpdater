@@ -18,6 +18,8 @@ namespace SwitchAutoUpdater
                 var plugin = new ComponentRow { Component = "libexample_plugin.nro", Category = "Smash Plugin", SwitchPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libexample_plugin.nro", GameBananaId = "555", Status = "Up to date", StatusKind = "ok" };
                 var skin = new ComponentRow { Component = "Skin", ModFolder = "Skin", IsCosmeticMod = true, GameBananaId = "556", Status = "Up to date (GameBanana)", StatusKind = "ok" };
                 bool isPlugin = SourceMissingV2219.IsPluginRowV2220(plugin) && !SourceMissingV2219.IsPluginRowV2220(skin);
+                var prevHook = GameBananaClient.ProfileFetchHook;
+                GameBananaClient.ProfileFetchHook = id => null;   // page not returned; state decided by StateHookForTest
                 SourceMissingV2219.StateHookForTest = id => GbSourceStateV2219.Missing;
                 SourceMissingV2219.ApplyToPluginRowsV2220(new List<ComponentRow> { plugin, skin });
                 bool flagged = plugin.Status == SourceMissingV2219.StatusText && plugin.StatusKind == "error" && plugin.GameBananaId == "555"
@@ -31,6 +33,7 @@ namespace SwitchAutoUpdater
                 SourceMissingV2219.ApplyToPluginRowsV2220(new List<ComponentRow> { p2 });
                 bool transientOk = p2.Status == "Up to date";
                 SourceMissingV2219.StateHookForTest = null;
+                GameBananaClient.ProfileFetchHook = prevHook;
                 check(n1, isPlugin && flagged && skinUntouched && kept && transientOk, "isPlugin=" + isPlugin + " flagged=" + flagged + " skinUntouched=" + skinUntouched + " kept=" + kept + " transientOk=" + transientOk);
             }
             catch (Exception ex) { SourceMissingV2219.StateHookForTest = null; check(n1, false, ex.ToString()); }
@@ -90,7 +93,7 @@ namespace SwitchAutoUpdater
                 var legacyBefore = new HashSet<string>(Directory.GetFiles(legacy, "*.json"));
                 ScanResultCacheV226.Put(row, BulkLinkEngineV2125.Deep, 1, items);
                 string written = Directory.GetFiles(ScanResultCacheV226.DirOverrideForTest, "*.json")[0];
-                string legacyFile = Path.Combine(legacy, "v2220migrate_" + Guid.NewGuid().ToString("N") + ".json");
+                string legacyFile = Path.Combine(legacy, Path.GetFileName(written));
                 var full = new ScanResultCacheV226.Entry { Key = ScanResultCacheV226.ModKey(row), Fingerprint = ScanResultCacheV226.Fingerprint(row), Scoring = ScanResultCacheV226.SCORING_VERSION, SavedTicks = DateTime.UtcNow.Ticks, Items = items };
                 File.WriteAllText(legacyFile, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(full));
                 File.Delete(written);
