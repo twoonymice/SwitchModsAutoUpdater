@@ -66,13 +66,12 @@ namespace SwitchAutoUpdater
             try
             {
                 // Fallback: attach any window whose Loaded event was not seen by the class handler.
-                var sweep = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                var sweep = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
                 sweep.Tick += (s, e) =>
                 {
                     try
                     {
-                        if (Application.Current == null || Program.SelfTestRunV1422) return;
-                        foreach (Window w in Application.Current.Windows) if (!IsTracked(w) && w.IsLoaded) Attach(w);
+                        SweepUntracked();
                     }
                     catch { }
                 };
@@ -91,6 +90,15 @@ namespace SwitchAutoUpdater
             if (Equals(w.Tag, "DragGhostPreviewWindowV170")) return true;   // drag preview follows the cursor
             if (w.WindowStyle == WindowStyle.None && w.AllowsTransparency && !w.ShowActivated && !w.IsHitTestVisible && w.Topmost) return true;
             return false;
+        }
+
+        // Attaches every window that has a presentation source but was not reached by the Loaded class handler.
+        public static void SweepUntracked()
+        {
+            var found = new List<Window>();
+            try { foreach (PresentationSource ps in PresentationSource.CurrentSources) { var hs = ps as HwndSource; var w = hs != null ? hs.RootVisual as Window : null; if (w != null) found.Add(w); } } catch { }
+            try { if (Application.Current != null) foreach (Window w in Application.Current.Windows) if (!found.Contains(w)) found.Add(w); } catch { }
+            foreach (var w in found) { try { if (!IsTracked(w)) Attach(w); } catch { } }
         }
 
         static void OnLoaded(object sender, RoutedEventArgs e)

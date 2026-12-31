@@ -66,6 +66,7 @@ namespace SwitchAutoUpdater
                 probe = new Window { Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
                 probe.Show();
                 probe.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+                WindowWorkAreaV2214.SweepUntracked();   // same fallback sweep the app runs every 250 ms
                 bool tracked = WindowWorkAreaV2214.IsTracked(probe);
                 bool mainIsWindow = typeof(Window).IsAssignableFrom(typeof(MainWindow)) && typeof(Window).IsAssignableFrom(typeof(SettingsWindow)) && typeof(Window).IsAssignableFrom(typeof(LinkSourceDialog));
                 check(n2, WindowWorkAreaV2214.IsInstalled && tracked && types >= 50 && mainIsWindow && notWindow.Count == 0,
