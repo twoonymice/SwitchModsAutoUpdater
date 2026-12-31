@@ -29,6 +29,7 @@ namespace SwitchAutoUpdater
         static DispatcherTimer debounce;
 
         public static bool IsInstalled { get { return installed; } }
+        public static int LoadedEventsForTest;
 
         // Test hooks: when set, used instead of the live monitor work area (DIPs).
         public static Rect? WorkAreaOverrideForTest;
@@ -79,6 +80,7 @@ namespace SwitchAutoUpdater
 
         static void OnLoaded(object sender, RoutedEventArgs e)
         {
+            LoadedEventsForTest++;
             var fe = sender as FrameworkElement;
             if (fe == null) return;
             var w = fe as Window;

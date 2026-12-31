@@ -61,10 +61,10 @@ namespace SwitchAutoUpdater
                 }
                 probe = new Window { Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
                 probe.Show();
-                bool tracked = WindowWorkAreaV2214.IsTracked(probe);
+                bool tracked = WindowWorkAreaV2214.IsTracked(probe); bool loaded = probe.IsLoaded; int cnt = WindowWorkAreaV2214.LoadedEventsForTest; WindowWorkAreaV2214.Attach(probe); bool direct = WindowWorkAreaV2214.IsTracked(probe); int wins = Application.Current == null ? -1 : Application.Current.Windows.Count;
                 bool mainIsWindow = typeof(Window).IsAssignableFrom(typeof(MainWindow)) && typeof(Window).IsAssignableFrom(typeof(SettingsWindow)) && typeof(Window).IsAssignableFrom(typeof(LinkSourceDialog));
                 check(n2, WindowWorkAreaV2214.IsInstalled && tracked && types >= 50 && mainIsWindow && notWindow.Count == 0,
-                    "installed=" + WindowWorkAreaV2214.IsInstalled + " probeTracked=" + tracked + " windowTypes=" + types);
+                    "installed=" + WindowWorkAreaV2214.IsInstalled + " probeTracked=" + tracked + " loaded=" + loaded + " loadedEvents=" + cnt + " directAttach=" + direct + " appWindows=" + wins + " windowTypes=" + types);
             }
             catch (Exception ex) { check(n2, false, ex.ToString()); }
             finally { if (probe != null) try { probe.Close(); } catch { } }
