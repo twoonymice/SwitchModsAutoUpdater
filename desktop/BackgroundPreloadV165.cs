@@ -137,6 +137,7 @@ namespace SwitchAutoUpdater
             bgPctV165 = pct;
             lock (bgPctHistoryV165) { if (bgPctHistoryV165.Count == 0 || bgPctHistoryV165[bgPctHistoryV165.Count - 1] != pct) bgPctHistoryV165.Add(pct); }
             UpdateBgIndicatorV165();
+            BackgroundEtaV2217.Report("bgpreload", pct, 100, null);   // v2.2.17
             if (bgPromotedV165 && bgPageV165 == activePage && scanProgress != null && progressStrip != null && progressStrip.Visibility == Visibility.Visible)
             {
                 scanProgress.IsIndeterminate = false; scanProgress.Maximum = 100; scanProgress.Value = pct;
@@ -229,6 +230,7 @@ namespace SwitchAutoUpdater
             }
             bool hadCachedRows = pageRows.Count > 0;
             TraceV165("background preload start " + PageNameV165(page));
+            BackgroundEtaV2217.Start("bgpreload", "Background preload of " + PageNameV165(page), 100, "%", false, 0);   // v2.2.17
             UpdateBgIndicatorV165();
             string modeOv = scanModeOverride;
             var bgUi189 = NewScanUiQueueV189();   // v1.8.9
@@ -453,6 +455,7 @@ namespace SwitchAutoUpdater
             bool promoted = bgPromotedV165 && page == activePage;
             bgRunningV165 = false;
             bgPromotedV165 = false;
+            BackgroundEtaV2217.End("bgpreload");   // v2.2.17
             UpdateBgIndicatorV165();
             if (promoted)
             {
@@ -487,6 +490,7 @@ namespace SwitchAutoUpdater
             bgGenV165++;
             if (bgRunningV165) { TraceV165("background preload cancelled: " + why); AppendLog("Background preload of " + PageNameV165(bgPageV165) + " cancelled (" + why + ")."); }
             bool wasPromoted = bgPromotedV165;
+            BackgroundEtaV2217.End("bgpreload");   // v2.2.17
             bgRunningV165 = false;
             bgPromotedV165 = false;
             bgPctV165 = 0;

@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.16.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.16.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.17.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.17.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -654,7 +654,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.16";
+        public const string AppVersion = "2.2.17";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1950,6 +1950,7 @@ namespace SwitchAutoUpdater
             bar.Children.Add(summaryText);
             // v1.4.24: vertical separation between wrapped toolbar button rows so they no longer touch.
             BuildBgPreloadIndicatorV165(bar);   // v1.6.5: subtle background preload percent readout
+            BackgroundEtaV2217.Install(bar);   // v2.2.17: background scan / indexing ETA readout
             Closed += (cs169, ce169) => { try { StopBgPreloadOnCloseV169(); } catch { } };   // v1.6.9
             toolbarBarV1424 = bar;
             foreach (FrameworkElement child in bar.Children) child.Margin = new Thickness(child.Margin.Left, child.Margin.Top, child.Margin.Right, ToolbarRowGapV1424);
@@ -3453,6 +3454,8 @@ namespace SwitchAutoUpdater
         {
             if (deepScanCts != null) { try { deepScanCts.Cancel(); } catch { } }
             if (deepScanStrip != null) deepScanStrip.Visibility = Visibility.Collapsed;
+            if (deepEtaV2217 != null) { deepEtaV2217 = null; }   // v2.2.17
+            BackgroundEtaV2217.End("bgdeep");
             SyncProgressPillV213();   // v2.1.3
             AppendLog("Deep Scan cancelled.");
         }
@@ -3471,6 +3474,8 @@ namespace SwitchAutoUpdater
                 deepScanProgress.IsIndeterminate = true;
                 deepScanProgress.Value = 0;
                 deepScanStrip.Visibility = Visibility.Visible;
+                deepEtaV2217 = new ScanEtaV2217("deep", null, DeepFileMatchV2211.MaxScanSeconds, false);   // v2.2.17
+                BackgroundEtaV2217.Start("bgdeep", "Background Deep Scan (" + row.Component + ")", 0, "", false, DeepFileMatchV2211.MaxScanSeconds);
             }
             SyncProgressPillV213();   // v2.1.3
             AppendLog("Started background Deep Scan for " + row.Component + " (" + (isGameBanana ? "GameBanana" : "GitHub") + ")…");
@@ -3492,6 +3497,8 @@ namespace SwitchAutoUpdater
                     deepScanProgress.IsIndeterminate = total <= 0;
                     if (total > 0) { deepScanProgress.Maximum = total; deepScanProgress.Value = Math.Min(done, total); }
                     deepScanStatus.Text = "Deep Scan (" + row.Component + "): " + msg;
+                    if (deepEtaV2217 != null) deepEtaV2217.Observe(done, total, msg);   // v2.2.17
+                    BackgroundEtaV2217.Report("bgdeep", done, total, msg);
                     SyncProgressPillV213();   // v2.1.3
                 }));
 
@@ -3503,6 +3510,8 @@ namespace SwitchAutoUpdater
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (deepScanStrip != null) deepScanStrip.Visibility = Visibility.Collapsed;
+                    if (deepEtaV2217 != null) { deepEtaV2217.Finish(); deepEtaV2217 = null; }   // v2.2.17
+                    BackgroundEtaV2217.End("bgdeep");
                     SyncProgressPillV213();   // v2.1.3
                     if (cancelled || token.IsCancellationRequested) return;
                     AppendLog("Deep Scan finished for " + row.Component + ".");
@@ -3549,9 +3558,14 @@ namespace SwitchAutoUpdater
             elapsedTimer.Tick += (s, e) => { if (progressElapsed != null) progressElapsed.Text = scanWatch.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s"; SyncProgressPillV213(); };   // v2.1.3
         }
 
+        ScanEtaV2217 scanEtaV2217, deepEtaV2217;   // v2.2.17
+        string pillEtaTextV2217 = "";
+        public string PillEtaTextForTestV2217 { get { return pillEtaTextV2217; } }
+
         void StartProgress(AppPage page)
         {
             if (progressStrip == null) return;
+            scanEtaV2217 = new ScanEtaV2217("pagescan", null, 0, false);   // v2.2.17
             if (busyText != null && !busy) busyText.Text = "";
             scanWatch.Restart();
             progDone = 0; progTotal = 0; progPhase = "connect";
@@ -3597,6 +3611,7 @@ namespace SwitchAutoUpdater
             if (progressStrip == null) return;
             elapsedTimer.Stop();
             scanWatch.Stop();
+            if (scanEtaV2217 != null) { scanEtaV2217.Finish(); scanEtaV2217 = null; }   // v2.2.17
             progressStrip.Visibility = Visibility.Collapsed;
             if (cancelScanBtnV1425 != null) cancelScanBtnV1425.Visibility = Visibility.Collapsed;   // v1.4.25
             if (busyText != null)
@@ -4257,6 +4272,7 @@ namespace SwitchAutoUpdater
             var conflictToken = conflictCts.Token;
             if ((!isTestMode && !Program.SelfTestRunV1422) || ArcEarlySourceHookForTest != null) StartEarlyArcProfileFetchV1422("conflict scan");   // v1.4.22
             string mode = scanModeOverride;
+            BackgroundEtaV2217.Start("bgconflict", "Background conflict scan", 0, "mods", false, 0);   // v2.2.17
             LowPriorityWorkerV189.Start("SuaConflictScanV189", () =>
             {
                 try
@@ -4264,7 +4280,7 @@ namespace SwitchAutoUpdater
                     var log = new List<string>(); string kind;
                     var fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, log, out kind);
                     if (fs == null) return;
-                    var res = ModConflictDetector.ScanEnabledMods(fs, false, null, conflictToken);
+                    var res = ModConflictDetector.ScanEnabledMods(fs, false, pEta => { if (pEta != null) BackgroundEtaV2217.Report("bgconflict", pEta.ScannedMods, pEta.TotalMods, null); }, conflictToken);   // v2.2.17
                     if (res.Cancelled || conflictToken.IsCancellationRequested) return;
                     Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
                     {
@@ -4277,6 +4293,7 @@ namespace SwitchAutoUpdater
                     }));
                 }
                 catch { }
+                finally { BackgroundEtaV2217.End("bgconflict"); }   // v2.2.17
             });
         }
 
@@ -5715,13 +5732,14 @@ namespace SwitchAutoUpdater
             var dlg = new InstallModFromLinkDialog(this, OpenSwitchFunc(), l => AppendLog(l), true) { InitialUrl = initialUrl ?? "" };
             if (dlg.ShowDialog() != true || !dlg.InstallSucceeded) return;
             AppendLog("Installed from link on Switch Mods page: " + (dlg.SwitchInstalledSummary ?? ""));
-            UpsertInstalledSwitchRowInPlace(
+            var installedRowV2217 = UpsertInstalledSwitchRowInPlace(
                 dlg.InstalledSwitchAnalysis,
                 dlg.InstalledSwitchPlan,
                 !string.IsNullOrEmpty(dlg.InstalledDisplayName) ? dlg.InstalledDisplayName : dlg.InstalledFolder,
                 dlg.InstalledRepo,
                 dlg.InstalledVersion,
                 dlg.SwitchInstalledSummary);
+            SwitchInstallSourceV2217.Save(installedRowV2217, dlg.InstalledRepo, null, this, l => AppendLog(l));   // v2.2.17
         }
 
         void OpenInstallModFromLink() { OpenInstallModFromLink(null); }
@@ -5738,7 +5756,9 @@ namespace SwitchAutoUpdater
 
             if (analysis != null && analysis.IsPureSkylinePlugin)
             {
-                UpsertInstalledSkylinePluginsInPlace(analysis.NroFiles, dlg.InstalledRepo, dlg.InstalledVersion, prof);
+                var pluginRowsV2217 = UpsertInstalledSkylinePluginsInPlace(analysis.NroFiles, dlg.InstalledRepo, dlg.InstalledVersion, prof);
+                if (EmulatorModeV200.On && pluginRowsV2217 != null)   // v2.2.17: Emulator Mode installs Switch page links through this dialog
+                    foreach (var pr in pluginRowsV2217) SwitchInstallSourceV2217.Save(pr, dlg.InstalledRepo, null, this, l => AppendLog(l));
                 return;
             }
 

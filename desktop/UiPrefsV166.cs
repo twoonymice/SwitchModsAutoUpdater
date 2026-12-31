@@ -175,6 +175,10 @@ namespace SwitchAutoUpdater
         public static double DeepScanSdUsbLimitMbV2213 { get { return ReadDouble("deep_scan_sd_usb_limit_mb", 100); } set { WriteDouble("deep_scan_sd_usb_limit_mb", value); } }
         public static double DeepScanWifiLimitMbV2213 { get { return ReadDouble("deep_scan_wifi_limit_mb", 4); } set { WriteDouble("deep_scan_wifi_limit_mb", value); } }
 
+        // v2.2.17: historical scan rates for the ETA estimator.
+        public static double ReadNumberV2217(string key, double def) { return ReadDouble(key, def); }
+        public static void WriteNumberV2217(string key, double value) { UpsertToken(key, value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)); }
+
         static readonly object prefGateV181 = new object();
         static string cachedPathV181 = null;
         static string cachedRawV181 = null;

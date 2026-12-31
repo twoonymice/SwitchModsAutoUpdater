@@ -93,6 +93,8 @@ namespace SwitchAutoUpdater
             bar.Maximum = Math.Max(1, targets.Count); bar.Value = 0; bar.Visibility = Visibility.Visible;
             foreach (var it in targets) { it.Busy = true; it.Pinned = true; SetDeepStateV2210(it, "queued"); }
             status.Text = "Full check 0 / " + targets.Count + "…";
+            batchEtaV2217 = new ScanEtaV2217("fullbatch", null, 0, true);   // v2.2.17
+            batchEtaV2217.SetMods(0, targets.Count);
             Render();
 
             var requests = targets.Select(i => new FullCheckRequestV2212 { Info = i.WifiLimitV2212, Ct = ct }).ToList();
@@ -110,7 +112,7 @@ namespace SwitchAutoUpdater
                         ScanProgressV2210.Current = (d, t, msg) => OnUi(() =>
                         {
                             if (gen != generation || it.DeepStateV2210 != "running") return;
-                            it.ProgDoneV2210 = d; it.ProgTotalV2210 = t; it.ProgStageV2210 = msg;
+                            it.ProgDoneV2210 = d; it.ProgTotalV2210 = t; it.ProgStageV2210 = msg; ObserveItemEtaV2217(it, d, t, msg);
                             cards.Remove(it); QueueRender();
                         });
                         BulkLinkItemV2125 fresh = null;
@@ -155,6 +157,7 @@ namespace SwitchAutoUpdater
                             {
                                 done++;
                                 bar.Value = done;
+                                if (batchEtaV2217 != null) { batchEtaV2217.ModFinished(); batchEtaV2217.SetMods(done, targets.Count); }   // v2.2.17
                                 if (result != null && !result.Note.StartsWith("Scan failed"))
                                 {
                                     Accept(result, true);
@@ -162,7 +165,7 @@ namespace SwitchAutoUpdater
                                 }
                                 else SetDeepStateV2210(it, "failed");
                                 string err = req.Error.Length > 0 ? req.Error : result != null && result.Note.StartsWith("Scan failed") ? result.Note : "";
-                                status.Text = "Full check " + done + " / " + targets.Count + "  ·  " + it.ModName + (err.Length > 0 ? "  ·  " + err : "");
+                                status.Text = "Full check " + done + " / " + targets.Count + "  ·  " + it.ModName + (err.Length > 0 ? "  ·  " + err : "") + EtaSuffixV2217(batchEtaV2217);
                             }
                             cards.Remove(it);
                             Render();
@@ -174,6 +177,7 @@ namespace SwitchAutoUpdater
                     OnUi(() =>
                     {
                         fullRunningV2212 = false;
+                        if (batchEtaV2217 != null) { batchEtaV2217.Finish(); batchEtaV2217 = null; }   // v2.2.17
                         if (gen == generation)
                         {
                             scanning = false;

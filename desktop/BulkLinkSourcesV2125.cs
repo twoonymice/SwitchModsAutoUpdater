@@ -42,6 +42,7 @@ namespace SwitchAutoUpdater
         public string DeepStateV2210 = "";
         public int ProgDoneV2210, ProgTotalV2210;
         public string ProgStageV2210 = "";
+        public ScanEtaV2217 EtaV2217;   // v2.2.17 per-mod Deep Scan / Full check ETA
         public TextBlock OrderLabelV2210;
         public bool DeepDoneV2210 { get { return DeepStateV2210 == "done" || (DeepStateV2210.Length == 0 && MatchType == "Deep Scan"); } }
         public bool QuickOnlyV2210 { get { return !DeepDoneV2210 && (MatchType ?? "").StartsWith("Quick"); } }

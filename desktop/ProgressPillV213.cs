@@ -81,6 +81,7 @@ namespace SwitchAutoUpdater
 
         void BuildProgressPillV213(Grid host)
         {
+            PillEtaV2217.Refresh = () => { try { if (progressPillV213 != null && progressPillV213.Visibility == Visibility.Visible) SyncProgressPillV213(); } catch { } };   // v2.2.17
             listHostV213 = host;
             var body = new Grid { Margin = new Thickness(14, 6, 12, 7) };
             body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -267,6 +268,23 @@ namespace SwitchAutoUpdater
             }
 
             pillSourceV213 = source;
+            // v2.2.17: live ETA on the pill for page scans / Quick Scan and the background Deep Scan.
+            string etaV2217 = "";
+            try
+            {
+                if (source == "scan" && scanEtaV2217 != null && cancelScanBtnV1425 != null && cancelScanBtnV1425.Visibility == Visibility.Visible)
+                {
+                    if (!indeterminate) scanEtaV2217.Observe(scanProgress.Value, scanProgress.Maximum, progPhase);
+                    etaV2217 = scanEtaV2217.Text();
+                }
+                else if (source == "deepscan" && deepEtaV2217 != null)
+                {
+                    etaV2217 = deepEtaV2217.Text();
+                }
+            }
+            catch { etaV2217 = ""; }
+            pillEtaTextV2217 = etaV2217;
+            if (etaV2217.Length > 0) text = (text ?? "") + "  ·  " + etaV2217;
             pillTextV213.Text = text ?? "";
             pillTextV213.ToolTip = text;
             pillCancelV213.Visibility = showCancel ? Visibility.Visible : Visibility.Collapsed;

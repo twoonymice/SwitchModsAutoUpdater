@@ -13,12 +13,18 @@ namespace SwitchAutoUpdater
     // v2.2.6: persistent Quick / Deep Scan result cache in the app folder.
     public static class ScanResultCacheV226
     {
-        public const string SCORING_VERSION = "2.2.11-1";
+        public const string SCORING_VERSION = "2.2.17-1";   // v2.2.17: image matching (2.2.15) changed scores
         public const int TtlDays = 7;
         public static string DirOverrideForTest;
         public static bool IgnoreCacheV226;
         [ThreadStatic] public static bool BypassThreadV226;          // "Rescan all (ignore cache)"
         public static int HitsForTest, MissesForTest;
+        [ThreadStatic] static bool ProvisionalForCallerV2217;
+        public static bool LastHitProvisionalV2217 { get { return ProvisionalForCallerV2217; } }
+        public static bool IsScoringVersionV2217(string v)
+        {
+            return !string.IsNullOrEmpty(v) && System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d+\.\d+\.\d+-\d+$");
+        }
         public static Action<ComponentRow, string> BackgroundRefreshV226;   // set by the dialog to refresh stale entries
 
         public class Entry
@@ -125,9 +131,14 @@ namespace SwitchAutoUpdater
                 Entry e;
                 try { e = new JavaScriptSerializer { MaxJsonLength = 50 * 1024 * 1024 }.Deserialize<Entry>(File.ReadAllText(path)); }
                 catch { try { File.Delete(path); } catch { } MissesForTest++; return null; }   // corrupt: ignore and rebuild
-                if (e == null || e.Items == null || e.Scoring != SCORING_VERSION) { MissesForTest++; return null; }
+                if (e == null || e.Items == null) { MissesForTest++; return null; }
+                bool olderScoringV2217 = e.Scoring != SCORING_VERSION;
+                // v2.2.17: results scored by an earlier version are still shown right away, as provisional,
+                // and refreshed in the background instead of blocking on a rescan.
+                if (olderScoringV2217 && !IsScoringVersionV2217(e.Scoring)) { MissesForTest++; return null; }
                 if (e.Fingerprint != Fingerprint(row)) { MissesForTest++; return null; }
-                stale = DateTime.UtcNow.Ticks - e.SavedTicks > TimeSpan.FromDays(TtlDays).Ticks;
+                stale = olderScoringV2217 || DateTime.UtcNow.Ticks - e.SavedTicks > TimeSpan.FromDays(TtlDays).Ticks;
+                ProvisionalForCallerV2217 = olderScoringV2217;
                 HitsForTest++;
                 WifiLimitV2212.Attach(e.Items, e.WifiLimitV2212);
                 return e.Items;
@@ -184,6 +195,72 @@ namespace SwitchAutoUpdater
         public static void ClearAll()
         {
             try { foreach (var f in Directory.GetFiles(Dir)) try { File.Delete(f); } catch { } } catch { }
+        }
+    
+        // v2.2.17: default background refresh (used when no Link Sources dialog has registered one yet),
+        // with a background ETA readout. Refreshes run one at a time on a low-priority thread.
+        static readonly System.Collections.Generic.Queue<System.Collections.Generic.KeyValuePair<ComponentRow, string>> refreshQueueV2217 = new System.Collections.Generic.Queue<System.Collections.Generic.KeyValuePair<ComponentRow, string>>();
+        static readonly System.Collections.Generic.HashSet<string> refreshSeenV2217 = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static bool refreshRunningV2217;
+        static int refreshDoneV2217, refreshTotalV2217;
+        public static int RefreshedForTestV2217;
+
+        public static void EnsureBackgroundRefreshV2217()
+        {
+            if (BackgroundRefreshV226 == null) BackgroundRefreshV226 = QueueRefreshV2217;
+        }
+
+        public static void QueueRefreshV2217(ComponentRow row, string mode)
+        {
+            if (row == null) return;
+            lock (refreshQueueV2217)
+            {
+                string k = ModKey(row) + "|" + mode;
+                if (!refreshSeenV2217.Add(k)) return;
+                refreshQueueV2217.Enqueue(new System.Collections.Generic.KeyValuePair<ComponentRow, string>(row, mode));
+                refreshTotalV2217++;
+                if (refreshRunningV2217) { BackgroundEtaV2217.Report("bgrefresh", refreshDoneV2217, refreshTotalV2217, null); return; }
+                refreshRunningV2217 = true;
+            }
+            BackgroundEtaV2217.Start("bgrefresh", "Background refresh of saved scan results", refreshTotalV2217, "mods", true, 0);
+            BackgroundEtaV2217.Report("bgrefresh", refreshDoneV2217, refreshTotalV2217, null);
+            var t = new System.Threading.Thread(RefreshLoopV2217) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
+            t.Start();
+        }
+
+        static void RefreshLoopV2217()
+        {
+            try
+            {
+                while (true)
+                {
+                    System.Collections.Generic.KeyValuePair<ComponentRow, string> job;
+                    lock (refreshQueueV2217)
+                    {
+                        if (refreshQueueV2217.Count == 0)
+                        {
+                            refreshRunningV2217 = false; refreshSeenV2217.Clear(); refreshDoneV2217 = 0; refreshTotalV2217 = 0;
+                            break;
+                        }
+                        job = refreshQueueV2217.Dequeue();
+                    }
+                    try
+                    {
+                        BypassThreadV226 = true;
+                        BulkLinkEngineV2125.Candidates(job.Key, job.Value, 1, System.Threading.CancellationToken.None);
+                        RefreshedForTestV2217++;
+                    }
+                    catch { }
+                    finally { BypassThreadV226 = false; }
+                    lock (refreshQueueV2217)
+                    {
+                        refreshDoneV2217++;
+                        BackgroundEtaV2217.Report("bgrefresh", refreshDoneV2217, refreshTotalV2217, null);
+                        BackgroundEtaV2217.ModFinished("bgrefresh");
+                    }
+                }
+            }
+            finally { BackgroundEtaV2217.End("bgrefresh"); }
         }
     }
 }

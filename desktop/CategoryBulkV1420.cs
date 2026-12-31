@@ -184,6 +184,8 @@ namespace SwitchAutoUpdater
     {
         readonly ProgressBar bar;
         readonly TextBlock status;
+        readonly ScanEtaV2217 etaV2217 = new ScanEtaV2217("category", null, 0, true);   // v2.2.17
+        int etaDoneV2217 = -1;
         public bool Cancelled { get; private set; }
         public event Action CancelRequested;
 
@@ -202,6 +204,7 @@ namespace SwitchAutoUpdater
             root.Children.Add(status);
             bar = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1, Foreground = new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xFF)), Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33)), BorderThickness = new Thickness(0) };
             root.Children.Add(bar);
+            ScanEtaUiV2217.Attach(bar, etaV2217);   // v2.2.17
             var cancel = new Button { Content = "Cancel", Width = 90, Height = 28, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, Background = new SolidColorBrush(Color.FromRgb(0x25, 0x29, 0x33)), Foreground = new SolidColorBrush(Color.FromRgb(0xEC, 0xEF, 0xF4)), BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
             cancel.Click += (s, e) => RequestCancel();
             root.Children.Add(cancel);
@@ -214,6 +217,9 @@ namespace SwitchAutoUpdater
         public void Report(int done, int total, string name)
         {
             bar.Maximum = Math.Max(1, total); bar.Value = done;
+            etaV2217.SetMods(done, total);   // v2.2.17
+            if (done > etaDoneV2217 && etaDoneV2217 >= 0) etaV2217.ModFinished();
+            etaDoneV2217 = done;
             status.Text = done + " / " + total + (string.IsNullOrEmpty(name) ? "" : "  ·  " + name);
         }
     }

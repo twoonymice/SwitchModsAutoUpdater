@@ -56,6 +56,7 @@ namespace SwitchAutoUpdater
             var pb = new ProgressBar { Height = 8, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, Tag = "FullCheckProgressV2212" };
             var stage = new TextBlock { Foreground = Muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
             box.Children.Add(pb); box.Children.Add(stage);
+            ScanEtaV2217 fullEtaV2217 = null;   // v2.2.17
 
             CancellationTokenSource run = null;
             bool closedNow = false;
@@ -74,6 +75,9 @@ namespace SwitchAutoUpdater
                 var token = run.Token;
                 full.IsEnabled = false; cancel.Visibility = Visibility.Visible;
                 pb.Visibility = Visibility.Visible; pb.IsIndeterminate = true; stage.Visibility = Visibility.Visible; stage.Text = "Starting Full check…";
+                fullEtaV2217 = new ScanEtaV2217("full", null, 0, false);   // v2.2.17
+                var etaLabelV2217 = ScanEtaUiV2217.Attach(pb, fullEtaV2217);
+                if (etaLabelV2217 != null) etaLabelV2217.Visibility = Visibility.Visible;
                 Action<int, int, string> report = (d, t, msg) =>
                 {
                     try
@@ -84,6 +88,7 @@ namespace SwitchAutoUpdater
                             pb.IsIndeterminate = t <= 0;
                             if (t > 0) pb.Value = Math.Max(0, Math.Min(100, 100.0 * d / t));
                             stage.Text = msg;
+                            if (fullEtaV2217 != null) fullEtaV2217.Observe(d, t, msg);   // v2.2.17
                         }));
                     }
                     catch { }

@@ -89,6 +89,7 @@ namespace SwitchAutoUpdater
             this.category = category;
             this.page = page;
             givenRows = rows ?? new List<ComponentRow>();
+            InitEtaV2217();   // v2.2.17
             scopeRows = givenRows;
             threshold = linkThreshold = BulkLinkEngineV2125.Threshold;
             Title = TitleFor(false);
@@ -330,18 +331,9 @@ namespace SwitchAutoUpdater
             if (ScanResultCacheV226.BackgroundRefreshV226 == null)
                 ScanResultCacheV226.BackgroundRefreshV226 = (r226, m226) =>
                 {
-                    var t226 = new System.Threading.Thread(() =>
-                    {
-                        try
-                        {
-                            ScanResultCacheV226.BypassThreadV226 = true;
-                            BulkLinkEngineV2125.Candidates(r226, m226, 1, System.Threading.CancellationToken.None);
-                        }
-                        catch { }
-                        finally { ScanResultCacheV226.BypassThreadV226 = false; }
-                    });
-                    t226.IsBackground = true; t226.Start();
+                    ScanResultCacheV226.QueueRefreshV2217(r226, m226);   // v2.2.17: serialized refresh with a background ETA
                 };
+
             try { cts.Cancel(); } catch { }
             cts = new CancellationTokenSource();
             var ct = cts.Token;
@@ -353,6 +345,8 @@ namespace SwitchAutoUpdater
             if (deepBatchV2210)
                 foreach (var it in items) if (it.Row != null && rows.Contains(it.Row)) SetDeepStateV2210(it, "queued");
             scanning = true; cancel.Content = "Cancel";
+            batchEtaV2217 = new ScanEtaV2217(deepBatchV2210 ? "deepbatch" : "quickbatch", null, deepBatchV2210 ? DeepFileMatchV2211.MaxScanSeconds : 0, true);   // v2.2.17
+            batchEtaV2217.SetMods(0, rows.Count);
             PageLoadBarV221.Begin(this, rows.Count);   // v2.2.1: determinate, mods scanned out of total
             bar.Maximum = Math.Max(1, rows.Count); bar.Value = 0; bar.Visibility = Visibility.Visible;
             string label = mode == BulkLinkEngineV2125.Auto ? (unlink ? "Checking links" : "Scanning") : mode;
@@ -363,8 +357,9 @@ namespace SwitchAutoUpdater
                 if (gen != generation) return;
                 done++;
                 bar.Value = done;
+                if (batchEtaV2217 != null) { batchEtaV2217.ModFinished(); batchEtaV2217.SetMods(done, rows.Count); batchEtaV2217.Observe(done, rows.Count, null); }   // v2.2.17
                 PageLoadBarV221.Report(this, done, rows.Count);
-                status.Text = label + " " + done + " / " + rows.Count + "  ·  " + (r.Component ?? "");
+                status.Text = label + " " + done + " / " + rows.Count + "  ·  " + (r.Component ?? "") + EtaSuffixV2217(batchEtaV2217);
                 Accept(it, false);
                 QueueRender();
             });
@@ -372,6 +367,7 @@ namespace SwitchAutoUpdater
             {
                 if (gen != generation) return;
                 PageLoadBarV221.End(this);   // v2.2.1
+                if (batchEtaV2217 != null) { batchEtaV2217.Finish(); batchEtaV2217 = null; }   // v2.2.17
                 scanning = false;
                 bar.Visibility = Visibility.Collapsed;
                 status.Text = ct.IsCancellationRequested ? "Scan cancelled — " + done + " of " + rows.Count + " mod(s) scanned." : (unlink ? "Links checked." : "Scan complete.");
@@ -464,7 +460,7 @@ namespace SwitchAutoUpdater
                 OnUi(() =>
                 {
                     if (target.DeepStateV2210 != "running") return;
-                    target.ProgDoneV2210 = d; target.ProgTotalV2210 = t; target.ProgStageV2210 = m;
+                    target.ProgDoneV2210 = d; target.ProgTotalV2210 = t; target.ProgStageV2210 = m; ObserveItemEtaV2217(target, d, t, m);
                     cards.Remove(target); QueueRender();
                 });
             };
@@ -488,7 +484,7 @@ namespace SwitchAutoUpdater
                     ScanProgressV2210.Current = (d, t, m) => OnUi(() =>
                     {
                         if (tt.DeepStateV2210 != "running") return;
-                        tt.ProgDoneV2210 = d; tt.ProgTotalV2210 = t; tt.ProgStageV2210 = m;
+                        tt.ProgDoneV2210 = d; tt.ProgTotalV2210 = t; tt.ProgStageV2210 = m; ObserveItemEtaV2217(tt, d, t, m);
                         cards.Remove(tt); QueueRender();
                     });
                 }
@@ -893,13 +889,14 @@ namespace SwitchAutoUpdater
                 else pb.IsIndeterminate = true;
                 outer.Children.Add(pb);
                 outer.Children.Add(Line(it.ProgStageV2210.Length > 0 ? it.ProgStageV2210 : "Starting Deep Scan…", 11, Dim, false));
+                AttachItemEtaV2217(pb, it);   // v2.2.17
             }
         }
 
         void SetDeepStateV2210(BulkLinkItemV2125 it, string st)
         {
             it.DeepStateV2210 = st;
-            if (st != "running") { it.ProgDoneV2210 = 0; it.ProgTotalV2210 = 0; it.ProgStageV2210 = ""; }
+            if (st != "running") { it.ProgDoneV2210 = 0; it.ProgTotalV2210 = 0; it.ProgStageV2210 = ""; if (it.EtaV2217 != null) { if (st == "done") it.EtaV2217.Finish(); it.EtaV2217 = null; } }   // v2.2.17
             cards.Remove(it);
         }
 
@@ -927,7 +924,7 @@ namespace SwitchAutoUpdater
                 DockPanel.SetDock(right, Dock.Right); dp.Children.Add(right);
                 var tx = new StackPanel { Margin = new Thickness(10, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
                 tx.Children.Add(Line(cc.Title, 12.5, Fg, true));
-                tx.Children.Add(Line((cc.Author.Length > 0 ? "by " + cc.Author + " · " : "") + cc.MatchType + (cc.Hints.Length > 0 ? " · " + cc.Hints : "") + (cc.CachedV226 ? " · cached" : " · fresh"), 11, Dim, false));
+                tx.Children.Add(Line((cc.Author.Length > 0 ? "by " + cc.Author + " · " : "") + cc.MatchType + (cc.Hints.Length > 0 ? " · " + cc.Hints : "") + (cc.ProvisionalV2217 ? " · provisional, refreshing" : cc.CachedV226 ? " · cached" : " · fresh"), 11, Dim, false));
                 dp.Children.Add(tx);
                 sp.Children.Add(dp);
             }

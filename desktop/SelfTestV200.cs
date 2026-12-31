@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.16" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.16.0";
-                    check("1. App version is 2.2.16 (2.2.16.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.17" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.17.0";
+                    check("1. App version is 2.2.17 (2.2.17.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.16 (2.2.16.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.17 (2.2.17.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1798,7 +1798,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.16")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.17")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4737,7 +4737,8 @@ namespace SwitchAutoUpdater
             SelfTestV2213.Run(check);   // v2.2.13 per-connection Deep Scan file size limits
             SelfTestV2214.Run(check);   // v2.2.14 windows stay inside the monitor work area (taskbar)
             SelfTestV2215.Run(check);   // v2.2.15 image matching, blurred dialog backgrounds, auto-hide taskbar room
-            SelfTestV2216.Run(check);   // v2.2.16 dialog sizing regression, centered blurred backgrounds, Switch page button wording
+            SelfTestV2217.Run(check);   // v2.2.17 scan ETAs, background ETAs, provisional cache, saved Switch install source
+            SelfTestV2216.Run(check);   // v2.2.17 dialog sizing regression, centered blurred backgrounds, Switch page button wording
 
             RunEmulatorTestsV200(check);
 

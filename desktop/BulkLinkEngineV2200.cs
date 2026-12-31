@@ -14,6 +14,7 @@ namespace SwitchAutoUpdater
         public string Title = "", Author = "", Url = "", MatchType = "", Hints = "";
         public int Confidence;
         public bool CachedV226;   // v2.2.6 runtime only
+        public bool ProvisionalV2217;   // v2.2.17: cached by an earlier scoring version, refreshing in the background
         public GbSearchCandidate Gb;
         public BulkLinkCandidateV1420 Save;
         public string Key { get { return Save != null ? Save.LinkTarget ?? "" : Url; } }
@@ -62,7 +63,9 @@ namespace SwitchAutoUpdater
                 var hitV226 = ScanResultCacheV226.TryGet(row, mode, page, out staleV226);
                 if (hitV226 != null)
                 {
-                    foreach (var c in hitV226) c.CachedV226 = true;
+                    bool provV2217 = ScanResultCacheV226.LastHitProvisionalV2217;   // v2.2.17
+                    foreach (var c in hitV226) { c.CachedV226 = true; if (provV2217) c.ProvisionalV2217 = true; }
+                    ScanResultCacheV226.EnsureBackgroundRefreshV2217();
                     if (staleV226 && ScanResultCacheV226.BackgroundRefreshV226 != null)
                         try { ScanResultCacheV226.BackgroundRefreshV226(row, mode); } catch { }
                     return hitV226;
@@ -178,7 +181,15 @@ namespace SwitchAutoUpdater
                 {
                     bool staleDeepV228;
                     var deepHitV228 = ScanResultCacheV226.TryGet(row, Deep, 1, out staleDeepV228);
-                    if (deepHitV228 != null && deepHitV228.Count > 0) { foreach (var c in deepHitV228) c.CachedV226 = true; list = deepHitV228; }
+                    if (deepHitV228 != null && deepHitV228.Count > 0)
+                    {
+                        bool provDeepV2217 = ScanResultCacheV226.LastHitProvisionalV2217;   // v2.2.17
+                        foreach (var c in deepHitV228) { c.CachedV226 = true; if (provDeepV2217) c.ProvisionalV2217 = true; }
+                        ScanResultCacheV226.EnsureBackgroundRefreshV2217();
+                        if (staleDeepV228 && ScanResultCacheV226.BackgroundRefreshV226 != null)
+                            try { ScanResultCacheV226.BackgroundRefreshV226(row, Deep); } catch { }
+                        list = deepHitV228;
+                    }
                 }
                 it.Candidates = list;
                 it.WifiLimitV2212 = WifiLimitV2212.Of(list);

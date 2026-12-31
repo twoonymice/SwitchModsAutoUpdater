@@ -114,7 +114,7 @@ namespace SwitchAutoUpdater
                     card.Children.Add(T(cc.Title + (cc.Author.Length > 0 ? "  by " + cc.Author : ""), 13, Brushes.White, true));
                     string ver = "";
                     try { if (cc.Gb != null && cc.Gb.ModId != null) ver = ""; } catch { }
-                    card.Children.Add(T(cc.Confidence + "%  ·  " + cc.MatchType + "  ·  " + (cc.CachedV226 ? "cached" : "fresh") + ver, 12, Brushes.LightGray, false));
+                    card.Children.Add(T(cc.Confidence + "%  ·  " + cc.MatchType + "  ·  " + (cc.ProvisionalV2217 ? "provisional, refreshing" : cc.CachedV226 ? "cached" : "fresh") + ver, 12, Brushes.LightGray, false));
                     if (!string.IsNullOrEmpty(cc.Hints)) card.Children.Add(T(cc.Hints, 11, Brushes.LightGray, false));
                     var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
                     var link = Btn("Select / Link");

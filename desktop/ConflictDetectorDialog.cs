@@ -36,6 +36,7 @@ namespace SwitchAutoUpdater
         TextBlock summaryText, progressLabel;
         Border progressStrip;
         ProgressBar progressBar;
+        ScanEtaV2217 etaV2217;   // v2.2.17
         Button cancelScanBtn, rescanBtn, exportBtn, disableAllBtn;
         StackPanel cardsPanel;
 
@@ -117,6 +118,8 @@ namespace SwitchAutoUpdater
             progressBar = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1, Value = 0 };
             pStack.Children.Add(progressLabel);
             pStack.Children.Add(progressBar);
+            etaV2217 = new ScanEtaV2217("conflict", null, 0, true);   // v2.2.17
+            ScanEtaUiV2217.Attach(progressBar, etaV2217);
             pDock.Children.Add(pStack);
             progressStrip.Child = pDock;
             top.Children.Add(progressStrip);
@@ -229,6 +232,9 @@ namespace SwitchAutoUpdater
                                     progressBar.Maximum = p.TotalMods;
                                     progressBar.Value = Math.Min(p.ScannedMods, p.TotalMods);
                                     progressLabel.Text = "Scanning " + p.ScannedMods + " / " + p.TotalMods + ": " + p.CurrentMod + "…";
+                                    if (etaV2217 == null) etaV2217 = new ScanEtaV2217("conflict", null, 0, true);
+                                    etaV2217.SetMods(p.ScannedMods, p.TotalMods);
+                                    etaV2217.Observe(p.ScannedMods, p.TotalMods, null);
                                 }
                             }));
                         }, token);
