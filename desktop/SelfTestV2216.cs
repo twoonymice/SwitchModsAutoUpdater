@@ -96,7 +96,9 @@ namespace SwitchAutoUpdater
                 WindowWorkAreaV2214.Attach(bulk);
                 WindowWorkAreaV2214.Clamp(bulk, true, true);
                 Idle(bulk);
-                bool bulkOk = Math.Abs(bulk.ActualWidth - 1180) < 1.5 && bulk.ActualHeight <= 728.5 && bulk.ActualHeight >= 700;
+                // The CI runner screen is 1024x768, and Windows itself caps a window's width near the screen width, so accept that OS cap.
+                double wantBulkW = Math.Min(1180, SystemParameters.PrimaryScreenWidth + 24);
+                bool bulkOk = bulk.ActualWidth <= 1180.5 && bulk.ActualWidth >= wantBulkW - 1.5 && bulk.ActualHeight <= 728.5 && bulk.ActualHeight >= 700;
                 fitInfo += " bulk W=" + bulk.Width + " H=" + bulk.Height + " max=" + bulk.MaxWidth + "x" + bulk.MaxHeight + " min=" + bulk.MinWidth + " @" + bulk.Left + "," + bulk.Top + " state=" + bulk.WindowState + " screen=" + SystemParameters.PrimaryScreenWidth + "x" + SystemParameters.PrimaryScreenHeight + " wa=" + SystemParameters.WorkArea;
 
                 check(n1, compact && blurred && controls && stacked && noWrap && fitOk && bulkOk,
@@ -131,17 +133,19 @@ namespace SwitchAutoUpdater
                 var img = DialogBlurBackgroundV2215.FindBlurImageForTest(dlg);
                 bool panelOk = img != null && VisualTreeHelper.GetParent(img) is CenterFillPanelV2216;
                 bool sameSize = Math.Abs(dlg.ActualWidth - bw) < 1.0 && Math.Abs(dlg.ActualHeight - bh) < 1.0;
-                bool centeredImg = false;
+                bool centeredImg = false, fills = false;
                 if (img != null)
                 {
                     var host = VisualTreeHelper.GetParent(img) as FrameworkElement;
                     Point ip = img.TransformToAncestor(host).Transform(new Point(0, 0));
-                    double cx = ip.X + img.ActualWidth / 2, cy = ip.Y + img.ActualHeight / 2;
+                    Rect slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(img);   // includes the -44 margin
+                    double cx = slot.Left + slot.Width / 2, cy = slot.Top + slot.Height / 2;
+                    bool fills = slot.Width >= host.ActualWidth - 0.5 && slot.Height >= host.ActualHeight - 0.5;
                     centeredImg = Math.Abs(cx - host.ActualWidth / 2) < 1.5 && Math.Abs(cy - host.ActualHeight / 2) < 1.5;
                     cinfo = "img " + img.ActualWidth.ToString("0.#") + "x" + img.ActualHeight.ToString("0.#") + " @" + ip.X.ToString("0.#") + "," + ip.Y.ToString("0.#") + " host " + host.ActualWidth.ToString("0.#") + "x" + host.ActualHeight.ToString("0.#") + " desired " + img.DesiredSize;
                 }
                 dlg.Close();
-                check(n2, tallOk && wideOk && aspect && panelOk && sameSize && centeredImg,
+                check(n2, tallOk && wideOk && aspect && panelOk && sameSize && centeredImg && fills,
                     "tall=" + tallOk + " wide=" + wideOk + " aspect=" + aspect + " panel=" + panelOk + " sameSize=" + sameSize + " (" + bw.ToString("0.#") + "x" + bh.ToString("0.#") + " -> " + dlg.ActualWidth.ToString("0.#") + "x" + dlg.ActualHeight.ToString("0.#") + ") centered=" + centeredImg + " [" + cinfo + "]");
             }
             catch (Exception ex) { check(n2, false, ex.ToString()); }
