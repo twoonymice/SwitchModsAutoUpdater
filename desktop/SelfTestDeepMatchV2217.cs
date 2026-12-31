@@ -113,7 +113,7 @@ namespace SwitchAutoUpdater
                     return new List<DeepFileMatchV2211.UploadIndex> { u };
                 };
 
-                var byCrcRes = SourceRankerV2200.Scan(hBy, true, 1, CancellationToken.None);
+                var byCrcRes = SourceRankerV2200.Scan(SourceRankerV2200.Inspect(byRow, true), true, 1, CancellationToken.None);
                 var byCrcTop = byCrcRes.FirstOrDefault();
                 bool okMatch = byCrcTop != null && byCrcTop.Gb.ModId == "174236" && byCrcTop.Confidence == 100 && byCrcTop.HintText.Contains("checksums ✓");
 
@@ -124,7 +124,7 @@ namespace SwitchAutoUpdater
                     if (url.Contains("/ProfilePage")) return "";
                     return Records(Rec("434760", "Birdo (8 Slots)", "Yoshi", "7539"));
                 };
-                var mismatchRes = SourceRankerV2200.Scan(hBy, true, 1, CancellationToken.None);
+                var mismatchRes = SourceRankerV2200.Scan(SourceRankerV2200.Inspect(byRow, true), true, 1, CancellationToken.None);
                 var birdoMis = mismatchRes.FirstOrDefault(c => c.Gb.ModId == "434760");
                 bool okMismatch = birdoMis != null && birdoMis.Confidence <= 55 && birdoMis.HintText.Contains("checksums differ");
                 check("218. v2.2.17: CRC32 match hits 100% (checksums ✓) and CRC32 mismatch demotes same-size false skin (<=55%)",
