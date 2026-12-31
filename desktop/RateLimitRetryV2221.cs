@@ -217,8 +217,13 @@ namespace SwitchAutoUpdater
             ScanResultCacheV226.BypassThreadV226 = true;
             try
             {
-                BulkLinkEngineV2125.Candidates(row, BulkLinkEngineV2125.Deep, 1, ct);
-                return CachedDeep(row);
+                var fresh = BulkLinkEngineV2125.Candidates(row, BulkLinkEngineV2125.Deep, 1, ct);
+                if (BulkLinkEngineV2125.ScanHookForTestV2200 != null || BulkLinkEngineV2125.LookupHookForTest != null)
+                {
+                    ScanResultCacheV226.Put(row, BulkLinkEngineV2125.Deep, 1, fresh);   // test hooks skip the cache path
+                    return fresh;
+                }
+                return CachedDeep(row) ?? fresh;
             }
             finally { ScanResultCacheV226.BypassThreadV226 = prevBypass; RetryActive = prevRetry; }
         }
