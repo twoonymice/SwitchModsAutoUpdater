@@ -37,6 +37,7 @@ namespace SwitchAutoUpdater
                     ToolTip = "Background scans and indexing jobs, with an estimated time left."
                 };
                 bar.Children.Add(label);
+                ScanEtaUiV2217.EnsureTimer(label.Dispatcher);   // tick about once a second
             }
             catch { }
         }
