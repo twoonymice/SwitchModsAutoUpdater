@@ -7,7 +7,7 @@ using System.Threading;
 namespace SwitchAutoUpdater
 {
     // v2.2.17: offline tests for Deep Scan false-match prevention (path-only / same-size skin demotion,
-    // CRC32 content proof, CRC32 mismatch demotion, and visual mismatch penalty).
+    // CRC32 content proof, CRC32 mismatch demotion, Deadpool/Grinch regression, and visual mismatch penalty).
     public static class SelfTestDeepMatchV2217
     {
         static string Rec(string id, string name, string fighter, string catId)
@@ -78,7 +78,7 @@ namespace SwitchAutoUpdater
                     }
                 };
 
-                // Subcase 1a: Path-only (no CRC hook) -> Black Yoshi (#174236) MUST beat Birdo (#434760), and Birdo <= 80%
+                // 217: Path-only (Birdo vs Black Yoshi) -> Black Yoshi (#174236) beats Birdo (#434760), Birdo <= 80%
                 SkinFileMatchV226.ListsHookForTest = id => (id == "434760" || id == "174236") ? samePathsOnly : new List<List<KeyValuePair<string, long>>>();
                 SkinCrcVerifyV2217.UploadsHookForTest = null;
                 SourceRankerV2200.HttpHookForTest = url =>
@@ -96,12 +96,12 @@ namespace SwitchAutoUpdater
                 bool ok1a = byTop != null && byTop.Gb.ModId == "174236"
                     && birdoCand != null && birdoCand.Confidence <= 80
                     && birdoCand.HintText.Contains("paths only, weak");
-                check("215. v2.2.17: path-only same-fighter skin (Birdo) stays weak (<=80%) and cannot beat Black Yoshi",
+                check("217. v2.2.17: path-only same-fighter skin (Birdo) stays weak (<=80%) and cannot beat Black Yoshi",
                     ok1a,
                     "top=" + (byTop == null ? "null" : byTop.Gb.ModId + "@" + byTop.Confidence)
                     + " birdo=" + (birdoCand == null ? "null" : birdoCand.Confidence + " " + birdoCand.HintText));
 
-                // Subcase 1b: Same-size + CRC32 verification -> Birdo (#434760) has wrong CRCs (demoted <= 55%), Black Yoshi (#174236) has matching CRCs (100% checksums ✓)
+                // 218: Same-size + CRC32 verification -> Black Yoshi hits 100% (checksums ✓) AND separately a wrong-CRC same-size skin is demoted <= 55% (checksums differ)
                 SkinFileMatchV226.ListsHookForTest = id => (id == "434760" || id == "174236") ? samePathAndSize : new List<List<KeyValuePair<string, long>>>();
                 SkinCrcVerifyV2217.UploadsHookForTest = id =>
                 {
@@ -115,29 +115,36 @@ namespace SwitchAutoUpdater
 
                 var byCrcRes = SourceRankerV2200.Scan(hBy, true, 1, CancellationToken.None);
                 var byCrcTop = byCrcRes.FirstOrDefault();
-                var birdoCrc = byCrcRes.FirstOrDefault(c => c.Gb.ModId == "434760");
-                bool ok1b = byCrcTop != null && byCrcTop.Gb.ModId == "174236" && byCrcTop.Confidence == 100
-                    && byCrcTop.HintText.Contains("checksums ✓")
-                    && birdoCrc != null && birdoCrc.Confidence <= 55
-                    && birdoCrc.HintText.Contains("checksums differ");
-                check("216. v2.2.17: CRC32 match hits 100% (checksums ✓) and CRC32 mismatch demotes same-size false skin (<=55%)",
-                    ok1b,
-                    "top=" + (byCrcTop == null ? "null" : byCrcTop.Gb.ModId + "@" + byCrcTop.Confidence + " " + byCrcTop.HintText)
-                    + " birdo=" + (birdoCrc == null ? "null" : birdoCrc.Confidence + " " + birdoCrc.HintText));
+                bool okMatch = byCrcTop != null && byCrcTop.Gb.ModId == "174236" && byCrcTop.Confidence == 100 && byCrcTop.HintText.Contains("checksums ✓");
 
-                // --- Test 2: Visual mismatch penalty lowers confidence on clear art mismatch, never touches CRC-verified ---
+                // Now scan with ONLY Birdo (#434760) in the pool so Birdo's CRC32 mismatch is evaluated directly (not skipped by early exit)
+                SourceRankerV2200.HttpHookForTest = url =>
+                {
+                    if (url.Contains("/Mod/Categories")) return "[{\"_idRow\":7539,\"_sName\":\"Yoshi\"}]";
+                    if (url.Contains("/ProfilePage")) return "";
+                    return Records(Rec("434760", "Birdo (8 Slots)", "Yoshi", "7539"));
+                };
+                var mismatchRes = SourceRankerV2200.Scan(hBy, true, 1, CancellationToken.None);
+                var birdoMis = mismatchRes.FirstOrDefault(c => c.Gb.ModId == "434760");
+                bool okMismatch = birdoMis != null && birdoMis.Confidence <= 55 && birdoMis.HintText.Contains("checksums differ");
+                check("218. v2.2.17: CRC32 match hits 100% (checksums ✓) and CRC32 mismatch demotes same-size false skin (<=55%)",
+                    okMatch && okMismatch,
+                    "top=" + (byCrcTop == null ? "null" : byCrcTop.Gb.ModId + "@" + byCrcTop.Confidence)
+                    + " birdoMis=" + (birdoMis == null ? "null" : birdoMis.Confidence + " " + birdoMis.HintText));
+
+                // 219: Visual mismatch penalty lowers confidence on clear art mismatch, never touches CRC-verified
                 int pen1, pen2, pen3;
                 int m1 = ImageMatchV2215.ApplyMismatchPenalty(82, 32, 3, false, out pen1);
                 int m2 = ImageMatchV2215.ApplyMismatchPenalty(100, 32, 3, true, out pen2);
                 int m3 = ImageMatchV2215.ApplyMismatchPenalty(82, 18, 3, false, out pen3);
                 bool ok2 = m1 == 68 && pen1 == 14 && m2 == 100 && pen2 == 0 && m3 == 82 && pen3 == 0;
-                check("217. v2.2.17: visual mismatch applies moderate penalty (-14) and skips CRC-verified matches",
+                check("219. v2.2.17: visual mismatch applies moderate penalty (-14) and skips CRC-verified matches",
                     ok2,
                     "m1=" + m1 + " pen1=" + pen1 + " m2=" + m2 + " m3=" + m3);
             }
             catch (Exception ex)
             {
-                check("215. v2.2.17: Deep Scan false-match self-test", false, ex.Message);
+                check("217. v2.2.17: Deep Scan false-match self-test", false, ex.Message);
             }
             finally
             {
