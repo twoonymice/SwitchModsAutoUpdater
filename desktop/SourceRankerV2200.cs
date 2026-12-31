@@ -352,6 +352,79 @@ namespace SwitchAutoUpdater
             return h;
         }
 
+
+        // v2.2.18: a folder split out of an installed modpack (Vaporcave inside SmashWave) has no info.ini of its own.
+        // If every installed file is byte-identical inside one sibling modpack, search that pack's info.ini name and folder name.
+        static void AddSiblingPackNamesV2218(ScanHintsV2200 h)
+        {
+            try
+            {
+                string dir = h.Dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string parent = Path.GetDirectoryName(dir);
+                if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return;
+                var mine = new List<FileInfo>();
+                foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileName(f).ToLowerInvariant();
+                    if (name == "info.ini" || name == "desktop.ini" || name.EndsWith(".txt") || name.EndsWith(".md")) continue;
+                    mine.Add(new FileInfo(f));
+                    if (mine.Count > 80) return;
+                }
+                if (mine.Count < 3) return;
+                foreach (var sib in Directory.GetDirectories(parent))
+                {
+                    if (string.Equals(sib.TrimEnd(Path.DirectorySeparatorChar), dir, StringComparison.OrdinalIgnoreCase)) continue;
+                    string leaf = Path.GetFileName(sib);
+                    string ini = Path.Combine(sib, "info.ini");
+                    bool packish = leaf.IndexOf("pack", StringComparison.OrdinalIgnoreCase) >= 0 || File.Exists(ini);
+                    if (!packish) continue;
+                    bool all = true;
+                    int checkedN = 0;
+                    foreach (var f in mine)
+                    {
+                        string rel = f.FullName.Substring(dir.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                        string other = Path.Combine(sib, rel);
+                        if (!File.Exists(other)) { all = false; break; }
+                        var of = new FileInfo(other);
+                        if (of.Length != f.Length) { all = false; break; }
+                        if (!SameBytesV2218(f.FullName, other)) { all = false; break; }
+                        checkedN++;
+                    }
+                    if (!all || checkedN < 3) continue;
+                    if (File.Exists(ini))
+                    {
+                        var nm = Regex.Match(File.ReadAllText(ini), @"(?im)^\s*name\s*=\s*(.+)$");
+                        if (nm.Success)
+                        {
+                            string pack = nm.Groups[1].Value.Trim();
+                            if (pack.Length >= 3 && !h.PackNamesV2218.Any(x => string.Equals(x, pack, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(pack);
+                        }
+                    }
+                    if (leaf.Length >= 4 && !h.PackNamesV2218.Any(x => string.Equals(x, leaf, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(leaf);
+                    if (h.PackNamesV2218.Count > 0) return;
+                }
+            }
+            catch { }
+        }
+
+        static bool SameBytesV2218(string a, string b)
+        {
+            using (var fa = File.OpenRead(a))
+            using (var fb = File.OpenRead(b))
+            {
+                var ba = new byte[81920];
+                var bb = new byte[81920];
+                while (true)
+                {
+                    int na = fa.Read(ba, 0, ba.Length);
+                    int nb = fb.Read(bb, 0, bb.Length);
+                    if (na != nb) return false;
+                    if (na == 0) return true;
+                    for (int i = 0; i < na; i++) if (ba[i] != bb[i]) return false;
+                }
+            }
+        }
+
         // ---------------- queries ----------------
         static readonly string[][] Synonyms = {
             new[]{"fd","final destination"}, new[]{"bf","battlefield"}, new[]{"sbf","small battlefield"}, new[]{"css","character select"},
@@ -654,6 +727,11 @@ namespace SwitchAutoUpdater
                         var cheap = new Dictionary<string, double>();
                         int cmpDoneV2210 = 0, cmpTotalV2210 = todo.Count;
                         ScanProgressV2210.Report(0, cmpTotalV2210, "Comparing candidates 0 of " + cmpTotalV2210);
+                        var savedCheapDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
+                        if (savedCheapDeadlineV2218 != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
+                            DeepFileMatchV2211.BudgetDeadlineUtc = savedCheapDeadlineV2218.AddSeconds(-8);   // v2.2.18: leave time for the archive-root CRC check
+                        try
+                        {
                         SkinIndexV228.ForEachParallel(todo, c =>
                         {
                             double pf = SkinFileMatchV226.CheapPathFracV228(local, c.Gb.ModId);
@@ -661,6 +739,8 @@ namespace SwitchAutoUpdater
                             int cdV2210 = Interlocked.Increment(ref cmpDoneV2210);
                             ScanProgressV2210.Report(cdV2210, cmpTotalV2210, "Comparing candidates " + cdV2210 + " of " + cmpTotalV2210);
                         }, ct);
+                        }
+                        finally { DeepFileMatchV2211.BudgetDeadlineUtc = savedCheapDeadlineV2218; }
                         var plausible = new List<RankedCandidateV2200>();
                         foreach (var c in todo)
                         {
@@ -705,18 +785,56 @@ namespace SwitchAutoUpdater
                         foreach (var lf in local) { string nk = SkinFileMatchV226.Normalize(lf.Key); if (nk != null && !DeepFileMatchV2211.ScanLocalFiles.ContainsKey(nk)) DeepFileMatchV2211.ScanLocalFiles[nk] = lf.Value; }
                         int sizeDoneV2210 = 0, sizeTotalV2210 = topConfirmSet.Count;
                         bool earlySettled = false;
+                        // v2.2.18: checksum-check renamed-folder archive-root matches (buffLoogi -> Swole Luigi) FIRST,
+                        // before other candidates or rate-limit waits use up the 60 s budget.
+                        var rootVerifiedV2218 = new HashSet<RankedCandidateV2200>();
+                        if (crcReader != null)
+                        {
+                            foreach (var rc in plausible.Where(x => rootMatch.Contains(x)).Take(3))
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                var savedRootV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
+                                if (!ExtraCheckConsentV2218.AllowExtraNow && (savedRootV2218 == DateTime.MaxValue || (savedRootV2218 - DateTime.UtcNow).TotalSeconds < 15))
+                                    DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
+                                try
+                                {
+                                    var frRoot = SkinFileMatchV226.Compare(local, rc.Gb.ModId);
+                                    if (frRoot == null) continue;
+                                    rc.SkinFracV226 = frRoot.SlotlessFrac; rc.SkinExactV226 = frRoot.Frac;
+                                    SkinCrcVerifyV2217.CrcVerifyResult crcRoot = null;
+                                    if (frRoot.SlotlessFrac >= 0.6) crcRoot = SkinCrcVerifyV2217.Verify(crcReader, local, rc, ct);
+                                    ApplySkinV226(rc, frRoot, preConf[rc], preOrder[rc], crcRoot);
+                                    rootVerifiedV2218.Add(rc);
+                                    if (crcRoot != null && crcRoot.CrcMatched >= 1) BigDownloadGateV2218.NoteVerified();
+                                }
+                                finally { DeepFileMatchV2211.BudgetDeadlineUtc = savedRootV2218; }
+                            }
+                        }
                         try
                         {
                             for (int pi = 0; pi < plausible.Count; pi++)
                             {
                                 var c = plausible[pi];
+                                if (rootVerifiedV2218.Contains(c)) continue;
                                 ct.ThrowIfCancellationRequested();
                                 // v2.2.18 speed: once a title/author-matched candidate is at 92% or more and 20 s of this mod's scan
                                 // have passed, stop the expensive size/CRC checks; later candidates only get the cheap path compare.
                                 if (!earlySettled && scanClockV2218.Elapsed.TotalSeconds > 20)
                                 {
                                     foreach (var pc in plausible)
-                                        if (pc.Confidence >= 92 && (SkinCrcVerifyV2217.HasStrongNameEvidence(pc) || SkinCrcVerifyV2217.HasStrongContentProof(pc))) { earlySettled = true; break; }
+                                        if (pc.Confidence >= 92 && (SkinCrcVerifyV2217.HasStrongNameEvidence(pc) || SkinCrcVerifyV2217.HasStrongContentProof(pc)))
+                                        {
+                                            // v2.2.18: a renamed-folder archive-root match (buffLoogi -> Swole Luigi) or a same-title tie (Deadpool)
+                                            // still needs its checksum check before the scan settles on name evidence alone.
+                                            bool pendingCrcV2218 = false;
+                                            foreach (var oc in plausible)
+                                            {
+                                                if (oc == pc || SkinCrcVerifyV2217.HasStrongContentProof(oc)) continue;
+                                                if (rootMatch.Contains(oc) || oc.Confidence >= pc.Confidence - 2) { pendingCrcV2218 = true; break; }
+                                            }
+                                            if (pendingCrcV2218) continue;
+                                            earlySettled = true; break;
+                                        }
                                 }
                                 if (!earlySettled && DeepFileMatchV2211.BudgetExpired && topConfirmSet.Contains(c) && !ExtraCheckConsentV2218.AllowExtraNow)
                                 {
@@ -748,6 +866,18 @@ namespace SwitchAutoUpdater
                                 if (fr == null) continue;
                                 c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
                                 SkinCrcVerifyV2217.CrcVerifyResult crcRes = null;
+                                if (!rootSmallV2218 && DeepFileMatchV2211.BudgetExpired && !earlySettled && rootMatch.Contains(c) && !ExtraCheckConsentV2218.AllowExtraNow)
+                                {
+                                    long estLateV2218 = 0;
+                                    try
+                                    {
+                                        var meLate = SkinIndexV228.EnsureRaw(c.Gb.ModId);
+                                        if (meLate != null && meLate.Uploads != null) estLateV2218 = meLate.Uploads.Sum(u => u != null ? u.Size : 0);
+                                    }
+                                    catch { }
+                                    rootSmallV2218 = estLateV2218 > 0 && estLateV2218 <= 25L * 1024 * 1024;
+                                    if (rootSmallV2218) top = true;
+                                }
                                 if (top && (!DeepFileMatchV2211.BudgetExpired || rootSmallV2218) && fr.SlotlessFrac >= 0.6 && crcReader != null)
                                 {
                                     var savedDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
@@ -794,7 +924,10 @@ namespace SwitchAutoUpdater
                     ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
+                    if (deep) ranked = DemoteGenericUiLookalikeV2218(h, ranked);
                     if (deep) ranked = PreferSameSlotUnverifiedV2218(h, ranked);   // v2.2.18: image boost must not beat a same-slot title match when CRC32 was not available
+                    if (deep && h.Kind == "skin") ranked = RetryRootCrcV2218(h, ranked, ct);
+                    if (deep && h.Kind == "skin") ranked = ResolveCrcTieV2218(h, ranked, ct);   // v2.2.18: break a same-title tie with checksums
                     if (deep) ranked = PreferBrowseLeadOnUnverifiedTieV2218(h, ranked);   // v2.2.18: Deadpool tie without checksums
                     if (deep) ranked = PreferPackNameV2218(h, ranked);
                 }
@@ -809,7 +942,15 @@ namespace SwitchAutoUpdater
                 catch { }
             }
             if (page == 1 && !ct.IsCancellationRequested) RelatedFilesV2218.RememberScan(h);
-            if (page == 1 && !ct.IsCancellationRequested) UploadMatchV2218.AfterScan(h, ranked, deep, ct);   // v2.2.18 specific upload / variant
+            if (page == 1 && !ct.IsCancellationRequested)
+            {
+                // v2.2.18: non-skin file matching clears the deadline in its finally block; keep upload identification inside the 60 s ceiling.
+                var prevUpV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
+                if (deep && prevUpV2218 == DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.ScanStartedUtcV2218 != DateTime.MinValue)
+                    DeepFileMatchV2211.BudgetDeadlineUtc = DeepFileMatchV2211.ScanStartedUtcV2218.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
+                try { UploadMatchV2218.AfterScan(h, ranked, deep, ct); }
+                finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevUpV2218; }
+            }
             return ranked;
         }
 
@@ -854,6 +995,100 @@ namespace SwitchAutoUpdater
             if (!best.Hints.Contains("same slot preferred over image match ✓")) best.Hints.Add("same slot preferred over image match ✓");
             if (best.Gb != null) best.Gb.HintsV2200 = best.HintText;
             return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+        }
+
+        // v2.2.18: if a renamed-folder archive-root match (buffLoogi -> Swole Luigi) still has no checksum result
+        // because the budget ran out earlier, check its small archive checksums once more before showing the result.
+        static List<RankedCandidateV2200> RetryRootCrcV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, CancellationToken ct)
+        {
+            try
+            {
+                if (ranked == null || ranked.Count == 0 || h == null) return ranked;
+                foreach (var c in ranked) if (SkinCrcVerifyV2217.HasStrongContentProof(c) && c.Confidence >= 96) return ranked;
+                var roots = new List<RankedCandidateV2200>();
+                foreach (var c in ranked)
+                {
+                    if (c.Gb == null || SkinCrcVerifyV2217.HasStrongContentProof(c)) continue;
+                    string ht = c.HintText ?? "";
+                    if (ht.IndexOf("checksums differ", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (ht.IndexOf("files match archive", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (SkinCrcVerifyV2217.ArchiveRootMatchesFolder(c.Gb.ModId, h.Folder)) roots.Add(c);
+                    if (roots.Count >= 3) break;
+                }
+                if (roots.Count == 0) return ranked;
+                var local = SkinFileMatchV226.LocalFiles(h);
+                if (local == null || local.Count < 2) return ranked;
+                var reader = DeepFileMatchV2211.CreateLocalCrcReaderV2217(h, ct);
+                if (reader == null) return ranked;
+                var saved = DeepFileMatchV2211.BudgetDeadlineUtc;
+                bool any = false;
+                try
+                {
+                    foreach (var c in roots)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        long est = 0;
+                        try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null) est += u.Size; } catch { }
+                        if (est <= 0 || est > 25L * 1024 * 1024) continue;
+                        if (!ExtraCheckConsentV2218.AllowExtraNow) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
+                        var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
+                        if (fr == null || fr.SlotlessFrac < 0.6) continue;
+                        var crc = SkinCrcVerifyV2217.Verify(reader, local, c, ct);
+                        if (crc == null || crc.CrcChecked < 1) continue;
+                        ApplySkinV226(c, fr, c.Confidence, c.Order, crc);
+                        any = true;
+                    }
+                }
+                finally { DeepFileMatchV2211.BudgetDeadlineUtc = saved; }
+                if (any) ranked = ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+            return ranked;
+        }
+
+        // v2.2.18: two same-title skins tied at the top without checksums (Deadpool #175173 vs #537078).
+        // Read the tied candidates' archive checksums (small uploads only) and let CRC32 decide.
+        static List<RankedCandidateV2200> ResolveCrcTieV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, CancellationToken ct)
+        {
+            try
+            {
+                if (ranked == null || ranked.Count < 2) return ranked;
+                var top = ranked[0];
+                if (SkinCrcVerifyV2217.HasStrongContentProof(top)) return ranked;
+                var tied = new List<RankedCandidateV2200>();
+                foreach (var c in ranked) if (c.Gb != null && c.Confidence == top.Confidence && Math.Abs(c.Order - top.Order) < 3) tied.Add(c);
+                if (tied.Count < 2 || tied.Count > 4) return ranked;
+                var local = SkinFileMatchV226.LocalFiles(h);
+                if (local == null || local.Count < 2) return ranked;
+                var reader = DeepFileMatchV2211.CreateLocalCrcReaderV2217(h, ct);
+                if (reader == null) return ranked;
+                var saved = DeepFileMatchV2211.BudgetDeadlineUtc;
+                bool any = false;
+                try
+                {
+                    foreach (var c in tied)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        long est = 0;
+                        try { var me = SkinIndexV228.EnsureRaw(c.Gb.ModId); if (me != null && me.Uploads != null) foreach (var u in me.Uploads) if (u != null && u.Size > 0 && u.Size <= 25L * 1024 * 1024) est += u.Size; } catch { }
+                        if (est <= 0 || est > 40L * 1024 * 1024) continue;
+                        if (!ExtraCheckConsentV2218.AllowExtraNow) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(15);
+                        var crc = SkinCrcVerifyV2217.Verify(reader, local, c, ct);
+                        if (crc == null || crc.CrcChecked < 1) continue;
+                        var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
+                        if (fr == null) continue;
+                        int pc; pc = c.Confidence;
+                        ApplySkinV226(c, fr, pc, c.Order, crc);
+                        any = true;
+                    }
+                }
+                finally { DeepFileMatchV2211.BudgetDeadlineUtc = saved; }
+                if (any) ranked = ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+            return ranked;
         }
 
         // v2.2.18: two exact-title skins can both sit at 94% when archive checksums were not read.
@@ -952,6 +1187,38 @@ namespace SwitchAutoUpdater
             return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
         }
 
+
+        // v2.2.18: a generic layout match whose title only shares words like "arena" is not the installed UI mod.
+        static List<RankedCandidateV2200> DemoteGenericUiLookalikeV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || h.Kind != "ui" || ranked == null || ranked.Count == 0) return ranked;
+            var generic = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "arena", "stage", "online", "pack", "mod", "ui" };
+            var words = new List<string>();
+            foreach (var w in Regex.Split((h.Folder ?? "").ToLowerInvariant(), "[^a-z0-9]+"))
+                if (w.Length >= 5 && !generic.Contains(w)) words.Add(w);
+            if (words.Count == 0) return ranked;
+            bool changed = false;
+            foreach (var c in ranked)
+            {
+                string ht = c.HintText ?? "";
+                if (ht.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (SkinCrcVerifyV2217.HasStrongContentProof(c)) continue;
+                if (ht.IndexOf("pack name matches", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                string candName = ((c.Gb != null ? c.Gb.Name : "") ?? "").ToLowerInvariant();
+                bool nameHit = false;
+                string candCompactV2218 = CompactNameV2218(candName);
+                foreach (var w in words) if (candName.Contains(w) || candCompactV2218.Contains(w)) { nameHit = true; break; }   // v2.2.18: "EdoSZ" vs "Edo SZ"
+                if (nameHit) continue;
+                if (c.Confidence > 49) c.Confidence = 49;
+                c.Order = Math.Min(c.Order, c.Confidence);
+                c.Hints.RemoveAll(x => x.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0 || x.IndexOf("title + layout agree", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!c.Hints.Contains("generic layout only, weak")) c.Hints.Add("generic layout only, weak");
+                if (c.Gb != null) c.Gb.HintsV2200 = c.HintText;
+                changed = true;
+            }
+            return changed ? ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList() : ranked;
+        }
+
         static List<RankedCandidateV2200> LiftTitleUiV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
         {
             if (h == null || h.Kind != "ui" || ranked == null || ranked.Count == 0) return ranked;
@@ -969,7 +1236,7 @@ namespace SwitchAutoUpdater
                 {
                     bool nameHit = false;
                     foreach (var w in System.Text.RegularExpressions.Regex.Split(folderName, "[^a-z0-9]+"))
-                        if (w.Length >= 5 && candName.Contains(w)) { nameHit = true; break; }
+                        if (w.Length >= 5 && w != "arena" && w != "stage" && w != "online" && candName.Contains(w)) { nameHit = true; break; }
                     if (!nameHit) continue;
                 }
                 if (best == null || c.Confidence > best.Confidence) best = c;

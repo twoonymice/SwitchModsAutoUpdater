@@ -30,6 +30,20 @@ namespace SwitchAutoUpdater
         public const long MaxSmallCheapArchiveBytes = 25L * 1024 * 1024;   // fallback; v2.2.18 uses AutoLimitsV2218.DownloadCapBytes()   // 7z / solid RAR capped download (step 2), reused by step 3
         public const int MaxCheapArchiveCandidates = 2;
         public const long MaxRarEntryPackedBytes = 8L * 1024 * 1024;
+
+        public static void ClampScanTimeoutV2218(HttpWebRequest req, int timeout, int rw)
+        {
+            if (req == null) return;
+            if (BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
+            {
+                int remain = (int)(BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
+                if (remain < timeout) timeout = Math.Max(1000, remain);
+                if (remain < rw) rw = Math.Max(1000, remain);
+            }
+            req.Timeout = timeout;
+            req.ReadWriteTimeout = rw;
+        }
+
         public const int MaxScanSeconds = 60;   // v2.2.18: 60 s worst-case ceiling per mod
         public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;   // v2.2.13: superseded by the per-connection limits
         public const long StreamCrcAboveV2213 = 8L * 1024 * 1024;
@@ -95,7 +109,7 @@ namespace SwitchAutoUpdater
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 20000;
+                req.AllowAutoRedirect = true; ClampScanTimeoutV2218(req, 20000, 20000);
                 using (var r = req.GetResponse())
                 using (var st = new DlBudgetStream(r.GetResponseStream()))
                 {

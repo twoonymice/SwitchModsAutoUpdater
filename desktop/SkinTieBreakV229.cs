@@ -156,6 +156,7 @@ namespace SwitchAutoUpdater
                 done++;
                 if (Progress != null) try { Progress(done, targets.Count, "Tie at the top: downloading " + c.Gb.Name + " to confirm file sizes…"); } catch { }
                 BigDownloadGateV2218.Candidate = c;   // v2.2.18
+                if (DeepFileMatchV2211.BudgetExpired && !ExtraCheckConsentV2218.AllowExtraNow) break;
                 if (!BigDownloadGateV2218.Allow("tie", c, 0)) continue;
                 if (DownloadSizes(c.Gb.ModId, ct))
                 {
@@ -254,7 +255,7 @@ namespace SwitchAutoUpdater
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create(u.Url);
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                    req.AllowAutoRedirect = true; req.Timeout = 30000; req.ReadWriteTimeout = 60000;
+                    req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 30000, 60000);
                     using (var resp = req.GetResponse())
                     using (var st = resp.GetResponseStream())
                     using (var fo = File.Create(tmp))

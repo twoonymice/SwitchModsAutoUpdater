@@ -479,6 +479,8 @@ namespace SwitchAutoUpdater
             if (me != null && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && me.Uploads.All(u => u.Raw != null)) return me;
             string prof = GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
             // v2.2.8: remember a candidate with no profile / no uploads too, so a warm run does not ask again.
+            if (string.IsNullOrEmpty(prof) && me == null && DeepFileMatchV2211.BudgetExpired)
+                return null;   // v2.2.18: a budget stop is not a missing profile; do not cache an empty listing
             if (string.IsNullOrEmpty(prof) && me == null)
             {
                 var none = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };

@@ -29,7 +29,7 @@ namespace SwitchAutoUpdater
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.Timeout = 20000; req.ReadWriteTimeout = 30000;
+                DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 30000);
                 using (var r = req.GetResponse())
                 using (var s = new StreamReader(r.GetResponseStream())) return s.ReadToEnd();
             }
@@ -193,7 +193,7 @@ namespace SwitchAutoUpdater
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 30000;
+                req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 30000);
                 if (from < 0)
                 {
                     // suffix range: learn the size first (mono treats AddRange(-n) as a range from 0)
@@ -227,7 +227,7 @@ namespace SwitchAutoUpdater
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000;
+                req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 20000);
                 req.Method = "HEAD";
                 using (var r = (HttpWebResponse)req.GetResponse()) if (r.ContentLength > 0) return r.ContentLength;
             }
@@ -236,7 +236,7 @@ namespace SwitchAutoUpdater
             {
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000;
+                req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 20000);
                 req.AddRange(0, 0);
                 using (var r = (HttpWebResponse)req.GetResponse())
                 {
@@ -323,7 +323,7 @@ namespace SwitchAutoUpdater
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(f.Url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 30000; req.ReadWriteTimeout = 60000;
+                req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 30000, 60000);
                 using (var r = req.GetResponse())
                 using (var st = r.GetResponseStream())
                 using (var fo = File.Create(tmp))
@@ -558,7 +558,9 @@ namespace SwitchAutoUpdater
                         if (ext == ".zip") { var cd = ZipCentralDirectoryV227(u.Url); if (cd != null) got = NormListV227(cd); }
                         else if (ext == ".7z") { var z = SevenZipListV228(u.Url, u.Size); if (z != null) got = NormListV227(z); }
                     }
-                    u.SizedTried = true;
+                    // v2.2.18: a size read cut off by the scan budget is not "no sizes"; retry it on the next scan.
+                    if (got == null && DeepFileMatchV2211.BudgetExpired && !ExtraCheckConsentV2218.AllowExtraNow) { }
+                    else u.SizedTried = true;
                     if (got != null && got.Count > 0) u.Sized = got;
                     changed = true;
                 }
