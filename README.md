@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.20
+
+- **Plugins: source missing.** Skyline plugins linked to GameBanana now get the same **Source missing – scan again** status as Smash mods when their GameBanana page is deleted, withheld, private or trashed, or no longer has the linked file. The row shows a **Link Sources** button, and the right-click menu offers **Link Source… (source missing)**, because plugins are re-linked through Link Sources. Network errors and GameBanana rate limits never flag a plugin. A plugin's saved GameBanana link is now kept on the row after an update check.
+- **Saved scan results are kept for good.** Quick Scan and Deep Scan results are now stored in their own scan_results folder next to the settings. Automatic cleanup, the cache size cap and low-disk mode never delete them, and low-disk mode no longer skips saving them. Each mod keeps its top 5 candidates. Results saved by earlier versions are moved there on the first start, and the old copies are removed.
+- **When saved results are removed.** A mod's saved results are removed only when the mod is uninstalled, when its files changed and it is scanned again, or when you clear them yourself with the new **Clear saved scan results** button in Settings > Storage. That section also shows how much space the saved results use.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.19
 
 - **Scan once.** Saved Quick Scan and Deep Scan results no longer expire after 7 days. A saved result stays until the mod's files change, the scoring changes, or its source goes missing. After a scoring change, results are still shown right away, and only results that were not confidently matched (under 85%) are refreshed once in the background. Linked mods are never rescanned automatically.
