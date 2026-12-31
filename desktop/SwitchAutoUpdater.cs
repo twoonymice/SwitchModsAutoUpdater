@@ -3306,6 +3306,7 @@ namespace SwitchAutoUpdater
                     SetBusy(false, null);   // re-evaluates scan-dependent buttons (Check / Scan / Push / Offline Push / Ping) + Fix SD Archive Bits
                     StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
                     if (targetPage == AppPage.Smash) StartBackgroundConflictScan();
+                    if (targetPage == AppPage.Smash) StartQuickOnlyDeepScansV2219();   // v2.2.19
                     ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
                     RefreshHeartbeatAsync();
                     if (publish && File.Exists(Program.ScriptPath))

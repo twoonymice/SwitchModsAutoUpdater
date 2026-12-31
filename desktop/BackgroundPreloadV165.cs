@@ -322,6 +322,7 @@ namespace SwitchAutoUpdater
                     added => { if (page == activePage) { allRows.Add(added); AddToLiveView(added); } },
                     removed => { if (page == activePage) { allRows.Remove(removed); viewRows.Remove(removed); } });
                 if (page == AppPage.Smash) smashScanned = true; else switchScanned = true;
+                if (page == AppPage.Smash) StartQuickOnlyDeepScansV2219();   // v2.2.19
                 ModListCacheV1423.Save(page == AppPage.Smash, reconciled);
                 if (page == activePage)
                 {
