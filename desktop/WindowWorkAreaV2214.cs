@@ -51,7 +51,7 @@ namespace SwitchAutoUpdater
             installed = true;
             try
             {
-                EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded), true);
+                EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded), true);
             }
             catch { }
             try
@@ -79,9 +79,12 @@ namespace SwitchAutoUpdater
 
         static void OnLoaded(object sender, RoutedEventArgs e)
         {
-            var w = sender as Window;
-            if (w == null || !ReferenceEquals(e.OriginalSource, sender)) return;
-            Attach(w);
+            var fe = sender as FrameworkElement;
+            if (fe == null) return;
+            var w = fe as Window;
+            if (w == null) w = Window.GetWindow(fe);
+            if (w == null || IsTracked(w)) return;
+            Attach(w);   // also reached when a child element's Loaded bubbles up; Attach is idempotent
         }
 
         public static void Attach(Window w)
