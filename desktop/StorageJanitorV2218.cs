@@ -559,7 +559,13 @@ namespace SwitchAutoUpdater
                     foreach (var f in Directory.GetFiles(scan, "*", SearchOption.AllDirectories))
                     {
                         if (IsUnder(f, SkinIndexDir)) continue;
-                        // v2.2.19: saved per-mod scan results no longer expire by age; only the size cap trims caches (least recently used first).
+                        // v2.2.19: saved per-mod scan results (scan_cache_v226\*.json) no longer expire by age; only the size cap trims them.
+                        try
+                        {
+                            bool perModResultV2219 = string.Equals(Path.GetDirectoryName(f).TrimEnd('\', '/'), scan.TrimEnd('\', '/'), StringComparison.OrdinalIgnoreCase)
+                                && f.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+                            if (!perModResultV2219 && (Now - File.GetLastWriteTimeUtc(f)).TotalDays > ScanResultCacheV226.TtlDays) DeleteItem(f, roots, res, "scan cache (expired)");
+                        } catch { }
                     }
             }
             catch { }
