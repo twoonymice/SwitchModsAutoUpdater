@@ -716,6 +716,7 @@ namespace SwitchAutoUpdater
                     ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
+                    if (deep) ranked = AddonPartV2218.ApplyToScan(h, ranked);   // v2.2.18 add-on / partial folders
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }

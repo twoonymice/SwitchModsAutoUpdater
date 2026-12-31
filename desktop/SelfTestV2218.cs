@@ -99,6 +99,49 @@ namespace SwitchAutoUpdater
                 !l7, "");
             check("225. v2.2.18: expensive downloads go through the top 3 plausible candidates by value and stop once one is CRC-verified",
                 l1 && l2 && l3 && !l4 && l5 && !l6, "");
+
+            // E.M.M.I. Ridley effects: add-on folder links to the main mod page #297268.
+            bool names = AddonPartV2218.PartOf("E.M.M.I. Ridley effects") == "effects"
+                && AddonPartV2218.RelatedNames("E.M.M.I. Ridley effects", "E.M.M.I. Ridley")
+                && !AddonPartV2218.RelatedNames("Fire Mario", "Dark Bowser");
+            AddonPartV2218.PageHookForTest = (id, folder) => id == "297268";
+            AddonPartV2218.MappingsHookForTest = () => new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("E.M.M.I. Ridley", "297268") };
+            var wrong = C("399742", 100, "1/1 files match (CRC32 verified) ✓");
+            var main = C("297268", 80, "title ✓");
+            var hEff = new ScanHintsV2200 { Folder = "E.M.M.I. Ridley effects", Display = "E.M.M.I. Ridley effects", Kind = "effect" };
+            List<RankedCandidateV2200> linked = null;
+            try { linked = AddonPartV2218.ApplyToScan(hEff, new List<RankedCandidateV2200> { wrong, main }); }
+            finally { AddonPartV2218.PageHookForTest = null; AddonPartV2218.MappingsHookForTest = null; }
+            check("227. v2.2.18: an add-on folder (E.M.M.I. Ridley effects) links to the main mod page #297268 that carries the effects upload",
+                names && linked != null && linked[0].Gb.ModId == "297268" && linked[0].HintText.Contains("add-on part"), "");
+
+            var partRow = new ComponentRow { Component = "E.M.M.I. Ridley effects", ModFolder = "E.M.M.I. Ridley effects", IsCosmeticMod = true };
+            var mainRow = new ComponentRow { Component = "E.M.M.I. Ridley", ModFolder = "E.M.M.I. Ridley", IsCosmeticMod = true };
+            var partIt = new BulkLinkItemV2125 { Row = partRow, ModName = "E.M.M.I. Ridley effects", IsGameBanana = true };
+            var mainIt = new BulkLinkItemV2125 { Row = mainRow, ModName = "E.M.M.I. Ridley", IsGameBanana = true };
+            var gbMain = new GbSearchCandidate { ModId = "297268", Name = "E.M.M.I. Ridley" };
+            BulkLinkEngineV2125.Choose(partIt, BulkLinkEngineV2125.FromGb(partRow, gbMain, 97, "Deep Scan", ""));
+            BulkLinkEngineV2125.Choose(mainIt, BulkLinkEngineV2125.FromGb(mainRow, gbMain, 100, "Deep Scan", ""));
+            var conflicts = SourceConflictsV2210.PanelConflicts(new List<BulkLinkItemV2125> { partIt, mainIt });
+            bool grouped = conflicts.Count == 0 && SourceConflictsV2210.PartsV2218.ContainsKey(partIt);
+            var other = new GbSearchCandidate { ModId = "399742", Name = "Red Ridley Effects" };
+            BulkLinkEngineV2125.Choose(partIt, BulkLinkEngineV2125.FromGb(partRow, other, 90, "Deep Scan", ""));
+            bool different = SourceConflictsV2210.KeyOf(partIt) != SourceConflictsV2210.KeyOf(mainIt) && AddonPartV2218.RelatedNames(partIt.ModName, mainIt.ModName);
+            check("228. v2.2.18: related parts sharing a source are grouped as parts of the same mod, and different sources are detected as related",
+                grouped && different, "grouped=" + grouped + " different=" + different);
+
+            bool thumb = false, gallery = false;
+            try
+            {
+                var drow = new ComponentRow { Component = "E.M.M.I. Ridley", ModFolder = "E.M.M.I. Ridley", IsCosmeticMod = true, SwitchPath = "ultimate/mods/E.M.M.I. Ridley", GameBananaId = "297268", GameBananaUrl = "https://gamebanana.com/mods/297268" };
+                var dlg = new SmashModDetailsDialogV170(null, "", drow, () => "");
+                thumb = dlg.GbThumbTopForTestV2218 != null && dlg.GbThumbTopForTestV2218.MaxHeight <= 160 && dlg.GbThumbTopImageForTestV2218.Stretch == System.Windows.Media.Stretch.Uniform;
+                gallery = dlg.GbThumbTopForTestV2218 != null && dlg.GbThumbTopForTestV2218.Cursor == System.Windows.Input.Cursors.Hand;
+                dlg.Close();
+            }
+            catch { }
+            check("229. v2.2.18: Details shows a GameBanana thumbnail above the description, fitted without stretching, and clicking it opens the GameBanana gallery",
+                thumb && gallery, "thumb=" + thumb + " gallery=" + gallery);
         }
     }
 }

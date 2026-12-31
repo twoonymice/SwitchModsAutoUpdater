@@ -224,6 +224,41 @@ namespace SwitchAutoUpdater
             return category == null && page == null ? "Link Sources for All Mods" : "Link Sources — " + scope;
         }
 
+
+        // v2.2.18 (Eric): warn when a related part (for example an effects folder) is assigned a different source than its main mod.
+        void AddRelatedPartWarningV2218(Panel outer, BulkLinkItemV2125 it)
+        {
+            if (unlinkMode || it == null || it.Row == null) return;
+            BulkLinkItemV2125 main = null;
+            foreach (var o in items)
+            {
+                if (o == it || o.Row == null) continue;
+                if (!AddonPartV2218.RelatedNames(it.ModName, o.ModName)) continue;
+                bool itPart = AddonPartV2218.PartOf(it.ModName).Length > 0;
+                bool oPart = AddonPartV2218.PartOf(o.ModName).Length > 0;
+                if (itPart && !oPart) { main = o; break; }
+            }
+            if (main == null || !main.HasMatch) return;
+            string a = SourceConflictsV2210.KeyOf(it), b = SourceConflictsV2210.KeyOf(main);
+            if (b.Length == 0 || a == b) return;
+            var box = new StackPanel { Margin = new Thickness(0, 4, 0, 0), Tag = "BulkRelatedPartV2218" };
+            var w = Line("⚠ Related to " + main.ModName + ", but linked to a different source (" + (it.HasMatch ? it.Title : "none") + ").", 11.5, Warn, true);
+            w.TextWrapping = TextWrapping.Wrap;
+            box.Children.Add(w);
+            var target = main;
+            var btn = Btn("Link this part to " + main.ModName + "'s source", "details", () =>
+            {
+                var c = target.Candidates.FirstOrDefault(x => x.Gb != null && target.Gb != null && x.Gb.ModId == target.Gb.ModId);
+                if (c == null) c = new BulkCandV2200 { Save = target.Save, Gb = target.Gb, Title = target.Title, Author = target.Author, Url = target.Url, Confidence = target.Confidence, MatchType = target.MatchType, Hints = target.Hints };
+                BulkLinkEngineV2125.Choose(it, c);
+                it.Pinned = true; it.Checked = true;
+                cards.Remove(it); Render();
+            });
+            btn.Tag = "BulkLinkPartV2218";
+            box.Children.Add(btn);
+            outer.Children.Add(box);
+        }
+
         internal static Button Btn(string text, string kind, Action act)
         {
             var b = new Button { Content = text, Height = 24, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(9, 0, 9, 0), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
@@ -634,6 +669,7 @@ namespace SwitchAutoUpdater
                 BulkLinkEngineV2125.SyncChecks(items, baseShown);
             }
             else BulkLinkEngineV2125.SyncChecks(items, shown);
+            SourceConflictsV2210.PartsV2218 = new Dictionary<BulkLinkItemV2125, List<string>>();   // v2.2.18
             conflictsV2210 = unlinkMode ? new Dictionary<BulkLinkItemV2125, List<string>>() : SourceConflictsV2210.PanelConflicts(items);
             int ordV2210 = 0;
             var want = new List<UIElement>();
@@ -842,6 +878,14 @@ namespace SwitchAutoUpdater
                 w.TextWrapping = TextWrapping.Wrap; w.Tag = "BulkConflictV2210";
                 outer.Children.Add(w);
             }
+            List<string> partsV2218;
+            if (SourceConflictsV2210.PartsV2218.TryGetValue(it, out partsV2218) && partsV2218.Count > 0)
+            {
+                var pw = Line("Parts of the same mod: " + string.Join(", ", partsV2218.Take(4).ToArray()), 11.5, Dim, false);
+                pw.TextWrapping = TextWrapping.Wrap; pw.Tag = "BulkPartsV2218";
+                outer.Children.Add(pw);
+            }
+            AddRelatedPartWarningV2218(outer, it);
             put(cand, 3);
 
             var acts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };

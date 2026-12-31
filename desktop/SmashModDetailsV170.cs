@@ -392,7 +392,7 @@ namespace SwitchAutoUpdater
             return null;
         }
 
-        static BitmapSource DownloadBitmapAndCache(string url, string cachePath)
+        internal static BitmapSource DownloadBitmapAndCache(string url, string cachePath)
         {
             try
             {
@@ -452,6 +452,93 @@ namespace SwitchAutoUpdater
 
         readonly SmashModDetailsDataV170 data;
         readonly List<SmashModSoundEntryV170> sounds;
+
+        internal Border GbThumbTopForTestV2218;
+        internal Image GbThumbTopImageForTestV2218;
+
+        // v2.2.18 (Eric): GameBanana thumbnail at the top of Details, above the fetched description.
+        // Clicking it opens the GameBanana picture gallery (_aPreviewMedia) in the existing gallery viewer.
+        void AddGbThumbTopV2218(DockPanel rightDock)
+        {
+            string id = data != null ? (data.GameBananaId ?? "") : "";
+            if (id.Length == 0) return;
+            var img = new Image { Stretch = Stretch.Uniform, SnapsToDevicePixels = true, MaxHeight = 150 };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            var placeholder = new TextBlock
+            {
+                Text = "Loading GameBanana thumbnail…", FontSize = 11.5, Foreground = B(0x8C, 0x97, 0xAD),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            var grid = new Grid { MinHeight = 60 };
+            grid.Children.Add(placeholder);
+            grid.Children.Add(img);
+            var border = new Border
+            {
+                Tag = "DetailsGbThumbTopV2218", MaxHeight = 160, Margin = new Thickness(0, 0, 0, 8),
+                CornerRadius = new CornerRadius(8), Background = B(0x16, 0x1D, 0x2F), BorderBrush = B(0x33, 0x41, 0x5E),
+                BorderThickness = new Thickness(1), ClipToBounds = true, Child = grid, Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Open the GameBanana picture gallery", HorizontalAlignment = HorizontalAlignment.Left
+            };
+            GbThumbTopForTestV2218 = border;
+            GbThumbTopImageForTestV2218 = img;
+            string pageUrl = "https://gamebanana.com/mods/" + id;
+            border.MouseLeftButtonUp += (s, ev) =>
+            {
+                ev.Handled = true;
+                var cached = EssentialsDetailsFetcherV171.Cached(pageUrl);
+                if (cached != null && cached.ImageUrls != null && cached.ImageUrls.Count > 0)
+                    ImageLightbox.ShowGallery(this, data.DisplayName ?? "", cached.ImageUrls, 0, img.Source, null);
+                else
+                    ImageLightbox.ShowGallery(this, data.DisplayName ?? "", new List<string>(), 0, img.Source, () =>
+                    {
+                        var d = EssentialsDetailsFetcherV171.Fetch(pageUrl);
+                        return d != null && d.ImageUrls != null ? d.ImageUrls : new List<string>();
+                    });
+            };
+            DockPanel.SetDock(border, Dock.Top);
+            rightDock.Children.Add(border);
+
+            var existing = data.ThumbnailBitmap;
+            bool gbLabel = (data.ThumbnailSourceLabel ?? "") == "GameBanana preview";
+            if (existing != null && gbLabel)
+            {
+                img.Source = existing;
+                placeholder.Visibility = Visibility.Collapsed;
+                return;
+            }
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                BitmapSource bmp = null;
+                try
+                {
+                    var d = EssentialsDetailsFetcherV171.Cached(pageUrl) ?? EssentialsDetailsFetcherV171.Fetch(pageUrl);
+                    string url = "";
+                    if (d != null && d.ImageUrls != null && d.ImageUrls.Count > 0) url = d.ImageUrls[0];
+                    if (url.Length == 0)
+                    {
+                        var prof = GameBananaClient.FetchProfile(id, true);
+                        if (prof != null) url = prof.ThumbnailUrl ?? "";
+                    }
+                    if (url.Length > 0)
+                    {
+                        string cache = Path.Combine(Program.BaseDir ?? ".", "thumb_cache", "details_gb_" + id + ".img");
+                        if (File.Exists(cache)) bmp = ImageLightbox.DecodeFull(File.ReadAllBytes(cache));
+                        if (bmp == null) bmp = SmashModDetailsLoaderV170.DownloadBitmapAndCache(url, cache);
+                    }
+                }
+                catch { }
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (bmp != null) { img.Source = bmp; placeholder.Visibility = Visibility.Collapsed; }
+                        else placeholder.Text = "No GameBanana thumbnail";
+                    }));
+                }
+                catch { }
+            });
+        }
+
         readonly MusicPreviewPlayerV161 player;
         readonly Func<string> downloadVgmstream;
 
@@ -698,6 +785,7 @@ namespace SwitchAutoUpdater
                 Foreground = B(0xB8, 0xC4, 0xDC),
                 Margin = new Thickness(2, 0, 0, 4)
             };
+            AddGbThumbTopV2218(rightDock);   // v2.2.18: GameBanana thumbnail above the description
             DockPanel.SetDock(descHeader, Dock.Top);
             rightDock.Children.Add(descHeader);
 

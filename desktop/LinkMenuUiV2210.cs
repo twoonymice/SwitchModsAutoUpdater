@@ -60,10 +60,18 @@ namespace SwitchAutoUpdater
             foreach (var g in groups.Values)
             {
                 if (g.Count < 2) continue;
-                foreach (var it in g) res[it] = g.Where(o => o != it).Select(o => o.ModName).ToList();
+                // v2.2.18: parts of the same mod that share a source are grouped, not flagged as a duplicate-source conflict.
+                foreach (var it in g)
+                {
+                    var others = g.Where(o => o != it).ToList();
+                    if (others.All(o => AddonPartV2218.RelatedNames(it.ModName, o.ModName))) { PartsV2218[it] = others.Select(o => o.ModName).ToList(); continue; }
+                    res[it] = others.Select(o => o.ModName).ToList();
+                }
             }
             return res;
         }
+
+        public static Dictionary<BulkLinkItemV2125, List<string>> PartsV2218 = new Dictionary<BulkLinkItemV2125, List<string>>();
 
         public static int GroupCount(IEnumerable<BulkLinkItemV2125> items)
         {
@@ -128,6 +136,8 @@ namespace SwitchAutoUpdater
                 var mods = g.OrderByDescending(i => i.Confidence).ToList();
                 var outside = OutsideLinked(g.Key, sel);
                 if (mods.Count < 2 && outside.Count == 0) continue;
+                if (mods.Count >= 2 && outside.Count == 0 && mods.All(m => mods.All(o => o == m || AddonPartV2218.RelatedNames(m.ModName, o.ModName)))) continue;   // v2.2.18 parts of the same mod
+                if (mods.Count >= 1 && outside.Count > 0 && outside.All(o => mods.All(m => AddonPartV2218.RelatedNames(m.ModName, o)))) continue;   // v2.2.18
                 res.Add(new SourceConflictGroupV2210 { Key = g.Key, Title = mods[0].Title, Mods = mods, OutsideMods = outside });
             }
             return res;
