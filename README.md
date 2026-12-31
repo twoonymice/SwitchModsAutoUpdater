@@ -9,6 +9,12 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.15
+
+- **Image matching for Quick Scan and Deep Scan / Link Sources.** Alongside text and file evidence, the app now fingerprints each mod's own preview image (`preview.webp` / `preview.png` / `preview.jpg`) and character/UI textures (`chara_*.bntx`, `.nutexb`, etc.) using 64-bit perceptual dHash, and compares them against every image on each candidate's GameBanana page (thumbnail plus the full media gallery). Multi-tile hashing (full image, center crop, 2x2 grid, 3x3 grid, and mirror-flipped variants) lets single portraits match inside GameBanana collages and in-game shots. Fingerprints are cached on disk per GameBanana image URL. Visual matches act strictly as a confidence boost (capped at +12, 84% max on weak title matches, 94% max overall, never decisive alone and never penalizing misses) and appear as `image match (XX%) ✓` evidence. Works across plugged-in SD cards, Emulator Mode, USB, and Wi-Fi FTP while respecting the per-connection file size limits.
+- **Heavily Gaussian-blurred static backgrounds on all dialogs and menus.** Every window except the main app window now shows a static, heavily Gaussian-blurred copy of the background from the page it was opened from (Switch page or Smash page, including Emulator Mode windows), at the same opacity as your Background Artwork Opacity setting, with no animated effects and button opacity left unchanged.
+- **Make room for an auto-hidden Windows taskbar.** When your Windows taskbar is set to auto-hide, maximized and tall windows now shrink above the taskbar while it is popped up and expand back automatically when it hides. Controlled by a new toggle in **Settings > Appearance & QoL**: **Make room for auto-hide taskbar when it pops up** (ON by default, saved in `ui_prefs.json`).
+
 ## What's new in v2.2.14
 
 - **Windows stay above the taskbar.** The main window and every dialog, menu and picker (including Settings, Link Sources, Install from Link, the duplicate-source dialog, Full check prompts and Emulator Mode windows) now size and position themselves inside the live work area of the monitor they are on, which excludes the taskbar. This fixes windows whose bottom edge, including OK / Apply / Cancel buttons, was hidden behind the taskbar, for example on a 1366x768 laptop screen.

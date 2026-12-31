@@ -31,7 +31,7 @@ namespace SwitchAutoUpdater
         ComboBox modeBox, sdBox, startupPageBox, densityBox;
         TextBox hostBox, portBox, userBox, manifestBox, selfBox, customNameBox, customRepoBox, fwBox, ssbuBox, maxBackupCountBox, maxBackupSizeBox;
         PasswordBox passBox;
-        CheckBox clearPass, bgPreloadChk, trayChk, autoCheckUpdateChk, rememberBoundsChk, dongleAutoPushChk;
+        CheckBox clearPass, bgPreloadChk, trayChk, autoCheckUpdateChk, rememberBoundsChk, autoHideTaskbarRoomChkV2215, dongleAutoPushChk;
         Slider bgOpacitySlider;
         TextBlock bgOpacityVal, sdInfoText;
         DataGrid catalogGrid;
@@ -45,6 +45,7 @@ namespace SwitchAutoUpdater
         public CheckBox DongleAutoPushCheckForTestV166 { get { return dongleAutoPushChk; } }
         public CheckBox BgPreloadCheckForTestV166 { get { return bgPreloadChk; } }
         public CheckBox TrayCheckForTestV166 { get { return trayChk; } }
+        public CheckBox AutoHideTaskbarRoomCheckForTestV2215 { get { return autoHideTaskbarRoomChkV2215; } }
         public ComboBox StartupPageBoxForTestV166 { get { return startupPageBox; } }
         public Slider BgOpacitySliderForTestV166 { get { return bgOpacitySlider; } }
         public Button CreateEmuMmcBtnForTestV166 { get; private set; }
@@ -460,6 +461,24 @@ namespace SwitchAutoUpdater
             };
             sp.Children.Add(rememberBoundsChk);
 
+            autoHideTaskbarRoomChkV2215 = new CheckBox
+            {
+                Content = "Make room for auto-hide taskbar when it pops up",
+                IsChecked = UiPrefsV166.AutoHideTaskbarRoomV2215,
+                Foreground = Fg,
+                Margin = new Thickness(0, 6, 0, 2),
+                Tag = "SettingsAutoHideTaskbarRoomV2215"
+            };
+            sp.Children.Add(autoHideTaskbarRoomChkV2215);
+            sp.Children.Add(new TextBlock
+            {
+                Text = "When your Windows taskbar is set to auto-hide, shrink maximized or tall windows above it while it's showing and restore them when it hides.",
+                Foreground = Muted,
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(20, 0, 0, 4)
+            });
+
             AddDeepScanLimitsV2213(sp);   // v2.2.13
 
             return MakeTab("Appearance & QoL", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabAppearanceQolV166");
@@ -733,7 +752,10 @@ namespace SwitchAutoUpdater
             UiPrefsV166.CompactRowDensity = densityBox.SelectedIndex == 1;
             UiPrefsV166.AutoCheckAppUpdates = autoCheckUpdateChk.IsChecked == true;
             UiPrefsV166.RememberWindowBounds = rememberBoundsChk.IsChecked == true;
+            if (autoHideTaskbarRoomChkV2215 != null) UiPrefsV166.AutoHideTaskbarRoomV2215 = autoHideTaskbarRoomChkV2215.IsChecked == true;
             SaveDeepScanLimitsV2213();   // v2.2.13
+            DialogBlurBackgroundV2215.RefreshOpacityAll();   // v2.2.15
+            WindowWorkAreaV2214.ReclampAll();   // v2.2.15
             var mw = OwnerMain();
             if (mw != null)
             {

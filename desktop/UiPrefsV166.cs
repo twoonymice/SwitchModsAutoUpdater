@@ -149,6 +149,13 @@ namespace SwitchAutoUpdater
             set { WriteBool("remember_window_bounds", value); }
         }
 
+        // v2.2.15 (Eric): shrink maximized/tall windows when an auto-hidden Windows taskbar pops up.
+        public static bool AutoHideTaskbarRoomV2215
+        {
+            get { return ReadBool("auto_hide_taskbar_room", true); }
+            set { WriteBool("auto_hide_taskbar_room", value); }
+        }
+
         public static double SavedWindowWidth { get { return ReadDouble("window_width", 0); } set { WriteDouble("window_width", value); } }
         public static double SavedWindowHeight { get { return ReadDouble("window_height", 0); } set { WriteDouble("window_height", value); } }
         public static double SavedWindowLeft { get { return ReadDouble("window_left", double.NaN); } set { WriteDouble("window_left", value); } }

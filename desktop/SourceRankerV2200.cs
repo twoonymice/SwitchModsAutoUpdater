@@ -661,6 +661,16 @@ namespace SwitchAutoUpdater
                     catch { }
                 }
             }
+            if (page == 1 && ranked.Count > 0)
+            {
+                try
+                {
+                    ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
+                    ranked = ranked.OrderByDescending(c => c.Order).ToList();
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
             return ranked;
         }
 

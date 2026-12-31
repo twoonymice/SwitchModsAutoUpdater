@@ -27,6 +27,9 @@ namespace SwitchAutoUpdater
         static readonly List<WeakReference> tracked = new List<WeakReference>();
         static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached("StateV2214", typeof(WinState), typeof(WindowWorkAreaV2214));
         static DispatcherTimer debounce;
+        static DispatcherTimer autoHideTimerV2215;
+        static string lastAutoHideKeyV2215 = "";
+        static int autoHidePendingHideTicksV2215;
 
         public static bool IsInstalled { get { return installed; } }
 
@@ -78,6 +81,14 @@ namespace SwitchAutoUpdater
                 sweep.Start();
             }
             catch { }
+            try
+            {
+                // v2.2.15: lightweight 200 ms poll for auto-hidden taskbar pop-up/hide, only active when a window is maximized or near an edge.
+                autoHideTimerV2215 = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                autoHideTimerV2215.Tick += (s, e) => { try { PollAutoHideTaskbarV2215(); } catch { } };
+                autoHideTimerV2215.Start();
+            }
+            catch { }
             try { SystemEvents.DisplaySettingsChanged += (s, e) => ScheduleReclampAll(); } catch { }
             try { SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.General) ScheduleReclampAll(); }; } catch { }
         }
@@ -127,6 +138,7 @@ namespace SwitchAutoUpdater
                 w.ContentRendered += (s, e) => { var ww = s as Window; if (ww != null) Clamp(ww, true); };
             }
             HookSource(w, st);
+            if (!SkipWindow(w) && !(w is MainWindow)) DialogBlurBackgroundV2215.Apply(w);   // v2.2.15
             Clamp(w, true);
         }
 
@@ -179,6 +191,9 @@ namespace SwitchAutoUpdater
 
         [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO mi);
+        [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
 
         const uint MONITOR_DEFAULTTONEAREST = 2;
@@ -209,6 +224,7 @@ namespace SwitchAutoUpdater
                 var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
                 if (hmon == IntPtr.Zero || !GetMonitorInfo(hmon, ref mi)) return false;
                 mon = mi.rcMonitor; work = mi.rcWork;
+                if (UiPrefsV166.AutoHideTaskbarRoomV2215) ApplyLiveAutoHideTaskbarV2215(mon, ref work);
                 return true;
             }
             catch { return false; }
@@ -232,6 +248,158 @@ namespace SwitchAutoUpdater
             }
             catch { }
             return edges;
+        }
+
+        // v2.2.15 (pure, testable): shrinks workPx when an auto-hide taskbar is visibly popped up on the given edge
+        // (0=Left, 1=Top, 2=Right, 3=Bottom). Hidden auto-hide bars only peek 1-2 px into the monitor (<= 6 px), so
+        // they leave workPx untouched until the bar actually slides out.
+        public static Rect ApplyAutoHideTaskbarInset(Rect workPx, Rect monPx, int edge, Rect trayPx, bool trayVisible)
+        {
+            if (!trayVisible || trayPx.Width <= 0 || trayPx.Height <= 0 || monPx.Width <= 0 || monPx.Height <= 0) return workPx;
+            double l = workPx.Left, t = workPx.Top, r = workPx.Right, b = workPx.Bottom;
+            const double minPopPx = 6.0;
+            if (edge == 3)   // Bottom
+            {
+                if (trayPx.Bottom >= monPx.Bottom - 4 && trayPx.Left < monPx.Right && trayPx.Right > monPx.Left)
+                {
+                    double overlap = monPx.Bottom - Math.Max(monPx.Top, trayPx.Top);
+                    if (overlap > minPopPx && overlap < monPx.Height * 0.4)
+                        b = Math.Min(b, trayPx.Top);
+                }
+            }
+            else if (edge == 1)   // Top
+            {
+                if (trayPx.Top <= monPx.Top + 4 && trayPx.Left < monPx.Right && trayPx.Right > monPx.Left)
+                {
+                    double overlap = Math.Min(monPx.Bottom, trayPx.Bottom) - monPx.Top;
+                    if (overlap > minPopPx && overlap < monPx.Height * 0.4)
+                        t = Math.Max(t, trayPx.Bottom);
+                }
+            }
+            else if (edge == 0)   // Left
+            {
+                if (trayPx.Left <= monPx.Left + 4 && trayPx.Top < monPx.Bottom && trayPx.Bottom > monPx.Top)
+                {
+                    double overlap = Math.Min(monPx.Right, trayPx.Right) - monPx.Left;
+                    if (overlap > minPopPx && overlap < monPx.Width * 0.4)
+                        l = Math.Max(l, trayPx.Right);
+                }
+            }
+            else if (edge == 2)   // Right
+            {
+                if (trayPx.Right >= monPx.Right - 4 && trayPx.Top < monPx.Bottom && trayPx.Bottom > monPx.Top)
+                {
+                    double overlap = monPx.Right - Math.Max(monPx.Left, trayPx.Left);
+                    if (overlap > minPopPx && overlap < monPx.Width * 0.4)
+                        r = Math.Min(r, trayPx.Left);
+                }
+            }
+            if (r <= l || b <= t) return workPx;
+            return new Rect(l, t, r - l, b - t);
+        }
+
+        static void ApplyLiveAutoHideTaskbarV2215(RECT monPx, ref RECT workPx)
+        {
+            if (AutoHideEdgesOverrideForTest != null) return;
+            try
+            {
+                var st = new APPBARDATA(); st.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+                if (((int)SHAppBarMessage(ABM_GETSTATE, ref st).ToUInt64() & ABS_AUTOHIDE) == 0) return;
+
+                var monR = new Rect(monPx.Left, monPx.Top, Math.Max(0, monPx.Right - monPx.Left), Math.Max(0, monPx.Bottom - monPx.Top));
+                var workR = new Rect(workPx.Left, workPx.Top, Math.Max(0, workPx.Right - workPx.Left), Math.Max(0, workPx.Bottom - workPx.Top));
+                bool anyBar = false;
+                for (uint edge = 0; edge < 4; edge++)
+                {
+                    var d = new APPBARDATA(); d.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+                    d.uEdge = edge; d.rc = monPx;
+                    IntPtr barHwnd = (IntPtr)SHAppBarMessage(ABM_GETAUTOHIDEBAREX, ref d).ToUInt64();
+                    if (barHwnd == IntPtr.Zero) continue;
+                    anyBar = true;
+                    RECT tr;
+                    if (GetWindowRect(barHwnd, out tr))
+                    {
+                        var trayR = new Rect(tr.Left, tr.Top, Math.Max(0, tr.Right - tr.Left), Math.Max(0, tr.Bottom - tr.Top));
+                        workR = ApplyAutoHideTaskbarInset(workR, monR, (int)edge, trayR, IsWindowVisible(barHwnd));
+                    }
+                }
+                if (!anyBar)
+                {
+                    // Fallback to Shell_TrayWnd on primary monitor if ABM_GETAUTOHIDEBAREX returned zero.
+                    IntPtr tray = FindWindow("Shell_TrayWnd", null);
+                    RECT tr;
+                    if (tray != IntPtr.Zero && GetWindowRect(tray, out tr))
+                    {
+                        var trayR = new Rect(tr.Left, tr.Top, Math.Max(0, tr.Right - tr.Left), Math.Max(0, tr.Bottom - tr.Top));
+                        int edge = tr.Top > (monPx.Top + monPx.Bottom) / 2 ? 3 : tr.Bottom < (monPx.Top + monPx.Bottom) / 2 ? 1 : tr.Left < (monPx.Left + monPx.Right) / 2 ? 0 : 2;
+                        workR = ApplyAutoHideTaskbarInset(workR, monR, edge, trayR, IsWindowVisible(tray));
+                    }
+                }
+                workPx.Left = (int)Math.Round(workR.Left);
+                workPx.Top = (int)Math.Round(workR.Top);
+                workPx.Right = (int)Math.Round(workR.Right);
+                workPx.Bottom = (int)Math.Round(workR.Bottom);
+            }
+            catch { }
+        }
+
+        static void PollAutoHideTaskbarV2215()
+        {
+            if (Program.SelfTestRunV1422) return;
+            if (!UiPrefsV166.AutoHideTaskbarRoomV2215)
+            {
+                if (lastAutoHideKeyV2215.Length > 0) { lastAutoHideKeyV2215 = ""; ReclampAll(); }
+                return;
+            }
+            var st = new APPBARDATA(); st.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+            if (((int)SHAppBarMessage(ABM_GETSTATE, ref st).ToUInt64() & ABS_AUTOHIDE) == 0)
+            {
+                if (lastAutoHideKeyV2215.Length > 0) { lastAutoHideKeyV2215 = ""; ReclampAll(); }
+                return;
+            }
+
+            // Only poll taskbar geometry when at least one visible window is maximized or near a monitor edge.
+            var wins = new List<Window>();
+            foreach (var r in tracked.ToArray())
+            {
+                var w = r.Target as Window;
+                if (w != null && w.IsVisible && w.WindowState != WindowState.Minimized && !SkipWindow(w)) wins.Add(w);
+            }
+            if (wins.Count == 0) return;
+
+            var sb = new System.Text.StringBuilder();
+            bool anyInset = false;
+            bool anyRelevant = false;
+            foreach (var w in wins)
+            {
+                RECT mon, wk; double sx, sy;
+                if (!GetMonitorRects(w, out mon, out wk, out sx, out sy)) continue;
+                bool nearEdge = w.WindowState == WindowState.Maximized;
+                if (!nearEdge && sx > 0 && sy > 0)
+                {
+                    double wl = w.Left * sx, wt = w.Top * sy, wr = (w.Left + (w.ActualWidth > 0 ? w.ActualWidth : w.Width)) * sx, wb = (w.Top + (w.ActualHeight > 0 ? w.ActualHeight : w.Height)) * sy;
+                    if (Math.Abs(wb - mon.Bottom) <= 80 || Math.Abs(wt - mon.Top) <= 80 || Math.Abs(wl - mon.Left) <= 80 || Math.Abs(wr - mon.Right) <= 80)
+                        nearEdge = true;
+                }
+                if (!nearEdge) continue;
+                anyRelevant = true;
+                if (wk.Left > mon.Left || wk.Top > mon.Top || wk.Right < mon.Right || wk.Bottom < mon.Bottom) anyInset = true;
+                sb.Append(wk.Left).Append(',').Append(wk.Top).Append(',').Append(wk.Right).Append(',').Append(wk.Bottom).Append(';');
+            }
+            if (!anyRelevant) return;
+            string key = sb.ToString();
+            if (key == lastAutoHideKeyV2215) { autoHidePendingHideTicksV2215 = 0; return; }
+            if (lastAutoHideKeyV2215.Length == 0) { lastAutoHideKeyV2215 = key; if (anyInset) ReclampAll(); return; }
+
+            // React immediately when the taskbar pops up; debounce 1 tick (200 ms) when it hides to avoid flicker.
+            if (!anyInset && autoHidePendingHideTicksV2215 < 1)
+            {
+                autoHidePendingHideTicksV2215++;
+                return;
+            }
+            autoHidePendingHideTicksV2215 = 0;
+            lastAutoHideKeyV2215 = key;
+            ReclampAll();
         }
 
 
@@ -463,7 +631,7 @@ namespace SwitchAutoUpdater
         static void EnsureScrollable(Window w, WinState st)
         {
             if (w is MainWindow) return;   // the main window's lists already scroll
-            var root = w.Content as FrameworkElement;
+            var root = DialogBlurBackgroundV2215.GetInnerContent(w);
             if (root == null || root is ScrollViewer || Equals(root.Tag, ScrollTag)) return;
             try
             {
@@ -510,13 +678,14 @@ namespace SwitchAutoUpdater
                         DockPanel.SetDock(last, Dock.Bottom);
                         outer.Children.Add(last);
                     }
+                    DialogBlurBackgroundV2215.DetachInnerContent(w);
                     outer.Children.Add(MakeScroll(sp));
-                    w.Content = outer;
+                    DialogBlurBackgroundV2215.SetInnerContent(w, outer);
                     st.ScrollDone = true;
                     return;
                 }
-                w.Content = null;
-                w.Content = MakeScroll(root);
+                DialogBlurBackgroundV2215.DetachInnerContent(w);
+                DialogBlurBackgroundV2215.SetInnerContent(w, MakeScroll(root));
                 st.ScrollDone = true;
             }
             catch { }
