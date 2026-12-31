@@ -562,7 +562,7 @@ namespace SwitchAutoUpdater
                         // v2.2.19: saved per-mod scan results (scan_cache_v226\*.json) no longer expire by age; only the size cap trims them.
                         try
                         {
-                            bool perModResultV2219 = string.Equals(Path.GetDirectoryName(f).TrimEnd('\', '/'), scan.TrimEnd('\', '/'), StringComparison.OrdinalIgnoreCase)
+                            bool perModResultV2219 = string.Equals(Path.GetDirectoryName(f), scan.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
                                 && f.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
                             if (!perModResultV2219 && (Now - File.GetLastWriteTimeUtc(f)).TotalDays > ScanResultCacheV226.TtlDays) DeleteItem(f, roots, res, "scan cache (expired)");
                         } catch { }
