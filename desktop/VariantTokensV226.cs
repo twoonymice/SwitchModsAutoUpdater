@@ -18,7 +18,7 @@ namespace SwitchAutoUpdater
 
         static bool IsVariantWord(string w)
         {
-            return Greek.Contains(w) || Edition.Contains(w) || Colors.Contains(w) || IsSlot(w) || Regex.IsMatch(w, @"^vd+(?:.d+)*$");
+            return Greek.Contains(w) || Edition.Contains(w) || Colors.Contains(w) || IsSlot(w) || Regex.IsMatch(w, @"^v\d+(?:\.\d+)*$");
         }
 
         // Returns variant tokens of a title. Parenthesized / bracketed version, edition, Greek, color and slot tokens count;
@@ -29,33 +29,33 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(title)) return res;
             string s = title.ToLowerInvariant().Replace('_', ' ');
             var targets = (targetNames ?? new string[0]).Select(t => Regex.Replace((t ?? "").ToLowerInvariant(), @"[^a-z0-9]+", " ").Trim()).Where(t => t.Length > 0).ToList();
-            foreach (Match m in Regex.Matches(s, @"(([^)]*))|[([^]]*)]|{([^}]*)}"))
+            foreach (Match m in Regex.Matches(s, @"\(([^)]*)\)|\[([^\]]*)\]|\{([^}]*)\}"))
             {
                 string inner = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
                 string norm = Regex.Replace(inner, @"[^a-z0-9.]+", " ").Trim();
                 if (norm.Length == 0) continue;
                 string noOver = norm.StartsWith("over ") ? norm.Substring(5).Trim() : norm;
                 if (targets.Any(t => t == norm || t.Replace(" ", "") == norm.Replace(" ", "") || t == noOver || t.Replace(" ", "") == noOver.Replace(" ", ""))) continue;
-                foreach (Match vm in Regex.Matches(norm, @"(?<![a-z0-9])(?:v|ver.?|version)s*.?s*(d+(?:.d+)*)(?![a-z])"))
+                foreach (Match vm in Regex.Matches(norm, @"(?<![a-z0-9])(?:v|ver\.?|version)\s*\.?\s*(\d+(?:\.\d+)*)(?![a-z])"))
                     res.Add("v" + TrimVer(vm.Groups[1].Value));
-                string stripped = Regex.Replace(norm, @"(?<![a-z0-9])(?:v|ver.?|version)s*.?s*d+(?:.d+)*(?![a-z])", " ");
+                string stripped = Regex.Replace(norm, @"(?<![a-z0-9])(?:v|ver\.?|version)\s*\.?\s*\d+(?:\.\d+)*(?![a-z])", " ");
                 foreach (string w in Regex.Split(stripped, @"[^a-z0-9]+").Where(x => x.Length > 0))
                 {
                     string cw = Canon(w);
                     if (IsVariantWord(cw)) res.Add(cw);
                 }
             }
-            string outside = Regex.Replace(s, @"([^)]*)|[[^]]*]|{[^}]*}", " ");
-            foreach (Match m in Regex.Matches(outside, @"(?<![a-z0-9])(?:v|ver.?|version)s*.?s*(d+(?:.d+)*)(?![a-z])")) res.Add("v" + TrimVer(m.Groups[1].Value));
-            foreach (Match m in Regex.Matches(outside, @"(?<![a-z0-9.])(d+.d+)(?![a-z0-9])")) res.Add("v" + TrimVer(m.Groups[1].Value));
+            string outside = Regex.Replace(s, @"\([^)]*\)|\[[^\]]*\]|\{[^}]*\}", " ");
+            foreach (Match m in Regex.Matches(outside, @"(?<![a-z0-9])(?:v|ver\.?|version)\s*\.?\s*(\d+(?:\.\d+)*)(?![a-z])")) res.Add("v" + TrimVer(m.Groups[1].Value));
+            foreach (Match m in Regex.Matches(outside, @"(?<![a-z0-9.])(\d+\.\d+)(?![a-z0-9])")) res.Add("v" + TrimVer(m.Groups[1].Value));
             var words = Regex.Split(outside, @"[^a-z0-9]+").Where(w => w.Length > 0).ToList();
             for (int i = 0; i < words.Count; i++)
             {
                 string w = words[i];
                 if (Greek.Contains(w)) res.Add(w);
                 else if (Edition.Contains(w) && !(w == "final" && i + 1 < words.Count && words[i + 1] == "smash")) res.Add(Canon(w));
-                else if (Regex.IsMatch(w, @"^cd{2}$")) res.Add(w);
-                else if ((w == "v" || w == "ver") && i + 1 < words.Count && Regex.IsMatch(words[i + 1], @"^d+$")) res.Add("v" + words[i + 1]);
+                else if (Regex.IsMatch(w, @"^c\d{2}$")) res.Add(w);
+                else if ((w == "v" || w == "ver") && i + 1 < words.Count && Regex.IsMatch(words[i + 1], @"^\d+$")) res.Add("v" + words[i + 1]);
             }
             return res;
         }
@@ -67,17 +67,17 @@ namespace SwitchAutoUpdater
             if (profile == null || profile.Files == null) return res;
             foreach (var f in profile.Files)
             {
-                string fn = Regex.Replace(f.FileName ?? "", @".(zip|rar|7z)$", "", RegexOptions.IgnoreCase);
+                string fn = Regex.Replace(f.FileName ?? "", @"\.(zip|rar|7z)$", "", RegexOptions.IgnoreCase);
                 fn = Regex.Replace(fn, @"_[0-9a-f]{5}$", "", RegexOptions.IgnoreCase);
                 foreach (var t in Of(fn, targetNames)) res.Add(t);
             }
             return res;
         }
 
-        static bool IsSlot(string w) { return Regex.IsMatch(w, @"^cd{2}$"); }
+        static bool IsSlot(string w) { return Regex.IsMatch(w, @"^c\d{2}$"); }
 
         static string Canon(string w) { return w == "remaster" ? "remastered" : w; }
-        static string TrimVer(string v) { return Regex.Replace(v, @"(.0)+$", ""); }
+        static string TrimVer(string v) { return Regex.Replace(v, @"(\.0)+$", ""); }
 
         // 0 = compatible, 1 = candidate lacks a variant the mod has, 2 = both have variants that conflict.
         public static int Compare(HashSet<string> mod, HashSet<string> cand)
