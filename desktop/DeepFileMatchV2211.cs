@@ -773,6 +773,27 @@ namespace SwitchAutoUpdater
             return ctx.Files.Count > 0 ? ctx : null;
         }
 
+        // v2.2.17: shared local CRC32 reader for skin Deep Scan verification (reuses per-connection 2.2.13 limits & cache).
+        public sealed class LocalCrcReaderV2217
+        {
+            internal LocalContext Ctx;
+            public Dictionary<string, long> Files { get { return Ctx == null ? null : Ctx.Files; } }
+            public bool TryGetCrc(string rel, out uint crc)
+            {
+                crc = 0;
+                if (Ctx == null || string.IsNullOrEmpty(rel)) return false;
+                return Ctx.TryGetCrc(CleanRel(rel), out crc);
+            }
+        }
+
+        public static LocalCrcReaderV2217 CreateLocalCrcReaderV2217(ScanHintsV2200 h, CancellationToken ct)
+        {
+            var ctx = BuildLocal(h);
+            if (ctx == null) return null;
+            ctx.CtV2212 = ct;
+            return new LocalCrcReaderV2217 { Ctx = ctx };
+        }
+
         // ---------------- Step 1: Sizes + Checksums ----------------
         public sealed class Step1Result
         {
@@ -1204,6 +1225,11 @@ namespace SwitchAutoUpdater
                 if (m.Count > 0) candSigs[c.Gb.ModId] = m;
             }
 
+            int bestNamedConf = 0;
+            foreach (var nc in cands)
+                if (SkinCrcVerifyV2217.HasStrongNameEvidence(nc) && nc.Confidence > bestNamedConf)
+                    bestNamedConf = nc.Confidence;
+
             foreach (var c in pool)
             {
                 Dictionary<string, LayoutContentMatchV2211.LayoutSig> mine;
@@ -1223,7 +1249,12 @@ namespace SwitchAutoUpdater
                 if (best == null || best.Score <= c.Confidence) continue;
                 bool variantConflict = c.HintText.Contains("variant differs") || c.HintText.Contains("variant missing");
                 if (variantConflict && !best.Distinctive) continue;   // weak layout evidence never overrides a variant conflict
-                c.Confidence = Math.Min(LayoutContentMatchV2211.MaxScore, best.Score);
+                int capped = Math.Min(LayoutContentMatchV2211.MaxScore, best.Score);
+                // v2.2.17: non-CRC layout/texture evidence without title support cannot outrank a competing strong title match.
+                if (bestNamedConf > 0 && !SkinCrcVerifyV2217.HasStrongNameEvidence(c))
+                    capped = Math.Min(capped, Math.Max(c.Confidence, bestNamedConf - 2));
+                if (capped <= c.Confidence) continue;
+                c.Confidence = capped;
                 c.Order = Math.Max(c.Order, c.Confidence);
                 if (best.Hint.Length > 0) c.Hints.Insert(0, best.Hint);
                 c.Gb.HintsV2200 = c.HintText;

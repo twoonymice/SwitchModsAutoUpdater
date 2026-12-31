@@ -642,7 +642,7 @@ namespace SwitchAutoUpdater
 
         public class Result
         {
-            public int Matched, SlotlessMatched, Local, PathMatched;
+            public int Matched, SlotlessMatched, Local, PathMatched, DistinctiveMatched;
             public bool SizesKnown;
             public double Frac { get { return Local == 0 ? 0 : (double)Matched / Local; } }
             public double SlotlessFrac { get { return Local == 0 ? 0 : (double)SlotlessMatched / Local; } }
@@ -675,7 +675,12 @@ namespace SwitchAutoUpdater
                     bool sizeKnown = kv.Value > 0 && r.SizesKnown;   // v2.2.7: API file lists have no sizes -> path-only match
                     if (exact.TryGetValue(kv.Key, out s) && (!sizeKnown || s == kv.Value || s < 0)) r.Matched++;
                     HashSet<long> hs;
-                    if (slot.TryGetValue(Slotless(kv.Key), out hs) && (!sizeKnown || hs.Contains(kv.Value) || hs.Contains(-1))) r.SlotlessMatched++;
+                    if (slot.TryGetValue(Slotless(kv.Key), out hs) && (!sizeKnown || hs.Contains(kv.Value) || hs.Contains(-1)))
+                    {
+                        r.SlotlessMatched++;
+                        if (sizeKnown && hs.Contains(kv.Value) && !SkinCrcVerifyV2217.IsStandardTextureFile(kv.Key))
+                            r.DistinctiveMatched++;
+                    }
                     if (paths.Contains(Slotless(kv.Key))) r.PathMatched++;
                 }
                 if (best == null || r.SlotlessMatched > best.SlotlessMatched || (r.SlotlessMatched == best.SlotlessMatched && r.Matched > best.Matched)) best = r;

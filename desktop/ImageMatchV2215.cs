@@ -548,6 +548,19 @@ namespace SwitchAutoUpdater
             return urls;
         }
 
+        // v2.2.17: moderate penalty when a candidate has gallery images and EVERY checked image/tile is visually far apart.
+        public const int MismatchMinDist = 26;
+        public static int ApplyMismatchPenalty(int currentConfidence, int bestDist, int imagesChecked, bool hasStrongProof, out int penalty)
+        {
+            penalty = 0;
+            if (hasStrongProof || imagesChecked < 2 || bestDist < MismatchMinDist || currentConfidence <= 25)
+                return currentConfidence;
+            int raw = bestDist >= 30 ? 14 : 10;
+            int next = Math.Max(20, currentConfidence - raw);
+            penalty = currentConfidence - next;
+            return next;
+        }
+
         // ---------------- Main integration hook for Quick Scan and Deep Scan ----------------
 
         public static void BoostCandidates(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, bool deep, CancellationToken ct)
@@ -556,8 +569,8 @@ namespace SwitchAutoUpdater
             bool enabled = EnabledOverrideForTest.HasValue ? EnabledOverrideForTest.Value : (ImageBytesHookForTest != null || !Program.SelfTestRunV1422);
             if (!enabled) return;
 
-            // Skip if top candidate is already a solo 100% file/ID match with no tie.
-            if (ranked[0].Confidence >= 100 && (ranked.Count < 2 || ranked[1].Confidence < 98)) return;
+            // Skip only if top candidate is already a solo 100% CRC32/ID-verified match with no tie.
+            if (ranked[0].Confidence >= 100 && SkinCrcVerifyV2217.HasStrongContentProof(ranked[0]) && (ranked.Count < 2 || ranked[1].Confidence < 98)) return;
 
             ulong[] localHashes = ExtractLocalModHashes(h, deep);
             if (localHashes == null || localHashes.Length == 0) return;
@@ -622,15 +635,35 @@ namespace SwitchAutoUpdater
             foreach (var c in top)
             {
                 int bestDist = 64;
+                int checkedImgs = 0;
                 foreach (var u in candUrls[c])
                 {
                     ulong[] ch = GetOrFetchCandidateImageHashes(u, true);
                     if (ch == null || ch.Length == 0) continue;
+                    checkedImgs++;
                     int d = BestHammingDistance(localHashes, ch);
                     if (d < bestDist) { bestDist = d; if (bestDist == 0) break; }
                 }
                 int raw = RawBoostForDistance(bestDist);
-                if (raw <= 0) continue;
+                if (raw <= 0)
+                {
+                    int pen;
+                    int lowered = ApplyMismatchPenalty(c.Confidence, bestDist, checkedImgs, SkinCrcVerifyV2217.HasStrongContentProof(c), out pen);
+                    if (pen > 0)
+                    {
+                        c.Confidence = lowered;
+                        c.Order -= pen;
+                        if (!c.Hints.Any(x => x.IndexOf("visual mismatch", StringComparison.OrdinalIgnoreCase) >= 0))
+                            c.Hints.Add("visual mismatch ✗");
+                        if (c.Gb != null)
+                        {
+                            c.Gb.Score = c.Confidence / 100.0;
+                            c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
+                            c.Gb.HintsV2200 = c.HintText;
+                        }
+                    }
+                    continue;
+                }
 
                 int applied;
                 int newConf = ApplyCappedBoost(c.Confidence, bestDist, out applied);

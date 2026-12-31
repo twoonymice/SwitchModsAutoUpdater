@@ -4739,6 +4739,7 @@ namespace SwitchAutoUpdater
             SelfTestV2215.Run(check);   // v2.2.15 image matching, blurred dialog backgrounds, auto-hide taskbar room
             SelfTestV2217.Run(check);   // v2.2.17 scan ETAs, background ETAs, provisional cache, saved Switch install source
             SelfTestV2216.Run(check);   // v2.2.17 dialog sizing regression, centered blurred backgrounds, Switch page button wording
+            SelfTestDeepMatchV2217.Run(check);   // v2.2.17 Deep Scan false-match prevention (CRC32 + weak path/size + visual mismatch)
 
             RunEmulatorTestsV200(check);
 

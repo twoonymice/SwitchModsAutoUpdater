@@ -169,24 +169,39 @@ namespace SwitchAutoUpdater
         static void ApplySized(RankedCandidateV2200 c, SkinFileMatchV226.Result fr)
         {
             if (!fr.SizesKnown) return;
+            if (SkinCrcVerifyV2217.HasStrongContentProof(c)) return;
             bool moved = fr.Matched < fr.SlotlessMatched && fr.Frac < 0.9;
+            bool hasName = SkinCrcVerifyV2217.HasStrongNameEvidence(c);
             c.Hints.RemoveAll(x => x.Contains("files match archive"));
             if (fr.SlotlessFrac >= 0.9 && fr.SlotlessMatched >= 3 && fr.Frac >= 0.9 && !moved)
             {
-                c.Confidence = 100;
-                c.Hints.Insert(0, fr.SlotlessMatched + "/" + fr.Local + " files match archive (path + size) ✓");
+                if (hasName)
+                {
+                    c.Confidence = 100;
+                    c.Hints.Insert(0, fr.SlotlessMatched + "/" + fr.Local + " files match archive (path + size) ✓");
+                    c.Order = 100 + c.Confidence + fr.SlotlessFrac * 5 + fr.Frac * 3 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
+                }
+                else
+                {
+                    c.Confidence = Math.Min(84, Math.Max(c.Confidence, 78));
+                    c.Hints.Insert(0, fr.SlotlessMatched + "/" + fr.Local + " files match archive (paths+sizes, weak)");
+                    c.Order = c.Confidence + fr.SlotlessFrac * 2 + fr.Frac * 0.5 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
+                }
             }
             else if (fr.SlotlessFrac >= 0.9 && fr.Frac < 0.9 && !moved)
             {
-                c.Confidence = Math.Min(c.Confidence, 96);
+                c.Confidence = Math.Min(c.Confidence, hasName ? 90 : 75);
                 c.Hints.Insert(0, fr.Matched + "/" + fr.Local + " files match archive (path + size), sizes differ ✗");
+                c.Order = Math.Min(c.Order, c.Confidence + fr.SlotlessFrac * 2);
             }
             else
             {
-                c.Hints.Insert(0, fr.SlotlessMatched + "/" + fr.Local + " files match archive (path + size)");
+                c.Confidence = Math.Min(c.Confidence, hasName ? 92 : 84);
+                c.Hints.Insert(0, fr.SlotlessMatched + "/" + fr.Local + " files match archive (paths+sizes, weak)");
+                c.Order = c.Confidence + fr.SlotlessFrac * 2;
             }
-            c.Order = 100 + c.Confidence + fr.SlotlessFrac * 5 + fr.Frac * 3 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
             c.Gb.Score = c.Confidence / 100.0;
+            c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
             c.Gb.HintsV2200 = c.HintText;
         }
 

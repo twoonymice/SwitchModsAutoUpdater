@@ -612,32 +612,37 @@ namespace SwitchAutoUpdater
                             }
                             plausible.Add(c);
                         }
-                        // rank plausible candidates by path overlap, then name score
-                        plausible = plausible.OrderByDescending(c => c.SkinFracV226).ThenByDescending(c => c.Order).ToList();
-                        int confirm = 0;
-                        int sizeDoneV2210 = 0, sizeTotalV2210 = Math.Min(8, plausible.Count);
-                        foreach (var c in plausible)
+                        // v2.2.17: snapshot Quick Scan confidence/order so weak path/size matches never demote strong name matches.
+                        var preConf = new Dictionary<RankedCandidateV2200, int>();
+                        var preOrder = new Dictionary<RankedCandidateV2200, double>();
+                        foreach (var c in plausible) { preConf[c] = c.Confidence; preOrder[c] = c.Order; }
+
+                        // Rank plausible candidates by rounded path overlap, then Quick Scan score (so name matches are checked FIRST).
+                        plausible = plausible.OrderByDescending(c => Math.Round(c.SkinFracV226, 2)).ThenByDescending(c => c.Order).ToList();
+                        var topConfirmSet = new HashSet<RankedCandidateV2200>(plausible.Take(10));
+                        foreach (var qc in plausible.OrderByDescending(c => preOrder[c]).Take(4)) topConfirmSet.Add(qc);
+
+                        var crcReader = DeepFileMatchV2211.CreateLocalCrcReaderV2217(h, ct);
+                        int sizeDoneV2210 = 0, sizeTotalV2210 = topConfirmSet.Count;
+                        bool earlySettled = false;
+                        for (int pi = 0; pi < plausible.Count; pi++)
                         {
+                            var c = plausible[pi];
                             ct.ThrowIfCancellationRequested();
-                            bool top = confirm < 8;
-                            if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
-                            if (top) confirm++;
+                            bool top = !earlySettled && topConfirmSet.Contains(c);
+                            if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes & checksums " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
                             var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
                             if (fr == null) continue;
                             c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
-                            ApplySkinV226(c, fr);
-                            // v2.2.8 early exit: a size-confirmed 100% match on the same slot ends the size reads.
-                            if (top && fr.SizesKnown && fr.SlotlessFrac >= 0.9 && fr.Frac >= 0.9 && fr.SlotlessMatched >= 3 && c.Confidence == 100)
-                            {
-                                foreach (var rest in plausible.Skip(confirm))
-                                {
-                                    var pr = SkinFileMatchV226.ComparePathsV228(local, rest.Gb.ModId);
-                                    if (pr == null) continue;
-                                    rest.SkinFracV226 = pr.SlotlessFrac; rest.SkinExactV226 = pr.Frac;
-                                    ApplySkinV226(rest, pr);
-                                }
-                                break;
-                            }
+                            SkinCrcVerifyV2217.CrcVerifyResult crcRes = null;
+                            if (top && fr.SlotlessFrac >= 0.6 && crcReader != null)
+                                crcRes = SkinCrcVerifyV2217.Verify(crcReader, local, c, ct);
+                            ApplySkinV226(c, fr, preConf[c], preOrder[c], crcRes);
+                            // Only stop early on definitive CRC32 proof OR offline name+size 100% match.
+                            bool settledByCrc = crcRes != null && crcRes.CrcMatched >= 2;
+                            bool settledOffline = SkinFileMatchV226.ListsHookForTest != null && fr.SizesKnown && fr.SlotlessFrac >= 0.9 && fr.Frac >= 0.9 && fr.SlotlessMatched >= 3 && c.Confidence == 100;
+                            if (top && (settledByCrc || settledOffline))
+                                earlySettled = true;
                         }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                         // v2.2.9: break ties between path-only matches (exact path set, RAR header sizes, last-resort download).
@@ -674,36 +679,88 @@ namespace SwitchAutoUpdater
             return ranked;
         }
 
-        static void ApplySkinV226(RankedCandidateV2200 c, SkinFileMatchV226.Result fr)
+        static void ApplySkinV226(RankedCandidateV2200 c, SkinFileMatchV226.Result fr, int preConf, double preOrder, SkinCrcVerifyV2217.CrcVerifyResult crcRes)
         {
             double f = fr.SlotlessFrac;
-            string how = fr.SizesKnown ? "path + size" : "path only, sizes not confirmed";
-            bool moved = fr.Matched < fr.SlotlessMatched && fr.Frac < 0.9;   // a UI portrait suffix alone does not mean a moved slot   // installed on a different slot than the upload
+            bool moved = fr.Matched < fr.SlotlessMatched && fr.Frac < 0.9;
+            bool idHit = c.HintText.Contains("GameBanana ID");
+            bool hasName = SkinCrcVerifyV2217.HasStrongNameEvidence(c);
+
+            // 1. Definitive CRC32 content proof (works even on renamed/reslotted folders like buffLoogi -> Swole Luigi Remastered).
+            if (crcRes != null && crcRes.CrcMatched >= 1)
+            {
+                c.Hints.RemoveAll(x => x.Contains("files match archive") || x.Contains("checksums differ"));
+                c.Confidence = 100;
+                c.Hints.Insert(0, fr.SlotlessMatched + "/" + fr.Local + " files match archive (" + crcRes.CrcMatched + "/" + crcRes.CrcChecked + " checksums ✓)");
+                c.Order = 200 + 100 + crcRes.CrcMatched * 0.5 + fr.SlotlessFrac * 5 + fr.Frac * 3 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
+                c.Gb.Score = 1.0;
+                c.Gb.Confidence = "high";
+                c.Gb.HintsV2200 = c.HintText;
+                return;
+            }
+
+            // 2. Definitive CRC32 mismatch: paths/sizes matched only because same-fighter textures share standard byte sizes.
+            if (crcRes != null && crcRes.CrcChecked >= 1 && crcRes.CrcMatched == 0 && !idHit)
+            {
+                c.Hints.RemoveAll(x => x.Contains("files match archive") || x.Contains("checksums differ"));
+                c.Confidence = Math.Min(preConf, 55);
+                c.Order = Math.Min(preOrder, c.Confidence);
+                c.Hints.Add(fr.SlotlessMatched + "/" + fr.Local + " paths+sizes match, checksums differ ✗");
+                c.Gb.Score = c.Confidence / 100.0;
+                c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
+                c.Gb.HintsV2200 = c.HintText;
+                return;
+            }
+
+            // 3. Low path overlap: keep existing demotion.
+            if (f < 0.6)
+            {
+                if (f < 0.3 && c.Confidence > 60 && !idHit)
+                {
+                    c.Confidence = 60;
+                    c.Order = Math.Min(c.Order, 60);
+                    c.Hints.Add("file list differs ✗");
+                    c.Gb.Score = 0.6;
+                    c.Gb.Confidence = "medium";
+                    c.Gb.HintsV2200 = c.HintText;
+                }
+                return;
+            }
+
+            c.Hints.RemoveAll(x => x.Contains("files match archive"));
             int shown;
             string hint;
-            if (f >= 0.9 && fr.SlotlessMatched >= 3)
+            double orderBoost;
+
+            if (fr.SizesKnown && f >= 0.9 && fr.SlotlessMatched >= 3 && (hasName || idHit))
             {
-                // v2.2.7: 100 only when sizes are confirmed (zip central directory); path-only lists top out at 99.
-                shown = moved ? 97 : (fr.SizesKnown ? 100 : 99);
-                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (" + how + ")" + (moved ? " (different slot)" : "") + " ✓";
+                // Strong name/title match corroborated by 90%+ path+size match (e.g. Galacta Knight, Dark Meta Knight).
+                shown = idHit ? 100 : (moved ? 97 : 100);
+                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (path + size)" + (moved ? " (different slot)" : "") + " ✓";
+                orderBoost = (idHit ? 200 : 100) + shown + fr.SlotlessFrac * 5 + fr.Frac * 3 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
             }
-            else if (f >= 0.6)
+            else if (fr.SizesKnown)
             {
-                shown = (int)Math.Round(90 + 9 * (f - 0.6) / 0.3);
-                if (!fr.SizesKnown) shown = Math.Min(shown, 98);
-                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (" + how + ")";
+                // Unverified path+size without CRC or strong name evidence: weak evidence only, capped at 84%.
+                int cap = (hasName || idHit) ? Math.Max(preConf, 92) : 84;
+                int boost = (f >= 0.9 && fr.DistinctiveMatched >= 1) ? 12 : (f >= 0.9 ? 8 : 5);
+                shown = idHit ? 100 : Math.Max(preConf, Math.Min(cap, preConf + boost));
+                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (paths+sizes, weak)";
+                orderBoost = Math.Max(preOrder, shown) + fr.SlotlessFrac * 2 + fr.Frac * 0.5 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
             }
             else
             {
-                if (f < 0.3 && c.Confidence > 60 && !c.HintText.Contains("GameBanana ID")) { c.Confidence = 60; c.Hints.Add("file list differs ✗"); c.Gb.HintsV2200 = c.HintText; }
-                return;
+                // Path-only (sizes not confirmed): ALWAYS weak evidence, never beats a strong Quick Scan name match.
+                int cap = (hasName || idHit) ? Math.Max(preConf, 90) : 80;
+                int boost = f >= 0.9 ? 6 : 3;
+                shown = idHit ? 100 : Math.Max(preConf, Math.Min(cap, preConf + boost));
+                hint = fr.SlotlessMatched + "/" + fr.Local + " files match archive (paths only, weak)";
+                orderBoost = Math.Max(preOrder, shown) + fr.SlotlessFrac * 1.5 + fr.Frac * 0.5 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
             }
-            c.Hints.RemoveAll(x => x.Contains("files match archive"));
-            bool idHit = c.HintText.Contains("GameBanana ID");
-            c.Confidence = idHit ? 100 : shown;
+
+            c.Confidence = shown;
             c.Hints.Insert(0, hint);
-            // content evidence outranks name evidence; exact-slot matches outrank moved-slot matches, then more matched files.
-            c.Order = 100 + c.Confidence + fr.SlotlessFrac * 5 + fr.Frac * 3 + Math.Min(fr.SlotlessMatched, 200) / 1000.0;
+            c.Order = orderBoost;
             c.Gb.Score = c.Confidence / 100.0;
             c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
             c.Gb.HintsV2200 = c.HintText;
