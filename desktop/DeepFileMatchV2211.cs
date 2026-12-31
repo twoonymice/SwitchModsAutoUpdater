@@ -983,11 +983,19 @@ namespace SwitchAutoUpdater
 
             // Clear mismatch: we saw ALL archive uploads with known sizes, nothing matched by size, and either no path matched or every file disagreed
             bool anySizesKnown = uploads.Any(u => u.Entries != null && u.Entries.Any(e => e.Size >= 0));
-            if (anyEntries && !anyUnread && anySizesKnown && best.SizeMatched == 0 && best.CrcMatched == 0)
+            if (anyEntries && !anyUnread && best.SizeMatched == 0 && best.CrcMatched == 0)
             {
                 double pathFrac = (double)best.PathMatched / loc.Files.Count;
-                if (pathFrac < 0.25 || (localNonMetaCount > 0 && maxUploadBytes > 0 && maxUploadBytes < minLocalNonMeta / 4))
+                if (anySizesKnown)
+                {
+                    if (pathFrac < 0.25 || (localNonMetaCount > 0 && maxUploadBytes > 0 && maxUploadBytes < minLocalNonMeta / 4))
+                        best.ClearMismatch = true;
+                }
+                else if (best.PathMatched == 0)
+                {
+                    // RawFileList-only (sizes unknown): zero overlapping paths across all uploads is still a clear mismatch.
                     best.ClearMismatch = true;
+                }
             }
             return best;
         }
@@ -1027,7 +1035,8 @@ namespace SwitchAutoUpdater
             }
             if (r.ClearMismatch)
             {
-                if (!c.HintText.Contains("GameBanana ID"))
+                bool strongNameAndFile = c.HintText.Contains("file name ✓") && (c.HintText.Contains("title ✓") || c.HintText.Contains("exact title ✓"));
+                if (!c.HintText.Contains("GameBanana ID") && !strongNameAndFile)
                 {
                     c.Confidence = Math.Min(c.Confidence, 25);
                     c.Order = Math.Min(c.Order, 25);

@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.21" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.21.0";
-                    check("1. App version is 2.2.21 (2.2.21.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.22" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.22.0";
+                    check("1. App version is 2.2.22 (2.2.22.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.21 (2.2.21.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.22 (2.2.22.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1798,7 +1798,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.21")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.22")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4744,6 +4744,7 @@ namespace SwitchAutoUpdater
             SelfTestV2219.Run(check);   // v2.2.19 scan-once rules
             SelfTestV2220.Run(check);   // v2.2.20 plugin flag, durable results store
             SelfTestV2221.Run(check);   // v2.2.21 rate-limit rescans
+            SelfTestV2222.Run(check);   // v2.2.22 Deep Scan tuning and 120 s budget
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);
