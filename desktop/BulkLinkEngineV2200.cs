@@ -58,8 +58,9 @@ namespace SwitchAutoUpdater
             if ((c.MatchType ?? "") != Deep) return false;
             if (c.Confidence >= NoReliableMatchBelowV2218) return false;
             string h = c.Hints ?? "";
-            bool weak = h.IndexOf("weak", StringComparison.OrdinalIgnoreCase) >= 0 || h.IndexOf("path only", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (!weak) return false;
+            // v2.2.18: a Deep Scan result under 60% with no title, author, checksum, or ID support is not reliable,
+            // even when the hint text does not say "weak" (Custom Palutena Guidance Support showed Demoness Palutena at 33%).
+            bool weak = true;
             if (h.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (h.IndexOf("CRC32 verified", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (h.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
