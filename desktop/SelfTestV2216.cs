@@ -97,6 +97,7 @@ namespace SwitchAutoUpdater
                 WindowWorkAreaV2214.Clamp(bulk, true, true);
                 Idle(bulk);
                 bool bulkOk = Math.Abs(bulk.ActualWidth - 1180) < 1.5 && bulk.ActualHeight <= 728.5 && bulk.ActualHeight >= 700;
+                fitInfo += " bulk W=" + bulk.Width + " H=" + bulk.Height + " max=" + bulk.MaxWidth + "x" + bulk.MaxHeight + " min=" + bulk.MinWidth + " @" + bulk.Left + "," + bulk.Top + " state=" + bulk.WindowState;
 
                 check(n1, compact && blurred && controls && stacked && noWrap && fitOk && bulkOk,
                     "chooser=" + w1.ToString("0.#") + "x" + h1.ToString("0.#") + " ref=" + refW.ToString("0.#") + "x" + refH.ToString("0.#") + " compact=" + compact + " blurred=" + blurred
@@ -110,6 +111,7 @@ namespace SwitchAutoUpdater
                 foreach (var w in new Window[] { picker, plain, fitting, bulk }) if (w != null) try { w.Close(); } catch { }
             }
 
+            string cinfo = "";
             const string n2 = "211. v2.2.16: blurred dialog background is centered and uniform-to-fill, and does not change a SizeToContent window's size";
             try
             {
@@ -136,6 +138,7 @@ namespace SwitchAutoUpdater
                     Point ip = img.TransformToAncestor(host).Transform(new Point(0, 0));
                     double cx = ip.X + img.ActualWidth / 2, cy = ip.Y + img.ActualHeight / 2;
                     centeredImg = Math.Abs(cx - host.ActualWidth / 2) < 1.5 && Math.Abs(cy - host.ActualHeight / 2) < 1.5;
+                    cinfo = "img " + img.ActualWidth.ToString("0.#") + "x" + img.ActualHeight.ToString("0.#") + " @" + ip.X.ToString("0.#") + "," + ip.Y.ToString("0.#") + " host " + host.ActualWidth.ToString("0.#") + "x" + host.ActualHeight.ToString("0.#") + " desired " + img.DesiredSize;
                 }
                 dlg.Close();
                 check(n2, tallOk && wideOk && aspect && panelOk && sameSize && centeredImg,
