@@ -94,6 +94,7 @@ namespace SwitchAutoUpdater
                 var byTop = byPathRes.FirstOrDefault();
                 var birdoCand = byPathRes.FirstOrDefault(c => c.Gb.ModId == "434760");
                 bool ok1a = byTop != null && byTop.Gb.ModId == "174236"
+                    && byTop.Confidence >= 92 && byTop.Confidence <= 95
                     && birdoCand != null && birdoCand.Confidence <= 80
                     && birdoCand.HintText.Contains("paths only, weak");
                 check("217. v2.2.17: path-only same-fighter skin (Birdo) stays weak (<=80%) and cannot beat Black Yoshi",
