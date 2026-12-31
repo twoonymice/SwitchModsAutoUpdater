@@ -67,6 +67,8 @@ namespace SwitchAutoUpdater
                     items.Add(new BulkLinkItemV2125 { Row = r, ModName = r.Component ?? "", IsGameBanana = true });
                 SetShowAllForTestV2210();
             }
+            foreach (var i in items) i.Pinned = true;   // keep the test row visible under any threshold filter
+            SetShowAllForTestV2210();
             return items.Count > 0 ? items[0] : null;
         }
         internal void ShowRunningDeepForTestV2217(BulkLinkItemV2125 it)
