@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.19
+
+- **Scan once.** Saved Quick Scan and Deep Scan results no longer expire after 7 days. A saved result stays until the mod's files change, the scoring changes, or its source goes missing. After a scoring change, results are still shown right away, and only results that were not confidently matched (under 85%) are refreshed once in the background. Linked mods are never rescanned automatically.
+- **Source missing.** When an update check finds that a linked GameBanana page was deleted, returns 404, is withheld, private or trashed, or no longer has the linked upload, the mod shows **Source missing – scan again** in the Status column. A **Deep Scan** button appears on that row, and the right-click menu gets **Deep Scan again (source missing)**. Nothing is scanned or unlinked automatically. Network errors and GameBanana rate limits (429) never flag a mod.
+- **Quick-scan-only mods.** After the Smash mods list loads, a mod that only has a saved Quick Scan result (no Deep Scan result and no link) gets one background Deep Scan. It runs at low priority, paced, within the usual 60-second limit and download limits, and any extra-check questions are asked once at the end. After that it is never scanned automatically again. Progress shows in the background progress readout.
+- Works the same in Emulator Mode. Settings > Storage no longer says scan results expire after 7 days.
+
 ## What's new in v2.2.18
 
 - **No reliable match found.** When a Deep Scan's best candidate is weak, path-only and below 60%, the mod is shown as an unlinked "No reliable match found" result with a short explanation instead of a named pick. The candidates stay viewable under Details. A further GameBanana search for BotW Zelda ("Breath of the Wild Zelda", "BotW Zelda", "UMM BotW Zelda") found "Breath Of The Wild Inspired Zelda" (#174311), but its files differ from the installed files, so it is not the source.
