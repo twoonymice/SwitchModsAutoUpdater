@@ -97,7 +97,7 @@ namespace SwitchAutoUpdater
                 WindowWorkAreaV2214.Clamp(bulk, true, true);
                 Idle(bulk);
                 bool bulkOk = Math.Abs(bulk.ActualWidth - 1180) < 1.5 && bulk.ActualHeight <= 728.5 && bulk.ActualHeight >= 700;
-                fitInfo += " bulk W=" + bulk.Width + " H=" + bulk.Height + " max=" + bulk.MaxWidth + "x" + bulk.MaxHeight + " min=" + bulk.MinWidth + " @" + bulk.Left + "," + bulk.Top + " state=" + bulk.WindowState;
+                fitInfo += " bulk W=" + bulk.Width + " H=" + bulk.Height + " max=" + bulk.MaxWidth + "x" + bulk.MaxHeight + " min=" + bulk.MinWidth + " @" + bulk.Left + "," + bulk.Top + " state=" + bulk.WindowState + " screen=" + SystemParameters.PrimaryScreenWidth + "x" + SystemParameters.PrimaryScreenHeight + " wa=" + SystemParameters.WorkArea;
 
                 check(n1, compact && blurred && controls && stacked && noWrap && fitOk && bulkOk,
                     "chooser=" + w1.ToString("0.#") + "x" + h1.ToString("0.#") + " ref=" + refW.ToString("0.#") + "x" + refH.ToString("0.#") + " compact=" + compact + " blurred=" + blurred
@@ -142,7 +142,7 @@ namespace SwitchAutoUpdater
                 }
                 dlg.Close();
                 check(n2, tallOk && wideOk && aspect && panelOk && sameSize && centeredImg,
-                    "tall=" + tallOk + " wide=" + wideOk + " aspect=" + aspect + " panel=" + panelOk + " sameSize=" + sameSize + " (" + bw.ToString("0.#") + "x" + bh.ToString("0.#") + " -> " + dlg.ActualWidth.ToString("0.#") + "x" + dlg.ActualHeight.ToString("0.#") + ") centered=" + centeredImg);
+                    "tall=" + tallOk + " wide=" + wideOk + " aspect=" + aspect + " panel=" + panelOk + " sameSize=" + sameSize + " (" + bw.ToString("0.#") + "x" + bh.ToString("0.#") + " -> " + dlg.ActualWidth.ToString("0.#") + "x" + dlg.ActualHeight.ToString("0.#") + ") centered=" + centeredImg + " [" + cinfo + "]");
             }
             catch (Exception ex) { check(n2, false, ex.ToString()); }
 
