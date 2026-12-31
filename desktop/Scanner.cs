@@ -1648,6 +1648,20 @@ namespace SwitchAutoUpdater
                 row.IsDisabled = c.IsDisabledPlugin || c.DisabledByUser;   // v1.4.12
                 row.GameBananaId = c.GameBananaId ?? "";
                 row.GameBananaUrl = c.GameBananaUrl ?? "";
+                // v2.2.20: keep the GameBanana link of Smash plugins (it was overwritten by the empty component id above).
+                if (!c.IsCosmeticMod && c.Category == "Smash Plugin" && row.GameBananaId.Length == 0)
+                {
+                    try
+                    {
+                        GbModMapping pm2;
+                        if (GameBananaClient.LoadMappings().TryGetValue(GbLinkHelper.FolderOf(row), out pm2) && pm2 != null && !string.IsNullOrEmpty(pm2.ModId))
+                        {
+                            row.GameBananaId = pm2.ModId;
+                            row.GameBananaUrl = !string.IsNullOrEmpty(pm2.Url) ? pm2.Url : "https://gamebanana.com/mods/" + pm2.ModId;
+                        }
+                    }
+                    catch { }
+                }
                 row.ModSubType = c.ModSubType ?? "";
 
                 if (c.IsCosmeticMod)
@@ -1824,6 +1838,7 @@ namespace SwitchAutoUpdater
             PostPushState.Apply(rows, scan, queryGitHub);   // v1.4.7: pushed tag/SHA-256 records + pending reboot
             SourceLinks.ApplyToRows(rows, scan, queryGitHub);   // v1.4.8: linked / bundled sources + Link Source… action
             LinkedStatusRule.Apply(rows);   // v1.4.12: unlinked -> Installed, linked with no newer update -> Up to date
+            if (queryGitHub) SourceMissingV2219.ApplyToPluginRowsV2220(rows);   // v2.2.20: Smash plugins linked to GameBanana
             DisableToggle.ApplyDisabledStatuses(rows, scan);   // v1.4.12: user-disabled items show Disabled
             // v1.4.15: populate Wi-Fi Safe (Smash Mods) / Online Risk (Switch Mods) on every row
             var modFilesByPath = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);

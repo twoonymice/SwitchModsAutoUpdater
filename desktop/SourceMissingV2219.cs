@@ -111,6 +111,38 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
+        // v2.2.20: Smash plugins linked to GameBanana get the same flag. Plugins are re-linked through Link Sources.
+        public static void ApplyToPluginRowsV2220(List<ComponentRow> rows)
+        {
+            if (rows == null) return;
+            Dictionary<string, GbModMapping> map = null;
+            try { map = GameBananaClient.LoadMappings(); } catch { }
+            foreach (var row in rows)
+            {
+                try
+                {
+                    if (row == null || row.IsCosmeticMod || row.IsDisabled) continue;
+                    if (!LinkSourceDialog.IsSmashPluginRow(row)) continue;
+                    string id = (row.GameBananaId ?? "").Trim();
+                    GbModMapping m = null;
+                    if (map != null) map.TryGetValue(GbLinkHelper.FolderOf(row), out m);
+                    if (id.Length == 0 && m != null) id = (m.ModId ?? "").Trim();
+                    if (id.Length == 0) continue;
+                    GbModProfile prof = null;
+                    try { prof = GameBananaClient.FetchProfile(id, true); } catch { prof = null; }
+                    ApplyAfterUpdateCheck(row, id, prof, m);
+                    if (IsFlagged(row))
+                        row.LatestTip = "The linked GameBanana source (#" + id + ") is missing, deleted, private or no longer has the linked file. Right-click the plugin and choose \"Link Source…\" to link it again. The link is kept.";
+                }
+                catch { }
+            }
+        }
+
+        public static bool IsPluginRowV2220(ComponentRow row)
+        {
+            try { return row != null && !row.IsCosmeticMod && LinkSourceDialog.IsSmashPluginRow(row); } catch { return false; }
+        }
+
         static readonly Dictionary<string, bool> hiddenById = new Dictionary<string, bool>();
         public static void NoteProfileJson(string modId, string json)
         {

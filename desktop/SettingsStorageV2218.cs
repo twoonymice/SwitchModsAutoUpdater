@@ -29,6 +29,20 @@ namespace SwitchAutoUpdater
             var row = new WrapPanel { Margin = new Thickness(0, 2, 0, 4) };
             cleanNowV2218 = ActionBtn("Clean up now", () => CleanUpNowV2218(), "SettingsCleanUpNowV2218");
             row.Children.Add(cleanNowV2218);
+            // v2.2.20: saved scan results live in scan_results and are only removed here, on uninstall, or when a changed mod is rescanned.
+            var clearSavedV2220 = ActionBtn("Clear saved scan results", () =>
+            {
+                try
+                {
+                    int n = ScanResultCacheV226.StoreCountV2220();
+                    ScanResultCacheV226.ClearAll();
+                    if (storageResultV2218 != null) storageResultV2218.Text = "Cleared " + n + " saved scan result file" + (n == 1 ? "" : "s") + ". Mods are scanned again the next time you run Quick Scan or Deep Scan.";
+                    RefreshStorageUsageV2218();
+                }
+                catch { }
+            }, "SettingsClearSavedResultsV2220");
+            clearSavedV2220.Margin = new Thickness(6, 0, 0, 0);
+            row.Children.Add(clearSavedV2220);
             sp.Children.Add(row);
             storageResultV2218 = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Tag = "SettingsStorageResultV2218" };
             if (StorageJanitorV2218.LastWarning.Length > 0) { storageResultV2218.Text = StorageJanitorV2218.LastWarning; storageResultV2218.Foreground = new SolidColorBrush(Color.FromRgb(0xFB, 0x92, 0x3C)); }
@@ -51,7 +65,7 @@ namespace SwitchAutoUpdater
                 "Only the app's own temporary folders are checked, such as sua_* folders in the Windows temp folder and overlay_install_stage_* folders next to the app.", "Temp");
             cacheBoxV2218 = StorageLimitRowV2218(sp, "Scan and image caches (MB)", lim.CacheTotalMb.ToString(),
                 "Scan caches and thumbnail caches together are capped at this size (default 500 MB), least recently used removed first.",
-                "Saved scan results are kept until the mod's files change, the scoring changes or its source goes missing. The skin index is always kept.", "Caches");
+                "Saved scan results are stored separately in the scan_results folder and are never removed by cleanup, the size cap or low-disk mode. The skin index is always kept.", "Caches");
             logBoxV2218 = StorageLimitRowV2218(sp, "Logs total size (MB)", lim.LogTotalMb.ToString(),
                 "Logs are rotated and kept to about this total size (default 10 MB).",
                 "Old app copies left by self-updates are not limited here: only the previous version is kept.", "Logs");

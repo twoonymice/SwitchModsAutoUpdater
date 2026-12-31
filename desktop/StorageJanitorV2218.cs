@@ -926,6 +926,12 @@ namespace SwitchAutoUpdater
             AddUsage(list, "Downloaded archives", dl, "download_cache and leftover archives in temp folders");
             AddUsage(list, "Temp / extract folders", tempOnly.Concat(StageDirs()), TempDir);
             AddUsage(list, "Scan and image caches", CacheRoots(), "scan_cache_v226, thumb_cache, fighter_renders, album preview cache");
+            try
+            {
+                string sr = ScanResultCacheV226.StoreDirV2220;   // v2.2.20: durable, shown for information only
+                AddUsage(list, "Saved scan results (kept, never cleaned)", Directory.Exists(sr) ? Directory.GetFiles(sr, "*.json").ToList() : new List<string>(), sr);
+            }
+            catch { }
             AddUsage(list, "Backups made before changes (backup_before_*)", BeforeDirs(), BaseDir);
             var emu = new List<string>();
             foreach (var r in EmulatorBackupRoots()) try { emu.AddRange(Directory.GetDirectories(r)); } catch { }
