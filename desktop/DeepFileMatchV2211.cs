@@ -605,7 +605,7 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- local file reader with Wi-Fi FTP budget ----------------
-        sealed class LocalContext
+        internal sealed class LocalContext
         {
             public ScanHintsV2200 Hints;
             public Dictionary<string, long> Files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -776,13 +776,14 @@ namespace SwitchAutoUpdater
         // v2.2.17: shared local CRC32 reader for skin Deep Scan verification (reuses per-connection 2.2.13 limits & cache).
         public sealed class LocalCrcReaderV2217
         {
-            internal LocalContext Ctx;
-            public Dictionary<string, long> Files { get { return Ctx == null ? null : Ctx.Files; } }
+            readonly LocalContext ctx;
+            internal LocalCrcReaderV2217(LocalContext c) { ctx = c; }
+            public Dictionary<string, long> Files { get { return ctx == null ? null : ctx.Files; } }
             public bool TryGetCrc(string rel, out uint crc)
             {
                 crc = 0;
-                if (Ctx == null || string.IsNullOrEmpty(rel)) return false;
-                return Ctx.TryGetCrc(CleanRel(rel), out crc);
+                if (ctx == null || string.IsNullOrEmpty(rel)) return false;
+                return ctx.TryGetCrc(CleanRel(rel), out crc);
             }
         }
 
@@ -791,7 +792,7 @@ namespace SwitchAutoUpdater
             var ctx = BuildLocal(h);
             if (ctx == null) return null;
             ctx.CtV2212 = ct;
-            return new LocalCrcReaderV2217 { Ctx = ctx };
+            return new LocalCrcReaderV2217(ctx);
         }
 
         // ---------------- Step 1: Sizes + Checksums ----------------
