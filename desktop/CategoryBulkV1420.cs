@@ -427,7 +427,7 @@ namespace SwitchAutoUpdater
             {
                 var st = AppSettings.Load();
                 long freed;
-                BackupManager.PruneOldBackups(st.MaxBackupCount, st.MaxBackupSizeMb, dir, out freed);
+                StorageJanitorV2218.AfterBigOperation("bulk link backup");   // v2.2.18 retention
             }
             catch { }
             LastBackupDir = dir;

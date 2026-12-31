@@ -252,6 +252,7 @@ namespace SwitchAutoUpdater
             {
                 lock (gate)
                 {
+                    if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
                     Directory.CreateDirectory(Path.GetDirectoryName(p));
                     File.WriteAllText(p, crc.ToString("x8", CultureInfo.InvariantCulture));
                     memory[p] = crc;
@@ -312,10 +313,13 @@ namespace SwitchAutoUpdater
                 {
                     if (small != null)
                     {
+                        if (!StorageJanitorV2218.SkipOptionalCaching)
+                        {
                         Directory.CreateDirectory(Dir);
                         byte[] sb = small.ToArray();
                         File.WriteAllBytes(cp + ".small", sb);
                         if (layout) LayoutContentMatchV2211.SaveSig(cp + ".sig", LayoutContentMatchV2211.Extract(rel, sb));
+                        }
                     }
                     else if (spool != null)
                     {

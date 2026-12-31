@@ -509,7 +509,7 @@ namespace SwitchAutoUpdater
                 sp.Children.Add(new TextBlock { Text = "Currently detected: Switch FW " + (det.Hos.Length > 0 ? det.Hos + " (" + det.HosSource + ")" : "unknown") + " · SSBU " + (det.Ssbu.Length > 0 ? det.Ssbu + " (" + det.SsbuSource + ")" : "unknown"), Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
 
             sp.Children.Add(H("Automatic backups", 14));
-            var bkEnabled = new CheckBox { Content = "Automatic backups enabled (kept for the last 3 batch pushes or 50 updated mods, whichever reaches further)", IsChecked = settings.BackupsEnabled, Foreground = Fg, Margin = new Thickness(0, 2, 0, 4) };
+            var bkEnabled = new CheckBox { Content = "Automatic backups enabled (keeps the latest 2 per mod, removes backups older than 30 days, 2 GB total; see Storage below)", IsChecked = settings.BackupsEnabled, Foreground = Fg, Margin = new Thickness(0, 2, 0, 4) };
             bkEnabled.Checked += (s2, e2) => { settings.BackupsEnabled = true; settings.Save(); };
             bkEnabled.Unchecked += (s2, e2) => { settings.BackupsEnabled = false; settings.Save(); };
             sp.Children.Add(bkEnabled);
@@ -558,6 +558,8 @@ namespace SwitchAutoUpdater
             }, "SettingsProfilesV166"));
             if (EmulatorModeV200.On) actionRow.Children[actionRow.Children.Count - 1].Visibility = Visibility.Collapsed;   // v2.0.0
             sp.Children.Add(actionRow);
+
+            AddStorageSectionV2218(sp);   // v2.2.18: storage usage, limits and Clean up now
 
             return MakeTab("Updates & Backups", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabUpdatesBackupsV166");
         }
@@ -754,6 +756,7 @@ namespace SwitchAutoUpdater
             UiPrefsV166.RememberWindowBounds = rememberBoundsChk.IsChecked == true;
             if (autoHideTaskbarRoomChkV2215 != null) UiPrefsV166.AutoHideTaskbarRoomV2215 = autoHideTaskbarRoomChkV2215.IsChecked == true;
             SaveDeepScanLimitsV2213();   // v2.2.13
+            SaveStorageLimitsV2218();   // v2.2.18
             DialogBlurBackgroundV2215.RefreshOpacityAll();   // v2.2.15
             WindowWorkAreaV2214.ReclampAll();   // v2.2.15
             var mw = OwnerMain();

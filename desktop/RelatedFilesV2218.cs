@@ -70,6 +70,7 @@ namespace SwitchAutoUpdater
             try
             {
                 string p = CachePath(folder);
+                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
                 Directory.CreateDirectory(Path.GetDirectoryName(p));
                 File.WriteAllLines(p, files.Select(kv => kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\t" + kv.Key).ToArray());
             }

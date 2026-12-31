@@ -471,7 +471,7 @@ namespace SwitchAutoUpdater
             }
             if (hashes == null) hashes = new ulong[0];
             lock (MemCache) { if (MemCache.Count > 2000) MemCache.Clear(); MemCache[url] = hashes; }
-            try { File.WriteAllText(cp, FormatHexList(hashes)); } catch { }
+            try { if (!StorageJanitorV2218.SkipOptionalCaching) File.WriteAllText(cp, FormatHexList(hashes)); } catch { }
             return hashes;
         }
 

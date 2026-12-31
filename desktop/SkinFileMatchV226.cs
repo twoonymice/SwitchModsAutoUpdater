@@ -79,6 +79,7 @@ namespace SwitchAutoUpdater
             lock (mem) mem[modId] = res;
             try
             {
+                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
                 Directory.CreateDirectory(CacheDir);
                 var sb = new System.Text.StringBuilder();
                 foreach (var l in res) { sb.Append("##FILE \n"); foreach (var p in l) sb.Append(p).Append('\n'); }
@@ -401,6 +402,7 @@ namespace SwitchAutoUpdater
             lock (sized) sized[modId] = res;
             try
             {
+                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
                 Directory.CreateDirectory(CacheDir);
                 var sb = new System.Text.StringBuilder();
                 foreach (var l in res) { sb.Append("##FILE\n"); foreach (var kv in l) sb.Append(kv.Value).Append('\t').Append(kv.Key).Append('\n'); }

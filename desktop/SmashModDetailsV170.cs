@@ -413,8 +413,8 @@ namespace SwitchAutoUpdater
                     {
                         try
                         {
-                            Directory.CreateDirectory(Path.GetDirectoryName(cachePath));
-                            File.WriteAllBytes(cachePath, bytes);
+                            if (!StorageJanitorV2218.SkipOptionalCaching) { Directory.CreateDirectory(Path.GetDirectoryName(cachePath));
+                            File.WriteAllBytes(cachePath, bytes); }
                         }
                         catch { }
                     }

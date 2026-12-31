@@ -245,6 +245,7 @@ namespace SwitchAutoUpdater
 
         public static void WriteCache(ModFileIndex mi)
         {
+            if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
             try
             {
                 lock (fileLock)
@@ -1374,7 +1375,7 @@ namespace SwitchAutoUpdater
                 }
                 return result;
             }
-            finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); }
+            finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); try { StorageJanitorV2218.AfterBigOperation("deep scan"); } catch { } }
         }
 
         static List<RankedCandidateV2200> RunForNonSkinCore(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, string cid, CancellationToken ct,

@@ -151,6 +151,7 @@ namespace SwitchAutoUpdater
             if (row == null || items == null) return;
             try
             {
+                if (StorageJanitorV2218.SkipOptionalCaching) return;   // v2.2.18: low disk, skip optional caching
                 var e = new Entry { Key = ModKey(row), Fingerprint = Fingerprint(row), Scoring = SCORING_VERSION, SavedTicks = DateTime.UtcNow.Ticks, Items = items };
                 e.WifiLimitV2212 = WifiLimitV2212.Of(items);
                 string path = FileFor(DeviceId(row), ModKey(row), mode, page);

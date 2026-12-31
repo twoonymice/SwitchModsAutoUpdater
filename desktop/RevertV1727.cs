@@ -149,7 +149,7 @@ namespace SwitchAutoUpdater
         {
             var local = RevertEngineV1727.LocalFor(row.Component);
             Section("Backed up on this PC (offline)");
-            if (local.Count == 0) body.Children.Add(new TextBlock { Text = "No local backup of a previous version yet — backups are kept for the last 3 batch pushes or 50 updated mods, whichever reaches further.", Foreground = Muted, TextWrapping = TextWrapping.Wrap });
+            if (local.Count == 0) body.Children.Add(new TextBlock { Text = "No local backup of a previous version yet — backups keep the latest 2 per mod (the newest is always kept), whichever reaches further.", Foreground = Muted, TextWrapping = TextWrapping.Wrap });
             foreach (var li in local)
             {
                 var cap = li;

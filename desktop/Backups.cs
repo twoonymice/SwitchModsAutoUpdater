@@ -108,18 +108,9 @@ namespace SwitchAutoUpdater
                 if (s.BackedUp.Count == 0 && s.Created.Count == 0 && s.Failed.Count == 0) { try { Directory.Delete(s.Dir, true); } catch { } return ""; }
             }
             catch { }
-            // v1.4.16: auto-backup retention cap (never deletes the backup that was just created).
+            // v2.2.18: retention is handled by StorageJanitorV2218 (latest 2 per mod, 30 days, total cap, newest per mod always kept).
             string pruneNote = "";
-            try
-            {
-                var st = AppSettings.Load();
-                long freedBytes;
-                int pruned = PruneByBatchRule(s.Dir, out freedBytes);   // v1.7.27: keep last 3 batches or 50 mods, whichever is longer
-                long freed2; pruned += PruneOldBackups(0, st.MaxBackupSizeMb, s.Dir, out freed2); freedBytes += freed2;
-                if (pruned > 0)
-                    pruneNote = " Pruned " + pruned + " old backup(s) (" + FormatBytes(freedBytes) + " freed).";
-            }
-            catch { }
+            try { StorageJanitorV2218.AfterBigOperation("backup"); } catch { }
             if (s.BackedUp.Count == 0) return pruneNote.Trim();
             return "Backup: " + s.BackedUp.Count + " existing file(s) saved to " + s.Dir + " (restore from Backups…)." + (s.Failed.Count > 0 ? " " + s.Failed.Count + " could not be backed up." : "") + pruneNote;
         }

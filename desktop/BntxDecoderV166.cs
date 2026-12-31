@@ -681,6 +681,7 @@ namespace SwitchAutoUpdater
                     g.DrawImage(bmp, 0, 0, tw, th);
                 }
                 string tmp = cached + ".tmp";
+                if (StorageJanitorV2218.SkipOptionalCaching) return "";   // v2.2.18: low disk, skip optional caching
                 resized.Save(tmp, ImageFormat.Png);
                 if (File.Exists(cached)) File.Delete(cached);
                 File.Move(tmp, cached);
