@@ -1064,6 +1064,18 @@ namespace SwitchAutoUpdater
                 if (local == null || local.Count < 2) return ranked;
                 var reader = DeepFileMatchV2211.CreateLocalCrcReaderV2217(h, ct);
                 if (reader == null) return ranked;
+                // v2.2.18: ZIP central directories are cheaper to read than whole RAR downloads.
+                // Check ZIP candidates first so a slow RAR cannot leave the tie unresolved.
+                tied = tied.OrderBy(c =>
+                {
+                    try
+                    {
+                        var me = SkinIndexV228.EnsureRaw(c.Gb.ModId);
+                        if (me != null && me.Uploads != null && me.Uploads.Any(u => u != null && string.Equals(Path.GetExtension(u.Name ?? ""), ".zip", StringComparison.OrdinalIgnoreCase))) return 0;
+                    }
+                    catch { }
+                    return 1;
+                }).ToList();
                 var saved = DeepFileMatchV2211.BudgetDeadlineUtc;
                 bool any = false;
                 try
