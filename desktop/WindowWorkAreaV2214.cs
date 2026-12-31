@@ -31,6 +31,7 @@ namespace SwitchAutoUpdater
         public static bool IsInstalled { get { return installed; } }
         public static int LoadedEventsForTest;
         public static string DebugForTest = "";
+        public static readonly List<WeakReference> AttachedForTest = new List<WeakReference>();
 
         // Test hooks: when set, used instead of the live monitor work area (DIPs).
         public static Rect? WorkAreaOverrideForTest;
@@ -99,6 +100,7 @@ namespace SwitchAutoUpdater
             if (st == null)
             {
                 st = new WinState();
+                AttachedForTest.Add(new WeakReference(w));
                 w.SetValue(StateProperty, st);
                 tracked.Add(new WeakReference(w));
                 w.Closed += (s, e) => { try { tracked.RemoveAll(r => !r.IsAlive || ReferenceEquals(r.Target, s)); } catch { } };
