@@ -256,6 +256,140 @@ namespace SwitchAutoUpdater
             }
             check("229. v2.2.18: Details shows a GameBanana thumbnail above the description, fitted without stretching, and clicking it opens the GameBanana gallery",
                 thumb && gallery, "thumb=" + thumb + " gallery=" + gallery + " " + galleryErr);
+
+            string uploadErr = "";
+            bool emmiUpload = false, colorUpload = false, uploadPersist = false, uploadPrompt = false, uploadReplace = false;
+            string mapPathU = GameBananaClient.MappingPath;
+            byte[] oldMapU = null;
+            bool hadMapU = false;
+            try
+            {
+                hadMapU = System.IO.File.Exists(mapPathU);
+                if (hadMapU) oldMapU = System.IO.File.ReadAllBytes(mapPathU);
+                UploadMatchV2218.ResetForTest();
+                Func<string, string, string[], UploadMatchV2218.Upload> up = (id, name, paths) =>
+                {
+                    var u = new UploadMatchV2218.Upload { Id = id, Name = name, Url = "https://gamebanana.com/dl/" + id };
+                    foreach (var path in paths)
+                    {
+                        uint crc = 10;
+                        string p = path;
+                        int cut = p.IndexOf('|');
+                        if (cut >= 0) { crc = uint.Parse(p.Substring(cut + 1)); p = p.Substring(0, cut); }
+                        u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = p, Size = 100, HasCrc = cut >= 0, Crc32 = cut >= 0 ? crc : 0 });
+                    }
+                    u.File = new GbFileInfo { FileId = id, FileName = name, DownloadUrl = u.Url };
+                    return u;
+                };
+                var emmi = new List<UploadMatchV2218.Upload> {
+                    up("596142", "emmi_ridley.rar", new[] { "E.M.M.I. Ridley/fighter/ridley/model/body/c07/model.numdlb", "E.M.M.I. Ridley/ui/replace/chara/chara_1/chara_1_ridley_07.bntx" }),
+                    up("596143", "emmi_ridley_effects.rar", new[] { "E.M.M.I. Ridley Effects/effect/fighter/ridley/ef_ridley.eff" })
+                };
+                var colors = new List<UploadMatchV2218.Upload> {
+                    up("10", "mario_red.zip", new[] { "Red/fighter/mario/model/body/c00/def.nutexb|111" }),
+                    up("11", "mario_blue.zip", new[] { "Blue/fighter/mario/model/body/c00/def.nutexb|222" }),
+                    up("12", "mario_slots.zip", new[] { "Slot 3/fighter/mario/model/body/c03/def.nutexb|333" })
+                };
+                var packs = new List<UploadMatchV2218.Upload> {
+                    up("20", "all_variants.zip", new[] {
+                        "Pack/Mario/fighter/mario/model/body/c00/model.numdlb",
+                        "Pack/Luigi/fighter/luigi/model/body/c00/model.numdlb",
+                        "Pack/Without effects/fighter/luigi/model/body/c00/model.numdlb|5" })
+                };
+                var localU = new Dictionary<string, UploadMatchV2218.Source>(StringComparer.OrdinalIgnoreCase);
+                Func<string, string, uint, UploadMatchV2218.Source> srcU = (folder, path, crc) =>
+                {
+                    var x = new UploadMatchV2218.Source { Folder = folder };
+                    x.Files[path] = 100;
+                    x.Crc = p => crc;
+                    localU[folder] = x;
+                    return x;
+                };
+                var pagesU = new Dictionary<string, List<UploadMatchV2218.Upload>>();
+                pagesU["297268"] = emmi; pagesU["500"] = colors; pagesU["600"] = packs; pagesU["700"] = colors;
+                UploadMatchV2218.UploadsHookForTest = id => { List<UploadMatchV2218.Upload> l; return pagesU.TryGetValue(id, out l) ? l : new List<UploadMatchV2218.Upload>(); };
+                UploadMatchV2218.SourceHookForTest = folder => { UploadMatchV2218.Source x; return localU.TryGetValue(folder, out x) ? x : new UploadMatchV2218.Source { Folder = folder }; };
+
+                srcU("E.M.M.I. Ridley effects", "effect/fighter/ridley/ef_ridley.eff", 10);
+                srcU("E.M.M.I. Ridley", "fighter/ridley/model/body/c07/model.numdlb", 10);
+                var er = UploadMatchV2218.Identify("E.M.M.I. Ridley effects", "297268", null, true);
+                var mr = UploadMatchV2218.Identify("E.M.M.I. Ridley", "297268", null, true);
+                emmiUpload = er.Link.Resolved && er.Link.FileId == "596143" && er.Link.Subfolder == "E.M.M.I. Ridley Effects/"
+                    && mr.Link.Resolved && mr.Link.FileId == "596142"
+                    && UploadMatchV2218.DisplayLink("E.M.M.I. Ridley", er.Link).Contains("Effects")
+                    && UploadMatchV2218.DisplayLink("E.M.M.I. Ridley", er.Link).Contains("emmi_ridley_effects.rar");
+
+                srcU("My recolor", "fighter/mario/model/body/c00/def.nutexb", 222);
+                srcU("Third slot", "fighter/mario/model/body/c03/def.nutexb", 333);
+                srcU("Luigi pack", "fighter/luigi/model/body/c00/model.numdlb", 10);
+                var cr = UploadMatchV2218.Identify("My recolor", "500", null, true);
+                var sr = UploadMatchV2218.Identify("Third slot", "500", null, true);
+                var pr = UploadMatchV2218.Identify("Luigi pack", "600", null, true);
+                colorUpload = cr.Link.Resolved && cr.Link.FileId == "11" && sr.Link.Resolved && sr.Link.FileId == "12"
+                    && pr.Link.Resolved && pr.Link.FileId == "20" && pr.Link.Subfolder == "Pack/Luigi/";
+                if (!colorUpload) uploadErr += " color=" + cr.Link.FileId + "/" + cr.Link.Status + " slot=" + sr.Link.FileId + "/" + sr.Link.Status + " pack=" + pr.Link.Subfolder + "/" + pr.Link.Status;
+
+                GameBananaClient.SaveMappings(new Dictionary<string, GbModMapping>(StringComparer.OrdinalIgnoreCase));
+                var savedU = new GbModMapping { Folder = "E.M.M.I. Ridley effects", ModId = "297268", Name = "E.M.M.I. Ridley" };
+                GameBananaClient.SaveSingleMapping(savedU);
+                UploadMatchV2218.ResetForTest();
+                var loadedU = UploadMatchV2218.GetMapping("E.M.M.I. Ridley effects");
+                uploadPersist = loadedU != null && loadedU.Upload != null && loadedU.Upload.FileId == "596143"
+                    && loadedU.Upload.FileName == "emmi_ridley_effects.rar" && loadedU.Upload.Subfolder == "E.M.M.I. Ridley Effects/";
+
+                // Same id renamed: keep the same upload.
+                emmi[1].Name = "renamed_effects.rar"; emmi[1].File.FileName = "renamed_effects.rar";
+                var renamedU = UploadMatchV2218.Resolve(loadedU, null, true);
+                // Replaced by a new upload id: re-match to the replacement effects upload.
+                pagesU["297268"] = new List<UploadMatchV2218.Upload> {
+                    emmi[0],
+                    up("700001", "emmi_ridley_effects_v2.rar", new[] { "New effects/effect/fighter/ridley/ef_ridley.eff" })
+                };
+                var replacedU = UploadMatchV2218.Resolve(loadedU, null, true);
+                uploadReplace = renamedU.Link.Resolved && renamedU.Link.FileId == "596143" && renamedU.Link.FileName == "renamed_effects.rar"
+                    && replacedU.Link.Resolved && replacedU.Link.FileId == "700001" && replacedU.Link.Subfolder == "New effects/";
+
+                var unknownU = srcU("Unknown recolor", "fighter/mario/model/body/c00/def.nutexb", 999);
+                unknownU.Crc = null;
+                GameBananaClient.SaveSingleMapping(new GbModMapping { Folder = "Unknown recolor", ModId = "700", Name = "Mario colors" });
+                var ambU = UploadMatchV2218.GetMapping("Unknown recolor");
+                var profileU = new GbModProfile { ModId = "700", Name = "Mario colors" };
+                foreach (var x in colors) profileU.Files.Add(x.File);
+                int promptsU = 0;
+                UploadMatchV2218.PromptHookForTest = (folder, labels) => { promptsU++; return -1; };
+                var cancelledU = UploadMatchV2218.ChooseForExisting(null, "Unknown recolor", profileU);
+                var stillU = UploadMatchV2218.GetMapping("Unknown recolor");
+                UploadMatchV2218.PromptHookForTest = (folder, labels) =>
+                {
+                    promptsU++;
+                    for (int i = 0; i < labels.Count; i++) if (labels[i].Contains("mario_blue.zip")) return i;
+                    return -1;
+                };
+                var pickedU = UploadMatchV2218.ChooseForExisting(null, "Unknown recolor", profileU);
+                var pickedSavedU = UploadMatchV2218.GetMapping("Unknown recolor");
+                uploadPrompt = ambU != null && ambU.ModId == "700" && ambU.Upload != null && ambU.Upload.Ambiguous
+                    && promptsU == 2 && cancelledU == null && stillU != null && stillU.ModId == "700" && stillU.Upload.Ambiguous
+                    && pickedU != null && pickedU.FileId == "11" && pickedSavedU.Upload != null && pickedSavedU.Upload.Manual && pickedSavedU.Upload.FileId == "11";
+            }
+            catch (Exception ex) { uploadErr += ex.ToString(); }
+            finally
+            {
+                UploadMatchV2218.UploadsHookForTest = null;
+                UploadMatchV2218.SourceHookForTest = null;
+                UploadMatchV2218.PromptHookForTest = null;
+                UploadMatchV2218.ResetForTest();
+                try
+                {
+                    if (hadMapU) System.IO.File.WriteAllBytes(mapPathU, oldMapU);
+                    else if (System.IO.File.Exists(mapPathU)) System.IO.File.Delete(mapPathU);
+                    SourceLinkSnapshotV189.Invalidate();
+                }
+                catch { }
+            }
+            check("232. v2.2.18: an E.M.M.I. Ridley-style add-on links to the effects upload, and the main folder links to the main upload", emmiUpload, uploadErr);
+            check("233. v2.2.18: color and slot variants, including variant subfolders inside one archive, link to the matching upload", colorUpload, uploadErr);
+            check("234. v2.2.18: the upload-level link persists and reloads, and a renamed or replaced upload is matched again", uploadPersist && uploadReplace, "persist=" + uploadPersist + " replace=" + uploadReplace + " " + uploadErr);
+            check("235. v2.2.18: an ambiguous upload keeps the page link and prompts the user to choose", uploadPrompt, uploadErr);
         }
     }
 }

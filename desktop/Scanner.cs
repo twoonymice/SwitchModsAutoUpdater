@@ -1686,6 +1686,34 @@ namespace SwitchAutoUpdater
                         row.StatusKind = stKind;
                         row.GameBananaUrl = prof != null ? prof.ProfileUrl : ("https://gamebanana.com/mods/" + gbId);
                         row.Compat = prof != null ? ("GameBanana: " + prof.Name + " (#" + prof.ModId + ")") : ("GameBanana #" + gbId);
+                        if (prof != null && (prof.Files.Count > 1 || (c.GbMapping != null && c.GbMapping.Upload != null)))
+                        {
+                            try
+                            {
+                                var savedMapV2218 = UploadMatchV2218.GetMapping(GbLinkHelper.FolderOf(row));
+                                if (savedMapV2218 != null && savedMapV2218.ModId == gbId)
+                                {
+                                    UploadLinkV2218 shownV2218 = savedMapV2218.Upload;
+                                    if (!Program.SelfTestRunV1422 || UploadMatchV2218.UploadsHookForTest != null)
+                                    {
+                                        var resolvedV2218 = UploadMatchV2218.Resolve(savedMapV2218, prof, false);
+                                        if (resolvedV2218.Options.Count > 0)
+                                        {
+                                            shownV2218 = resolvedV2218.Link;
+                                            var latestV2218 = UploadMatchV2218.GetMapping(savedMapV2218.Folder);
+                                            if (latestV2218 != null && latestV2218.ModId == gbId
+                                                && ((latestV2218.Upload == null && savedMapV2218.Upload == null)
+                                                    || (latestV2218.Upload != null && savedMapV2218.Upload != null && latestV2218.Upload.Encode() == savedMapV2218.Upload.Encode()))
+                                                && (savedMapV2218.Upload == null || savedMapV2218.Upload.Encode() != shownV2218.Encode()))
+                                                UploadMatchV2218.SaveLink(savedMapV2218.Folder, gbId, shownV2218);
+                                        }
+                                    }
+                                    if (shownV2218 != null)
+                                        row.Compat = "GameBanana: " + UploadMatchV2218.DisplayLink(prof.Name, shownV2218) + " (#" + prof.ModId + ")";
+                                }
+                            }
+                            catch { }
+                        }
                         SafetyClassifier.ApplyToRow(row, c.ModFiles, prof != null ? prof.IsWifiSafe : (bool?)null);
                     }
                     else

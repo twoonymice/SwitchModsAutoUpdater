@@ -37,6 +37,7 @@ namespace SwitchAutoUpdater
             entry.ModId = prof != null ? prof.ModId : c.ModId;
             entry.Url = prof != null && !string.IsNullOrEmpty(prof.ProfileUrl) ? prof.ProfileUrl : c.ProfileUrl;
             entry.Name = prof != null ? prof.Name : c.Name;
+            UploadMatchV2218.PrepareSave(entry, prof, true);
             GameBananaClient.SaveSingleMapping(entry);
             return prof;
         }

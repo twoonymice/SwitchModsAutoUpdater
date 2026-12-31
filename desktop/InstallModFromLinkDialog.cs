@@ -35,6 +35,10 @@ namespace SwitchAutoUpdater
         public string InstalledFolder { get; private set; }
         public GbModProfile InstalledProfile { get; private set; }
         public GbFileInfo InstalledFile { get; private set; }
+        public UploadLinkV2218 InstalledUploadV2218 { get; private set; }
+        UploadLinkV2218 selectedUploadV2218;
+        List<UploadLinkV2218> linkedUploadsV2218 = new List<UploadLinkV2218>();
+        List<string> linkedFoldersV2218 = new List<string>();
         public ModAnalysis InstalledAnalysis { get; private set; }
 
         // Internal staging state
@@ -526,6 +530,25 @@ namespace SwitchAutoUpdater
                 GbModProfile prof = null;
                 try { prof = GameBananaClient.FetchProfile(parsed.GameBananaModId, false); }
                 catch { prof = null; }
+                var linkedV2218 = new List<UploadLinkV2218>();
+                var linkedNamesV2218 = new List<string>();
+                if (prof != null && !switchMode)
+                {
+                    try
+                    {
+                        foreach (var m in GameBananaClient.LoadMappings().Values)
+                        {
+                            if (m == null || m.ModId != prof.ModId) continue;
+                            var r = UploadMatchV2218.Resolve(m, prof, true);
+                            if (r.Link != null)
+                            {
+                                linkedV2218.Add(r.Link);
+                                linkedNamesV2218.Add(m.Folder);
+                            }
+                        }
+                    }
+                    catch { }
+                }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     SetBusy(false, null);
@@ -535,6 +558,8 @@ namespace SwitchAutoUpdater
                         MessageBox.Show(this, "Could not fetch mod details from GameBanana (mod #" + parsed.GameBananaModId + "). Check the URL and your internet connection.", "GameBanana Fetch Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
+                    linkedUploadsV2218 = linkedV2218;
+                    linkedFoldersV2218 = linkedNamesV2218;
                     ShowProfile(prof);
                 }));
             });
@@ -649,6 +674,20 @@ namespace SwitchAutoUpdater
                 for (int i = 0; i < prof.Files.Count; i++)
                     if (ArchiveExtractV1761.IsSupportedArchive(prof.Files[i].FileName)) { pickIdx = i; break; }
             if (pickIdx < 0) pickIdx = 0;
+            selectedUploadV2218 = null;
+            if (linkedUploadsV2218.Count > 0)
+            {
+                var resolvedLinks = linkedUploadsV2218.Where(l => l.Resolved).ToList();
+                var distinctUploads = resolvedLinks.Select(l => l.FileId.Length > 0 ? l.FileId : l.FileName).Distinct().ToList();
+                if (resolvedLinks.Count > 0 && distinctUploads.Count == 1 && resolvedLinks.Count == linkedUploadsV2218.Count)
+                {
+                    var wanted = UploadMatchV2218.FileFor(prof, resolvedLinks[0]);
+                    pickIdx = wanted != null ? prof.Files.IndexOf(wanted) : -1;
+                }
+                else pickIdx = -1;
+                for (int i = 0; i < linkedUploadsV2218.Count; i++)
+                    Log("Linked mod \"" + linkedFoldersV2218[i] + "\": " + UploadMatchV2218.DisplayLink(prof.Name, linkedUploadsV2218[i]));
+            }
             filePicker.SelectedIndex = pickIdx;
             Log("Loaded \"" + prof.Name + "\" (" + prof.Files.Count + " file(s) available).");
 
@@ -658,7 +697,11 @@ namespace SwitchAutoUpdater
             }
             else
             {
-                statusText.Text = "Select a file from the dropdown and click \"Download & Analyze\".";
+                statusText.Text = pickIdx < 0 && linkedUploadsV2218.Count > 0
+                    ? "Several linked variants use this page, or the upload is ambiguous. Choose the upload to install from the dropdown."
+                    : (pickIdx >= 0 && linkedUploadsV2218.Count > 0
+                        ? "Selected the upload linked to " + linkedFoldersV2218[0] + ": " + UploadMatchV2218.DisplayLink(prof.Name, linkedUploadsV2218[0]) + ". Click \"Download & Analyze\"."
+                        : "Select a file from the dropdown and click \"Download & Analyze\".");
             }
         }
 
@@ -849,6 +892,7 @@ namespace SwitchAutoUpdater
                 return;
             }
             selectedFile = fileInfo;
+            var installProfileV2218 = currentProfile;
             analysisCard.Visibility = Visibility.Collapsed;
             SetBusy(true, "Downloading & inspecting " + fileInfo.FileName + "…");
 
@@ -891,6 +935,11 @@ namespace SwitchAutoUpdater
                     }
 
                     extractedModRoot = ModLinkEngine.FindModRoot(extractDir);
+                    selectedUploadV2218 = null;
+                    if (installProfileV2218 != null && !string.IsNullOrEmpty(installProfileV2218.ModId))
+                    {
+                        extractedModRoot = SelectInstallVariantV2218(extractDir, extractedModRoot, installProfileV2218, fileInfo);
+                    }
                     Log("Detected mod root: " + extractedModRoot.Substring(extractDir.Length).TrimStart('\\', '/'));
                     var analysis = ModLinkEngine.AnalyzeMod(extractedModRoot);
                     Log("Classified as " + analysis.ModTypeLabel + " (" + analysis.FileCount + " file(s), " + analysis.Slots.Count + " slot(s)).");
@@ -928,6 +977,76 @@ namespace SwitchAutoUpdater
             t.IsBackground = true;
             t.Start();
         }
+
+        string SelectInstallVariantV2218(string extractDir, string defaultRoot, GbModProfile prof, GbFileInfo file)
+        {
+            string fid = UploadMatchV2218.FileId(file);
+            var upload = new UploadMatchV2218.Upload
+            {
+                Id = fid, Name = file.FileName ?? "", Url = file.DownloadUrl ?? "", Md5 = file.Md5 ?? "",
+                Description = file.Description ?? "", Size = file.FileSize, File = file
+            };
+            foreach (var f in Directory.GetFiles(extractDir, "*", SearchOption.AllDirectories))
+                upload.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = f.Substring(extractDir.Length).TrimStart('\\', '/').Replace('\\', '/'), Size = new FileInfo(f).Length });
+            var options = UploadMatchV2218.Split(upload);
+            var matching = new List<UploadLinkV2218>();
+            foreach (var l in linkedUploadsV2218)
+            {
+                bool same = l.Resolved && (l.FileId.Length > 0 && fid.Length > 0 ? l.FileId == fid : string.Equals(l.FileName, file.FileName, StringComparison.OrdinalIgnoreCase));
+                if (same) matching.Add(l);
+            }
+
+            UploadMatchV2218.Option chosen = null;
+            bool manual = false;
+            var distinct = matching.Select(l => l.Subfolder ?? "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (distinct.Count == 1)
+            {
+                var copy = matching[0].Clone();
+                try
+                {
+                    string selectedRoot = UploadMatchV2218.SelectExtracted(extractDir, copy);
+                    selectedUploadV2218 = copy;
+                    selectedUploadV2218.FileId = fid;
+                    selectedUploadV2218.FileName = file.FileName ?? "";
+                    int idx = linkedUploadsV2218.IndexOf(matching[0]);
+                    if (idx >= 0 && idx < linkedFoldersV2218.Count) linkedInstallFolderV2218 = linkedFoldersV2218[idx];
+                    return selectedRoot;
+                }
+                catch (InvalidOperationException) { }
+            }
+            linkedInstallFolderV2218 = "";
+            if (options.Count == 1) chosen = options[0];
+            else if (options.Count > 1)
+            {
+                var r = new UploadMatchV2218.Result
+                {
+                    Options = options,
+                    Link = new UploadLinkV2218 { ModId = prof.ModId, Status = "ambiguous" }
+                };
+                if (matching.Count > 1)
+                    r.Ties = options.Where(o => matching.Any(l => string.Equals(l.Subfolder, o.Subfolder, StringComparison.OrdinalIgnoreCase))).ToList();
+                UploadLinkV2218 pick = null;
+                Dispatcher.Invoke(new Action(() => pick = UploadMatchV2218.Prompt(this, prof.Name ?? file.FileName, prof.ModId, prof.Name, r)));
+                if (pick == null) throw new InvalidOperationException("No archive variant was selected. Choose a file and download it again to select a variant.");
+                chosen = options.FirstOrDefault(o => string.Equals(o.Subfolder, pick.Subfolder, StringComparison.OrdinalIgnoreCase));
+                manual = true;
+            }
+            if (chosen == null) return defaultRoot;
+            selectedUploadV2218 = UploadMatchV2218.MakeLink(prof.ModId, chosen);
+            selectedUploadV2218.Manual = manual;
+            for (int i = 0; i < linkedUploadsV2218.Count && i < linkedFoldersV2218.Count; i++)
+            {
+                var l = linkedUploadsV2218[i];
+                if (l.Resolved && l.FileId == fid && string.Equals(l.Subfolder, chosen.Subfolder, StringComparison.OrdinalIgnoreCase))
+                    linkedInstallFolderV2218 = linkedFoldersV2218[i];
+            }
+            if (chosen.Subfolder.Length == 0)
+                return options.Count == 1 ? defaultRoot : extractDir;
+            string dir = extractDir;
+            foreach (var part in chosen.Subfolder.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries)) dir = Path.Combine(dir, part);
+            return dir;
+        }
+        string linkedInstallFolderV2218 = "";
 
         void ShowAnalysis(ModAnalysis analysis)
         {
@@ -1070,6 +1189,21 @@ namespace SwitchAutoUpdater
                 : (currentAnalysis.InfoToml != null && !string.IsNullOrEmpty(currentAnalysis.InfoToml.DisplayName)
                     ? currentAnalysis.InfoToml.DisplayName
                     : (selectedFile != null ? Path.GetFileNameWithoutExtension(selectedFile.FileName) : "SmashMod"));
+            if (!string.IsNullOrEmpty(linkedInstallFolderV2218)) baseName = linkedInstallFolderV2218;
+            else if (selectedUploadV2218 != null)
+            {
+                // Give a newly installed add-on or variant its own folder instead of overwriting the main mod.
+                var up = selectedUploadV2218;
+                string shown = UploadMatchV2218.DisplayLink(baseName, up);
+                string prefix = baseName + " — ";
+                if (shown.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    string rest = shown.Substring(prefix.Length);
+                    int cut = rest.IndexOf(" (", StringComparison.Ordinal);
+                    if (cut > 0) rest = rest.Substring(0, cut);
+                    if (rest.Length > 0) baseName = baseName + " " + rest;
+                }
+            }
             string sanitized = ModLinkEngine.SanitizeFat32FolderName(baseName, CollectRemapRequests());
             folderBox.Text = sanitized;
         }
@@ -1305,6 +1439,7 @@ namespace SwitchAutoUpdater
                             InstalledFolder = destFolder;
                             InstalledProfile = profileRef;
                             InstalledFile = fileRef;
+                            InstalledUploadV2218 = selectedUploadV2218;
                             InstalledAnalysis = analysisRef;
                             InstalledRepo = currentRelease != null ? (currentRelease.Repo ?? "") : "";
                             InstalledVersion = currentRelease != null ? (currentRelease.Tag ?? "") : "";

@@ -327,6 +327,11 @@ namespace SwitchAutoUpdater
         // runs the Smash heartbeat guard, clears the existing /ultimate/mods/<modFolder>/ and pushes the new files with size verification.
         public static CosmeticUpdateResult ReplaceMod(string modFolder, string localZipOrDir, IPushTarget target, Action<string> progress, Func<SafetyWarningContext, SafetyUpdateDecision> safetyPrompt = null, SafetyAssessment beforeSafety = null)
         {
+            return ReplaceModV2218(modFolder, localZipOrDir, target, progress, safetyPrompt, beforeSafety, null);
+        }
+
+        public static CosmeticUpdateResult ReplaceModV2218(string modFolder, string localZipOrDir, IPushTarget target, Action<string> progress, Func<SafetyWarningContext, SafetyUpdateDecision> safetyPrompt, SafetyAssessment beforeSafety, UploadLinkV2218 upload)
+        {
             var res = new CosmeticUpdateResult();
             Action<string> log = m => { res.Log.Add(m); if (progress != null) progress(m); };
             if (target == null) { res.Message = "Could not connect to the Switch over Wi-Fi FTP or find a Switch SD card."; return res; }
@@ -361,7 +366,12 @@ namespace SwitchAutoUpdater
                         res.Message = extractErr;
                         return res;
                     }
-                    srcRoot = UnwrapSingleModFolder(tempExtract);
+                    if (upload != null)
+                    {
+                        srcRoot = UploadMatchV2218.SelectExtracted(tempExtract, upload);
+                        if (!string.IsNullOrEmpty(upload.Subfolder)) log("Using saved archive subfolder: " + upload.Subfolder.TrimEnd('/'));
+                    }
+                    else srcRoot = UnwrapSingleModFolder(tempExtract);
                 }
 
                 var files = Directory.GetFiles(srcRoot, "*", SearchOption.AllDirectories)
@@ -719,6 +729,23 @@ namespace SwitchAutoUpdater
             gbUpdateBtn.IsEnabled = false;
             gbUpdateBtn.Click += (s, e) => UpdateFromGameBanana();
             gbSp.Children.Add(gbUpdateBtn);
+            uploadChooseV2218 = MakeBtn("Choose upload…", false);
+            uploadChooseV2218.HorizontalAlignment = HorizontalAlignment.Left;
+            uploadChooseV2218.Margin = new Thickness(0, 6, 0, 0);
+            uploadChooseV2218.Visibility = Visibility.Collapsed;
+            uploadChooseV2218.Click += (s, e) =>
+            {
+                if (currentProfile == null) return;
+                var m = UploadMatchV2218.GetMapping(modFolder) ?? new GbModMapping { Folder = modFolder, ModId = currentProfile.ModId, Name = currentProfile.Name };
+                var r = UploadMatchV2218.Resolve(m, currentProfile, false);
+                var chosen = UploadMatchV2218.Prompt(this, modFolder, currentProfile.ModId, currentProfile.Name, r);
+                if (chosen != null)
+                {
+                    UploadMatchV2218.SaveLink(modFolder, currentProfile.ModId, chosen);
+                    ShowUploadV2218(currentProfile, "Latest: " + currentProfile.LatestDisplay);
+                }
+            };
+            gbSp.Children.Add(uploadChooseV2218);
             // v1.3.5: ranked GameBanana candidates with Search / Link / Open Page.
             gbSp.Children.Add(new TextBlock { Text = "Likely GameBanana matches", FontWeight = FontWeights.SemiBold, Foreground = Fg, Margin = new Thickness(0, 4, 0, 6) });
             candPanel = new GbCandidatesPanel(row, log, (c, p) =>
@@ -726,10 +753,13 @@ namespace SwitchAutoUpdater
                 linkedHere = true;
                 currentProfile = p;
                 gbUrlBox.Text = p != null ? p.ProfileUrl : c.ProfileUrl;
-                var pf = p != null ? p.PrimaryFile : null;
-                gbInfoText.Text = (p != null ? p.Name : c.Name) + "  ·  Linked" + (p != null ? "  ·  Latest: " + p.LatestDisplay : "") + (pf != null ? "  ·  File: " + pf.FileName : "");
-                gbInfoText.Foreground = Green;
-                gbUpdateBtn.IsEnabled = pf != null;
+                if (p != null) ShowUploadV2218(p, "Linked  ·  Latest: " + p.LatestDisplay);
+                else
+                {
+                    gbInfoText.Text = c.Name + "  ·  Linked";
+                    gbInfoText.Foreground = Green;
+                    gbUpdateBtn.IsEnabled = false;
+                }
             });
             gbSp.Children.Add(candPanel);
 
@@ -830,6 +860,7 @@ namespace SwitchAutoUpdater
                     entry.ModId = prof.ModId;
                     entry.Url = prof.ProfileUrl;
                     entry.Name = prof.Name;
+                    UploadMatchV2218.PrepareSave(entry, prof, true);
                     GameBananaClient.SaveSingleMapping(entry);
                     linkedHere = true;   // v1.3.10: manual URL link -> single-row reload on close
                 }
@@ -845,19 +876,36 @@ namespace SwitchAutoUpdater
                         return;
                     }
                     gbUrlBox.Text = prof.ProfileUrl;
-                    var pf = prof.PrimaryFile;
-                    gbInfoText.Text = prof.Name + "  ·  Latest: " + prof.LatestDisplay + (pf != null ? ("  ·  File: " + pf.FileName) : "  ·  No downloadable file found");
-                    gbInfoText.Foreground = pf != null ? Green : Amber;
-                    gbUpdateBtn.IsEnabled = pf != null;
+                    ShowUploadV2218(prof, "Latest: " + prof.LatestDisplay);
                 }));
             });
             t.IsBackground = true; t.Start();
         }
 
+        Button uploadChooseV2218;
+
+        void ShowUploadV2218(GbModProfile prof, string prefix)
+        {
+            var m = UploadMatchV2218.GetMapping(modFolder);
+            UploadLinkV2218 link = m != null && m.ModId == prof.ModId ? m.Upload : null;
+            string shown = link != null ? UploadMatchV2218.DisplayLink(prof.Name, link)
+                : prof.Name + (prof.PrimaryFile != null ? "  ·  File: " + prof.PrimaryFile.FileName : "  ·  No downloadable file found");
+            gbInfoText.Text = shown + "  ·  " + prefix;
+            bool ambiguous = link != null && link.Ambiguous;
+            gbInfoText.Foreground = ambiguous || prof.Files == null || prof.Files.Count == 0 ? Amber : Green;
+            gbUpdateBtn.IsEnabled = prof.Files != null && prof.Files.Count > 0;
+            if (uploadChooseV2218 != null)
+                uploadChooseV2218.Visibility = prof.Files != null && (prof.Files.Count > 1 || ambiguous || (link != null && link.Subfolder.Length > 0)) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         void UpdateFromGameBanana()
         {
-            if (currentProfile == null || currentProfile.PrimaryFile == null) return;
-            var pf = currentProfile.PrimaryFile;
+            if (currentProfile == null || currentProfile.Files == null || currentProfile.Files.Count == 0) return;
+            var initialLinkV2218 = UploadMatchV2218.ChooseForExisting(this, modFolder, currentProfile);
+            if (initialLinkV2218 == null) return;
+            var pf = UploadMatchV2218.FileFor(currentProfile, initialLinkV2218);
+            if (pf == null) return;
+            ShowUploadV2218(currentProfile, "Latest: " + currentProfile.LatestDisplay);
             if (MessageBox.Show(this,
                 "Download \"" + pf.FileName + "\" from GameBanana and replace /ultimate/mods/" + modFolder + "/ on your Switch?\n\nThe 3-second Smash heartbeat safety guard will run first.",
                 "Update Cosmetic Mod from GameBanana", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
@@ -866,19 +914,38 @@ namespace SwitchAutoUpdater
             statusText.Text = "Downloading " + pf.FileName + " from GameBanana…";
             statusText.Foreground = Amber;
             var prof = currentProfile;
+            var uploadV2218 = initialLinkV2218;
 
             var t = new Thread(() =>
             {
                 string tmpDir = Path.Combine(Path.GetTempPath(), "sua_gb_dl_" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tmpDir);
-                string dlPath = Path.Combine(tmpDir, pf.FileName);
                 CosmeticUpdateResult res;
                 try
                 {
+                    // Check the page again in case the saved upload was renamed or replaced since this window opened.
+                    GbModProfile fresh = null;
+                    try { fresh = GameBananaClient.FetchProfile(prof.ModId, false); } catch { }
+                    if (fresh == null) throw new InvalidOperationException("Could not recheck the GameBanana uploads. Nothing was installed.");
+                    var currentMap = UploadMatchV2218.GetMapping(modFolder) ?? new GbModMapping { Folder = modFolder, ModId = prof.ModId, Name = prof.Name, Upload = uploadV2218 };
+                    if (currentMap.Upload == null) currentMap.Upload = uploadV2218;
+                    var resolved = UploadMatchV2218.Resolve(currentMap, fresh, true);
+                    UploadLinkV2218 selected = resolved.Link;
+                    if (selected == null || !selected.Resolved)
+                    {
+                        selected = (UploadLinkV2218)Dispatcher.Invoke(new Func<UploadLinkV2218>(() => UploadMatchV2218.Prompt(this, modFolder, fresh.ModId, fresh.Name, resolved)));
+                    }
+                    if (selected == null) throw new InvalidOperationException("No GameBanana upload was selected. Nothing was installed.");
+                    pf = UploadMatchV2218.FileFor(fresh, selected);
+                    if (pf == null) throw new InvalidOperationException("The selected GameBanana upload is no longer available. Nothing was installed.");
+                    prof = fresh;
+                    uploadV2218 = selected;
+                    UploadMatchV2218.SaveLink(modFolder, fresh.ModId, selected);
+                    string dlPath = Path.Combine(tmpDir, Path.GetFileName(pf.FileName));
                     GameBananaClient.DownloadFile(pf.DownloadUrl, dlPath);
                     ISwitchFs fs = openTarget();
                     var target = fs != null ? PushEngine.Wrap(fs, null) : null;
-                    res = CosmeticModUpdater.ReplaceMod(modFolder, dlPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); }, ctx => SafetyWarningDialog.Prompt(this, ctx), SafetyClassifier.AssessRow(row));
+                    res = CosmeticModUpdater.ReplaceModV2218(modFolder, dlPath, target, m => { if (log != null) log(m); Dispatcher.BeginInvoke(new Action(() => statusText.Text = m)); }, ctx => SafetyWarningDialog.Prompt(this, ctx), SafetyClassifier.AssessRow(row), uploadV2218);
                     if (res.Ok)
                     {
                         GameBananaClient.SaveSingleMapping(new GbModMapping
@@ -889,7 +956,9 @@ namespace SwitchAutoUpdater
                             Name = prof.Name,
                             InstalledVersion = prof.Version,
                             InstalledDateUpdated = prof.DateUpdated,
-                            InstalledMd5 = pf.Md5
+                            InstalledMd5 = pf.Md5,
+                            BundleId = currentMap.BundleId ?? "",
+                            Upload = uploadV2218
                         });
                     }
                 }

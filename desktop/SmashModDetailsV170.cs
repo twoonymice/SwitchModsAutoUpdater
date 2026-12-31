@@ -786,6 +786,16 @@ namespace SwitchAutoUpdater
                 Margin = new Thickness(2, 0, 0, 4)
             };
             AddGbThumbTopV2218(rightDock);   // v2.2.18: GameBanana thumbnail above the description
+            if (data != null && data.Row != null && !string.IsNullOrEmpty(data.GameBananaId))
+            {
+                var uploadMapV2218 = UploadMatchV2218.GetMapping(GbLinkHelper.FolderOf(data.Row));
+                if (uploadMapV2218 != null && uploadMapV2218.ModId == data.GameBananaId)
+                {
+                    var uploadPanelV2218 = UploadMatchV2218.CreatePanel(this, uploadMapV2218.Folder, uploadMapV2218.ModId, uploadMapV2218.Name, false);
+                    DockPanel.SetDock(uploadPanelV2218, Dock.Top);
+                    rightDock.Children.Add(uploadPanelV2218);
+                }
+            }
             DockPanel.SetDock(descHeader, Dock.Top);
             rightDock.Children.Add(descHeader);
 

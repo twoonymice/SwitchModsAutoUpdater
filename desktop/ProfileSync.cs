@@ -52,6 +52,7 @@ namespace SwitchAutoUpdater
                 sb.Append("\"installed_version\": \"" + GameBananaClient.JsonEscape(m.InstalledVersion) + "\", ");
                 sb.Append("\"installed_date_updated\": " + m.InstalledDateUpdated + ", ");
                 sb.Append("\"installed_md5\": \"" + GameBananaClient.JsonEscape(m.InstalledMd5) + "\"");
+                sb.Append(UploadLinkV2218.Json("", m.Upload));
                 sb.Append(i < items.Count - 1 ? " }," : " }");
                 sb.AppendLine();
             }
@@ -79,7 +80,8 @@ namespace SwitchAutoUpdater
                         Name = GameBananaClient.JsonStr(obj, "name"),
                         InstalledVersion = GameBananaClient.JsonStr(obj, "installed_version"),
                         InstalledDateUpdated = GameBananaClient.JsonLong(obj, "installed_date_updated"),
-                        InstalledMd5 = GameBananaClient.JsonStr(obj, "installed_md5")
+                        InstalledMd5 = GameBananaClient.JsonStr(obj, "installed_md5"),
+                            Upload = UploadLinkV2218.ReadJson(obj)
                     };
                     if (string.IsNullOrEmpty(m.Folder) || string.IsNullOrEmpty(m.ModId)) continue;
                     if (!local.ContainsKey(m.Folder))

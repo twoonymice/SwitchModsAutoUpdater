@@ -199,7 +199,7 @@ namespace SwitchAutoUpdater
             {
                 var m = gb[i];
                 sb.Append("    { \"folder\": \"" + Esc(m.Folder) + "\", \"mod_id\": \"" + Esc(m.ModId) + "\", \"url\": \"" + Esc(m.Url) + "\", \"name\": \"" + Esc(m.Name)
-                    + "\", \"installed_version\": \"" + Esc(m.InstalledVersion) + "\", \"installed_date_updated\": " + m.InstalledDateUpdated + ", \"installed_md5\": \"" + Esc(m.InstalledMd5) + "\" }" + (i < gb.Count - 1 ? "," : "") + "\r\n");
+                    + "\", \"installed_version\": \"" + Esc(m.InstalledVersion) + "\", \"installed_date_updated\": " + m.InstalledDateUpdated + ", \"installed_md5\": \"" + Esc(m.InstalledMd5) + "\"" + UploadLinkV2218.Json("", m.Upload) + " }" + (i < gb.Count - 1 ? "," : "") + "\r\n");
             }
             sb.Append("  ],\r\n");
 
@@ -292,7 +292,7 @@ namespace SwitchAutoUpdater
                     var m = new GbModMapping
                     {
                         Folder = JsonLite.Str(o, "folder"), ModId = JsonLite.Str(o, "mod_id"), Url = JsonLite.Str(o, "url"), Name = JsonLite.Str(o, "name"),
-                        InstalledVersion = JsonLite.Str(o, "installed_version"), InstalledMd5 = JsonLite.Str(o, "installed_md5")
+                        InstalledVersion = JsonLite.Str(o, "installed_version"), InstalledMd5 = JsonLite.Str(o, "installed_md5"), Upload = UploadLinkV2218.ReadJson(o)
                     };
                     var dm = Regex.Match(o, "\"installed_date_updated\"\\s*:\\s*(\\d+)");
                     if (dm.Success) m.InstalledDateUpdated = long.Parse(dm.Groups[1].Value);

@@ -852,6 +852,8 @@ namespace SwitchAutoUpdater
             if (it.HasMatch)
             {
                 cand.Children.Add(Line(it.Title, 13, Fg, true));
+                if (!unlinkMode && it.IsGameBanana && it.Gb != null && it.Row != null)
+                    cand.Children.Add(UploadMatchV2218.CreatePanel(Window.GetWindow(this) ?? (this as Window), GbLinkHelper.FolderOf(it.Row), it.Gb.ModId, it.Gb.Name, true));
                 cand.Children.Add(Line(it.Author.Length > 0 ? "by " + it.Author : (it.IsGameBanana ? "GameBanana" : "GitHub"), 11.5, Dim, false));
                 var conf = new TextBlock { Margin = new Thickness(0, 3, 0, 0) };
                 conf.Inlines.Add(new System.Windows.Documents.Run(it.Confidence + "%") { Foreground = ConfBrush(it.Confidence), FontWeight = FontWeights.Bold, FontSize = 13 });

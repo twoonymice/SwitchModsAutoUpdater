@@ -5772,6 +5772,12 @@ namespace SwitchAutoUpdater
                     savedMapping = ModLinkEngine.BuildGameBananaMapping(folder, prof, dlg.InstalledFile);
                     if (savedMapping != null)
                     {
+                        if (dlg.InstalledUploadV2218 != null)
+                        {
+                            savedMapping.Upload = dlg.InstalledUploadV2218.Clone();
+                            savedMapping.Upload.ModId = prof.ModId;
+                        }
+                        else UploadMatchV2218.PrepareSave(savedMapping, prof, false);
                         map[folder] = savedMapping;
                         GameBananaClient.SaveMappings(map);
                         AppendLog("Auto-linked \"" + folder + "\" to GameBanana #" + prof.ModId + " in gamebanana_mods.json.");

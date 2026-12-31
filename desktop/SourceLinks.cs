@@ -29,6 +29,7 @@ namespace SwitchAutoUpdater
     public class CustomSource
     {
         public string Id = "", Repo = "", Mode = "single", BundleId = "", MemberFile = "", Note = "", Tag = "";
+        public UploadLinkV2218 Upload = null;   // v2.2.18 optional GameBanana upload
     }
 
     // Effective source of a row after applying precedence: custom_sources.json > sources_catalog.json.
@@ -119,6 +120,7 @@ namespace SwitchAutoUpdater
                     c.MemberFile = JsonLite.Str(kv.Value, "member_file");
                     c.Note = JsonLite.Str(kv.Value, "note");
                     c.Tag = JsonLite.Str(kv.Value, "tag");
+                    c.Upload = UploadLinkV2218.ReadJson(kv.Value);
                     if (c.Repo.Length > 0) d[c.Id] = c;
                 }
             }
@@ -137,6 +139,7 @@ namespace SwitchAutoUpdater
                 sb.Append("  \"" + JsonLite.Esc(keys[i]) + "\": { \"repo\": \"" + JsonLite.Esc(c.Repo) + "\", \"mode\": \"" + JsonLite.Esc(c.Mode) + "\", \"bundle_id\": \"" + JsonLite.Esc(c.BundleId) +
                           "\", \"member_file\": \"" + JsonLite.Esc(c.MemberFile) + "\", \"note\": \"" + JsonLite.Esc(c.Note) + "\"");
                 if (c.Tag.Length > 0) sb.Append(", \"tag\": \"" + JsonLite.Esc(c.Tag) + "\"");
+                sb.Append(UploadLinkV2218.Json("", c.Upload));
                 sb.Append(" }" + (i < keys.Count - 1 ? "," : "") + "\r\n");
             }
             sb.Append("}\r\n");

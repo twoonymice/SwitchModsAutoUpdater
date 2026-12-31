@@ -16,6 +16,7 @@ namespace SwitchAutoUpdater
         public string DownloadUrl = "";
         public string Md5 = "";
         public long FileSize = 0;
+        public string FileId = "";   // v2.2.18: GameBanana upload id
         public string Description = "";   // v1.4.5: file description from _aFiles
     }
 
@@ -69,6 +70,7 @@ namespace SwitchAutoUpdater
         public long InstalledDateUpdated = 0;
         public string InstalledMd5 = "";
         public string BundleId = "";   // v1.4.23: shared GameBanana pack / bundle id
+        public UploadLinkV2218 Upload = null;   // v2.2.18: optional; older versions ignore it and keep the page link
     }
 
     public class ModInfoToml
@@ -247,6 +249,7 @@ namespace SwitchAutoUpdater
                     FileSize = JsonLong(obj, "_nFilesize"),
                     Description = JsonStr(obj, "_sDescription")
                 };
+                if (JsonLong(obj, "_idRow") > 0) fi.FileId = JsonLong(obj, "_idRow").ToString();
                 if (!string.IsNullOrEmpty(fi.DownloadUrl)) p.Files.Add(fi);
             }
             return string.IsNullOrEmpty(p.Name) && p.Files.Count == 0 ? null : p;
@@ -424,8 +427,8 @@ namespace SwitchAutoUpdater
             {
                 hasUpdate = true;
             }
-            else if (!string.IsNullOrEmpty(instMd5) && profile.PrimaryFile != null && !string.IsNullOrEmpty(profile.PrimaryFile.Md5)
-                     && !string.Equals(instMd5, profile.PrimaryFile.Md5, StringComparison.OrdinalIgnoreCase))
+            else if (!string.IsNullOrEmpty(instMd5) && UploadMatchV2218.StatusFile(profile, mapping) != null && !string.IsNullOrEmpty(UploadMatchV2218.StatusFile(profile, mapping).Md5)
+                     && !string.Equals(instMd5, UploadMatchV2218.StatusFile(profile, mapping).Md5, StringComparison.OrdinalIgnoreCase))
             {
                 hasUpdate = true;
             }
@@ -468,7 +471,8 @@ namespace SwitchAutoUpdater
                         InstalledVersion = JsonStr(obj, "installed_version"),
                         InstalledDateUpdated = JsonLong(obj, "installed_date_updated"),
                         InstalledMd5 = JsonStr(obj, "installed_md5"),
-                        BundleId = JsonStr(obj, "bundle_id")
+                        BundleId = JsonStr(obj, "bundle_id"),
+                        Upload = UploadLinkV2218.ReadJson(obj)
                     };
                     if (!string.IsNullOrEmpty(m.Folder) && !string.IsNullOrEmpty(m.ModId))
                         map[m.Folder] = m;
@@ -497,6 +501,8 @@ namespace SwitchAutoUpdater
                 sb.Append("\"installed_date_updated\": " + m.InstalledDateUpdated + ", ");
                 sb.Append("\"installed_md5\": \"" + JsonEscape(m.InstalledMd5) + "\"");
                 if (!string.IsNullOrEmpty(m.BundleId)) sb.Append(", \"bundle_id\": \"" + JsonEscape(m.BundleId) + "\"");
+                if (m.Upload != null && !string.IsNullOrEmpty(m.Upload.ModId) && m.Upload.ModId != (m.ModId ?? "")) m.Upload = null;
+                sb.Append(UploadLinkV2218.Json("", m.Upload));
                 sb.Append(i < items.Count - 1 ? " }," : " }");
                 sb.AppendLine();
             }
@@ -506,8 +512,14 @@ namespace SwitchAutoUpdater
             SourceLinkSnapshotV189.Invalidate();
         }
 
+        internal static GbModProfile CachedProfileV2218(string id)
+        {
+            lock (ProfileCache) { GbModProfile p; return !string.IsNullOrEmpty(id) && ProfileCache.TryGetValue(id, out p) ? p : null; }
+        }
+
         public static void SaveSingleMapping(GbModMapping entry, string path = null)
         {
+            if (path == null) UploadMatchV2218.PrepareSave(entry, null, false);
             var map = LoadMappings(path);
             map[entry.Folder] = entry;
             SaveMappings(map, path);

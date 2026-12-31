@@ -742,6 +742,7 @@ namespace SwitchAutoUpdater
                 catch { }
             }
             if (page == 1 && !ct.IsCancellationRequested) RelatedFilesV2218.RememberScan(h);
+            if (page == 1 && !ct.IsCancellationRequested) UploadMatchV2218.AfterScan(h, ranked, deep, ct);   // v2.2.18 specific upload / variant
             return ranked;
         }
 
