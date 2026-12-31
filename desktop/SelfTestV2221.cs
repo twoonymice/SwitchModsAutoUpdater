@@ -56,7 +56,7 @@ namespace SwitchAutoUpdater
                 var retry = RateLimitRetryV2221.CachedDeep(weak);
                 bool retriedWeak = calls == 1 && retry != null && RateLimitRetryV2221.BestConfidence(retry) == 93;
                 bool strongKept = RateLimitRetryV2221.BestConfidence(RateLimitRetryV2221.CachedDeep(strong)) == 96;
-                bool better = RateLimitRetryV2221.Better(retry, RateLimitRetryV2221.CachedDeep(weak));
+                bool better = RateLimitRetryV2221.Better(retry, new List<BulkCandV2200> { new BulkCandV2200 { Title = "Weak RL", Confidence = 55 } });
                 bool worseNotBetter = !RateLimitRetryV2221.Better(new List<BulkCandV2200> { new BulkCandV2200 { Confidence = 40 } }, retry);
                 RateLimitRetryV2221.MarkBusy(weak, true);
                 string note = RateLimitRetryV2221.WithBusyNote(weak, "No reliable match found");
