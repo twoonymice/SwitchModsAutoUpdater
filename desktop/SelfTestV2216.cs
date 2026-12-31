@@ -133,14 +133,14 @@ namespace SwitchAutoUpdater
                 var img = DialogBlurBackgroundV2215.FindBlurImageForTest(dlg);
                 bool panelOk = img != null && VisualTreeHelper.GetParent(img) is CenterFillPanelV2216;
                 bool sameSize = Math.Abs(dlg.ActualWidth - bw) < 1.0 && Math.Abs(dlg.ActualHeight - bh) < 1.0;
-                bool centeredImg = false, fills = false;
+                bool centeredImg = false, fillsSlot = false;
                 if (img != null)
                 {
                     var host = VisualTreeHelper.GetParent(img) as FrameworkElement;
                     Point ip = img.TransformToAncestor(host).Transform(new Point(0, 0));
                     Rect slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(img);   // includes the -44 margin
                     double cx = slot.Left + slot.Width / 2, cy = slot.Top + slot.Height / 2;
-                    bool fillsSlot = slot.Width >= host.ActualWidth - 0.5 && slot.Height >= host.ActualHeight - 0.5;
+                    fillsSlot = slot.Width >= host.ActualWidth - 0.5 && slot.Height >= host.ActualHeight - 0.5;
                     centeredImg = Math.Abs(cx - host.ActualWidth / 2) < 1.5 && Math.Abs(cy - host.ActualHeight / 2) < 1.5;
                     cinfo = "img " + img.ActualWidth.ToString("0.#") + "x" + img.ActualHeight.ToString("0.#") + " @" + ip.X.ToString("0.#") + "," + ip.Y.ToString("0.#") + " host " + host.ActualWidth.ToString("0.#") + "x" + host.ActualHeight.ToString("0.#") + " desired " + img.DesiredSize;
                 }
