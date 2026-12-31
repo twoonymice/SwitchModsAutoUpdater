@@ -30,6 +30,7 @@ namespace SwitchAutoUpdater
 
         public static bool IsInstalled { get { return installed; } }
         public static int LoadedEventsForTest;
+        public static string DebugForTest = "";
 
         // Test hooks: when set, used instead of the live monitor work area (DIPs).
         public static Rect? WorkAreaOverrideForTest;
@@ -85,6 +86,7 @@ namespace SwitchAutoUpdater
             if (fe == null) return;
             var w = fe as Window;
             if (w == null) w = Window.GetWindow(fe);
+            if (DebugForTest.Length < 900) DebugForTest += fe.GetType().Name + ">" + (w == null ? "null" : w.GetType().Name) + ";";
             if (w == null || IsTracked(w)) return;
             Attach(w);   // also reached when a child element's Loaded bubbles up; Attach is idempotent
         }
