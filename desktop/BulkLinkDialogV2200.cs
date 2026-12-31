@@ -130,7 +130,7 @@ namespace SwitchAutoUpdater
             slider.Minimum = BulkLinkEngineV2125.MinThreshold; slider.Maximum = BulkLinkEngineV2125.MaxThreshold; slider.Value = threshold;
             slider.TickFrequency = 1; slider.IsSnapToTickEnabled = true; slider.Width = 220; slider.VerticalAlignment = VerticalAlignment.Center;
             slider.ValueChanged += (s, e) => OnThresholdChanged();
-            scans.Children.Add(slider);
+            scans.Children.Add(BuildThresholdSliderWithRecommendedV2214());   // v2.2.14: slider + "Recommended (85%)" marker
             InitWifiLimitV2212(head, scans);   // v2.2.12
             head.Children.Add(scans);
 

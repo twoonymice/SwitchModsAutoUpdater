@@ -88,6 +88,7 @@ namespace SwitchAutoUpdater
             var w = fe as Window;
             if (w == null) w = Window.GetWindow(fe);
             if (DebugForTest.Length < 900) DebugForTest += fe.GetType().Name + ">" + (w == null ? "null" : w.GetType().Name) + ";";
+            if (fe is Window) DebugForTest += " [W " + fe.GetHashCode() + " tracked=" + (w != null && IsTracked(w)) + "]";
             if (w == null || IsTracked(w)) return;
             try { Attach(w); } catch (Exception exA) { DebugForTest += " EX: " + exA.GetType().Name + " " + exA.Message; }
             if (!(w is MainWindow)) DebugForTest += " afterAttach=" + IsTracked(w);   // also reached when a child element's Loaded bubbles up; Attach is idempotent
