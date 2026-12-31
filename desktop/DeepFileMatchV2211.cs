@@ -483,7 +483,15 @@ namespace SwitchAutoUpdater
         {
             if (UploadsHookForTest != null) return UploadsHookForTest(modId);
             if (string.IsNullOrEmpty(modId)) return null;
-            lock (cacheLock) { ModFileIndex hit; if (memCache.TryGetValue(modId, out hit)) return hit.Uploads; }
+            lock (cacheLock)
+            {
+                ModFileIndex hit;
+                if (memCache.TryGetValue(modId, out hit))
+                {
+                    if (!EmptyUploadCacheV2218(hit) && !IncompleteRarCacheV2218(hit)) return hit.Uploads;
+                    memCache.Remove(modId);   // v2.2.18: retry a listing that read no files
+                }
+            }
             var disk = ReadCache(modId);
             if (disk != null && (IncompleteRarCacheV2218(disk) || EmptyUploadCacheV2218(disk))) disk = null;   // v2.2.18: a RAR listing saved without CRC32, or a listing with no files, is retried
             if (disk != null) { lock (cacheLock) memCache[modId] = disk; return disk.Uploads; }
@@ -564,7 +572,7 @@ namespace SwitchAutoUpdater
                 mi.Uploads.Add(ui);
             }
 
-            lock (cacheLock) memCache[modId] = mi;
+            if (!EmptyUploadCacheV2218(mi)) lock (cacheLock) memCache[modId] = mi;
             if (!EmptyUploadCacheV2218(mi)) WriteCache(mi);   // v2.2.18: do not remember a listing that failed to read any files
             return mi.Uploads;
         }
