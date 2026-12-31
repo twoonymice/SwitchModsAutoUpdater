@@ -19,8 +19,8 @@ namespace SwitchAutoUpdater
 
         public const string SdUsbExplainer = "Largest file Deep Scan will read from your SD card or USB to compare. These connections are fast, so this can be high.";
         public const string WifiExplainer = "Largest file Deep Scan will download over Wi-Fi to compare; bigger files are compared by size only. Keep low because Switch Wi-Fi FTP is slow.";
-        public const string SdUsbDetails = "Deep Scan gives each mod up to 55 seconds. Reading from a plugged-in SD card, an emulator folder or USB is fast, so a high limit rarely slows a scan. A higher limit lets Deep Scan compare bigger files, such as a 60 MB layout.arc, which can make matches more accurate. Move the slider past 512 MB for No limit.";
-        public const string WifiDetails = "Deep Scan gives each mod up to 55 seconds, and Switch Wi-Fi FTP is slow, so a large file like a 60 MB layout.arc can use up most of that time. A higher limit can make matches more accurate, but scans can take longer. Files over the limit are compared by size only, and Full check can still read them when you ask.";
+        public const string SdUsbDetails = "Deep Scan gives each mod up to 60 seconds. Reading from a plugged-in SD card, an emulator folder or USB is fast, so a high limit rarely slows a scan. A higher limit lets Deep Scan compare bigger files, such as a 60 MB layout.arc, which can make matches more accurate. Move the slider past 512 MB for No limit.";
+        public const string WifiDetails = "Deep Scan gives each mod up to 60 seconds, and Switch Wi-Fi FTP is slow, so a large file like a 60 MB layout.arc can use up most of that time. A higher limit can make matches more accurate, but scans can take longer. Files over the limit are compared by size only, and Full check can still read them when you ask.";
 
         public static int ClampSdUsb(double mb)
         {
@@ -41,13 +41,13 @@ namespace SwitchAutoUpdater
 
         public static int SdUsbMb
         {
-            get { return ClampSdUsb(UiPrefsV166.DeepScanSdUsbLimitMbV2213); }
+            get { return AutoLimitsV2218.EffectiveSdUsbMb(ClampSdUsb(UiPrefsV166.DeepScanSdUsbLimitMbV2213)); }   // v2.2.18 auto default unless user-set
             set { UiPrefsV166.DeepScanSdUsbLimitMbV2213 = ClampSdUsb(value); }
         }
 
         public static int WifiMb
         {
-            get { return ClampWifi(UiPrefsV166.DeepScanWifiLimitMbV2213); }
+            get { return AutoLimitsV2218.EffectiveWifiMb(ClampWifi(UiPrefsV166.DeepScanWifiLimitMbV2213)); }   // v2.2.18
             set { UiPrefsV166.DeepScanWifiLimitMbV2213 = ClampWifi(value); }
         }
 

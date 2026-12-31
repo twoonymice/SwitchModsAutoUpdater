@@ -210,7 +210,7 @@ namespace SwitchAutoUpdater
                 it.Candidates = list;
                 it.WifiLimitV2212 = WifiLimitV2212.Of(list);
                 it.WifiLimitKnownV2212 = it.WifiLimitV2212 != null;
-                if (list.Count > 0) BulkLinkEngineV2125.Choose(it, list[0]);
+                if (list.Count > 0) BulkLinkEngineV2125.ChooseTopV2218(it, list);
                 Accept(it, false);
             }
             status.Text = "Showing the background Deep Scan results. Nothing was rescanned.";
@@ -435,6 +435,12 @@ namespace SwitchAutoUpdater
                 if (!had && it.WasShown) it.Checked = true;
             }
             else if (!had) it.Note = fresh.Note;
+            else if (!manual && fresh.Note == BulkLinkEngineV2125.NoReliableMatchNoteV2218 && !it.Pinned)
+            {
+                // v2.2.18: Deep Scan found nothing reliable, so drop the earlier weak pick but keep the candidates viewable.
+                it.Save = null; it.Gb = null; it.Title = ""; it.Confidence = 0; it.Checked = false;
+                it.Candidates = fresh.Candidates; it.Note = fresh.Note;
+            }
             else if (manual) status.Text = it.ModName + ": " + fresh.Note + ". Kept the previous match.";
             if (manual) it.Pinned = true; else it.Pinned = false;
             cards.Remove(it);

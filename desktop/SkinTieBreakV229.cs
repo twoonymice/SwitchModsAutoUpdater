@@ -89,6 +89,7 @@ namespace SwitchAutoUpdater
         public static string BreakTies(List<KeyValuePair<string, long>> local, List<RankedCandidateV2200> ranked, CancellationToken ct)
         {
             LastMethod = "";
+            BigDownloadGateV2218.Begin(ranked);   // v2.2.18
             ranked.Sort((a, b) => b.Order.CompareTo(a.Order));
             var tied = TiedTop(ranked);
             if (!IsPathOnlyTie(tied)) return "";
@@ -148,17 +149,21 @@ namespace SwitchAutoUpdater
             // ---- 3. last resort download while a tie remains ----
             if (DisableDownloadsForTest || SkinFileMatchV226.ListsHookForTest != null) return "";
             int done = 0;
-            var targets = tied.Take(MaxDownloads).ToList();
+            var targets = tied.OrderByDescending(x => SkinCrcVerifyV2217.HasStrongNameEvidence(x) ? 1 : 0).ThenByDescending(x => x.Order).Take(MaxDownloads).ToList();   // v2.2.18 strongest value first
             foreach (var c in targets)
             {
                 ct.ThrowIfCancellationRequested();
                 done++;
                 if (Progress != null) try { Progress(done, targets.Count, "Tie at the top: downloading " + c.Gb.Name + " to confirm file sizes…"); } catch { }
+                BigDownloadGateV2218.Candidate = c;   // v2.2.18
+                if (!BigDownloadGateV2218.Allow("tie", c, 0)) continue;
                 if (DownloadSizes(c.Gb.ModId, ct))
                 {
                     var fr = SkinFileMatchV226.Compare(local, c.Gb.ModId);
                     if (fr != null) ApplySized(c, fr);
                 }
+                ranked.Sort((a, b) => b.Order.CompareTo(a.Order));
+                if (!IsPathOnlyTie(TiedTop(ranked))) break;   // v2.2.18: stop once one download settles the tie
             }
             ranked.Sort((a, b) => b.Order.CompareTo(a.Order));
             tied = TiedTop(ranked);
@@ -239,7 +244,8 @@ namespace SwitchAutoUpdater
             foreach (var u in me.Uploads)
             {
                 if (u.Sized != null) { known = true; continue; }
-                if (u.Url.Length == 0 || u.Size <= 0 || u.Size > MaxDownloadBytes) continue;
+                long tieCapV2218 = AutoLimitsV2218.DownloadCapBytes();   // v2.2.18 dynamic cap
+                if (u.Url.Length == 0 || u.Size <= 0 || u.Size > tieCapV2218) continue;
                 string ext = Path.GetExtension(u.Name ?? "").ToLowerInvariant();
                 string tmp = Path.Combine(Path.GetTempPath(), "sua_tie229_" + Guid.NewGuid().ToString("N") + ext);
                 try
@@ -258,7 +264,7 @@ namespace SwitchAutoUpdater
                         {
                             ct.ThrowIfCancellationRequested();
                             got += n;
-                            if (got > MaxDownloadBytes) throw new IOException("too large");
+                            if (got > tieCapV2218) throw new IOException("too large");
                             fo.Write(buf, 0, n);
                         }
                     }

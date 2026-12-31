@@ -13,7 +13,7 @@ namespace SwitchAutoUpdater
     // v2.2.6: persistent Quick / Deep Scan result cache in the app folder.
     public static class ScanResultCacheV226
     {
-        public const string SCORING_VERSION = "2.2.17-1";   // v2.2.17: image matching (2.2.15) changed scores
+        public const string SCORING_VERSION = "2.2.18-1";   // v2.2.17: image matching (2.2.15) changed scores
         public const int TtlDays = 7;
         public static string DirOverrideForTest;
         public static bool IgnoreCacheV226;

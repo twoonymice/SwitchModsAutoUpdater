@@ -61,11 +61,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.17" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.17.0";
-                    check("1. App version is 2.2.17 (2.2.17.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.18" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.18.0";
+                    check("1. App version is 2.2.18 (2.2.18.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.17 (2.2.17.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.18 (2.2.18.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1798,7 +1798,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.17")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.18")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4740,6 +4740,7 @@ namespace SwitchAutoUpdater
             SelfTestV2217.Run(check);   // v2.2.17 scan ETAs, background ETAs, provisional cache, saved Switch install source
             SelfTestV2216.Run(check);   // v2.2.17 dialog sizing regression, centered blurred backgrounds, Switch page button wording
             SelfTestDeepMatchV2217.Run(check);   // v2.2.17 Deep Scan false-match prevention (CRC32 + weak path/size + visual mismatch)
+            SelfTestV2218.Run(check);   // v2.2.18 auto limits, download gate, no reliable match
 
             RunEmulatorTestsV200(check);
 

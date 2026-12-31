@@ -27,10 +27,10 @@ namespace SwitchAutoUpdater
         public const long MaxLocalCrcFileBytes = 128L * 1024 * 1024;
         public const int MaxSmallFileBytes = 256 * 1024;
         public const long MaxSmallBudgetPerMod = 1024 * 1024;
-        public const long MaxSmallCheapArchiveBytes = 25L * 1024 * 1024;   // 7z / solid RAR capped download (step 2), reused by step 3
+        public const long MaxSmallCheapArchiveBytes = 25L * 1024 * 1024;   // fallback; v2.2.18 uses AutoLimitsV2218.DownloadCapBytes()   // 7z / solid RAR capped download (step 2), reused by step 3
         public const int MaxCheapArchiveCandidates = 2;
         public const long MaxRarEntryPackedBytes = 8L * 1024 * 1024;
-        public const int MaxScanSeconds = 55;
+        public const int MaxScanSeconds = 60;   // v2.2.18: 60 s worst-case ceiling per mod
         public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;   // v2.2.13: superseded by the per-connection limits
         public const long StreamCrcAboveV2213 = 8L * 1024 * 1024;
         public static int CapIntV2213(long v) { return v > int.MaxValue - 2 ? int.MaxValue - 2 : (int)Math.Max(0, v); }
@@ -97,9 +97,12 @@ namespace SwitchAutoUpdater
                 req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 20000;
                 using (var r = req.GetResponse())
                 using (var st = new DlBudgetStream(r.GetResponseStream()))
+                {
+                var dlSwV2218 = System.Diagnostics.Stopwatch.StartNew();   // v2.2.18 download speed sample
+                long got = 0;
                 using (var fo = File.Create(dest))
                 {
-                    var buf = new byte[81920]; int n; long got = 0;
+                    var buf = new byte[81920]; int n;
                     while ((n = st.Read(buf, 0, buf.Length)) > 0)
                     {
                         got += n;
@@ -107,7 +110,9 @@ namespace SwitchAutoUpdater
                         fo.Write(buf, 0, n);
                     }
                 }
+                AutoLimitsV2218.RecordDownload(got, dlSwV2218);
                 return true;
+                }
             }
             catch { return false; }
         }
@@ -662,7 +667,8 @@ namespace SwitchAutoUpdater
                 {
                     string full = Path.Combine(Hints.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
                     if (sz > LimitBytesV2213) return false;   // v2.2.13 SD card limit
-                    if (TryCrc32File(full, out crc)) { CrcCache[rel] = crc; return true; }
+                    var rdSwV2218 = AutoLimitsV2218.StartTimer();   // v2.2.18 connection read speed sample
+                    if (TryCrc32File(full, out crc)) { AutoLimitsV2218.RecordRead(sz, rdSwV2218); CrcCache[rel] = crc; return true; }
                     return false;
                 }
                 if (IsRemote)
@@ -1052,13 +1058,15 @@ namespace SwitchAutoUpdater
             }
             // 7z / solid RAR (or RAR without offsets): capped download, at most 2 candidates, only if local has useful small files.
             if (!localHasUsefulSmall) return null;
-            string arc = GetDownloadedArchive(u, MaxSmallCheapArchiveBytes, true);
+            if (!BigDownloadGateV2218.Allow("7z_solid_rar", null, u.FileSize)) return null;   // v2.2.18 value gate
+            string arc = GetDownloadedArchive(u, AutoLimitsV2218.DownloadCapBytes(), true);
             if (arc == null) return null;
             return ExtractEntryFromLocalArchive(arc, ae.Path, MaxSmallFileBytes);
         }
 
         static bool EvalStep2(LocalContext loc, RankedCandidateV2200 c, Step1Result s1, ref long budgetUsed)
         {
+            BigDownloadGateV2218.Candidate = c;   // v2.2.18
             if (s1 == null || s1.BestUpload == null || s1.BestMap == null) return false;
             string ext = Path.GetExtension(s1.BestUpload.FileName ?? "").ToLowerInvariant();
             bool isZip = ext == ".zip";
@@ -1154,7 +1162,8 @@ namespace SwitchAutoUpdater
             }
             // Fallback full archive download (<= 100 MB), temp file kept until scan end for reuse, then deleted
             if (ext != ".zip" && ext != ".7z" && ext != ".rar") return null;
-            string arc = GetDownloadedArchive(u, LayoutContentMatchV2211.MaxFullArchiveBytes, false);
+            if (!BigDownloadGateV2218.Allow("step3", null, u.FileSize)) return null;   // v2.2.18 value gate
+            string arc = GetDownloadedArchive(u, AutoLimitsV2218.DownloadCapBytes(), false);
             if (arc == null) return null;
             return ExtractEntryFromLocalArchive(arc, ae.Path, LayoutContentMatchV2211.MaxEntryBytes);
         }
@@ -1209,6 +1218,7 @@ namespace SwitchAutoUpdater
                 if (sw.Elapsed.TotalSeconds > MaxScanSeconds || BudgetExpired) break;
                 ScanProgressV2210.Report(done, pool.Count, "Inspecting layout/textures " + (done + 1) + " of " + pool.Count);
                 done++;
+                BigDownloadGateV2218.Candidate = c;   // v2.2.18
                 var s1 = s1Map[c.Gb.ModId];
                 var m = new Dictionary<string, LayoutContentMatchV2211.LayoutSig>(StringComparer.OrdinalIgnoreCase);
                 foreach (var kv in localSigs)
@@ -1314,8 +1324,9 @@ namespace SwitchAutoUpdater
                         }
                     }
                 }
-                BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(MaxScanSeconds);
+                if (BudgetDeadlineUtc == DateTime.MaxValue) BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(MaxScanSeconds);   // v2.2.18: keep the scan-start ceiling
                 ScanLocalFiles = loc.Files;
+                BigDownloadGateV2218.Begin(ranked);
                 var result = RunForNonSkinCore(h, ranked, cid, ct, fetchIndexUrl, loc);
                 if (loc.IsRemote && loc.SkippedV2212.Count > 0)
                 {
@@ -1361,7 +1372,7 @@ namespace SwitchAutoUpdater
                 ScanProgressV2210.Report(0, top1.Count, "Checking archive files & CRC32 1 of " + top1.Count);
                 var r0 = EvalStep1(loc, GetModUploads(c0.Gb.ModId, c0.Profile));
                 s1Map[c0.Gb.ModId] = r0;
-                if (ApplyStep1(c0, r0)) { settled = true; loc.ContentSettledV2212 = r0.CrcExact; }
+                if (ApplyStep1(c0, r0)) { settled = true; loc.ContentSettledV2212 = r0.CrcExact; if (r0.CrcExact) BigDownloadGateV2218.NoteVerified(); }
             }
             if (!settled && top1.Count > 1)
             {
@@ -1384,7 +1395,7 @@ namespace SwitchAutoUpdater
                     if (!upsMap.TryGetValue(c.Gb.ModId, out ups)) continue;
                     var r1 = EvalStep1(loc, ups);
                     s1Map[c.Gb.ModId] = r1;
-                    if (ApplyStep1(c, r1)) { settled = true; loc.ContentSettledV2212 = r1.CrcExact; break; }
+                    if (ApplyStep1(c, r1)) { settled = true; loc.ContentSettledV2212 = r1.CrcExact; if (r1.CrcExact) BigDownloadGateV2218.NoteVerified(); break; }
                 }
             }
 
@@ -1424,7 +1435,7 @@ namespace SwitchAutoUpdater
                     if (!extraUps.TryGetValue(c.Gb.ModId, out ups)) continue;
                     var r1 = EvalStep1(loc, ups);
                     s1Map[c.Gb.ModId] = r1;
-                    if (ApplyStep1(c, r1)) { settled = true; loc.ContentSettledV2212 = r1.CrcExact; break; }
+                    if (ApplyStep1(c, r1)) { settled = true; loc.ContentSettledV2212 = r1.CrcExact; if (r1.CrcExact) BigDownloadGateV2218.NoteVerified(); break; }
                 }
             }
 
@@ -1439,7 +1450,7 @@ namespace SwitchAutoUpdater
                 ct.ThrowIfCancellationRequested();
                 if (sw.Elapsed.TotalSeconds > MaxScanSeconds || smallBudget >= MaxSmallBudgetPerMod) break;
                 ScanProgressV2210.Report(i, top2.Count, "Comparing small files " + (i + 1) + " of " + top2.Count);
-                if (EvalStep2(loc, top2[i], s1Map[top2[i].Gb.ModId], ref smallBudget)) { settled = true; loc.ContentSettledV2212 = true; break; }
+                if (EvalStep2(loc, top2[i], s1Map[top2[i].Gb.ModId], ref smallBudget)) { settled = true; loc.ContentSettledV2212 = true; BigDownloadGateV2218.NoteVerified(); break; }
             }
 
             ranked = ranked.OrderByDescending(c => c.Order).ToList();

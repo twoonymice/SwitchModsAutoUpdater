@@ -47,6 +47,35 @@ namespace SwitchAutoUpdater
             return FromGh(row, new BulkLinkCandidateV1420 { CandidateName = repo, LinkTarget = repo, Confidence = Math.Min(100, conf) }, type, hints);
         }
 
+
+        // v2.2.18 (Eric): a Deep Scan whose best candidate is weak, path-only and low-confidence is not shown as a pick.
+        public const int NoReliableMatchBelowV2218 = 60;
+        public const string NoReliableMatchNoteV2218 = "No reliable match found. The closest candidates only share generic file paths, so none is shown as the source. Open Details to view the candidates.";
+        public static bool IsNoReliableMatchV2218(List<BulkCandV2200> list)
+        {
+            if (list == null || list.Count == 0) return false;
+            var c = list[0];
+            if ((c.MatchType ?? "") != Deep) return false;
+            if (c.Confidence >= NoReliableMatchBelowV2218) return false;
+            string h = c.Hints ?? "";
+            bool weak = h.IndexOf("weak", StringComparison.OrdinalIgnoreCase) >= 0 || h.IndexOf("path only", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!weak) return false;
+            if (h.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (h.IndexOf("CRC32 verified", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (h.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (h.IndexOf("author ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (h.IndexOf("GameBanana ID", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (h.IndexOf("image match", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            return true;
+        }
+
+        public static void ChooseTopV2218(BulkLinkItemV2125 it, List<BulkCandV2200> list)
+        {
+            if (list == null || list.Count == 0) return;
+            if (IsNoReliableMatchV2218(list)) { it.Save = null; it.Gb = null; it.Title = ""; it.Confidence = 0; it.Note = NoReliableMatchNoteV2218; return; }
+            Choose(it, list[0]);
+        }
+
         public static void Choose(BulkLinkItemV2125 it, BulkCandV2200 c)
         {
             it.Save = c.Save; it.Gb = c.Gb; it.Title = c.Title; it.Author = c.Author; it.Url = c.Url;
@@ -194,7 +223,7 @@ namespace SwitchAutoUpdater
                 it.Candidates = list;
                 it.WifiLimitV2212 = WifiLimitV2212.Of(list);
                 it.WifiLimitKnownV2212 = mode == Deep || it.WifiLimitV2212 != null;
-                if (list.Count > 0) Choose(it, list[0]);
+                if (list.Count > 0) ChooseTopV2218(it, list);
                 else it.Note = it.IsGameBanana ? "No GameBanana match" : "No GitHub source found";
             }
             catch (OperationCanceledException) { throw; }

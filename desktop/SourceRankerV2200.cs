@@ -515,6 +515,18 @@ namespace SwitchAutoUpdater
         // page > 1 fetches further result pages ("Load more candidates").
         public static List<RankedCandidateV2200> Scan(ScanHintsV2200 h, bool deep, int page, CancellationToken ct)
         {
+            // v2.2.18: the 60 s worst-case ceiling covers the whole Deep Scan of one mod, starting here.
+            var prevScanDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
+            bool ownDeadlineV2218 = deep && prevScanDeadlineV2218 == DateTime.MaxValue;
+            if (ownDeadlineV2218) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
+            var scanClockV2218 = System.Diagnostics.Stopwatch.StartNew();
+            BigDownloadGateV2218.StartScan();   // v2.2.18
+            try { return ScanCoreV2218(h, deep, page, ct, scanClockV2218); }
+            finally { if (ownDeadlineV2218) DeepFileMatchV2211.BudgetDeadlineUtc = prevScanDeadlineV2218; }
+        }
+
+        static List<RankedCandidateV2200> ScanCoreV2218(ScanHintsV2200 h, bool deep, int page, CancellationToken ct, System.Diagnostics.Stopwatch scanClockV2218)
+        {
             page = Math.Max(1, page);
             ScanProgressV2210.Report(0, 0, "Searching GameBanana…");   // v2.2.10
             var pool = new Dictionary<string, RankedCandidateV2200>();
@@ -630,14 +642,18 @@ namespace SwitchAutoUpdater
                             .ThenByDescending(c => Math.Round(c.SkinFracV226, 2))
                             .ThenByDescending(c => c.Order)
                             .ToList();
+                        // v2.2.18 verification ladder: cheap header/range-read CRC32 checks cover up to 6 plausible candidates.
                         var topConfirmSet = new HashSet<RankedCandidateV2200>(plausible.Take(6));
-                        foreach (var qc in plausible.OrderByDescending(c => preOrder[c]).Take(4)) topConfirmSet.Add(qc);
-                        foreach (var rc in rootMatch.Take(3)) topConfirmSet.Add(rc);
+                        foreach (var rc in rootMatch.Take(3)) if (topConfirmSet.Count < 6) topConfirmSet.Add(rc);
+                        foreach (var qc in plausible.OrderByDescending(c => preOrder[c]).Take(4)) if (topConfirmSet.Count < 6) topConfirmSet.Add(qc);
+                        BigDownloadGateV2218.Begin(plausible);
 
                         var crcReader = DeepFileMatchV2211.CreateLocalCrcReaderV2217(h, ct);
                         var prevDeadline = DeepFileMatchV2211.BudgetDeadlineUtc;
                         if (prevDeadline == DateTime.MaxValue)
-                            DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(45);
+                            DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
+                        DeepFileMatchV2211.ScanLocalFiles = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var lf in local) { string nk = SkinFileMatchV226.Normalize(lf.Key); if (nk != null && !DeepFileMatchV2211.ScanLocalFiles.ContainsKey(nk)) DeepFileMatchV2211.ScanLocalFiles[nk] = lf.Value; }
                         int sizeDoneV2210 = 0, sizeTotalV2210 = topConfirmSet.Count;
                         bool earlySettled = false;
                         try
@@ -646,6 +662,13 @@ namespace SwitchAutoUpdater
                             {
                                 var c = plausible[pi];
                                 ct.ThrowIfCancellationRequested();
+                                // v2.2.18 speed: once a title/author-matched candidate is at 92% or more and 20 s of this mod's scan
+                                // have passed, stop the expensive size/CRC checks; later candidates only get the cheap path compare.
+                                if (!earlySettled && scanClockV2218.Elapsed.TotalSeconds > 20)
+                                {
+                                    foreach (var pc in plausible)
+                                        if (pc.Confidence >= 92 && (SkinCrcVerifyV2217.HasStrongNameEvidence(pc) || SkinCrcVerifyV2217.HasStrongContentProof(pc))) { earlySettled = true; break; }
+                                }
                                 bool top = !earlySettled && !DeepFileMatchV2211.BudgetExpired && topConfirmSet.Contains(c);
                                 if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes & checksums " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
                                 var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
@@ -660,9 +683,10 @@ namespace SwitchAutoUpdater
                                 bool settledOffline = SkinFileMatchV226.ListsHookForTest != null && fr.SizesKnown && fr.SlotlessFrac >= 0.9 && fr.Frac >= 0.9 && fr.SlotlessMatched >= 3 && c.Confidence == 100;
                                 if (top && (settledByCrc || settledOffline))
                                     earlySettled = true;
+                                if (settledByCrc) BigDownloadGateV2218.NoteVerified();   // v2.2.18: cheap pass verified, no big downloads
                             }
                         }
-                        finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevDeadline; }
+                        finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevDeadline; DeepFileMatchV2211.ScanLocalFiles = null; }
                         ranked = ranked.OrderByDescending(c => c.Order).ToList();
                         // v2.2.9: break ties between path-only matches (exact path set, RAR header sizes, last-resort download).
                         var prevTbV2210 = SkinTieBreakV229.Progress;
@@ -691,11 +715,55 @@ namespace SwitchAutoUpdater
                 {
                     ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
+                    if (deep) ranked = LiftTitleUiV2218(h, ranked);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
             }
             return ranked;
+        }
+
+
+        // v2.2.18 (Eric): a UI mod whose title matches and whose layout/texture content agrees is lifted toward 100,
+        // and a competing UI candidate without title support cannot stay above it on generic layout similarity.
+        static List<RankedCandidateV2200> LiftTitleUiV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || h.Kind != "ui" || ranked == null || ranked.Count == 0) return ranked;
+            RankedCandidateV2200 best = null;
+            foreach (var c in ranked)
+            {
+                string ht = c.HintText ?? "";
+                bool title = ht.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0 || ht.IndexOf("exact title", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool layout = ht.IndexOf("layout/texture", StringComparison.OrdinalIgnoreCase) >= 0 || SkinCrcVerifyV2217.HasStrongContentProof(c);
+                if (!title || !layout) continue;
+                if (best == null || c.Confidence > best.Confidence) best = c;
+            }
+            if (best == null) return ranked;
+            string bh = best.HintText ?? "";
+            bool strongLayout = bh.IndexOf("unique", StringComparison.OrdinalIgnoreCase) >= 0 || bh.IndexOf("100% visual", StringComparison.OrdinalIgnoreCase) >= 0 || SkinCrcVerifyV2217.HasStrongContentProof(best);
+            int target = strongLayout ? 94 : 88;
+            if (best.Confidence < target)
+            {
+                best.Confidence = target;
+                best.Order = Math.Max(best.Order, best.Confidence);
+                if (!best.Hints.Contains("title + layout agree ✓")) best.Hints.Add("title + layout agree ✓");
+                best.Gb.HintsV2200 = best.HintText;
+            }
+            foreach (var c in ranked)
+            {
+                if (c == best) continue;
+                string ht = c.HintText ?? "";
+                bool title = ht.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (title || SkinCrcVerifyV2217.HasStrongContentProof(c)) continue;
+                if (c.Confidence >= best.Confidence)
+                {
+                    c.Confidence = best.Confidence - 2;
+                    c.Order = Math.Min(c.Order, c.Confidence);
+                    if (!c.Hints.Contains("title matches another UI mod ✓")) c.Hints.Add("title matches another UI mod ✗");
+                    c.Gb.HintsV2200 = c.HintText;
+                }
+            }
+            return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
         }
 
         static void ApplySkinV226(RankedCandidateV2200 c, SkinFileMatchV226.Result fr, int preConf, double preOrder, SkinCrcVerifyV2217.CrcVerifyResult crcRes)
