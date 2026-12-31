@@ -929,6 +929,7 @@ namespace SwitchAutoUpdater
                     if (deep && h.Kind == "skin") ranked = RetryRootCrcV2218(h, ranked, ct);
                     if (deep && h.Kind == "skin") ranked = ResolveCrcTieV2218(h, ranked, ct);   // v2.2.18: break a same-title tie with checksums
                     if (deep) ranked = PreferBrowseLeadOnUnverifiedTieV2218(h, ranked);   // v2.2.18: Deadpool tie without checksums
+                    if (deep) ranked = PreferExactTitleAmongVerifiedV2218(h, ranked);
                     if (deep) ranked = PreferPackNameV2218(h, ranked);
                 }
                 catch (OperationCanceledException) { throw; }
@@ -1159,6 +1160,27 @@ namespace SwitchAutoUpdater
             return false;
         }
 
+        // v2.2.18: a standalone skin and a pack can contain identical files (Black Yoshi vs Yoshi Colours Pack).
+        // When both are checksum-verified equally, prefer the page whose title is the installed folder name.
+        static List<RankedCandidateV2200> PreferExactTitleAmongVerifiedV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || h.Kind != "skin" || ranked == null || ranked.Count < 2) return ranked;
+            var top = ranked[0];
+            if (top.Gb == null || top.Confidence < 100 || !SkinCrcVerifyV2217.HasStrongContentProof(top)) return ranked;
+            string folder = CompactNameV2218(Regex.Replace(h.Folder ?? "", @"\s*\(?c\d{1,2}\)?\s*$", "", RegexOptions.IgnoreCase));
+            if (folder.Length < 3 || CompactNameV2218(top.Gb.Name) == folder) return ranked;
+            foreach (var c in ranked)
+            {
+                if (c == top || c.Gb == null) continue;
+                if (c.Confidence < 100 || !SkinCrcVerifyV2217.HasStrongContentProof(c)) continue;
+                if ((c.HintText ?? "").IndexOf("checksums differ", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (CompactNameV2218(c.Gb.Name) != folder) continue;
+                c.Order = top.Order + 1;
+                return ranked.OrderByDescending(x => x.Order).ToList();
+            }
+            return ranked;
+        }
+
         internal static List<RankedCandidateV2200> PreferPackNameV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
         {
             if (h == null || ranked == null || ranked.Count == 0 || h.PackNamesV2218 == null || h.PackNamesV2218.Count == 0) return ranked;
@@ -1236,7 +1258,7 @@ namespace SwitchAutoUpdater
                 {
                     bool nameHit = false;
                     foreach (var w in System.Text.RegularExpressions.Regex.Split(folderName, "[^a-z0-9]+"))
-                        if (w.Length >= 5 && w != "arena" && w != "stage" && w != "online" && candName.Contains(w)) { nameHit = true; break; }
+                        if (w.Length >= 5 && w != "arena" && w != "stage" && w != "online" && (candName.Contains(w) || CompactNameV2218(candName).Contains(w))) { nameHit = true; break; }
                     if (!nameHit) continue;
                 }
                 if (best == null || c.Confidence > best.Confidence) best = c;
