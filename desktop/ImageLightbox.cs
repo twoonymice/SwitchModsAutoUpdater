@@ -269,6 +269,7 @@ namespace SwitchAutoUpdater
         Border prevBtn, nextBtn;
         TextBlock counterText;
         public int GalleryCountForTest { get { return galleryUrls.Count; } }
+        internal List<string> GalleryUrlsForTestV2218 { get { return new List<string>(galleryUrls); } }
         public int GalleryIndexForTest { get { return galleryIndex; } }
         public string CounterForTest { get { return counterText != null ? counterText.Text : ""; } }
 

@@ -229,15 +229,7 @@ namespace SwitchAutoUpdater
         void AddRelatedPartWarningV2218(Panel outer, BulkLinkItemV2125 it)
         {
             if (unlinkMode || it == null || it.Row == null) return;
-            BulkLinkItemV2125 main = null;
-            foreach (var o in items)
-            {
-                if (o == it || o.Row == null) continue;
-                if (!AddonPartV2218.RelatedNames(it.ModName, o.ModName)) continue;
-                bool itPart = AddonPartV2218.PartOf(it.ModName).Length > 0;
-                bool oPart = AddonPartV2218.PartOf(o.ModName).Length > 0;
-                if (itPart && !oPart) { main = o; break; }
-            }
+            BulkLinkItemV2125 main = RelatedFilesV2218.FindMain(it, items);
             if (main == null || !main.HasMatch) return;
             string a = SourceConflictsV2210.KeyOf(it), b = SourceConflictsV2210.KeyOf(main);
             if (b.Length == 0 || a == b) return;

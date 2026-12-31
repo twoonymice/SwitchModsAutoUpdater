@@ -130,18 +130,132 @@ namespace SwitchAutoUpdater
             check("228. v2.2.18: related parts sharing a source are grouped as parts of the same mod, and different sources are detected as related",
                 grouped && different, "grouped=" + grouped + " different=" + different);
 
+            // File-based related folders, with deliberately unrelated folder names.
+            string testErr = "";
+            bool fileRelated = false, injected = false, crcMismatch = false;
+            try
+            {
+                RelatedFilesV2218.ForgetForTest();
+                var mainUp = RelatedFilesV2218.FromList("emmi_ridley.rar", new[] {
+                    "E.M.M.I. Ridley/fighter/ridley/model/body/c07/model.numdlb",
+                    "E.M.M.I. Ridley/fighter/ridley/model/body/c07/def.nutexb",
+                    "E.M.M.I. Ridley/ui/replace/chara/chara_1/chara_1_ridley_07.bntx" });
+                mainUp.Url = "https://gamebanana.com/dl/596142";
+                var fxUp = RelatedFilesV2218.FromList("emmi_ridley_effects.rar", new[] { "E.M.M.I. Ridley Effects/effect/fighter/ridley/ef_ridley.eff" });
+                fxUp.Url = "https://gamebanana.com/dl/596143";
+                var page = new List<RelatedFilesV2218.Upload> { mainUp, fxUp };
+                Func<string[], List<KeyValuePair<string, long>>> F = paths => System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(paths, x => new KeyValuePair<string, long>(x, -1)));
+                var localFiles = new Dictionary<string, List<KeyValuePair<string, long>>>(StringComparer.OrdinalIgnoreCase);
+                localFiles["Alien suit"] = F(new[] { "fighter/ridley/model/body/c07/model.numdlb", "fighter/ridley/model/body/c07/def.nutexb" });
+                localFiles["Blue sparkles"] = F(new[] { "effect/fighter/ridley/ef_ridley.eff" });
+                localFiles["Texture only"] = F(new[] { "fighter/ridley/model/body/c07/def.nutexb" });
+                localFiles["Something else"] = F(new[] { "fighter/mario/model/body/c00/model.numdlb" });
+                RelatedFilesV2218.PageHookForTest = id => id == "297268" ? page : new List<RelatedFilesV2218.Upload>();
+                RelatedFilesV2218.LocalHookForTest = (folder, dir) => { List<KeyValuePair<string, long>> v; return localFiles.TryGetValue(folder, out v) ? v : new List<KeyValuePair<string, long>>(); };
+                AddonPartV2218.MappingsHookForTest = () => new List<KeyValuePair<string, string>>();
+                Func<string, string, BulkLinkItemV2125> item = (name, id) =>
+                {
+                    var row = new ComponentRow { Component = name, ModFolder = name, IsCosmeticMod = true };
+                    var x = new BulkLinkItemV2125 { Row = row, ModName = name, IsGameBanana = true };
+                    BulkLinkEngineV2125.Choose(x, BulkLinkEngineV2125.FromGb(row, new GbSearchCandidate { ModId = id, Name = "mod " + id }, 90, BulkLinkEngineV2125.Deep, ""));
+                    return x;
+                };
+                var mi = item("Alien suit", "297268");
+                var fi = item("Blue sparkles", "399742");
+                var si = item("Texture only", "399742");
+                var ni = item("Something else", "111");
+                bool warned = RelatedFilesV2218.FindMain(fi, new[] { fi, mi }) == mi
+                    && RelatedFilesV2218.FindMain(si, new[] { si, mi }) == mi
+                    && RelatedFilesV2218.FindMain(ni, new[] { ni, mi }) == null
+                    && RelatedFilesV2218.FindMain(mi, new[] { fi, mi }) == null;
+                BulkLinkEngineV2125.Choose(fi, BulkLinkEngineV2125.FromGb(fi.Row, new GbSearchCandidate { ModId = "297268", Name = "E.M.M.I. Ridley" }, 97, BulkLinkEngineV2125.Deep, ""));
+                bool group = SourceConflictsV2210.PanelConflicts(new[] { fi, mi }).Count == 0 && SourceConflictsV2210.PartsV2218.ContainsKey(fi);
+                BulkLinkEngineV2125.Choose(fi, BulkLinkEngineV2125.FromGb(fi.Row, other, 90, BulkLinkEngineV2125.Deep, ""));
+                AddonPartV2218.MappingsHookForTest = () => new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Alien suit", "297268") };
+                var outside = RelatedFilesV2218.FindMain(fi, new[] { fi });
+                fileRelated = warned && group && outside != null && outside.ModName == "Alien suit" && SourceConflictsV2210.KeyOf(outside) == "gb:297268";
+                if (!fileRelated) testErr = "warned=" + warned + " group=" + group + " outside=" + (outside != null);
+
+                // The main mod is linked, but the search returned only the wrong page (or nothing).
+                localFiles["E.M.M.I. Ridley"] = localFiles["Alien suit"];
+                localFiles["E.M.M.I. Ridley effects"] = localFiles["Blue sparkles"];
+                AddonPartV2218.MappingsHookForTest = () => new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("E.M.M.I. Ridley", "297268") };
+                string readUrl = "";
+                RelatedFilesV2218.HeaderHookForTest = u =>
+                {
+                    readUrl = u.Url;
+                    var h = RelatedFilesV2218.FromList(u.Name, new string[0]);
+                    h.Url = u.Url;
+                    RelatedFilesV2218.Add(h, "E.M.M.I. Ridley Effects/effect/fighter/ridley/ef_ridley.eff", -1, true, 1234u);
+                    return h;
+                };
+                RelatedFilesV2218.LocalCrcHookForTest = path => 1234u;
+                var res1 = AddonPartV2218.ApplyToScan(hEff, new List<RankedCandidateV2200> { C("399742", 90, "title ✓") });
+                var res2 = AddonPartV2218.ApplyToScan(hEff, new List<RankedCandidateV2200>());
+                injected = res1.Count == 2 && res1[0].Gb.ModId == "297268" && res1[0].Confidence == 100
+                    && res1[0].HintText.Contains("emmi_ridley_effects.rar") && readUrl == fxUp.Url
+                    && res2.Count == 1 && res2[0].Gb.ModId == "297268";
+                RelatedFilesV2218.LocalCrcHookForTest = path => 9999u;
+                var res3 = AddonPartV2218.ApplyToScan(hEff, new List<RankedCandidateV2200> { C("399742", 90, "title ✓") });
+                crcMismatch = res3[0].Gb.ModId == "399742" && System.Linq.Enumerable.Any(res3, c => c.Gb.ModId == "297268" && c.Confidence < 60);
+            }
+            catch (Exception ex) { testErr += ex.Message; }
+            finally
+            {
+                RelatedFilesV2218.PageHookForTest = null;
+                RelatedFilesV2218.LocalHookForTest = null;
+                RelatedFilesV2218.HeaderHookForTest = null;
+                RelatedFilesV2218.LocalCrcHookForTest = null;
+                AddonPartV2218.MappingsHookForTest = null;
+                RelatedFilesV2218.ForgetForTest();
+            }
+            check("230. v2.2.18: differently named folders are related when cached archive files show a subset or complement, including an already linked main mod",
+                fileRelated, testErr);
+            check("231. v2.2.18: Deep Scan adds the missing main mod page and verifies it against emmi_ridley_effects.rar; a checksum mismatch is not promoted",
+                injected && crcMismatch, testErr + " injected=" + injected + " mismatch=" + crcMismatch);
+
             bool thumb = false, gallery = false;
             try
             {
                 var drow = new ComponentRow { Component = "E.M.M.I. Ridley", ModFolder = "E.M.M.I. Ridley", IsCosmeticMod = true, SwitchPath = "ultimate/mods/E.M.M.I. Ridley", GameBananaId = "297268", GameBananaUrl = "https://gamebanana.com/mods/297268" };
                 var dlg = new SmashModDetailsDialogV170(null, "", drow, () => "");
                 thumb = dlg.GbThumbTopForTestV2218 != null && dlg.GbThumbTopForTestV2218.MaxHeight <= 160 && dlg.GbThumbTopImageForTestV2218.Stretch == System.Windows.Media.Stretch.Uniform;
-                gallery = dlg.GbThumbTopForTestV2218 != null && dlg.GbThumbTopForTestV2218.Cursor == System.Windows.Input.Cursors.Hand;
                 dlg.Close();
             }
             catch { }
+
+            string galleryErr = "";
+            string testPage = "https://gamebanana.com/mods/297268";
+            var images = new List<string> { "https://images.gamebanana.com/img/ss/mods/test2218_one.png", "https://images.gamebanana.com/img/ss/mods/test2218_two.png" };
+            var previousDetails = EssentialsDetailsFetcherV171.SwapForTestV2218(testPage, new EssentialsLiveDetailsV171 { Ok = true, ImageUrls = images });
+            var previousDownload = ImageLightbox.DownloadHook;
+            bool previousNonModal = ImageLightbox.NonModalForTest;
+            SmashModDetailsDialogV170 details = null;
+            ImageLightboxDialog viewer = null;
+            try
+            {
+                ImageLightbox.DownloadHook = url => null;
+                ImageLightbox.NonModalForTest = true;
+                var drow = new ComponentRow { Component = "E.M.M.I. Ridley", ModFolder = "E.M.M.I. Ridley", IsCosmeticMod = true, SwitchPath = "ultimate/mods/E.M.M.I. Ridley", GameBananaId = "297268", GameBananaUrl = testPage };
+                details = new SmashModDetailsDialogV170(null, "", drow, () => "");
+                ImageLightbox.LastOpened = null;
+                var click = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Left);
+                click.RoutedEvent = System.Windows.UIElement.MouseLeftButtonUpEvent;
+                details.GbThumbTopForTestV2218.RaiseEvent(click);
+                viewer = ImageLightbox.LastOpened;
+                gallery = viewer != null && viewer.IsVisible && System.Linq.Enumerable.SequenceEqual(viewer.GalleryUrlsForTestV2218, images);
+            }
+            catch (Exception ex) { galleryErr = ex.GetType().Name + ": " + ex.Message; }
+            finally
+            {
+                try { if (viewer != null) viewer.Close(); } catch { }
+                try { if (details != null) details.Close(); } catch { }
+                ImageLightbox.DownloadHook = previousDownload;
+                ImageLightbox.NonModalForTest = previousNonModal;
+                EssentialsDetailsFetcherV171.SwapForTestV2218(testPage, previousDetails);
+            }
             check("229. v2.2.18: Details shows a GameBanana thumbnail above the description, fitted without stretching, and clicking it opens the GameBanana gallery",
-                thumb && gallery, "thumb=" + thumb + " gallery=" + gallery);
+                thumb && gallery, "thumb=" + thumb + " gallery=" + gallery + " " + galleryErr);
         }
     }
 }

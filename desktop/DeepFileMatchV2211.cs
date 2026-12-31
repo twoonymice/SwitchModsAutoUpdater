@@ -408,6 +408,30 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- load candidate uploads with persistent cache ----------------
+        // v2.2.18: cached archive listings only (no network). Keep a short negative cache so the UI does not re-read missing files.
+        static readonly Dictionary<string, DateTime> missingV2218 = new Dictionary<string, DateTime>();
+        public static List<UploadIndex> CachedUploadsV2218(string modId)
+        {
+            if (string.IsNullOrEmpty(modId)) return null;
+            lock (cacheLock)
+            {
+                ModFileIndex hit;
+                if (memCache.TryGetValue(modId, out hit)) return hit.Uploads;
+                DateTime seen;
+                if (missingV2218.TryGetValue(modId, out seen) && (DateTime.UtcNow - seen).TotalSeconds < 5) return null;
+            }
+            var disk = ReadCache(modId);
+            lock (cacheLock)
+            {
+                ModFileIndex hit;
+                if (memCache.TryGetValue(modId, out hit)) return hit.Uploads;
+                if (disk != null) { memCache[modId] = disk; return disk.Uploads; }
+                if (missingV2218.Count > 2000) missingV2218.Clear();
+                missingV2218[modId] = DateTime.UtcNow;
+            }
+            return null;
+        }
+
         public static List<UploadIndex> GetModUploads(string modId, GbModProfile profile)
         {
             if (UploadsHookForTest != null) return UploadsHookForTest(modId);

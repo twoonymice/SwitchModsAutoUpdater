@@ -147,6 +147,17 @@ namespace SwitchAutoUpdater
         static readonly Dictionary<string, EssentialsLiveDetailsV171> Cache = new Dictionary<string, EssentialsLiveDetailsV171>(StringComparer.OrdinalIgnoreCase);
         public static Func<string, string> HttpHookForTest = null;   // tests only
 
+        internal static EssentialsLiveDetailsV171 SwapForTestV2218(string url, EssentialsLiveDetailsV171 value)
+        {
+            lock (Gate)
+            {
+                EssentialsLiveDetailsV171 old;
+                Cache.TryGetValue(url, out old);
+                if (value == null) Cache.Remove(url); else Cache[url] = value;
+                return old;
+            }
+        }
+
         public static EssentialsLiveDetailsV171 Cached(string url)
         {
             lock (Gate) { EssentialsLiveDetailsV171 d; return Cache.TryGetValue(url ?? "", out d) ? d : null; }

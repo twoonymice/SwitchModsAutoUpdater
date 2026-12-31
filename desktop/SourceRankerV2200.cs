@@ -545,7 +545,21 @@ namespace SwitchAutoUpdater
                 }
                 catch (Exception ex) { failures++; last = ex; if (failures >= 2 && pool.Count == 0) break; }
             }
-            if (failures > 0 && pool.Count == 0 && last != null) throw last;
+            if (failures > 0 && pool.Count == 0 && last != null)
+            {
+                // v2.2.18: a linked main mod's page can still identify an add-on when search itself fails.
+                if (deep && page == 1)
+                {
+                    try
+                    {
+                        var fallback = AddonPartV2218.ApplyToScan(h, new List<RankedCandidateV2200>(), ct);
+                        if (fallback != null && fallback.Count > 0) { RelatedFilesV2218.RememberScan(h); return fallback; }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
+                }
+                throw last;
+            }
 
             if (deep)
             {
@@ -716,11 +730,18 @@ namespace SwitchAutoUpdater
                     ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
-                    if (deep) ranked = AddonPartV2218.ApplyToScan(h, ranked);   // v2.2.18 add-on / partial folders
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
             }
+            if (deep && page == 1)
+            {
+                ct.ThrowIfCancellationRequested();
+                try { ranked = AddonPartV2218.ApplyToScan(h, ranked, ct); }   // v2.2.18 add-on / partial folders, including pages missing from search
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+            if (page == 1 && !ct.IsCancellationRequested) RelatedFilesV2218.RememberScan(h);
             return ranked;
         }
 
@@ -871,6 +892,15 @@ namespace SwitchAutoUpdater
             c.Gb.Score = c.Confidence / 100.0;
             c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
             c.Gb.HintsV2200 = c.HintText;
+        }
+
+        public static RankedCandidateV2200 AddonCandidateV2218(string id, string fallbackName)
+        {
+            GbModProfile p = null;
+            if (!DeepFileMatchV2211.BudgetExpired && (!Program.SelfTestRunV1422 || HttpHookForTest != null))
+                p = FetchProfile(id);
+            if (p != null) return FromProfile(p);
+            return new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = id, Name = fallbackName ?? ("GameBanana #" + id), ProfileUrl = "https://gamebanana.com/mods/" + id } };
         }
 
         public static RankedCandidateV2200 FromProfile(GbModProfile p)

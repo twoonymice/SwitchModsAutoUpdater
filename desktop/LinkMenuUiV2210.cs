@@ -64,7 +64,7 @@ namespace SwitchAutoUpdater
                 foreach (var it in g)
                 {
                     var others = g.Where(o => o != it).ToList();
-                    if (others.All(o => AddonPartV2218.RelatedNames(it.ModName, o.ModName))) { PartsV2218[it] = others.Select(o => o.ModName).ToList(); continue; }
+                    if (others.All(o => RelatedFilesV2218.Related(it, o))) { PartsV2218[it] = others.Select(o => o.ModName).ToList(); continue; }
                     res[it] = others.Select(o => o.ModName).ToList();
                 }
             }
@@ -136,8 +136,8 @@ namespace SwitchAutoUpdater
                 var mods = g.OrderByDescending(i => i.Confidence).ToList();
                 var outside = OutsideLinked(g.Key, sel);
                 if (mods.Count < 2 && outside.Count == 0) continue;
-                if (mods.Count >= 2 && outside.Count == 0 && mods.All(m => mods.All(o => o == m || AddonPartV2218.RelatedNames(m.ModName, o.ModName)))) continue;   // v2.2.18 parts of the same mod
-                if (mods.Count >= 1 && outside.Count > 0 && outside.All(o => mods.All(m => AddonPartV2218.RelatedNames(m.ModName, o)))) continue;   // v2.2.18
+                if (mods.Count >= 2 && outside.Count == 0 && mods.All(m => mods.All(o => o == m || RelatedFilesV2218.Related(m, o)))) continue;   // v2.2.18 parts of the same mod
+                if (mods.Count >= 1 && outside.Count > 0 && outside.All(o => mods.All(m => AddonPartV2218.RelatedNames(m.ModName, o) || (g.Key.StartsWith("gb:") && RelatedFilesV2218.FolderRelation(m, o, g.Key.Substring(3)).Length > 0)))) continue;   // v2.2.18
                 res.Add(new SourceConflictGroupV2210 { Key = g.Key, Title = mods[0].Title, Mods = mods, OutsideMods = outside });
             }
             return res;
