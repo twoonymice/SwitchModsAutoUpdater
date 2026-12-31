@@ -408,6 +408,35 @@ namespace SwitchAutoUpdater
             catch { return null; }
         }
 
+        public const long RarDownloadFirstBytesV2218 = 8L * 1024 * 1024;
+        public const long RarDownloadMaxBytesV2218 = 120L * 1024 * 1024;
+
+        static bool IncompleteRarCacheV2218(ModFileIndex mi)
+        {
+            if (mi == null || mi.Uploads == null) return false;
+            foreach (var u in mi.Uploads)
+            {
+                if (u == null || u.Entries == null || u.Entries.Count == 0) continue;
+                string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+                if (ext != ".rar") continue;
+                if (!u.Entries.Any(e => e != null && e.HasCrc)) return true;
+            }
+            return false;
+        }
+
+        static List<RarHeadersV229.EntryV2211> DownloadRarAndListV2218(string url, long size)
+        {
+            if (string.IsNullOrEmpty(url) || size <= 0 || size > RarDownloadMaxBytesV2218 || BudgetExpired) return null;
+            string tmp = Path.Combine(Path.GetTempPath(), "sua_rarhdr2218_" + Guid.NewGuid().ToString("N") + ".rar");
+            try
+            {
+                if (!DownloadCapped(url, tmp, RarDownloadMaxBytesV2218)) return null;
+                return RarHeadersV229.ListWithCrcFile(tmp);
+            }
+            catch { return null; }
+            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+
         // ---------------- load candidate uploads with persistent cache ----------------
         // v2.2.18: cached archive listings only (no network). Keep a short negative cache so the UI does not re-read missing files.
         static readonly Dictionary<string, DateTime> missingV2218 = new Dictionary<string, DateTime>();
@@ -439,6 +468,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(modId)) return null;
             lock (cacheLock) { ModFileIndex hit; if (memCache.TryGetValue(modId, out hit)) return hit.Uploads; }
             var disk = ReadCache(modId);
+            if (disk != null && IncompleteRarCacheV2218(disk)) disk = null;   // v2.2.18: a RAR listing saved without CRC32 is retried
             if (disk != null) { lock (cacheLock) memCache[modId] = disk; return disk.Uploads; }
 
             var mi = new ModFileIndex { ModId = modId, Fetched = DateTime.UtcNow };
@@ -492,7 +522,15 @@ namespace SwitchAutoUpdater
                         Interlocked.Increment(ref RarHeaderWalksForTest);
                         if (ext == ".rar")
                         {
-                            var rl = RarHeadersV229.ListWithCrc(url, f.FileSize);
+                            List<RarHeadersV229.EntryV2211> rl = null;
+                            // v2.2.18: a large RAR is quicker to download once than to walk with many small range reads.
+                            if (f.FileSize >= RarDownloadFirstBytesV2218) rl = DownloadRarAndListV2218(url, f.FileSize);
+                            if (rl == null) rl = RarHeadersV229.ListWithCrc(url, f.FileSize);
+                            if ((rl == null || !rl.Any(x => x.HasCrc)) && f.FileSize < RarDownloadFirstBytesV2218)
+                            {
+                                var dl = DownloadRarAndListV2218(url, f.FileSize);
+                                if (dl != null) rl = dl;
+                            }
                             if (rl != null) ents = rl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc,
                                 CompSize = x.PackedSize, Method = x.Method, LocalHeaderOffset = x.HeaderOffset, HeaderEnd = x.HeaderEnd, Solid = x.Solid, PrefixEnd = x.PrefixEnd }).ToList();
                         }

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Text;
 
@@ -34,6 +35,7 @@ namespace SwitchAutoUpdater
             public string Url;
             public long Size;
             public int Requests;
+            public byte[] Local;   // v2.2.18: whole archive already downloaded, read headers from memory
             public byte[] Buf;
             public long BufStart = -1;
             public byte[] Read(long pos, int len)
@@ -42,6 +44,11 @@ namespace SwitchAutoUpdater
                 if (Buf != null && pos >= BufStart && pos + len <= BufStart + Buf.Length)
                 {
                     var b = new byte[len]; Array.Copy(Buf, pos - BufStart, b, 0, len); return b;
+                }
+                if (Local != null)
+                {
+                    if (pos + len > Local.Length) return null;
+                    var lb = new byte[len]; Array.Copy(Local, pos, lb, 0, len); return lb;
                 }
                 if (Requests >= MaxRequests || DeepFileMatchV2211.BudgetExpired) return null;
                 int want = (int)Math.Min(Math.Max(len, Chunk), Size - pos);
@@ -61,6 +68,23 @@ namespace SwitchAutoUpdater
             var o = new List<KeyValuePair<string, long>>(l.Count);
             foreach (var e in l) o.Add(new KeyValuePair<string, long>(e.Name, e.Size));
             return o;
+        }
+
+        // v2.2.18: list a downloaded .rar from disk. Range-reading a large RAR header by header can take well over
+        // the scan budget (Dark Bowser: 183 requests, 85-140 s), while one download takes a few seconds.
+        public static List<EntryV2211> ListWithCrcFile(string path)
+        {
+            try
+            {
+                byte[] all = File.ReadAllBytes(path);
+                if (all.Length < 8) return null;
+                var rd = new Reader { Local = all, Size = all.Length };
+                if (all[0] != 0x52 || all[1] != 0x61 || all[2] != 0x72 || all[3] != 0x21 || all[4] != 0x1A || all[5] != 0x07) return null;
+                if (all[6] == 0x01 && all[7] == 0x00) return Rar5(rd);
+                if (all[6] == 0x00) return Rar4(rd);
+                return null;
+            }
+            catch { return null; }
         }
 
         public static List<EntryV2211> ListWithCrc(string url, long knownSize)
