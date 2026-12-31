@@ -796,6 +796,7 @@ namespace SwitchAutoUpdater
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
                     if (deep) ranked = PreferSameSlotUnverifiedV2218(h, ranked);   // v2.2.18: image boost must not beat a same-slot title match when CRC32 was not available
                     if (deep) ranked = PreferBrowseLeadOnUnverifiedTieV2218(h, ranked);   // v2.2.18: Deadpool tie without checksums
+                    if (deep) ranked = PreferPackNameV2218(h, ranked);
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
@@ -881,6 +882,66 @@ namespace SwitchAutoUpdater
             if (best == null) return ranked;
             best.Order = Math.Max(best.Order, top.Order + 1);
             if (!best.Hints.Contains("earlier Browse result preferred while checksums were unavailable ✓")) best.Hints.Add("earlier Browse result preferred while checksums were unavailable ✓");
+            if (best.Gb != null) best.Gb.HintsV2200 = best.HintText;
+            return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+        }
+
+
+        static string CompactNameV2218(string s)
+        {
+            return System.Text.RegularExpressions.Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]", "");
+        }
+
+        static int EditDistanceV2218(string a, string b)
+        {
+            int n = a.Length, m = b.Length;
+            var d = new int[n + 1, m + 1];
+            for (int i = 0; i <= n; i++) d[i, 0] = i;
+            for (int j = 0; j <= m; j++) d[0, j] = j;
+            for (int i = 1; i <= n; i++)
+                for (int j = 1; j <= m; j++)
+                {
+                    int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                    d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + cost);
+                }
+            return d[n, m];
+        }
+
+        static bool PackNameMatchesV2218(string pack, string title)
+        {
+            string pn = CompactNameV2218(pack);
+            string t = CompactNameV2218(title);
+            if (pn.Length < 6 || t.Length < 6) return false;
+            if (t.Contains(pn) || pn.Contains(t)) return true;
+            string[] words = System.Text.RegularExpressions.Regex.Split((pack ?? "").ToLowerInvariant(), "[^a-z0-9]+");
+            foreach (var w in words)
+            {
+                if (w.Length < 8) continue;
+                for (int len = Math.Max(6, w.Length - 1); len <= w.Length + 1; len++)
+                    for (int i = 0; i + len <= t.Length; i++)
+                        if (EditDistanceV2218(w, t.Substring(i, len)) <= 1) return true;
+            }
+            return false;
+        }
+
+        internal static List<RankedCandidateV2200> PreferPackNameV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || ranked == null || ranked.Count == 0 || h.PackNamesV2218 == null || h.PackNamesV2218.Count == 0) return ranked;
+            foreach (var c in ranked) if (SkinCrcVerifyV2217.HasStrongContentProof(c) && c.Confidence >= 96) return ranked;
+            RankedCandidateV2200 best = null;
+            foreach (var c in ranked)
+            {
+                if (c == null || c.Gb == null) continue;
+                bool hit = false;
+                foreach (var pack in h.PackNamesV2218) if (PackNameMatchesV2218(pack, c.Gb.Name)) { hit = true; break; }
+                if (!hit) continue;
+                if (best == null || c.Confidence > best.Confidence) best = c;
+            }
+            if (best == null) return ranked;
+            if (best.Confidence < 82) best.Confidence = 82;
+            double topOrder = ranked[0].Order;
+            best.Order = Math.Max(best.Order, topOrder + 1);
+            if (!best.Hints.Contains("pack name matches")) best.Hints.Add("pack name matches");
             if (best.Gb != null) best.Gb.HintsV2200 = best.HintText;
             return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
         }
