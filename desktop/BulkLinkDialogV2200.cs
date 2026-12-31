@@ -442,6 +442,16 @@ namespace SwitchAutoUpdater
                 foreach (var th in workers) th.Join();
                 }
                 finally { ExtraCheckConsentV2218.BatchMode = prevBatchV2218; }
+                if (deepBatchV2210 && !ct.IsCancellationRequested)
+                {
+                    // v2.2.21: rescan mods whose Deep Scan was weakened by GameBanana rate limiting.
+                    try
+                    {
+                        RateLimitRetryV2221.RetryAffected(rows, ct, t => OnUi(() => { if (gen == generation) status.Text = t; }));
+                        foreach (var r in rows) { var fresh = ScanOne(r, BulkLinkEngineV2125.Auto, unlink, ct); deliver(r, fresh); }
+                    }
+                    catch { }
+                }
                 finish();
             });
         }
@@ -532,6 +542,7 @@ namespace SwitchAutoUpdater
             }
             else if (manual) status.Text = it.ModName + ": " + fresh.Note + ". Kept the previous match.";
             if (manual) it.Pinned = true; else it.Pinned = false;
+            if (RateLimitRetryV2221.IsBusy(it.Row)) it.Note = RateLimitRetryV2221.WithBusyNote(it.Row, it.Note);   // v2.2.21
             cards.Remove(it);
         }
 

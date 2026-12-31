@@ -310,6 +310,7 @@ namespace SwitchAutoUpdater
         static readonly System.Collections.Generic.HashSet<string> refreshSeenV2217 = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static bool refreshRunningV2217;
         static int refreshDoneV2217, refreshTotalV2217;
+        static readonly List<ComponentRow> refreshRowsV2221 = new List<ComponentRow>();
         public static int RefreshedForTestV2217;
 
         public static void EnsureBackgroundRefreshV2217()
@@ -325,6 +326,7 @@ namespace SwitchAutoUpdater
                 string k = ModKey(row) + "|" + mode;
                 if (!refreshSeenV2217.Add(k)) return;
                 refreshQueueV2217.Enqueue(new System.Collections.Generic.KeyValuePair<ComponentRow, string>(row, mode));
+                if (!refreshRowsV2221.Contains(row)) refreshRowsV2221.Add(row);
                 refreshTotalV2217++;
                 if (refreshRunningV2217) { BackgroundEtaV2217.Report("bgrefresh", refreshDoneV2217, refreshTotalV2217, null); return; }
                 refreshRunningV2217 = true;
@@ -367,7 +369,18 @@ namespace SwitchAutoUpdater
                     }
                 }
             }
-            finally { BackgroundEtaV2217.End("bgrefresh"); }
+            finally
+            {
+                BackgroundEtaV2217.End("bgrefresh");
+                try
+                {
+                    List<ComponentRow> refreshed;
+                    lock (refreshQueueV2217) refreshed = refreshRowsV2221.ToList();
+                    lock (refreshQueueV2217) refreshRowsV2221.Clear();
+                    RateLimitRetryV2221.RetryAffected(refreshed, System.Threading.CancellationToken.None, null);   // v2.2.21
+                }
+                catch { }
+            }
         }
     }
 }

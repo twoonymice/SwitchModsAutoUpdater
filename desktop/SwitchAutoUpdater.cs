@@ -3501,6 +3501,42 @@ namespace SwitchAutoUpdater
             catch { }
         }
 
+        // v2.2.21: a single-mod Deep Scan weakened by GameBanana rate limiting is retried once after a cooldown.
+        DeepScanGbResult RetrySingleIfRateLimitedV2221(ComponentRow row, ISwitchFs fs, System.Threading.CancellationToken token, Action<int, int, string> prog, DeepScanGbResult first)
+        {
+            try
+            {
+                if (first == null || row == null) return first;
+                var st = RateLimitRetryV2221.LastFor(row);
+                if (st == null || st.Hits == 0) return first;
+                double best = first.Candidates.Count > 0 ? first.Candidates.Max(c => c.DeepScore) : 0;
+                bool weak = first.Candidates.Count == 0 || best < 85 || st.BudgetRanOut;
+                if (!weak) { RateLimitRetryV2221.MarkBusy(row, false); return first; }
+                prog(0, 0, "GameBanana was busy — retrying after a short wait…");
+                int wait = RateLimitRetryV2221.CooldownMs(new[] { row });
+                var until = DateTime.UtcNow.AddMilliseconds(wait);
+                while (DateTime.UtcNow < until && !token.IsCancellationRequested) Thread.Sleep(250);
+                if (token.IsCancellationRequested) return first;
+                DeepScanGbResult again;
+                bool prevRetry = RateLimitRetryV2221.RetryActive;
+                RateLimitRetryV2221.RetryActive = true;
+                try { again = SourceRankerV2200.DeepForDialog(row, fs, token, prog); }
+                finally { RateLimitRetryV2221.RetryActive = prevRetry; }
+                if (again == null || again.Cancelled) return first;
+                double best2 = again.Candidates.Count > 0 ? again.Candidates.Max(c => c.DeepScore) : 0;
+                var st2 = RateLimitRetryV2221.LastFor(row);
+                DeepScanGbResult keep = best2 > best ? again : first;
+                bool stillWeak = keep.Candidates.Count == 0 || Math.Max(best, best2) < 85 || (keep == again && st2 != null && st2.BudgetRanOut);
+                bool stillBusy = stillWeak && (keep == again ? (st2 != null && st2.Hits > 0) : true);
+                RateLimitRetryV2221.MarkBusy(row, stillBusy);
+                if (stillBusy && !keep.Signals.Contains(RateLimitRetryV2221.BusyNote)) keep.Signals.Add(RateLimitRetryV2221.BusyNote);
+                if (stillBusy && !(keep.Summary ?? "").Contains(RateLimitRetryV2221.BusyNote)) keep.Summary = (keep.Summary ?? "") + " · " + RateLimitRetryV2221.BusyNote;
+                else if (!stillBusy && keep == again) keep.Signals.Add("Retried after GameBanana rate limiting.");
+                return keep;
+            }
+            catch { return first; }
+        }
+
         public void StartBackgroundDeepScanV1423(ComponentRow row, bool isGameBanana)
         {
             if (row == null) return;
@@ -3551,6 +3587,8 @@ namespace SwitchAutoUpdater
                     ExtraCheckConsentV2218.BatchMode = true;   // v2.2.18: background scan asks once at the end
                     try { var r = SourceRankerV2200.DeepForDialog(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
                     finally { ExtraCheckConsentV2218.BatchMode = prevBatchV2218; }
+                    if (!cancelled && !token.IsCancellationRequested)
+                        resultObj = RetrySingleIfRateLimitedV2221(row, fs, token, prog, resultObj as DeepScanGbResult) ?? resultObj;
                 }
                 else { var r = DeepScanEngineV1423.ScanGitHubMod(row, fs, token, prog); cancelled = r.Cancelled; resultObj = r; }
 

@@ -85,6 +85,11 @@ namespace SwitchAutoUpdater
                     Thread.Sleep(1500);   // paced, to stay friendly with GameBanana's rate limit
                 }
                 BackgroundEtaV2217.End("bgquickonly");
+                try
+                {
+                    RateLimitRetryV2221.RetryAffected(todo, CancellationToken.None, t => Dispatcher.BeginInvoke(new Action(() => AppendLog(t))));   // v2.2.21
+                }
+                catch { }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     AppendLog("Background Deep Scan finished for " + done + " quick-scan-only mod" + (done == 1 ? "" : "s") + ".");

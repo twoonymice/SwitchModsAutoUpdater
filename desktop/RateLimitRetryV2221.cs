@@ -196,6 +196,75 @@ namespace SwitchAutoUpdater
             return BestConfidence(candidate) > BestConfidence(currentBest);
         }
 
+        public static List<BulkCandV2200> CachedDeep(ComponentRow row)
+        {
+            try { bool stale; return ScanResultCacheV226.TryGet(row, BulkLinkEngineV2125.Deep, 1, out stale); } catch { return null; }
+        }
+
+        // One retry of a mod's Deep Scan, ignoring the saved result. Returns the fresh candidates.
+        public static List<BulkCandV2200> RetryScan(ComponentRow row, CancellationToken ct)
+        {
+            bool prevBypass = ScanResultCacheV226.BypassThreadV226, prevRetry = RetryActive;
+            RetryActive = true;
+            ScanResultCacheV226.BypassThreadV226 = true;
+            try
+            {
+                BulkLinkEngineV2125.Candidates(row, BulkLinkEngineV2125.Deep, 1, ct);
+                return CachedDeep(row);
+            }
+            finally { ScanResultCacheV226.BypassThreadV226 = prevBypass; RetryActive = prevRetry; }
+        }
+
+        // Retries affected mods at the end of a batch / background pass: cooldown, one at a time, paced, max 2 rounds.
+        // progress(text) reports to the existing readout. Returns how many mods are still affected.
+        public static int RetryAffected(List<ComponentRow> rows, CancellationToken ct, Action<string> progress)
+        {
+            var pending = (rows ?? new List<ComponentRow>()).Where(r => r != null).Distinct().Where(r => Affected(r, CachedDeep(r))).ToList();
+            if (pending.Count == 0) return 0;
+            var best = new Dictionary<ComponentRow, List<BulkCandV2200>>();
+            foreach (var r in pending) best[r] = CachedDeep(r);
+            for (int round = 1; round <= MaxRetryRounds && pending.Count > 0 && !ct.IsCancellationRequested; round++)
+            {
+                string head = "Rechecking " + pending.Count + " mod" + (pending.Count == 1 ? "" : "s") + " that were rate-limited";
+                if (progress != null) progress(head + " (waiting for GameBanana)…");
+                BackgroundEtaV2217.Start("rlretry", head, pending.Count, "mods", true, DeepFileMatchV2211.MaxScanSeconds);
+                try
+                {
+                    int wait = CooldownMs(pending);
+                    var until = DateTime.UtcNow.AddMilliseconds(wait);
+                    while (DateTime.UtcNow < until && !ct.IsCancellationRequested) Thread.Sleep(250);
+                    var next = new List<ComponentRow>();
+                    int done = 0;
+                    foreach (var row in pending)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        if (progress != null) progress(head + ": " + (done + 1) + " of " + pending.Count + " (" + row.Component + ")");
+                        BackgroundEtaV2217.Report("rlretry", done, pending.Count, row.Component);
+                        List<BulkCandV2200> retry = null;
+                        try { retry = RetryScan(row, ct); } catch { }
+                        var orig = best[row];
+                        if (Better(retry, orig)) best[row] = retry;
+                        else if (orig != null)
+                        {
+                            try { ScanResultCacheV226.Put(row, BulkLinkEngineV2125.Deep, 1, orig); } catch { }
+                        }
+                        bool still = Affected(row, best[row]);
+                        if (still && round < MaxRetryRounds) next.Add(row);
+                        MarkBusy(row, still);
+                        done++;
+                        BackgroundEtaV2217.Report("rlretry", done, pending.Count, row.Component);
+                        BackgroundEtaV2217.ModFinished("rlretry");
+                        if (!ct.IsCancellationRequested) Thread.Sleep(1500);
+                    }
+                    pending = next;
+                }
+                finally { BackgroundEtaV2217.End("rlretry"); }
+            }
+            int busy = 0;
+            foreach (var kv in best) if (IsBusy(kv.Key)) busy++;
+            return busy;
+        }
+
         public static void MarkBusy(ComponentRow row, bool busy)
         {
             if (row == null) return;
