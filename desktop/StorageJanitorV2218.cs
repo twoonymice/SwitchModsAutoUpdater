@@ -291,16 +291,14 @@ namespace SwitchAutoUpdater
         {
             try
             {
-                bool isDir = Directory.Exists(path);
-                DateTime w = isDir ? Directory.GetLastWriteTimeUtc(path) : File.GetLastWriteTimeUtc(path);
-                if (isDir)
+                if (!Directory.Exists(path)) return File.GetLastWriteTimeUtc(path);
+                // Folder stamps change when entries are added or removed, so use the newest file inside when there is one.
+                DateTime newest = DateTime.MinValue;
+                foreach (var f in Directory.GetFiles(path, "*", SearchOption.AllDirectories))
                 {
-                    foreach (var f in Directory.GetFiles(path, "*", SearchOption.AllDirectories))
-                    {
-                        try { DateTime ft = File.GetLastWriteTimeUtc(f); if (ft > w) w = ft; } catch { }
-                    }
+                    try { DateTime ft = File.GetLastWriteTimeUtc(f); if (ft > newest) newest = ft; } catch { }
                 }
-                return w;
+                return newest != DateTime.MinValue ? newest : Directory.GetLastWriteTimeUtc(path);
             }
             catch { return DateTime.MinValue; }
         }
