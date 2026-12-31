@@ -76,6 +76,30 @@ namespace SwitchAutoUpdater
                     "MaxScan=" + DeepFileMatchV2211.MaxScanSeconds + " MaxWall=" + RateLimitRetryV2221.MaxWallSecondsPerRetry);
             }
             catch (Exception ex) { check("259. v2.2.22: 120 s budget", false, ex.ToString()); }
+
+            // 6. Switch detection: Unicode catalog names and binary CFW version headers.
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "sma-switch-detect-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(Path.Combine(dir, "atmosphere"));
+                    byte[] pk = new byte[0x40];
+                    Array.Copy(System.Text.Encoding.ASCII.GetBytes("PK31"), 0, pk, 0, 4);
+                    Array.Copy(System.Text.Encoding.ASCII.GetBytes("FSS0"), 0, pk, 0x20, 4);
+                    pk[0x39] = 3; pk[0x3A] = 12; pk[0x3B] = 1;
+                    File.WriteAllBytes(Path.Combine(dir, "atmosphere", "package3"), pk);
+                    string bs = new string((char)92, 1);
+                    string name = JsonLite.Str("{\"name\":\"Atmosph" + bs + "u00e8re\"}", "name");
+                    string literal = JsonLite.Str("{\"name\":\"Atmosph" + bs + bs + "u00e8re\"}", "name");
+                    var method = typeof(SwitchScanner).GetMethod("AtmosphereVersion", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                    string ver = method == null ? "" : (string)method.Invoke(null, new object[] { new LocalSdFs(dir) });
+                    bool ok = name == "Atmosph\u00e8re" && literal == "Atmosph" + bs + "u00e8re" && ver == "1.12.3";
+                    check("260. v2.2.22: catalog Unicode names and Atmosphère package3 header version", ok, "name=" + name + " version=" + ver);
+                }
+                finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { } }
+            }
+            catch (Exception ex) { check("260. v2.2.22: Switch detection", false, ex.ToString()); }
         }
     }
 }

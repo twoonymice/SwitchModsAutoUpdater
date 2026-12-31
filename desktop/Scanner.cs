@@ -34,7 +34,28 @@ namespace SwitchAutoUpdater
         {
             var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
             if (!m.Success) return "";
-            return m.Groups[1].Value.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\").Trim();
+            string raw = m.Groups[1].Value;
+            // Catalog files may store non-ASCII display names as JSON Unicode escapes (Atmosphère).
+            if (raw.IndexOf("\\u", StringComparison.Ordinal) >= 0)
+            {
+                raw = Regex.Replace(raw, @"\\(u[0-9a-fA-F]{4}|.)", x =>
+                {
+                    string e = x.Groups[1].Value;
+                    if (e.Length == 5 && e[0] == 'u')
+                    {
+                        char c = (char)Convert.ToInt32(e.Substring(1), 16);
+                        // Keep escaped characters that the replacements below still interpret encoded.
+                        if (c == '"' || c == '\\' || c == '/')
+                        {
+                            if (c == '\\') return "\\\\";
+                            return "\\" + c;
+                        }
+                        return c.ToString();
+                    }
+                    return x.Value;
+                });
+            }
+            return raw.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\").Trim();
         }
         public static bool Has(string json, string key) { return Regex.IsMatch(json, "\"" + Regex.Escape(key) + "\"\\s*:"); }
         public static bool Bool(string json, string key, bool dflt)
@@ -731,7 +752,14 @@ namespace SwitchAutoUpdater
 
         static string AtmosphereVersion(ISwitchFs fs)
         {
-            // package3 embeds the release version; fall back to the emummc hbl stored on SD.
+            // PK31 stores the release version in its header: revision, micro, minor, major at 0x38.
+            var header = fs.ReadRange("atmosphere/package3", 0, 0x40);
+            if (header != null && header.Length >= 0x40 &&
+                Encoding.ASCII.GetString(header, 0, 4) == "PK31" &&
+                Encoding.ASCII.GetString(header, 0x20, 4) == "FSS0" && header[0x3B] > 0)
+                return header[0x3B] + "." + header[0x3A] + "." + header[0x39];
+
+            // Older packages embed the release version; fall back to the emummc hbl stored on SD.
             foreach (var f in new[] { "atmosphere/package3", "atmosphere/reboot_payload.bin", "atmosphere/hbl.nsp" })
             {
                 var b = fs.ReadBytes(f, 16 * 1024 * 1024);
@@ -908,6 +936,30 @@ namespace SwitchAutoUpdater
                     installed = VersionFromBinary(fs, vf, e.VersionRegex);
                 }
                 else if (e.VersionMode == "atmosphere") installed = AtmosphereVersion(fs);
+
+                // Newer Hekate builds compress their strings; the IPL metadata holds one ASCII digit per version part.
+                if (installed.Length == 0 && e.Id == "hekate")
+                {
+                    var hb = fs.ReadRange(e.VersionFile.Length > 0 ? e.VersionFile : where, 0, 4096);
+                    if (hb != null)
+                        for (int i = 0; i + 8 <= hb.Length; i++)
+                        {
+                            if (hb[i] == 'I' && hb[i + 1] == 'C' && hb[i + 2] == 'T' && hb[i + 3] == 'C' &&
+                                hb[i + 4] >= '0' && hb[i + 4] <= '9' && hb[i + 5] >= '0' && hb[i + 5] <= '9' &&
+                                hb[i + 6] >= '0' && hb[i + 6] <= '9')
+                            {
+                                installed = (char)hb[i + 4] + "." + (char)hb[i + 5] + "." + (char)hb[i + 6];
+                                break;
+                            }
+                        }
+                }
+                // Overlays normally store their display version in the NACP; ignore placeholders such as "..".
+                if (installed.Length == 0 && e.Category == "Overlay" && where.EndsWith(".ovl", StringComparison.OrdinalIgnoreCase))
+                {
+                    string ot, ov;
+                    if (ReadNroNacp(fs, where, out ot, out ov) && Regex.IsMatch(ov ?? "", @"^v?\d+(\.\d+)+"))
+                        installed = ov;
+                }
                 if (installed.Length == 0) installed = "installed";
                 installed = installed.TrimEnd('+');
 

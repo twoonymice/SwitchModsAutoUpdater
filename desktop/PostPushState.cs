@@ -422,7 +422,22 @@ namespace SwitchAutoUpdater
                 if (!inMem && rec0 != null && rec0.Files.Count > 0 && fs != null && !RecordedFilesMatch(rec0, fs)) { /* fall through to normal checks */ }
                 else
                 {
-                    if (rec0 != null && !string.IsNullOrEmpty(rec0.Tag)) row.Installed = rec0.Tag;
+                    if (rec0 != null && !string.IsNullOrEmpty(rec0.Tag))
+                    {
+                        // The HUD has its own version, independent of the desktop release that pushed it.
+                        string hudVersion = "";
+                        if (fs != null && row.CatalogId == "switchupdater-hud")
+                        {
+                            string hp = string.IsNullOrEmpty(row.SwitchPath) ? HudRel : row.SwitchPath;
+                            var hb = fs.ReadBytes(hp, 12 * 1024 * 1024);
+                            if (hb != null)
+                            {
+                                var hm = Regex.Match(Encoding.ASCII.GetString(hb), @"SwitchUpdaterHUD v(\d+\.\d+\.\d+)");
+                                if (hm.Success) hudVersion = hm.Groups[1].Value;
+                            }
+                        }
+                        row.Installed = hudVersion.Length > 0 ? hudVersion : rec0.Tag;
+                    }
                     SetRebootRow(row);
                     return;
                 }
@@ -434,7 +449,8 @@ namespace SwitchAutoUpdater
             if (latest.Length == 0 || latest == "—" || latest == "ERROR") { if (!queryGitHub || string.IsNullOrEmpty(row.Repo)) return; latest = LatestTagFor(row); }
             if (latest.Length == 0 || NormTag(latest) != NormTag(rec.Tag)) return;   // a newer release exists -> keep "Update available"
             if (!RecordedFilesMatch(rec, fs)) return;                                  // file on the Switch changed since the push
-            row.Installed = rec.Tag;
+            if (row.CatalogId != "switchupdater-hud" || string.IsNullOrEmpty(row.Installed) || !Regex.IsMatch(row.Installed, @"^v?\d+\.\d+\.\d+$"))
+                row.Installed = rec.Tag;
             row.Status = "Up to date"; row.StatusKind = "ok";
             row.Compat = "The file on the Switch matches " + rec.Tag + " pushed by this app (SHA-256 recorded in installed_versions.json).";
         }
