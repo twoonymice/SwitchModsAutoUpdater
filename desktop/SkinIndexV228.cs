@@ -41,6 +41,20 @@ namespace SwitchAutoUpdater
 
         static void CountNet() { Interlocked.Increment(ref NetworkCallsForTest); }
 
+
+        static void SetScanTimeoutV2218(HttpWebRequest req)
+        {
+            int timeout = 20000, rw = 30000;
+            if (DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
+            {
+                int remain = (int)(DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
+                if (remain < timeout) timeout = Math.Max(1000, remain);
+                if (remain < rw) rw = Math.Max(1000, remain);
+            }
+            req.Timeout = timeout;
+            req.ReadWriteTimeout = rw;
+        }
+
         static void WaitHost(string url)
         {
             string host;
@@ -48,7 +62,17 @@ namespace SwitchAutoUpdater
             DateTime until;
             lock (hostPause) { if (!hostPause.TryGetValue(host, out until)) return; }
             double ms = (until - DateTime.UtcNow).TotalMilliseconds;
-            if (ms > 0) Thread.Sleep((int)Math.Min(ms, 30000));
+            if (ms > 0)
+            {
+                // v2.2.18: do not sleep past the Deep Scan ceiling.
+                double cap = 30000;
+                if (DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
+                {
+                    double remain = (DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
+                    if (remain < cap) cap = Math.Max(0, remain);
+                }
+                if (cap > 0) Thread.Sleep((int)Math.Min(ms, cap));
+            }
         }
 
         static void PauseHost(string url, int attempt)
@@ -85,7 +109,7 @@ namespace SwitchAutoUpdater
                     if (ServicePointManager.DefaultConnectionLimit < MaxParallel + 2) ServicePointManager.DefaultConnectionLimit = MaxParallel + 2;
                     var req = (HttpWebRequest)WebRequest.Create(url);
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                    req.Timeout = 20000; req.ReadWriteTimeout = 30000;
+                    SetScanTimeoutV2218(req);
                     using (var r = req.GetResponse())
                     using (var s = new StreamReader(r.GetResponseStream())) return s.ReadToEnd();
                 }
@@ -130,7 +154,7 @@ namespace SwitchAutoUpdater
                     else end = from + len - 1;
                     var req = (HttpWebRequest)WebRequest.Create(url);
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                    req.AllowAutoRedirect = true; req.Timeout = 20000; req.ReadWriteTimeout = 30000;
+                    req.AllowAutoRedirect = true; SetScanTimeoutV2218(req);
                     req.AddRange(start, end);
                     using (var r = (HttpWebResponse)req.GetResponse())
                     {

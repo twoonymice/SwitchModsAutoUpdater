@@ -19,6 +19,7 @@ namespace SwitchAutoUpdater
         public List<string> BgmIds = new List<string>();
         public List<string> Keywords = new List<string>();
         public string Manual = "";
+        public List<string> PackNamesV2218 = new List<string>();   // v2.2.18: info.ini name and nested pack folder names
         public string RemoteError = "";   // v2.2.1: Wi-Fi FTP read problem, if any
         public WifiLimitInfoV2212 WifiLimitV2212;   // v2.2.12
         public IModTreeV221 TreeV226; public bool DeepV226; public string DirectSourceV226 = "";
@@ -290,9 +291,36 @@ namespace SwitchAutoUpdater
                             var am = Regex.Match(t, @"(?im)^\s*(?:authors?|creator|(?:mod\s+)?(?:made|created)\s+by)\s*[:=\-]?\s*([A-Za-z0-9_.\-]{2,30})");
                             if (am.Success) h.Authors = am.Groups[1].Value;
                         }
+                        if (fn == "info.ini")
+                        {
+                            var nm = Regex.Match(t, @"(?im)^\s*name\s*=\s*(.+)$");
+                            if (nm.Success)
+                            {
+                                string pack = nm.Groups[1].Value.Trim();
+                                if (pack.Length >= 3 && !h.PackNamesV2218.Any(x => string.Equals(x, pack, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(pack);
+                            }
+                        }
                         extra += "\n" + (t.Length > 1500 ? t.Substring(0, 1500) : t);
                     }
                 }
+            }
+            if (deep && tree != null)
+            {
+                try
+                {
+                    var roots = new HashSet<string>(new[] { "fighter","ui","sound","stage","effect","camera","param","item","boss","stream;","prebuilt;","movie","amiibo" }, StringComparer.OrdinalIgnoreCase);
+                    var dirs = tree.Dirs("");
+                    if (dirs != null && dirs.Length > 0 && dirs.Length <= 3)
+                    {
+                        foreach (var dpath in dirs)
+                        {
+                            string leaf = Path.GetFileName(dpath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                            if (leaf.Length < 4 || roots.Contains(leaf)) continue;
+                            if (!h.PackNamesV2218.Any(x => string.Equals(x, leaf, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(leaf);
+                        }
+                    }
+                }
+                catch { }
             }
             if (h.Kind.Length == 0)
             {
@@ -343,6 +371,7 @@ namespace SwitchAutoUpdater
             if (primary.Length < 2) primary = h.Folder;
             if (h.Manual.Length > 0) { add(h.Manual); return q; }
             add(primary);
+            foreach (var pack in h.PackNamesV2218) add(pack);
             string core = Core(h.Display.Length > 0 ? h.Display : h.Folder, h);
             string target = h.Fighter.Length > 0 ? h.Fighter.Replace(" / ", " ") : "";
             bool coreUseful = core.Length >= 3 && Norm(core) != Norm(primary) && Words(core).Any(w => !Generic.Contains(w));
