@@ -129,7 +129,7 @@ namespace SwitchAutoUpdater
                 bool emu = File.Exists(e1) && File.Exists(e2) && !File.Exists(e3) && File.Exists(emuMod);
                 bool caches = File.Exists(skin) && !File.Exists(expired) && File.Exists(fresh);
                 check("240. v2.2.18 storage: backup_before_* keeps the latest 2 per kind, old _running/old exe copies keep only the previous one, old share zips go, emulator sync backups keep latest 2, expired scan cache goes and the skin index stays",
-                    before && exe && emu && caches, "before=" + before + " exe=" + exe + " emu=" + emu + " caches=" + caches);
+                    before && exe && emu && caches, "before=" + before + " exe=" + exe + " cur=" + File.Exists(exeCur) + " r1=" + File.Exists(r1) + " r2=" + File.Exists(r2) + " r3=" + File.Exists(r3) + " r4=" + File.Exists(r4) + " share=" + File.Exists(share) + " remaining=" + string.Join(",", Directory.GetFiles(app).Select(Path.GetFileName).ToArray()) + " emu=" + emu + " caches=" + caches);
 
                 var allowed = new List<string> { app, tmp };
                 bool prot = !StorageJanitorV2218.CanDelete(Path.Combine(app, "custom_sources.json"), allowed)
