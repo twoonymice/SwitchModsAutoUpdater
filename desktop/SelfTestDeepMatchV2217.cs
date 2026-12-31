@@ -117,15 +117,44 @@ namespace SwitchAutoUpdater
                 var byCrcTop = byCrcRes.FirstOrDefault();
                 bool okMatch = byCrcTop != null && byCrcTop.Gb.ModId == "174236" && byCrcTop.Confidence == 100 && byCrcTop.HintText.Contains("checksums ✓");
 
-                // Now scan with ONLY Birdo (#434760) in the pool so Birdo's CRC32 mismatch is evaluated directly (not skipped by early exit)
+                // Now scan a fresh mod (Deadpool over Snake) where The Grinch (#405831) has identical paths+sizes but wrong CRCs
+                string dpDir = Path.Combine(root, "ultimate", "mods", "Deadpool (Snake)");
+                string s1 = "fighter/snake/model/body/c01/def_snake_001_col.nutexb";
+                string s2 = "fighter/snake/model/body/c01/def_snake_001_nor.nutexb";
+                string s3 = "fighter/snake/model/body/c01/model.numdlb";
+                foreach (var kv in new[] { new KeyValuePair<string, byte[]>(s1, colBytes), new KeyValuePair<string, byte[]>(s2, eggBytes), new KeyValuePair<string, byte[]>(s3, matBytes) })
+                {
+                    string p = Path.Combine(dpDir, kv.Key.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(p));
+                    File.WriteAllBytes(p, kv.Value);
+                }
+                var snakeSizes = new List<List<KeyValuePair<string, long>>>
+                {
+                    new List<KeyValuePair<string, long>>
+                    {
+                        new KeyValuePair<string, long>(s1, colBytes.Length),
+                        new KeyValuePair<string, long>(s2, eggBytes.Length),
+                        new KeyValuePair<string, long>(s3, matBytes.Length)
+                    }
+                };
+                SkinFileMatchV226.ListsHookForTest = id => id == "405831" ? snakeSizes : new List<List<KeyValuePair<string, long>>>();
+                SkinCrcVerifyV2217.UploadsHookForTest = id =>
+                {
+                    var u = new DeepFileMatchV2211.UploadIndex { FileName = "grinch.zip" };
+                    u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = s1, Size = colBytes.Length, HasCrc = true, Crc32 = crc1 ^ 0x11111111u });
+                    u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = s2, Size = eggBytes.Length, HasCrc = true, Crc32 = crc2 ^ 0x22222222u });
+                    u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = s3, Size = matBytes.Length, HasCrc = true, Crc32 = crc3 ^ 0x33333333u });
+                    return new List<DeepFileMatchV2211.UploadIndex> { u };
+                };
                 SourceRankerV2200.HttpHookForTest = url =>
                 {
-                    if (url.Contains("/Mod/Categories")) return "[{\"_idRow\":7539,\"_sName\":\"Yoshi\"}]";
+                    if (url.Contains("/Mod/Categories")) return "[{\"_idRow\":7545,\"_sName\":\"Snake\"}]";
                     if (url.Contains("/ProfilePage")) return "";
-                    return Records(Rec("434760", "Birdo (8 Slots)", "Yoshi", "7539"));
+                    return Records(Rec("405831", "The Grinch", "Snake", "7545"));
                 };
-                var mismatchRes = SourceRankerV2200.Scan(SourceRankerV2200.Inspect(byRow, true), true, 1, CancellationToken.None);
-                var birdoMis = mismatchRes.FirstOrDefault(c => c.Gb.ModId == "434760");
+                var dpRow = new ComponentRow { Component = "Deadpool (Snake)", ModFolder = "Deadpool (Snake)", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Deadpool (Snake)" };
+                var mismatchRes = SourceRankerV2200.Scan(SourceRankerV2200.Inspect(dpRow, true), true, 1, CancellationToken.None);
+                var birdoMis = mismatchRes.FirstOrDefault(c => c.Gb.ModId == "405831");
                 bool okMismatch = birdoMis != null && birdoMis.Confidence <= 55 && birdoMis.HintText.Contains("checksums differ");
                 check("218. v2.2.17: CRC32 match hits 100% (checksums ✓) and CRC32 mismatch demotes same-size false skin (<=55%)",
                     okMatch && okMismatch,
