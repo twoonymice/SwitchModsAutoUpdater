@@ -390,6 +390,29 @@ namespace SwitchAutoUpdater
             check("233. v2.2.18: color and slot variants, including variant subfolders inside one archive, link to the matching upload", colorUpload, uploadErr);
             check("234. v2.2.18: the upload-level link persists and reloads, and a renamed or replaced upload is matched again", uploadPersist && uploadReplace, "persist=" + uploadPersist + " replace=" + uploadReplace + " " + uploadErr);
             check("235. v2.2.18: an ambiguous upload keeps the page link and prompts the user to choose", uploadPrompt, uploadErr);
+
+            // 243. v2.2.18: without CRC32 proof, a same-slot title match stays ahead of an image-boosted candidate with fewer files in another slot.
+            bool slotPref = false; string slotErr = "";
+            try
+            {
+                Func<string, string, int, double, RankedCandidateV2200> mk = (id, hint, conf, order) =>
+                {
+                    var c = new RankedCandidateV2200 { Confidence = conf, Order = order };
+                    c.Gb = new GbSearchCandidate { ModId = id, Name = id };
+                    c.Hints.Add(hint);
+                    return c;
+                };
+                var hSkin = new ScanHintsV2200 { Kind = "skin", Folder = "Dark Bowser" };
+                var otherSlot = mk("654269", "25/26 files match archive (paths + name agree) ✓ · title ✓ · image match (84%)", 93, 130);
+                var right = mk("436618", "26/26 files match archive (paths + name agree, same slot) ✓ · title ✓", 92, 120);
+                var res1 = SourceRankerV2200.PreferSameSlotUnverifiedV2218(hSkin, new List<RankedCandidateV2200> { otherSlot, right });
+                var proven = mk("1", "26/26 files match archive (4/4 checksums ✓) · title ✓", 100, 300);
+                var res2 = SourceRankerV2200.PreferSameSlotUnverifiedV2218(hSkin, new List<RankedCandidateV2200> { proven, right });
+                slotPref = res1[0].Gb.ModId == "436618" && res2[0].Gb.ModId == "1";
+                if (!slotPref) slotErr = "first=" + res1[0].Gb.ModId + " proven=" + res2[0].Gb.ModId;
+            }
+            catch (Exception ex) { slotErr = ex.ToString(); }
+            check("243. v2.2.18: without CRC32 proof, a same-slot title match stays ahead of an image-boosted candidate in another slot", slotPref, slotErr);
         }
     }
 }

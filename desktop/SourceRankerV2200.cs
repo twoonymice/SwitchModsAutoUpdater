@@ -730,6 +730,7 @@ namespace SwitchAutoUpdater
                     ImageMatchV2215.BoostCandidates(h, ranked, deep, ct);
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
+                    if (deep) ranked = PreferSameSlotUnverifiedV2218(h, ranked);   // v2.2.18: image boost must not beat a same-slot title match when CRC32 was not available
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
@@ -749,6 +750,46 @@ namespace SwitchAutoUpdater
 
         // v2.2.18 (Eric): a UI mod whose title matches and whose layout/texture content agrees is lifted toward 100,
         // and a competing UI candidate without title support cannot stay above it on generic layout similarity.
+        // v2.2.18: when no candidate has CRC32 proof (for example a large RAR whose header walk does not finish
+        // inside the scan budget), an image boost must not put a candidate that matches fewer installed files and a
+        // different slot above a title-matched candidate whose files match in the same slot (Dark Bowser).
+        static int MatchedFilesV2218(string hint)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(hint ?? "", @"(\d+)/(\d+) files match archive");
+            return m.Success ? int.Parse(m.Groups[1].Value) : -1;
+        }
+
+        internal static List<RankedCandidateV2200> PreferSameSlotUnverifiedV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || h.Kind != "skin" || ranked == null || ranked.Count < 2) return ranked;
+            foreach (var c in ranked) if (SkinCrcVerifyV2217.HasStrongContentProof(c)) return ranked;
+            var top = ranked[0];
+            string th = top.HintText ?? "";
+            if (th.IndexOf("same slot", StringComparison.OrdinalIgnoreCase) >= 0) return ranked;
+            if (th.IndexOf("files match archive", StringComparison.OrdinalIgnoreCase) < 0) return ranked;
+            int topMatched = MatchedFilesV2218(th);
+            RankedCandidateV2200 best = null;
+            int bestMatched = -1;
+            foreach (var c in ranked)
+            {
+                if (c == top || c.Gb == null) continue;
+                string ht = c.HintText ?? "";
+                if (ht.IndexOf("same slot", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (ht.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) < 0 && ht.IndexOf("exact title", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (ht.IndexOf("paths only", StringComparison.OrdinalIgnoreCase) >= 0 || ht.IndexOf("differ ✗", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                int matched = MatchedFilesV2218(ht);
+                if (matched < 0 || matched < topMatched) continue;
+                if (c.Confidence < 85) continue;
+                if (best == null || matched > bestMatched || (matched == bestMatched && c.Confidence > best.Confidence)) { best = c; bestMatched = matched; }
+            }
+            if (best == null) return ranked;
+            best.Order = Math.Max(best.Order, top.Order + 1);
+            if (best.Confidence < top.Confidence) best.Confidence = top.Confidence;
+            if (!best.Hints.Contains("same slot preferred over image match ✓")) best.Hints.Add("same slot preferred over image match ✓");
+            if (best.Gb != null) best.Gb.HintsV2200 = best.HintText;
+            return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+        }
+
         static List<RankedCandidateV2200> LiftTitleUiV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
         {
             if (h == null || h.Kind != "ui" || ranked == null || ranked.Count == 0) return ranked;
