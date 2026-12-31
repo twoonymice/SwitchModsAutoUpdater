@@ -37,7 +37,7 @@ namespace SwitchAutoUpdater
             if (clean.Length < 4) return false;
             try
             {
-                var me = SkinIndexV228.EnsureRaw(modId);
+                var me = SkinIndexV228.GetMod(modId);   // v2.2.22: strictly zero-network cached lookup
                 if (me == null || me.Uploads == null) return false;
                 foreach (var u in me.Uploads)
                 {

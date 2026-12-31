@@ -65,7 +65,7 @@ namespace SwitchAutoUpdater
             {
                 if (Regex.IsMatch(h, @"(?:fighter|type|stage):[^·]*✗", RegexOptions.IgnoreCase))
                     return true;
-                if (c.Confidence <= 60 && h.IndexOf("file list differs ✗", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (c.Confidence <= 60 && (h.IndexOf("file list differs ✗", StringComparison.OrdinalIgnoreCase) >= 0 || h.IndexOf("files differ ✗", StringComparison.OrdinalIgnoreCase) >= 0))
                     return true;
                 if (c.Confidence < NoReliableMatchBelowV2218
                     && (h.IndexOf("variant missing ✗", StringComparison.OrdinalIgnoreCase) >= 0 || h.IndexOf("variant differs ✗", StringComparison.OrdinalIgnoreCase) >= 0)

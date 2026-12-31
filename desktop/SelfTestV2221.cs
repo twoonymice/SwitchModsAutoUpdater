@@ -72,13 +72,13 @@ namespace SwitchAutoUpdater
                 RateLimitRetryV2221.CooldownOverrideForTest = prevCd;
             }
 
-            const string n2 = "253. v2.2.21: during a retry, time spent waiting on rate limits pauses the 60 s budget clock; outside retries it still counts";
+            const string n2 = "253. v2.2.21: during a retry, time spent waiting on rate limits pauses the 120 s budget clock; outside retries it still counts";
             try
             {
                 var prevDeadline = DeepFileMatchV2211.BudgetDeadlineUtc;
                 var prevStart = DeepFileMatchV2211.ScanStartedUtcV2218;
                 bool prevRetry = RateLimitRetryV2221.RetryActive;
-                DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(60);
+                DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
                 DeepFileMatchV2211.ScanStartedUtcV2218 = DateTime.UtcNow;
                 var d0 = DeepFileMatchV2211.BudgetDeadlineUtc;
                 var s0 = DeepFileMatchV2211.ScanStartedUtcV2218;

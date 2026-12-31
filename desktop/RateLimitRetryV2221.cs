@@ -21,7 +21,7 @@ namespace SwitchAutoUpdater
     {
         public const int MaxRetryRounds = 2;
         public const int DefaultCooldownSeconds = 45;
-        public const int MaxWallSecondsPerRetry = 180;
+        public const int MaxWallSecondsPerRetry = 240;   // v2.2.22: 4 minutes (raised proportionally with 120 s budget)
         public const string BusyNote = "GameBanana was busy — scan again later";
         public static int CooldownOverrideForTest = -1;   // ms
 
@@ -32,7 +32,7 @@ namespace SwitchAutoUpdater
         {
             if (row != null && s != null) lock (gate) lastByMod[Key(row)] = s;
         }
-        [ThreadStatic] public static bool RetryActive;          // during a retry, backoff waits do not consume the 60 s budget
+        [ThreadStatic] public static bool RetryActive;          // during a retry, backoff waits do not consume the 120 s budget
         [ThreadStatic] static double pausedSeconds;
         [ThreadStatic] static DateTime retryWallStart;
 
@@ -122,8 +122,8 @@ namespace SwitchAutoUpdater
             if (s != null && seconds > 0) s.LostSeconds += seconds;
         }
 
-        // Sleep that, during a retry, pauses the 60 s budget clock (deadline and scan start move forward),
-        // while the retry's total wall time stays capped at 3 minutes.
+        // Sleep that, during a retry, pauses the 120 s budget clock (deadline and scan start move forward),
+        // while the retry's total wall time stays capped at 4 minutes.
         public static void BackoffSleep(int ms)
         {
             if (ms <= 0) return;

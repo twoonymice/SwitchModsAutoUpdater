@@ -78,7 +78,7 @@ namespace SwitchAutoUpdater
             var cb = new CheckBox
             {
                 Content = "Auto (based on your speed)", IsChecked = on, Foreground = Fg, Margin = new Thickness(0, 2, 0, 0), Tag = tag,
-                ToolTip = "Sets this default from your measured transfer speed so a Deep Scan stays within about 60 seconds. Moving the slider turns Auto off."
+                ToolTip = "Sets this default from your measured transfer speed so a Deep Scan stays within about 120 seconds. Moving the slider turns Auto off."
             };
             cb.Checked += delegate { ApplyAutoV2218(cb); };
             return cb;

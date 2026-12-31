@@ -874,7 +874,7 @@ namespace SwitchAutoUpdater
                         ScanProgressV2210.Report(0, cmpTotalV2210, "Comparing candidates 0 of " + cmpTotalV2210);
                         var savedCheapDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
                         if (savedCheapDeadlineV2218 != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
-                            DeepFileMatchV2211.BudgetDeadlineUtc = savedCheapDeadlineV2218.AddSeconds(-15);   // v2.2.22: reserve 15 s for archive-root and top CRC checks
+                            DeepFileMatchV2211.BudgetDeadlineUtc = savedCheapDeadlineV2218.AddSeconds(-25);   // v2.2.22: reserve 25 s of 120 s for archive-root and top CRC checks
                         try
                         {
                         SkinIndexV228.ForEachParallel(todo, c =>

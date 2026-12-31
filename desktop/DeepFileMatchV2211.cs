@@ -44,7 +44,7 @@ namespace SwitchAutoUpdater
             req.ReadWriteTimeout = rw;
         }
 
-        public const int MaxScanSeconds = 60;   // v2.2.18: 60 s worst-case ceiling per mod
+        public const int MaxScanSeconds = 120;   // v2.2.22: 120 s worst-case ceiling per mod (raised from 60 s)
         public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;   // v2.2.13: superseded by the per-connection limits
         public const long StreamCrcAboveV2213 = 8L * 1024 * 1024;
         public static int CapIntV2213(long v) { return v > int.MaxValue - 2 ? int.MaxValue - 2 : (int)Math.Max(0, v); }
@@ -928,13 +928,18 @@ namespace SwitchAutoUpdater
             {
                 if (!IsMetaFile(kv.Key) && kv.Value > 0) { localNonMetaCount++; if (kv.Value < minLocalNonMeta) minLocalNonMeta = kv.Value; }
             }
-            bool anyEntries = false;
+            bool anyEntries = false, anyUnread = false;
             long maxUploadBytes = 0;
 
             foreach (var u in uploads)
             {
                 if (u.FileSize > maxUploadBytes) maxUploadBytes = u.FileSize;
-                if (u.Entries == null || u.Entries.Count == 0) continue;
+                if (u.Entries == null || u.Entries.Count == 0)
+                {
+                    string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+                    if (ext == ".zip" || ext == ".rar" || ext == ".7z") anyUnread = true;
+                    continue;
+                }
                 anyEntries = true;
                 var variants = SplitVariantFolders(u.Entries);
                 foreach (var vmap in variants.Values)
@@ -976,8 +981,9 @@ namespace SwitchAutoUpdater
                     best.CrcExact = true;
             }
 
-            // Clear mismatch: we saw the candidate's archive entries, nothing matched by size, and either no path matched or every file disagreed
-            if (anyEntries && best.SizeMatched == 0 && best.CrcMatched == 0)
+            // Clear mismatch: we saw ALL archive uploads with known sizes, nothing matched by size, and either no path matched or every file disagreed
+            bool anySizesKnown = uploads.Any(u => u.Entries != null && u.Entries.Any(e => e.Size >= 0));
+            if (anyEntries && !anyUnread && anySizesKnown && best.SizeMatched == 0 && best.CrcMatched == 0)
             {
                 double pathFrac = (double)best.PathMatched / loc.Files.Count;
                 if (pathFrac < 0.25 || (localNonMetaCount > 0 && maxUploadBytes > 0 && maxUploadBytes < minLocalNonMeta / 4))
@@ -1406,6 +1412,7 @@ namespace SwitchAutoUpdater
             var loc = BuildLocal(h);
             if (loc == null) return ranked;
             loc.CtV2212 = ct;
+            var prevRunDeadlineV2222 = BudgetDeadlineUtc;
             try
             {
                 if (loc.IsRemote)
@@ -1452,7 +1459,7 @@ namespace SwitchAutoUpdater
                 }
                 return result;
             }
-            finally { BudgetDeadlineUtc = DateTime.MaxValue; ScanLocalFiles = null; CleanupDownloads(); try { StorageJanitorV2218.AfterBigOperation("deep scan"); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
+            finally { BudgetDeadlineUtc = prevRunDeadlineV2222; ScanLocalFiles = null; CleanupDownloads(); try { StorageJanitorV2218.AfterBigOperation("deep scan"); } catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); } }
         }
 
         static List<RankedCandidateV2200> RunForNonSkinCore(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, string cid, CancellationToken ct,
