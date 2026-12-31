@@ -37,6 +37,7 @@ namespace SwitchAutoUpdater
 
         // Scan time budget shared with downloads and header walks (checked inside read loops).
         public static DateTime BudgetDeadlineUtc = DateTime.MaxValue;
+        public static DateTime ScanStartedUtcV2218 = DateTime.MinValue;   // v2.2.18: start of the current Deep Scan, used to keep later steps inside 60 s
         public static bool BudgetExpired { get { return DateTime.UtcNow > BudgetDeadlineUtc; } }
         public static Dictionary<string, long> ScanLocalFiles;
         public static int RarHeaderWalksForTest, RarHeaderSkipsForTest, RarEntryFetchesForTest, CheapDownloadsForTest;

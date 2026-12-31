@@ -566,6 +566,9 @@ namespace SwitchAutoUpdater
         public static void BoostCandidates(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, bool deep, CancellationToken ct)
         {
             if (h == null || ranked == null || ranked.Count == 0) return;
+            // v2.2.18: do not start image matching after the 60 s Deep Scan ceiling.
+            if (deep && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.ScanStartedUtcV2218 != DateTime.MinValue
+                && (DateTime.UtcNow - DeepFileMatchV2211.ScanStartedUtcV2218).TotalSeconds >= DeepFileMatchV2211.MaxScanSeconds) return;
             bool enabled = EnabledOverrideForTest.HasValue ? EnabledOverrideForTest.Value : (ImageBytesHookForTest != null || !Program.SelfTestRunV1422);
             if (!enabled) return;
 
@@ -578,9 +581,9 @@ namespace SwitchAutoUpdater
             int maxCands = deep ? DeepMaxCandidates : QuickMaxCandidates;
             int budgetMs = deep ? DeepBudgetMs : QuickBudgetMs;
             // v2.2.18: image matching is inside the 60 s Deep Scan ceiling unless the user allowed extra time.
-            if (deep && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue)
+            if (deep && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.ScanStartedUtcV2218 != DateTime.MinValue)
             {
-                int remainMs = (int)Math.Max(0, (DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds);
+                int remainMs = (int)Math.Max(0, (DeepFileMatchV2211.MaxScanSeconds - (DateTime.UtcNow - DeepFileMatchV2211.ScanStartedUtcV2218).TotalSeconds) * 1000);
                 if (remainMs < budgetMs) budgetMs = remainMs;
             }
             var sw = Stopwatch.StartNew();

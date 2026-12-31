@@ -520,6 +520,7 @@ namespace SwitchAutoUpdater
             bool ownDeadlineV2218 = deep && prevScanDeadlineV2218 == DateTime.MaxValue;
             if (ownDeadlineV2218) DeepFileMatchV2211.BudgetDeadlineUtc = ExtraCheckConsentV2218.AllowExtraNow ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
             var scanClockV2218 = System.Diagnostics.Stopwatch.StartNew();
+            if (deep && page == 1) DeepFileMatchV2211.ScanStartedUtcV2218 = DateTime.UtcNow;
             BigDownloadGateV2218.StartScan();   // v2.2.18
             if (deep && page == 1) ExtraCheckConsentV2218.BeginMod(null, h != null ? h.Folder : "");
             try { return ScanCoreV2218(h, deep, page, ct, scanClockV2218); }
@@ -694,14 +695,37 @@ namespace SwitchAutoUpdater
                                     try { if (c.Profile != null && c.Profile.Files != null) estV2218 = c.Profile.Files.Sum(f => f != null ? f.FileSize : 0); } catch { }
                                     ExtraCheckConsentV2218.Note("budget", estV2218);
                                 }
-                                bool top = !earlySettled && (!DeepFileMatchV2211.BudgetExpired || ExtraCheckConsentV2218.AllowExtraNow) && topConfirmSet.Contains(c);
+                                // v2.2.18: a renamed folder whose archive root matches (buffLoogi -> Swole Luigi) still gets its cheap zip CRC
+                                // even if the broad candidate compare used up the 60 s budget, as long as the uploads are small.
+                                bool rootSmallV2218 = false;
+                                if (DeepFileMatchV2211.BudgetExpired && !earlySettled && rootMatch.Contains(c) && !ExtraCheckConsentV2218.AllowExtraNow)
+                                {
+                                    long estRootV2218 = 0;
+                                    try { if (c.Profile != null && c.Profile.Files != null) estRootV2218 = c.Profile.Files.Sum(f => f != null ? f.FileSize : 0); } catch { }
+                                    if (estRootV2218 <= 0)
+                                    {
+                                        try
+                                        {
+                                            var meRoot = SkinIndexV228.EnsureRaw(c.Gb.ModId);
+                                            if (meRoot != null && meRoot.Uploads != null) estRootV2218 = meRoot.Uploads.Sum(u => u != null ? u.Size : 0);
+                                        }
+                                        catch { }
+                                    }
+                                    rootSmallV2218 = estRootV2218 > 0 && estRootV2218 <= 25L * 1024 * 1024;
+                                }
+                                bool top = !earlySettled && (!DeepFileMatchV2211.BudgetExpired || ExtraCheckConsentV2218.AllowExtraNow || rootSmallV2218) && topConfirmSet.Contains(c);
                                 if (top) { ScanProgressV2210.Report(sizeDoneV2210, sizeTotalV2210, "Checking sizes & checksums " + sizeDoneV2210 + " of " + sizeTotalV2210); sizeDoneV2210++; }
                                 var fr = top ? SkinFileMatchV226.Compare(local, c.Gb.ModId) : SkinFileMatchV226.ComparePathsV228(local, c.Gb.ModId);
                                 if (fr == null) continue;
                                 c.SkinFracV226 = fr.SlotlessFrac; c.SkinExactV226 = fr.Frac;
                                 SkinCrcVerifyV2217.CrcVerifyResult crcRes = null;
-                                if (top && !DeepFileMatchV2211.BudgetExpired && fr.SlotlessFrac >= 0.6 && crcReader != null)
-                                    crcRes = SkinCrcVerifyV2217.Verify(crcReader, local, c, ct);
+                                if (top && (!DeepFileMatchV2211.BudgetExpired || rootSmallV2218) && fr.SlotlessFrac >= 0.6 && crcReader != null)
+                                {
+                                    var savedDeadlineV2218 = DeepFileMatchV2211.BudgetDeadlineUtc;
+                                    if (rootSmallV2218) DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(12);
+                                    try { crcRes = SkinCrcVerifyV2217.Verify(crcReader, local, c, ct); }
+                                    finally { if (rootSmallV2218) DeepFileMatchV2211.BudgetDeadlineUtc = savedDeadlineV2218; }
+                                }
                                 ApplySkinV226(c, fr, preConf[c], preOrder[c], crcRes);
                                 // Stop early on definitive CRC32 proof (>=1 exact CRC32 match on >=1KB file) OR offline name+size 100%.
                                 bool settledByCrc = crcRes != null && crcRes.CrcMatched >= 1;
