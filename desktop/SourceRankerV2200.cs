@@ -935,7 +935,13 @@ namespace SwitchAutoUpdater
                 bool hit = false;
                 foreach (var pack in h.PackNamesV2218) if (PackNameMatchesV2218(pack, c.Gb.Name)) { hit = true; break; }
                 if (!hit) continue;
-                if (best == null || c.Confidence > best.Confidence) best = c;
+                bool packFolder = (h.Folder ?? "").IndexOf("modpack", StringComparison.OrdinalIgnoreCase) >= 0 || (h.Folder ?? "").IndexOf("pack", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool candPack = (c.Gb.Name ?? "").IndexOf("modpack", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool bestPack = best != null && (best.Gb.Name ?? "").IndexOf("modpack", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (best == null) best = c;
+                else if (packFolder && candPack && !bestPack) best = c;
+                else if (packFolder && bestPack && !candPack) { }
+                else if (c.Confidence > best.Confidence) best = c;
             }
             if (best == null) return ranked;
             if (best.Confidence < 82) best.Confidence = 82;
@@ -956,6 +962,16 @@ namespace SwitchAutoUpdater
                 bool title = ht.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0 || ht.IndexOf("exact title", StringComparison.OrdinalIgnoreCase) >= 0;
                 bool layout = ht.IndexOf("layout/texture", StringComparison.OrdinalIgnoreCase) >= 0 || SkinCrcVerifyV2217.HasStrongContentProof(c);
                 if (!title || !layout) continue;
+                string candName = ((c.Gb != null ? c.Gb.Name : "") ?? "").ToLowerInvariant();
+                string folderName = (h.Folder ?? "").ToLowerInvariant();
+                bool genericVisual = (c.HintText ?? "").IndexOf("generic", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (genericVisual)
+                {
+                    bool nameHit = false;
+                    foreach (var w in System.Text.RegularExpressions.Regex.Split(folderName, "[^a-z0-9]+"))
+                        if (w.Length >= 5 && candName.Contains(w)) { nameHit = true; break; }
+                    if (!nameHit) continue;
+                }
                 if (best == null || c.Confidence > best.Confidence) best = c;
             }
             if (best == null) return ranked;
