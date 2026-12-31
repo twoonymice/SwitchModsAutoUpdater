@@ -55,6 +55,7 @@ namespace SwitchAutoUpdater
         }
 
         public string Kind { get { return kind; } }
+        public bool Staged { get { return kind == "deep" || kind == "full"; } }
         public string Connection { get { return conn; } }
         public int SamplesForTest { get { return samples; } }
         public double ShownSecondsForTest { get { return shown; } }
@@ -181,6 +182,17 @@ namespace SwitchAutoUpdater
                 return Math.Max(0, eta);
             }
 
+            // Deep Scan / Full check bars restart their counters for every step, so one step's progress is not
+            // the whole scan's progress. Use the saved duration of earlier scans of this kind on this connection,
+            // and never report "done" just because the current step is nearly finished.
+            if (Staged)
+            {
+                double histDur = LoadRate(kind + "_dur", conn);
+                if (histDur <= 0) return -1;
+                double left = Math.Max(0, histDur - elapsed);
+                if (budget > 0) left = Math.Min(left, Math.Max(0, budget - elapsed));
+                return left;
+            }
             double remaining = total > 0 ? Math.Max(0, total - done) : -1;
             bool liveOk = haveRate && samples >= MinSamples && elapsed >= MinSeconds && rate > 0;
             double blended;
@@ -229,7 +241,7 @@ namespace SwitchAutoUpdater
             if (shown < 0) shown = 0;
             double frac = total > 0 ? done / total : 0;
             if (multiMod && modsTotal > 0) frac = (double)modsDone / modsTotal;
-            if (shown <= 3.0 || (frac >= 0.97 && shown <= 8.0)) return AlmostDone;
+            if (shown <= 3.0 || (!Staged && frac >= 0.97 && shown <= 8.0)) return AlmostDone;
             return Format(shown);
         }
 
@@ -261,7 +273,7 @@ namespace SwitchAutoUpdater
             if (elapsed < 1.0) return;
             if (multiMod && modsTimed > 0 && modSecondsSum > 0) SaveRate(kind, conn, modsTimed / modSecondsSum);
             else if (total > 0 && done > 0) SaveRate(kind, conn, Math.Max(done, total * 0.5) / elapsed);
-            if (total <= 0 || multiMod) SaveRate(kind + "_dur", conn, elapsed);
+            SaveRate(kind + "_dur", conn, elapsed);
         }
     }
 
