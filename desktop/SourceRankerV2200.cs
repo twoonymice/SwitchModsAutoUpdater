@@ -250,9 +250,51 @@ namespace SwitchAutoUpdater
                 bool bgm = tree.Has("stream;/sound/bgm") || tree.Has("sound/bgm");
                 if (fighters.Count > 0)
                 {
-                    h.Kind = "skin";
-                    if (fighters.Count <= 2 || fighters.Select(GbFighter).Distinct().Count() == 1) { h.FighterId = fighters[0].ToLowerInvariant(); h.Fighter = GbFighter(h.FighterId); }
-                    foreach (var f in fighters.Take(2))
+                    // v2.2.22: ignore Kirby copy-hat-only folders (fighter/kirby/model/copy_*) when another fighter is present.
+                    var primaryFighters = fighters;
+                    if (fighters.Count > 1)
+                    {
+                        var nonCopyKirby = fighters.Where(f =>
+                            !f.Equals("kirby", StringComparison.OrdinalIgnoreCase) ||
+                            tree.Has("fighter/" + f + "/model/body")).ToList();
+                        if (nonCopyKirby.Count > 0) primaryFighters = nonCopyKirby;
+                    }
+                    // v2.2.22: classify fighter mods by actual content (skin vs animation vs param vs effect vs music).
+                    bool hasModel = primaryFighters.Any(f => tree.Has("fighter/" + f + "/model"));
+                    bool hasMotion = primaryFighters.Any(f => tree.Has("fighter/" + f + "/motion"));
+                    bool hasEffect = primaryFighters.Any(f => tree.Has("fighter/" + f + "/effect"));
+                    bool hasSound = primaryFighters.Any(f => tree.Has("fighter/" + f + "/sound"));
+                    bool hasParam = primaryFighters.Any(f => tree.Has("fighter/" + f + "/param"));
+                    bool hasNuanmb = false, hasPrc = false;
+                    if (!hasModel && hasMotion)
+                    {
+                        foreach (var f in primaryFighters.Take(2))
+                        {
+                            foreach (var body in tree.Dirs("fighter/" + f + "/motion/body").Take(2))
+                            {
+                                foreach (var mf in tree.Files("fighter/" + f + "/motion/body/" + Path.GetFileName(body)).Take(12))
+                                {
+                                    string low = (mf ?? "").ToLowerInvariant();
+                                    if (low.EndsWith(".nuanmb")) hasNuanmb = true;
+                                    else if (low.EndsWith(".prc")) hasPrc = true;
+                                }
+                            }
+                        }
+                    }
+                    if (hasModel) h.Kind = "skin";
+                    else if (hasNuanmb) h.Kind = "animation";
+                    else if (hasPrc || hasParam) h.Kind = "param";
+                    else if (hasMotion) h.Kind = "animation";
+                    else if (hasEffect) h.Kind = "effect";
+                    else if (hasSound) h.Kind = "music";
+                    else h.Kind = "skin";
+
+                    if (primaryFighters.Count <= 2 || primaryFighters.Select(GbFighter).Distinct().Count() == 1)
+                    {
+                        h.FighterId = primaryFighters[0].ToLowerInvariant();
+                        h.Fighter = GbFighter(h.FighterId);
+                    }
+                    foreach (var f in primaryFighters.Take(2))
                         foreach (var s in tree.Dirs("fighter/" + f + "/model/body")) AddSlots(h, Path.GetFileName(s));
                 }
                 else if (stages.Count > 0)
@@ -312,11 +354,28 @@ namespace SwitchAutoUpdater
                     var dirs = tree.Dirs("");
                     if (dirs != null && dirs.Length > 0 && dirs.Length <= 3)
                     {
-                        foreach (var dpath in dirs)
+                        // v2.2.22: 2+ sibling subfolders that each hold standard mod roots (e.g. "Phantom Thieves Logo/ui", "Smash Ball/ui")
+                        // are install-option variants, not a parent modpack name.
+                        int optWithRoot = 0;
+                        if (dirs.Length >= 2)
                         {
-                            string leaf = Path.GetFileName(dpath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                            if (leaf.Length < 4 || roots.Contains(leaf)) continue;
-                            if (!h.PackNamesV2218.Any(x => string.Equals(x, leaf, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(leaf);
+                            foreach (var dpath in dirs)
+                            {
+                                string leaf = Path.GetFileName(dpath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                                if (roots.Contains(leaf)) continue;
+                                var sub = tree.Dirs(leaf);
+                                if (sub != null && sub.Any(sd => roots.Contains(Path.GetFileName(sd.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))))
+                                    optWithRoot++;
+                            }
+                        }
+                        if (optWithRoot < 2)
+                        {
+                            foreach (var dpath in dirs)
+                            {
+                                string leaf = Path.GetFileName(dpath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                                if (leaf.Length < 4 || roots.Contains(leaf)) continue;
+                                if (!h.PackNamesV2218.Any(x => string.Equals(x, leaf, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(leaf);
+                            }
                         }
                     }
                 }
@@ -1451,10 +1510,16 @@ namespace SwitchAutoUpdater
             switch (h.Kind)
             {
                 case "skin": return r == "skins" ? 1 : (r == "gameplay" || r == "animation" || r == "effects" || r == "final smash") ? 0 : -1;
+                case "animation": return (r == "animation" || r == "animations" || r == "movesets" || r == "gameplay") ? 1 : (r == "skins" || r == "stages" || r == "ui" || r == "music packs") ? -1 : 0;
+                case "param": return (r == "gameplay" || r == "misc" || r == "animation" || r == "animations") ? 1 : (r == "skins" || r == "stages" || r == "music packs") ? -1 : 0;
                 case "stage": return r == "stages" ? 1 : (r == "effects" || r == "gameplay" || r == "music packs") ? 0 : -1;
-                case "music": return r == "music packs" ? 1 : (r == "skins" || r == "ui") ? -1 : 0;
+                case "music":
+                    if (r == "music packs" || r == "sounds") return 1;
+                    if (r == "skins") return -1;
+                    if (r == "ui") return ((h.Folder + " " + h.Display).IndexOf("pack", StringComparison.OrdinalIgnoreCase) >= 0) ? 0 : -1;
+                    return 0;
                 case "ui": return r == "ui" ? 1 : (r == "skins" || r == "stages" || r == "music packs") ? -1 : 0;
-                case "effect": return (r == "effects" || r == "final smash") ? 1 : 0;
+                case "effect": return (r == "effects" || r == "final smash") ? 1 : (r == "skins" || r == "ui") ? -1 : 0;
             }
             return 0;
         }
@@ -1520,7 +1585,21 @@ namespace SwitchAutoUpdater
                 if (sub == want || (!subKnown && TargetNames(h).Any(t => t.Length >= 3 && HasPhrase(full, t)))) { score += 8; c.Hints.Add("fighter: " + h.Fighter + " ✓"); }
                 else if (subKnown) { score -= 25; c.Hints.Add("fighter: " + c.Sub + " ✗"); }
             }
-            else if (h.Stage.Length > 0 && TargetNames(h).Any(t => HasPhrase(full, t))) { score += 4; c.Hints.Add("stage: " + h.Stage + " ✓"); }
+            else if (h.Stage.Length > 0)
+            {
+                string sub = Norm(c.Sub);
+                var targets = TargetNames(h);
+                if (targets.Any(t => t.Length >= 3 && (sub == t || HasPhrase(full, t))))
+                {
+                    score += 4; c.Hints.Add("stage: " + h.Stage + " ✓");
+                }
+                else if (string.Equals(c.Root, "Stages", StringComparison.OrdinalIgnoreCase) && sub.Length >= 3
+                    && sub != "other" && sub != "misc" && sub != "custom" && sub != "stage packs" && sub != "modpacks" && sub != "packs"
+                    && !targets.Any(t => t.Length >= 3 && (sub.Contains(t) || t.Contains(sub))))
+                {
+                    score -= 20; c.Hints.Add("stage: " + c.Sub + " ✗");
+                }
+            }
 
             c.Gb.AuthorMatch = h.Authors.Length > 0 && GameBananaDiscovery.AuthorsMatch(h.Authors, c.Gb.Author);
             if (c.Gb.AuthorMatch) { score += 10; c.Hints.Add("author ✓"); }

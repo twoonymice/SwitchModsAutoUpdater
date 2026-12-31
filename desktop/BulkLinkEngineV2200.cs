@@ -56,17 +56,31 @@ namespace SwitchAutoUpdater
             if (list == null || list.Count == 0) return false;
             var c = list[0];
             if ((c.MatchType ?? "") != Deep) return false;
-            if (c.Confidence >= NoReliableMatchBelowV2218) return false;
             string h = c.Hints ?? "";
+            bool strongProof = h.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0
+                || h.IndexOf("CRC32 verified", StringComparison.OrdinalIgnoreCase) >= 0
+                || h.IndexOf("GameBanana ID", StringComparison.OrdinalIgnoreCase) >= 0;
+            // v2.2.22: fighter, mod-type, or stage mismatch without strong content proof is never a reliable pick.
+            if (!strongProof)
+            {
+                if (Regex.IsMatch(h, @"(?:fighter|type|stage):[^·]*✗", RegexOptions.IgnoreCase))
+                    return true;
+                if (c.Confidence <= 60 && h.IndexOf("file list differs ✗", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+                if (c.Confidence < NoReliableMatchBelowV2218
+                    && (h.IndexOf("variant missing ✗", StringComparison.OrdinalIgnoreCase) >= 0 || h.IndexOf("variant differs ✗", StringComparison.OrdinalIgnoreCase) >= 0)
+                    && h.IndexOf("author ✓", StringComparison.OrdinalIgnoreCase) < 0
+                    && h.IndexOf("file name ✓", StringComparison.OrdinalIgnoreCase) < 0)
+                    return true;
+            }
+            if (c.Confidence >= NoReliableMatchBelowV2218) return false;
             bool weak = h.IndexOf("weak", StringComparison.OrdinalIgnoreCase) >= 0 || h.IndexOf("path only", StringComparison.OrdinalIgnoreCase) >= 0;
             // v2.2.18: under 50% with no title, author, checksum, or ID support is not reliable even if the hint omits "weak".
             if (!weak && c.Confidence < 50) weak = true;
             if (!weak) return false;
-            if (h.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0) return false;
-            if (h.IndexOf("CRC32 verified", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (strongProof) return false;
             if (h.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (h.IndexOf("author ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
-            if (h.IndexOf("GameBanana ID", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (h.IndexOf("image match", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             return true;
         }
