@@ -2,11 +2,15 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Shapes;
 
 namespace SwitchAutoUpdater
 {
     public static class SelfTestV2214
     {
+        static string WindowTip() { return BulkLinkSourcesDialogV2125.RecommendedTipV2214; }
+
         static bool Inside(Rect r, Rect work)
         {
             return r.Left >= work.Left - 0.01 && r.Top >= work.Top - 0.01 && r.Right <= work.Right + 0.01 && r.Bottom <= work.Bottom + 0.01;
@@ -59,15 +63,36 @@ namespace SwitchAutoUpdater
                         if (typeof(Window).IsAssignableFrom(t)) types++;
                     }
                 }
-                WindowWorkAreaV2214.DebugForTest = ""; probe = new Window { Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
-                int cntBefore = WindowWorkAreaV2214.LoadedEventsForTest; int probeLoadedEvents = 0; probe.Loaded += (ps, pe) => { probeLoadedEvents++; WindowWorkAreaV2214.DebugForTest += "probeLoaded sender=" + ps.GetType().Name + " orig=" + pe.OriginalSource.GetType().Name + ";"; }; probe.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((ps, pe) => { probeLoadedEvents += 100; }), true); probe.Show(); int cntAfter = WindowWorkAreaV2214.LoadedEventsForTest; int probeHash = probe.GetHashCode();
-                bool tracked = WindowWorkAreaV2214.IsTracked(probe); bool inList = WindowWorkAreaV2214.AttachedForTest.Exists(x => ReferenceEquals(x.Target, probe)); int attachedCount = WindowWorkAreaV2214.AttachedForTest.Count; probe.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { })); bool trackedIdle = WindowWorkAreaV2214.IsTracked(probe); bool loaded = probe.IsLoaded; int cnt = WindowWorkAreaV2214.LoadedEventsForTest; WindowWorkAreaV2214.Attach(probe); bool direct = WindowWorkAreaV2214.IsTracked(probe); int wins = Application.Current == null ? -1 : Application.Current.Windows.Count;
+                probe = new Window { Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
+                probe.Show();
+                probe.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => { }));
+                bool tracked = WindowWorkAreaV2214.IsTracked(probe);
                 bool mainIsWindow = typeof(Window).IsAssignableFrom(typeof(MainWindow)) && typeof(Window).IsAssignableFrom(typeof(SettingsWindow)) && typeof(Window).IsAssignableFrom(typeof(LinkSourceDialog));
                 check(n2, WindowWorkAreaV2214.IsInstalled && tracked && types >= 50 && mainIsWindow && notWindow.Count == 0,
-                    "installed=" + WindowWorkAreaV2214.IsInstalled + " probeTracked=" + tracked + " probeHash=" + probeHash + " inList=" + inList + " attachedCount=" + attachedCount + " trackedIdle=" + trackedIdle + " loaded=" + loaded + " loadedEvents=" + cnt + " probeLoadedEvents=" + probeLoadedEvents + " before=" + cntBefore + " after=" + cntAfter + " directAttach=" + direct + " appWindows=" + wins + " dbg=" + WindowWorkAreaV2214.DebugForTest + " windowTypes=" + types);
+                    "installed=" + WindowWorkAreaV2214.IsInstalled + " probeTracked=" + tracked + " windowTypes=" + types);
             }
             catch (Exception ex) { check(n2, false, ex.ToString()); }
             finally { if (probe != null) try { probe.Close(); } catch { } }
-        }
+    
+            const string n3 = "205. v2.2.14: Link Sources confidence threshold slider shows a Recommended (85%) tick and label with the explanation tooltip";
+            BulkLinkSourcesDialogV2125 dlg = null;
+            try
+            {
+                dlg = new BulkLinkSourcesDialogV2125(null, null, new List<ComponentRow>());
+                dlg.Show();
+                dlg.UpdateLayout();
+                var canvas = dlg.RecommendedMarkerForTestV2214;
+                var tick = dlg.RecommendedTickForTestV2214;
+                var label = dlg.RecommendedLabelForTestV2214;
+                bool present = canvas != null && tick != null && label != null && canvas.IsVisible && label.Text == "Recommended (85%)";
+                bool tips = present && Equals(tick.ToolTip, WindowTip()) && Equals(label.ToolTip, WindowTip());
+                double tickX = present ? Canvas.GetLeft(tick) + tick.Width / 2 : -1;
+                double hostW = canvas != null ? canvas.ActualWidth : 0;
+                bool placed = present && hostW > 0 && tickX > hostW * 0.75 && tickX < hostW * 0.95;   // 85% of the track, allowing for the thumb
+                check(n3, present && tips && placed, "present=" + present + " tips=" + tips + " tickX=" + tickX.ToString("0.#") + " width=" + hostW.ToString("0.#") + " label=" + (label != null ? label.Text : "null"));
+            }
+            catch (Exception ex) { check(n3, false, ex.ToString()); }
+            finally { if (dlg != null) try { dlg.Close(); } catch { } }
+    }
     }
 }

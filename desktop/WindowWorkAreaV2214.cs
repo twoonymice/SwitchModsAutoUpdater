@@ -29,9 +29,6 @@ namespace SwitchAutoUpdater
         static DispatcherTimer debounce;
 
         public static bool IsInstalled { get { return installed; } }
-        public static int LoadedEventsForTest;
-        public static string DebugForTest = "";
-        public static readonly List<WeakReference> AttachedForTest = new List<WeakReference>();
 
         // Test hooks: when set, used instead of the live monitor work area (DIPs).
         public static Rect? WorkAreaOverrideForTest;
@@ -66,6 +63,22 @@ namespace SwitchAutoUpdater
                 };
             }
             catch { }
+            try
+            {
+                // Fallback: attach any window whose Loaded event was not seen by the class handler.
+                var sweep = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                sweep.Tick += (s, e) =>
+                {
+                    try
+                    {
+                        if (Application.Current == null || Program.SelfTestRunV1422) return;
+                        foreach (Window w in Application.Current.Windows) if (!IsTracked(w) && w.IsLoaded) Attach(w);
+                    }
+                    catch { }
+                };
+                sweep.Start();
+            }
+            catch { }
             try { SystemEvents.DisplaySettingsChanged += (s, e) => ScheduleReclampAll(); } catch { }
             try { SystemEvents.UserPreferenceChanged += (s, e) => { if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.General) ScheduleReclampAll(); }; } catch { }
         }
@@ -82,16 +95,12 @@ namespace SwitchAutoUpdater
 
         static void OnLoaded(object sender, RoutedEventArgs e)
         {
-            LoadedEventsForTest++;
             var fe = sender as FrameworkElement;
             if (fe == null) return;
             var w = fe as Window;
             if (w == null) w = Window.GetWindow(fe);
-            if (DebugForTest.Length < 900) DebugForTest += fe.GetType().Name + ">" + (w == null ? "null" : w.GetType().Name) + ";";
-            if (fe is Window) DebugForTest += " [W " + fe.GetHashCode() + " tracked=" + (w != null && IsTracked(w)) + "]";
             if (w == null || IsTracked(w)) return;
-            try { Attach(w); } catch (Exception exA) { DebugForTest += " EX: " + exA.GetType().Name + " " + exA.Message; }
-            if (!(w is MainWindow)) DebugForTest += " afterAttach=" + IsTracked(w);   // also reached when a child element's Loaded bubbles up; Attach is idempotent
+            Attach(w);
         }
 
         public static void Attach(Window w)
@@ -101,7 +110,6 @@ namespace SwitchAutoUpdater
             if (st == null)
             {
                 st = new WinState();
-                AttachedForTest.Add(new WeakReference(w));
                 w.SetValue(StateProperty, st);
                 tracked.Add(new WeakReference(w));
                 w.Closed += (s, e) => { try { tracked.RemoveAll(r => !r.IsAlive || ReferenceEquals(r.Target, s)); } catch { } };
