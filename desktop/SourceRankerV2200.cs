@@ -742,6 +742,7 @@ namespace SwitchAutoUpdater
                     ranked = ranked.OrderByDescending(c => c.Order).ToList();
                     if (deep) ranked = LiftTitleUiV2218(h, ranked);
                     if (deep) ranked = PreferSameSlotUnverifiedV2218(h, ranked);   // v2.2.18: image boost must not beat a same-slot title match when CRC32 was not available
+                    if (deep) ranked = PreferBrowseLeadOnUnverifiedTieV2218(h, ranked);   // v2.2.18: Deadpool tie without checksums
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
@@ -797,6 +798,36 @@ namespace SwitchAutoUpdater
             best.Order = Math.Max(best.Order, top.Order + 1);
             if (best.Confidence < top.Confidence) best.Confidence = top.Confidence;
             if (!best.Hints.Contains("same slot preferred over image match ✓")) best.Hints.Add("same slot preferred over image match ✓");
+            if (best.Gb != null) best.Gb.HintsV2200 = best.HintText;
+            return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
+        }
+
+        // v2.2.18: two exact-title skins can both sit at 94% when archive checksums were not read.
+        // A filename bonus must not put the later Browse result ahead of the first Browse result (Deadpool #537078 vs #175173).
+        internal static List<RankedCandidateV2200> PreferBrowseLeadOnUnverifiedTieV2218(ScanHintsV2200 h, List<RankedCandidateV2200> ranked)
+        {
+            if (h == null || h.Kind != "skin" || ranked == null || ranked.Count < 2) return ranked;
+            foreach (var c in ranked) if (SkinCrcVerifyV2217.HasStrongContentProof(c)) return ranked;
+            var top = ranked[0];
+            string th = top.HintText ?? "";
+            if (th.IndexOf("exact title", StringComparison.OrdinalIgnoreCase) < 0) return ranked;
+            if (th.IndexOf("same slot", StringComparison.OrdinalIgnoreCase) < 0) return ranked;
+            if (top.BrowseRank <= 1) return ranked;
+            RankedCandidateV2200 best = null;
+            foreach (var c in ranked)
+            {
+                if (c == top || c.Gb == null) continue;
+                if (c.Confidence != top.Confidence) continue;
+                if (c.BrowseRank <= 0 || c.BrowseRank >= top.BrowseRank) continue;
+                string ht = c.HintText ?? "";
+                if (ht.IndexOf("exact title", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (ht.IndexOf("same slot", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (ht.IndexOf("checksums differ", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (best == null || c.BrowseRank < best.BrowseRank) best = c;
+            }
+            if (best == null) return ranked;
+            best.Order = Math.Max(best.Order, top.Order + 1);
+            if (!best.Hints.Contains("earlier Browse result preferred while checksums were unavailable ✓")) best.Hints.Add("earlier Browse result preferred while checksums were unavailable ✓");
             if (best.Gb != null) best.Gb.HintsV2200 = best.HintText;
             return ranked.OrderByDescending(c => c.Order).ThenByDescending(c => c.Confidence).ToList();
         }

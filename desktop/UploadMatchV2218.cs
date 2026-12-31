@@ -304,6 +304,37 @@ namespace SwitchAutoUpdater
             return slotless ? score * 0.92 : score;
         }
 
+        // v2.2.18: a c05-only upload must not be linked to an installed c01 folder just because slotless paths look alike.
+        static void DemoteOtherSlotUploadsV2218(Dictionary<string, long> local, List<Option> options)
+        {
+            if (local == null || options == null || local.Count == 0) return;
+            var localSlots = SlotsOf(local.Keys);
+            if (localSlots.Count != 1) return;
+            string want = localSlots.First();
+            foreach (var o in options)
+            {
+                if (o == null || o.Files == null || o.Files.Count == 0) continue;
+                var slots = SlotsOf(o.Files.Keys);
+                if (slots.Count == 0 || slots.Contains(want)) continue;
+                o.Score -= 1.0;
+                o.FileScore = 0;
+            }
+        }
+
+        static HashSet<string> SlotsOf(IEnumerable<string> paths)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in paths)
+            {
+                if (string.IsNullOrEmpty(p)) continue;
+                var m = Regex.Match(p.Replace('\\', '/'), @"(?:^|/)(c\d\d)(?:/|$)|_(\d\d)\.bntx$", RegexOptions.IgnoreCase);
+                if (!m.Success) continue;
+                string slot = m.Groups[1].Success ? m.Groups[1].Value : "c" + m.Groups[2].Value;
+                set.Add(slot.ToLowerInvariant());
+            }
+            return set;
+        }
+
         public static Result Match(Source src, List<Upload> uploads, string pageName, bool network, UploadLinkV2218 previous)
         {
             var res = new Result();
@@ -482,6 +513,7 @@ namespace SwitchAutoUpdater
                 }
             }
 
+            DemoteOtherSlotUploadsV2218(local, res.Options);
             var ordered = res.Options.OrderByDescending(o => o.Score).ToList();
             var best = ordered[0];
             double bestScore = best.Score;

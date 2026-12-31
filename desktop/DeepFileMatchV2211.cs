@@ -411,6 +411,14 @@ namespace SwitchAutoUpdater
         public const long RarDownloadFirstBytesV2218 = 8L * 1024 * 1024;
         public const long RarDownloadMaxBytesV2218 = 120L * 1024 * 1024;
 
+        static bool EmptyUploadCacheV2218(ModFileIndex mi)
+        {
+            if (mi == null || mi.Uploads == null || mi.Uploads.Count == 0) return false;
+            foreach (var u in mi.Uploads)
+                if (u != null && u.Entries != null && u.Entries.Count > 0) return false;
+            return true;
+        }
+
         static bool IncompleteRarCacheV2218(ModFileIndex mi)
         {
             if (mi == null || mi.Uploads == null) return false;
@@ -476,7 +484,7 @@ namespace SwitchAutoUpdater
             if (string.IsNullOrEmpty(modId)) return null;
             lock (cacheLock) { ModFileIndex hit; if (memCache.TryGetValue(modId, out hit)) return hit.Uploads; }
             var disk = ReadCache(modId);
-            if (disk != null && IncompleteRarCacheV2218(disk)) disk = null;   // v2.2.18: a RAR listing saved without CRC32 is retried
+            if (disk != null && (IncompleteRarCacheV2218(disk) || EmptyUploadCacheV2218(disk))) disk = null;   // v2.2.18: a RAR listing saved without CRC32, or a listing with no files, is retried
             if (disk != null) { lock (cacheLock) memCache[modId] = disk; return disk.Uploads; }
 
             var mi = new ModFileIndex { ModId = modId, Fetched = DateTime.UtcNow };
@@ -556,7 +564,7 @@ namespace SwitchAutoUpdater
             }
 
             lock (cacheLock) memCache[modId] = mi;
-            WriteCache(mi);
+            if (!EmptyUploadCacheV2218(mi)) WriteCache(mi);   // v2.2.18: do not remember a listing that failed to read any files
             return mi.Uploads;
         }
 

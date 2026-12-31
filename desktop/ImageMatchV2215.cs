@@ -577,6 +577,12 @@ namespace SwitchAutoUpdater
 
             int maxCands = deep ? DeepMaxCandidates : QuickMaxCandidates;
             int budgetMs = deep ? DeepBudgetMs : QuickBudgetMs;
+            // v2.2.18: image matching is inside the 60 s Deep Scan ceiling unless the user allowed extra time.
+            if (deep && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue)
+            {
+                int remainMs = (int)Math.Max(0, (DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds);
+                if (remainMs < budgetMs) budgetMs = remainMs;
+            }
             var sw = Stopwatch.StartNew();
 
             var top = ranked.Take(maxCands).ToList();
