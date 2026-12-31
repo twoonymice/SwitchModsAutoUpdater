@@ -4742,6 +4742,7 @@ namespace SwitchAutoUpdater
             SelfTestDeepMatchV2217.Run(check);   // v2.2.17 Deep Scan false-match prevention (CRC32 + weak path/size + visual mismatch)
             SelfTestV2218.Run(check);   // v2.2.18 auto limits, download gate, no reliable match
             SelfTestV2219.Run(check);   // v2.2.19 scan-once rules
+            SelfTestV2220.Run(check);   // v2.2.20 plugin flag, durable results store
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);

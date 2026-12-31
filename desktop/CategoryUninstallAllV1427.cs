@@ -180,6 +180,7 @@ namespace SwitchAutoUpdater
                     foreach (var r in removed)
                     {
                         allRows.RemoveAll(x => x == r); switchRows.RemoveAll(x => x == r); smashRows.RemoveAll(x => x == r); viewRows.Remove(r);
+                        try { ScanResultCacheV226.RemoveModV2220(r); } catch { }   // v2.2.20
                         if (ModConflictDetector.IsArcModRow(r) || r.IsCosmeticMod)
                         {
                             string folder = ModConflictDetector.ExtractModFolderName(r);
