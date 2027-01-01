@@ -38,7 +38,7 @@ namespace SwitchAutoUpdater
                         {
                             new DeepFileMatchV2211.UploadIndex
                             {
-                                UploadId = "1", FileName = "new_v2.zip", FileSize = 5000, IsArchived = false,
+                                UploadId = "1", FileName = "new:v2?.zip", FileSize = 5000, IsArchived = false,
                                 Entries = new List<DeepFileMatchV2211.ArcEntry> { new DeepFileMatchV2211.ArcEntry { Path = "ui/layout/menu/chara_select/chara_select/layout.arc", Size = 5000, Crc32 = 0x11111111u, HasCrc = true } }
                             },
                             new DeepFileMatchV2211.UploadIndex

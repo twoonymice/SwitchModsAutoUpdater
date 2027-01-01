@@ -48,6 +48,20 @@ namespace SwitchAutoUpdater
         public const long MaxFtpStep3Bytes = 4L * 1024 * 1024;   // v2.2.13: superseded by the per-connection limits
         public const long StreamCrcAboveV2213 = 8L * 1024 * 1024;
         public static int CapIntV2213(long v) { return v > int.MaxValue - 2 ? int.MaxValue - 2 : (int)Math.Max(0, v); }
+        static string SafeExtV2224(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            int slash = Math.Max(s.LastIndexOf('/'), s.LastIndexOf('\\'));
+            int dot = s.LastIndexOf('.');
+            if (dot <= slash || dot == s.Length - 1) return "";
+            return s.Substring(dot).ToLowerInvariant();
+        }
+        static string SafeFileNameV2224(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            int slash = Math.Max(s.LastIndexOf('/'), s.LastIndexOf('\\'));
+            return slash >= 0 ? s.Substring(slash + 1) : s;
+        }
 
         // Scan time budget shared with downloads and header walks (checked inside read loops).
         public static DateTime BudgetDeadlineUtc = DateTime.MaxValue;
@@ -479,7 +493,7 @@ namespace SwitchAutoUpdater
             foreach (var u in mi.Uploads)
             {
                 if (u == null || u.Entries == null || u.Entries.Count == 0) continue;
-                string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+                string ext = SafeExtV2224(u.FileName ?? "");
                 if (ext != ".rar") continue;
                 if (!u.Entries.Any(e => e != null && e.HasCrc)) return true;
             }
@@ -600,7 +614,7 @@ namespace SwitchAutoUpdater
             foreach (var f in files)
             {
                 string fn = f.FileName ?? "";
-                string ext = Path.GetExtension(fn).ToLowerInvariant();
+                string ext = SafeExtV2224(fn);
                 string url = f.DownloadUrl ?? "";
                 string fidStr = "";
                 var fm = Regex.Match(url, @"/dl/(\d+)");
@@ -686,14 +700,14 @@ namespace SwitchAutoUpdater
         // ---------------- multi-variant subfolder splitting ----------------
         public static bool IsJunk(string rel)
         {
-            string f = Path.GetFileName((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
+            string f = SafeFileNameV2224((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
             return f.Length == 0 || f == ".ds_store" || f == "desktop.ini" || f == "thumbs.db" || f.StartsWith("._");
         }
 
         // Generic files are often byte-identical across unrelated mods (shared msg/config/metadata), so they never prove a 100% match alone.
         static bool IsGenericFile(string rel)
         {
-            string f = Path.GetFileName(rel).ToLowerInvariant();
+            string f = SafeFileNameV2224(rel).ToLowerInvariant();
             return IsMetaFile(rel) || f.EndsWith(".xmsbt") || f.EndsWith(".msbt") || f.EndsWith(".txt") || f.EndsWith(".md");
         }
 
@@ -705,7 +719,7 @@ namespace SwitchAutoUpdater
 
         static bool IsMetaFile(string rel)
         {
-            string f = Path.GetFileName((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
+            string f = SafeFileNameV2224((rel ?? "").Replace('\\', '/')).ToLowerInvariant();
             return f == "info.toml" || f == "config.json" || f.StartsWith("preview.") || f.StartsWith("readme");
         }
 
@@ -996,7 +1010,7 @@ namespace SwitchAutoUpdater
                 if (u.FileSize > maxUploadBytes) maxUploadBytes = u.FileSize;
                 if (u.Entries == null || u.Entries.Count == 0)
                 {
-                    string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+                    string ext = SafeExtV2224(u.FileName ?? "");
                     if (ext == ".zip" || ext == ".rar" || ext == ".7z") anyUnread = true;
                     continue;
                 }
@@ -1171,13 +1185,13 @@ namespace SwitchAutoUpdater
         // Useful small files carry mod-specific info; shared msg files alone don't justify a capped archive download.
         static bool IsUsefulSmall(string rel)
         {
-            string f = Path.GetFileName(rel).ToLowerInvariant();
+            string f = SafeFileNameV2224(rel).ToLowerInvariant();
             return f == "info.toml" || f == "config.json" || f == "readme.txt" || f == "readme.md";
         }
 
         static bool IsSmallTarget(string rel)
         {
-            string f = Path.GetFileName(rel).ToLowerInvariant();
+            string f = SafeFileNameV2224(rel).ToLowerInvariant();
             return f == "info.toml" || f == "config.json" || f.EndsWith(".xmsbt") || f.EndsWith(".prc") || f == "readme.txt" || f == "readme.md";
         }
 
@@ -1221,7 +1235,7 @@ namespace SwitchAutoUpdater
             }
             if (string.IsNullOrEmpty(u.Url) || u.FileSize <= 0 || u.FileSize > cap || BudgetExpired) return null;
             if (countCheap && cheapDownloadsUsed >= MaxCheapArchiveCandidates) return null;
-            string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+            string ext = SafeExtV2224(u.FileName ?? "");
             string tmp = Path.Combine(Path.GetTempPath(), "sua_dl2211_" + Guid.NewGuid().ToString("N") + ext);
             if (countCheap) cheapDownloadsUsed++;
             CheapDownloadsForTest++;
@@ -1247,8 +1261,8 @@ namespace SwitchAutoUpdater
                 }
                 if (best == null)
                 {
-                    string fn = Path.GetFileName(want);
-                    best = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).FirstOrDefault(f => Path.GetFileName(f).ToLowerInvariant() == fn);
+                    string fn = SafeFileNameV2224(want);
+                    best = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).FirstOrDefault(f => SafeFileNameV2224(f).ToLowerInvariant() == fn);
                 }
                 if (best != null && new FileInfo(best).Length <= maxBytes) return File.ReadAllBytes(best);
             }
@@ -1287,7 +1301,7 @@ namespace SwitchAutoUpdater
         {
             if (EntryBytesHookForTest != null) return EntryBytesHookForTest(u.Url, ae);
             if (u == null || string.IsNullOrEmpty(u.Url)) return null;
-            string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+            string ext = SafeExtV2224(u.FileName ?? "");
             if (ext == ".rar" && !ae.Solid && ae.LocalHeaderOffset >= 0)
             {
                 byte[] b = FetchRarEntry(u.Url, ae, MaxSmallFileBytes);
@@ -1305,7 +1319,7 @@ namespace SwitchAutoUpdater
         {
             BigDownloadGateV2218.Candidate = c;   // v2.2.18
             if (s1 == null || s1.BestUpload == null || s1.BestMap == null) return false;
-            string ext = Path.GetExtension(s1.BestUpload.FileName ?? "").ToLowerInvariant();
+            string ext = SafeExtV2224(s1.BestUpload.FileName ?? "");
             bool isZip = ext == ".zip";
             var targets = loc.Files.Where(kv => IsSmallTarget(kv.Key) && kv.Value > 0 && kv.Value <= MaxSmallFileBytes && s1.BestMap.ContainsKey(kv.Key))
                 .Take(4).ToList();
@@ -1326,7 +1340,7 @@ namespace SwitchAutoUpdater
                 byte[] lb = loc.ReadBytes(kv.Key, MaxSmallFileBytes);
                 if (lb == null) continue;
 
-                string fn = Path.GetFileName(kv.Key).ToLowerInvariant();
+                string fn = SafeFileNameV2224(kv.Key).ToLowerInvariant();
                 if (fn == "info.toml")
                 {
                     var li = GameBananaClient.ParseInfoToml(Encoding.UTF8.GetString(lb));
@@ -1379,7 +1393,7 @@ namespace SwitchAutoUpdater
         static byte[] FetchCandidateEntryForStep3(UploadIndex u, ArcEntry ae)
         {
             if (EntryBytesHookForTest != null) return EntryBytesHookForTest(u.Url, ae);
-            string ext = Path.GetExtension(u.FileName ?? "").ToLowerInvariant();
+            string ext = SafeExtV2224(u.FileName ?? "");
             if (ext == ".zip")
             {
                 byte[] b = FetchZipEntry(u.Url, ae, LayoutContentMatchV2211.MaxEntryBytes);
