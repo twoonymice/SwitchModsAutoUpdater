@@ -29,8 +29,8 @@ namespace SwitchAutoUpdater
                     File.WriteAllBytes(fpath, payload);
                     uint crc = DeepFileMatchV2211.Crc32Bytes(payload, 0, payload.Length);
 
-                    var h = new ScanHintsV2200 { Folder = "OldCssMod", Dir = modDir, Kind = "ui", TreeV226 = ModTreeV221.FromFolder(modDir) };
-                    var cand = new RankedCandidateV2200 { Gb = new GbCandidate { ModId = "990001", Name = "Old CSS Mod" }, Confidence = 65, Order = 65 };
+                    var h = new ScanHintsV2200 { Folder = "OldCssMod", Dir = modDir, Kind = "ui", TreeV226 = new LocalModTreeV221(modDir) };
+                    var cand = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "990001", Name = "Old CSS Mod" }, Confidence = 65, Order = 65 };
                     var prevHook = DeepFileMatchV2211.UploadsHookForTest;
                     try
                     {
@@ -63,8 +63,8 @@ namespace SwitchAutoUpdater
                             if (i < 4)
                                 packEntries.Add(new DeepFileMatchV2211.ArcEntry { Path = rel, Size = b.Length, Crc32 = DeepFileMatchV2211.Crc32Bytes(b, 0, b.Length), HasCrc = true });
                         }
-                        var hp = new ScanHintsV2200 { Folder = "MiniPack", Dir = packDir, Kind = "stage", TreeV226 = ModTreeV221.FromFolder(packDir) };
-                        var cp = new RankedCandidateV2200 { Gb = new GbCandidate { ModId = "990002", Name = "Mini Pack" }, Confidence = 60, Order = 60 };
+                        var hp = new ScanHintsV2200 { Folder = "MiniPack", Dir = packDir, Kind = "stage", TreeV226 = new LocalModTreeV221(packDir) };
+                        var cp = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "990002", Name = "Mini Pack" }, Confidence = 60, Order = 60 };
                         DeepFileMatchV2211.UploadsHookForTest = id => new List<DeepFileMatchV2211.UploadIndex>
                         {
                             new DeepFileMatchV2211.UploadIndex { UploadId = "3", FileName = "minipack.zip", FileSize = 10000, Entries = packEntries }
@@ -97,9 +97,9 @@ namespace SwitchAutoUpdater
                 var cmpDiff = LayoutContentMatchV2211.Compare(local, diff, new List<LayoutContentMatchV2211.LayoutSig> { good });
 
                 var hCss = new ScanHintsV2200 { Folder = "Ocean-CSS-Bar", Kind = "ui" };
-                var cGood = new RankedCandidateV2200 { Gb = new GbCandidate { ModId = "1", Name = "Ocean CSS" }, Confidence = cmpGood.Score, Order = cmpGood.Score };
+                var cGood = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "1", Name = "Ocean CSS" }, Confidence = cmpGood.Score, Order = cmpGood.Score };
                 cGood.Hints.Add(cmpGood.Hint);
-                var cDiff = new RankedCandidateV2200 { Gb = new GbCandidate { ModId = "2", Name = "Wrong CSS" }, Confidence = 80, Order = 80 };
+                var cDiff = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "2", Name = "Wrong CSS" }, Confidence = 80, Order = 80 };
                 cDiff.Hints.Add(cmpDiff.Hint);
 
                 var capped = SourceRankerV2200.CapUnverifiedCssUiV2222(hCss, new List<RankedCandidateV2200> { cGood, cDiff });
