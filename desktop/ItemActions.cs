@@ -443,7 +443,16 @@ namespace SwitchAutoUpdater
                     return res;
                 }
 
-                string remoteBase = (installDisabled ? DisableToggle.CosmeticDisabledDir : "ultimate/mods") + "/" + modFolder;
+                bool parkedV2223 = false;
+                try { parkedV2223 = target.Exists("ultimate/disabled_mods/" + modFolder) && !target.Exists("ultimate/mods/" + modFolder); } catch { }
+                if (parkedV2223 && !DisabledModsV2223.UpdateDisabledToo && !installDisabled)
+                {
+                    res.Ok = false;
+                    res.Message = "Update disabled mods too is off, so this disabled mod was not updated.";
+                    log(res.Message);
+                    return res;
+                }
+                string remoteBase = (installDisabled || (parkedV2223 && DisabledModsV2223.UpdateDisabledToo) ? DisableToggle.CosmeticDisabledDir : "ultimate/mods") + "/" + modFolder;
                 if (target.Exists(remoteBase))
                 {
                     log("Clearing existing files in " + remoteBase + "/…");

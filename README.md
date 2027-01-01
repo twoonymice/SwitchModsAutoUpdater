@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.23
+
+- **120-second hard stop.** In-flight Deep Scan downloads and archive header reads are aborted when the per-mod 120-second budget ends, so a slow GameBanana transfer cannot carry a scan well past that ceiling.
+- **Include disabled mods in linking.** On by default for new installs and for settings that never set it. Disabled Smash mods in `ultimate/disabled_mods` and disabled Skyline plugins in `skyline/plugins/temporarily disabled` can be linked, and the setting can be turned off.
+- **Update disabled mods too.** On by default, independent of the linking setting. When it is on, Update All, bulk updates and single updates update linked disabled mods and plugins in place, keeping the disabled folder and the exact filename (including a `WIFI-UNSAFE-` prefix). They are never enabled, moved, or renamed into active folders. When it is off, those updates skip disabled items even if they are linked. The existing confirmation flow is unchanged, and Emulator Mode behaves the same way.
+- **Auto Character Unlock source.** `WIFI-UNSAFE-libauto_unlock_chars.nro` is linked to the public source `asimon-1/auto-char-unlock` and stays in the temporarily disabled folder.
+- **Verify files.** A read-only button on the Switch page compares linked homebrew, sysmodules, overlays and Skyline plugins with the official GitHub release asset for the installed version. The asset is cached, and the existing size limits and 429 backoff apply. The matching file is taken from the zip when needed, then SHA-256 and CRC32 are compared with the installed file. Each row shows **Verified**, **Differs from official**, or **Couldn't verify**. An optional setting, **Verify files after Check for Updates**, is off by default. The check never changes or pushes anything, and it uses only public release assets, never firmware, keys or game files.
+- **Utilities row self-test.** The Row 1 compactness check now expands Utilities and remeasures after layout, so the first Hardware / Switch pass is not scored before that row is arranged.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.22
 
 - **120-second Deep Scan budget.** The per-mod Deep Scan ceiling is raised from 60 seconds to 120 seconds (with the rate-limit retry wall-time cap raised proportionally from 3 minutes to 4 minutes), enforced cleanly across searches, profile lookups, archive reads, and post-passes. Speed-based download size defaults are unchanged.

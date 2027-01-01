@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.22.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.22.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.23.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.23.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -320,6 +320,26 @@ namespace SwitchAutoUpdater
                 string outp = args.Length >= 4 && !args[3].StartsWith("--") ? args[3] : Path.Combine(BaseDir, "push_result.txt");
                 File.WriteAllText(outp, sb.ToString(), new UTF8Encoding(false));
                 return res.Refused ? 3 : 0;
+            }
+
+            if (args.Length >= 2 && args[0] == "--verify-files")
+            {
+                string spec = args[1];
+                var log = new List<string>();
+                ISwitchFs fs = null;
+                if (spec.StartsWith("sd:")) fs = new LocalSdFs(spec.Substring(3));
+                var sb = new StringBuilder();
+                if (fs == null) sb.AppendLine("NO SOURCE");
+                else
+                {
+                    var scan = SwitchScanner.Scan(fs, ScanScope.All);
+                    var rows = ReleaseChecker.BuildRows(scan, ReleaseChecker.LoadKnownVersions(), true, log);
+                    foreach (var r in VerifyFilesV2223.VerifyRows(rows, fs))
+                        sb.AppendLine(r.Name + " | " + r.Result + " | " + r.Path + " | " + r.Detail);
+                }
+                string outp = args.Length >= 3 ? args[2] : Path.Combine(Path.GetTempPath(), "verify_files_v2223.txt");
+                File.WriteAllText(outp, sb.ToString(), new UTF8Encoding(false));
+                return 0;
             }
 
             if (args.Length >= 1 && args[0] == "--catalog-roundtrip")
@@ -659,7 +679,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.22";
+        public const string AppVersion = "2.2.23";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1916,6 +1936,7 @@ namespace SwitchAutoUpdater
             installFromLinkSwitchBtn = MakeButton("Install from Link (Recommended)…", true, (s, e) => OpenInstallFromLinkSwitch());
             installFromLinkSwitchBtn.ToolTip = "Install a sysmodule, SD-root package, Tesla/Ultrahand overlay (.ovl) or homebrew app (.nro) from a GitHub repo/release URL or a direct download link.";
             bar.Children.Add(installFromLinkSwitchBtn);
+            AddVerifyFilesButtonV2223(bar);   // v2.2.23
             // v2.1.4 (Eric): Install from Link -> Browse Mods -> Switch Album / Replays (caramel) -> Ping Switch Wi-Fi.
             bar.Children.Add(popularSmashBtn);
             bar.Children.Add(popularSwitchBtn);
@@ -3309,6 +3330,7 @@ namespace SwitchAutoUpdater
                     StopProgress("Loaded " + finalRows.Count + " item" + (finalRows.Count == 1 ? "" : "s") + " in " + secs.ToString("0.0", CultureInfo.InvariantCulture) + "s");
                     if (targetPage == AppPage.Smash) StartBackgroundConflictScan();
                     if (targetPage == AppPage.Smash) StartQuickOnlyDeepScansV2219();   // v2.2.19
+                    MaybeVerifyAfterCheckV2223(targetPage == AppPage.Switch);   // v2.2.23
                     ProfileSync.SyncAsync(OpenSwitchFunc(), new List<ComponentRow>(switchRows), new List<ComponentRow>(smashRows), lastFtpEndpoint);
                     RefreshHeartbeatAsync();
                     if (publish && File.Exists(Program.ScriptPath))
@@ -4072,6 +4094,11 @@ namespace SwitchAutoUpdater
         void OnRowUpdateClick(ComponentRow r)
         {
             if (r == null || MutatingBusyV1435) return;   // v1.4.35
+            if (DisabledModsV2223.SkipDisabledUpdate(r))
+            {
+                MessageBox.Show(this, "Update disabled mods too is off, so this disabled mod or plugin was not updated. It stays disabled.", "Update disabled mods too", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             string mode = scanModeOverride;
             Func<ISwitchFs> openFs = () => { var l = new List<string>(); string kind; return SwitchScanner.OpenSource(AppSettings.Load(), mode, l, out kind); };
             Action afterDone = () => { AppendLog("Refreshing " + r.Component + " in place after update (single row, no full rescan)…"); RefreshRowAfterLocalChange(r); };   // v1.4.7
@@ -5555,6 +5582,7 @@ namespace SwitchAutoUpdater
             if (busy) return;
             var cat = Catalog.Load();
             var updates = allRows.Where(r => r.StatusKind == "update" || (r.Status ?? "").StartsWith("Update available", StringComparison.OrdinalIgnoreCase)).ToList();
+            updates = updates.Where(r => !DisabledModsV2223.SkipDisabledUpdate(r)).ToList();   // v2.2.23
             if (updates.Count == 0)
             {
                 string msg = allRows.Count == 0
@@ -5582,6 +5610,7 @@ namespace SwitchAutoUpdater
                     if (!chosenRows.Contains(m)) { chosenRows.Add(m); bundleNotes.Add(m.Component + " (bundled with " + r.Component + " in " + (eff.BundleName.Length > 0 ? eff.BundleName : eff.BundleId) + ")"); }
             }
             if (bundleNotes.Count > 0) AppendLog("Push Updates to Switch: bundle grouping added " + string.Join(", ", bundleNotes.ToArray()) + " so each bundle is updated together.");
+            chosenRows = chosenRows.Where(r => !DisabledModsV2223.SkipDisabledUpdate(r)).ToList();   // v2.2.23
             var items = new List<PushItem>();
             foreach (var r in chosenRows)
             {

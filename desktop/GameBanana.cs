@@ -325,8 +325,9 @@ namespace SwitchAutoUpdater
             req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
             req.Accept = "application/json";
             DeepFileMatchV2211.ClampScanTimeoutV2218(req, 10000, 15000);
+            using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
             using (var resp = req.GetResponse())
-            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            using (var sr = new StreamReader(new DeepFileMatchV2211.DlBudgetStream(resp.GetResponseStream()), Encoding.UTF8))
                 return sr.ReadToEnd();
         }
 

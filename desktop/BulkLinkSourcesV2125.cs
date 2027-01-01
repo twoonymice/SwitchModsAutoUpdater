@@ -143,7 +143,7 @@ namespace SwitchAutoUpdater
         internal static void FillNames(BulkLinkItemV2125 it, ComponentRow row)
         {
             if (row == null) return;
-            if (it.ModName.Length == 0) it.ModName = row.Component ?? "";
+            if (it.ModName.Length == 0) it.ModName = DisabledModsV2223.TagName(row.Component ?? "", row);   // v2.2.23
             if (it.Category.Length == 0) it.Category = row.Section ?? "";
         }
 
@@ -244,6 +244,7 @@ namespace SwitchAutoUpdater
         public static List<ComponentRow> Scope(IEnumerable<ComponentRow> all, string category)
         {
             return (all ?? new List<ComponentRow>()).Where(r => r != null && CategoryBulkLinkV1420.IsUnlinked(r)
+                && (DisabledModsV2223.IncludeInLinking || !DisabledModsV2223.IsDisabledRow(r))
                 && (category == null || string.Equals(r.Section ?? "", category, StringComparison.Ordinal))).Distinct().ToList();
         }
 

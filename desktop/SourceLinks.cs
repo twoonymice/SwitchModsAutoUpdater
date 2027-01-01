@@ -706,7 +706,8 @@ namespace SwitchAutoUpdater
 
         public static void ApplyToRow(ComponentRow row, ISwitchFs fs, bool queryGitHub)
         {
-            if (row == null || row.IsCosmeticMod || row.IsDisabled) return;
+            if (row == null || row.IsCosmeticMod) return;
+            if (row.IsDisabled && !DisabledModsV2223.IncludeInLinking) return;   // v2.2.23
             if ((row.OnSwitch ?? "").Equals("no", StringComparison.OrdinalIgnoreCase)) return;
             var e = ResolveRow(row);
             row.SourceLinked = !e.Unlinked;

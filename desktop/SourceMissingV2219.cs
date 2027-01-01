@@ -121,7 +121,8 @@ namespace SwitchAutoUpdater
             {
                 try
                 {
-                    if (row == null || row.IsCosmeticMod || row.IsDisabled) continue;
+                    if (row == null || row.IsCosmeticMod) continue;
+                    if (row.IsDisabled && !DisabledModsV2223.IncludeInLinking) continue;   // v2.2.23
                     if (!LinkSourceDialog.IsSmashPluginRow(row)) continue;
                     string id = (row.GameBananaId ?? "").Trim();
                     GbModMapping m = null;

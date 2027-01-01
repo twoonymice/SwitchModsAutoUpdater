@@ -49,10 +49,40 @@ namespace SwitchAutoUpdater
             try { Directory.CreateDirectory(outDir); } catch { }
             var log = new List<string>();
             int passed = 0, failed = 0;
+            var suiteClockV2223 = System.Diagnostics.Stopwatch.StartNew();
+            long lastCheckMsV2223 = 0;
+            string lastCheckNameV2223 = "(suite start)";
+            string progressPathV2223 = Path.Combine(outDir, "selftest_progress_v2223.txt");
+            Action<string> writeProgressV2223 = text =>
+            {
+                try { File.WriteAllText(progressPathV2223, text, new UTF8Encoding(false)); } catch { }
+            };
+            writeProgressV2223("START " + DateTime.Now.ToString("HH:mm:ss"));
+            var watchdogV2223 = new System.Threading.Thread(() =>
+            {
+                while (true)
+                {
+                    System.Threading.Thread.Sleep(15000);
+                    long idle = suiteClockV2223.ElapsedMilliseconds - System.Threading.Interlocked.Read(ref lastCheckMsV2223);
+                    if (idle >= 60000)
+                    {
+                        string last;
+                        lock (log) { last = lastCheckNameV2223; }
+                        writeProgressV2223("STALLED " + DateTime.Now.ToString("HH:mm:ss") + " idleMs=" + idle + " last=" + last);
+                    }
+                }
+            });
+            watchdogV2223.IsBackground = true;
+            watchdogV2223.Start();
             Action<string, bool, string> check = (name, ok, detail) =>
             {
                 if (ok) passed++; else failed++;
-                log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail);
+                long now = suiteClockV2223.ElapsedMilliseconds;
+                long prev = System.Threading.Interlocked.Exchange(ref lastCheckMsV2223, now);
+                long took = now - prev;
+                lock (log) { lastCheckNameV2223 = name; }
+                log.Add((ok ? "PASS " : "FAIL ") + name + " - " + detail + " [" + took + " ms]");
+                writeProgressV2223("LAST " + DateTime.Now.ToString("HH:mm:ss") + " " + now + " ms " + name);
             };
 
             string tmp = Path.Combine(Path.GetTempPath(), "sua_v177_" + Guid.NewGuid().ToString("N"));
@@ -61,11 +91,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.22" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.22.0";
-                    check("1. App version is 2.2.22 (2.2.22.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.23" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.23.0";
+                    check("1. App version is 2.2.23 (2.2.23.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.22 (2.2.22.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.23 (2.2.23.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1798,7 +1828,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.22")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.23")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4745,6 +4775,8 @@ namespace SwitchAutoUpdater
             SelfTestV2220.Run(check);   // v2.2.20 plugin flag, durable results store
             SelfTestV2221.Run(check);   // v2.2.21 rate-limit rescans
             SelfTestV2222.Run(check);   // v2.2.22 Deep Scan tuning and 120 s budget
+            SelfTestV2223.Run(check);   // v2.2.23 disabled linking/update settings
+            SelfTestVerifyV2223.Run(check);   // v2.2.23 verify files
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);

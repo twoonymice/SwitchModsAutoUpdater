@@ -256,8 +256,9 @@ namespace SwitchAutoUpdater
                     var req = (HttpWebRequest)WebRequest.Create(u.Url);
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                     req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 30000, 60000);
+                    using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                     using (var resp = req.GetResponse())
-                    using (var st = resp.GetResponseStream())
+                    using (var st = new DeepFileMatchV2211.DlBudgetStream(resp.GetResponseStream()))
                     using (var fo = File.Create(tmp))
                     {
                         var buf = new byte[81920]; int n; long got = 0;
@@ -265,7 +266,7 @@ namespace SwitchAutoUpdater
                         {
                             ct.ThrowIfCancellationRequested();
                             got += n;
-                            if (got > tieCapV2218) throw new IOException("too large");
+                            if (got > tieCapV2218 || DeepFileMatchV2211.BudgetExpired) throw new IOException("too large");
                             fo.Write(buf, 0, n);
                         }
                     }

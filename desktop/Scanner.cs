@@ -1005,10 +1005,25 @@ namespace SwitchAutoUpdater
                 }
                 foreach (var df in disabledPlugins)
                 {
+                    // v2.2.23: match disabled Skyline plugins to the sources catalog (including prefixed names such as WIFI-UNSAFE-...).
+                    CatalogEntry hit = null;
+                    foreach (var e in catalog.Where(e => e.Category == "Smash Plugin" && e.Enabled))
+                    {
+                        if (e.Files.Any(n => string.Equals(n, df.Name, StringComparison.OrdinalIgnoreCase) || df.Name.EndsWith(n, StringComparison.OrdinalIgnoreCase))
+                            || e.Patterns.Any(pt => WildcardMatch(df.Name, pt)))
+                        { hit = e; break; }
+                    }
                     res.Components.Add(new DetectedComponent
                     {
-                        Name = df.Name + " (Disabled)", Category = "Smash Plugin", Path = disabledPluginDir + "/" + df.Name,
-                        Installed = "Disabled", UpdateType = "Wi-Fi Push", Custom = true, IsDisabledPlugin = true
+                        Entry = hit,
+                        Name = (hit != null ? hit.Name : df.Name) + " (Disabled)",
+                        Category = "Smash Plugin",
+                        Path = disabledPluginDir + "/" + df.Name,
+                        Installed = "Disabled",
+                        Repo = hit != null ? hit.Repo : "",
+                        UpdateType = "Wi-Fi Push",
+                        Custom = hit == null,
+                        IsDisabledPlugin = true
                     });
                 }
                 if (emuPageV200)
@@ -1720,7 +1735,7 @@ namespace SwitchAutoUpdater
                 {
                     row.OnSwitch = "yes";
                     row.UpdateType = "Wi-Fi Push";   // v1.4.12: consistent Update Type across all mods (mod subtype stays in Category/ModSubType)
-                    if (c.IsDisabledPlugin)
+                    if (c.IsDisabledPlugin && (!DisabledModsV2223.UpdateDisabledToo || string.IsNullOrEmpty(c.GameBananaId)))
                     {
                         row.Installed = "Disabled"; row.Latest = "—"; row.Status = "Disabled"; row.StatusKind = "none";
                         row.Compat = "Cosmetic mod in /" + row.SwitchPath;
@@ -1809,11 +1824,13 @@ namespace SwitchAutoUpdater
                     rows.Add(row); continue;
                 }
 
-                if (c.IsDisabledPlugin)
+                if (c.IsDisabledPlugin && (!DisabledModsV2223.UpdateDisabledToo || c.Custom || string.IsNullOrEmpty(c.Repo)))
                 {
                     row.Installed = "Disabled"; row.Latest = "—"; row.Status = "Disabled"; row.StatusKind = "none";
                     row.UpdateType = "Wi-Fi Push"; row.OnSwitch = "yes";
                     row.Compat = "In skyline/plugins/temporarily disabled/ — click Uninstall to remove";
+                    if (c.Entry != null && !string.IsNullOrEmpty(c.Repo))
+                        row.Compat = "In skyline/plugins/temporarily disabled/ — source " + c.Repo + ". Disabled plugins stay disabled.";
                     rows.Add(row); continue;
                 }
                 string installed = c.Installed;

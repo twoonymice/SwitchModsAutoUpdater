@@ -1537,6 +1537,7 @@ namespace SwitchAutoUpdater
                     foreach (var localFile in nros)
                     {
                         string remoteFile = SkylinePluginsRelPath + "/" + Path.GetFileName(localFile);
+                        remoteFile = DisabledModsV2223.PluginInstallPathV2223(target, remoteFile);
                         BackupManager.BeforeChange(target, remoteFile);
                         target.Put(remoteFile, localFile);
                         res.UploadedFiles++;

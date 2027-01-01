@@ -42,9 +42,10 @@ namespace SwitchAutoUpdater
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 var req = (HttpWebRequest)WebRequest.Create(f.DownloadUrl);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 30000; req.ReadWriteTimeout = 120000;
+                req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 30000, 30000);
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = req.GetResponse())
-                using (var s = r.GetResponseStream())
+                using (var s = new DeepFileMatchV2211.DlBudgetStream(r.GetResponseStream()))
                 using (var o = File.Create(tmp)) s.CopyTo(o);
                 res = new List<KeyValuePair<string, long>>();
                 var rawEnts = new List<KeyValuePair<string, long>>();

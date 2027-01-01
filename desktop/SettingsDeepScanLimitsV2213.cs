@@ -161,5 +161,69 @@ namespace SwitchAutoUpdater
                 if (!auto) FileReadLimitV2213.WifiMb = v;
             }
         }
-    }
+    
+        // v2.2.23 (Eric): two independent settings, both ON unless the user turns them off.
+        CheckBox includeDisabledLinkingV2223, updateDisabledTooV2223;
+
+        void AddDisabledModSettingsV2223(StackPanel sp)
+        {
+            sp.Children.Add(H("Disabled mods", 18));
+            includeDisabledLinkingV2223 = new CheckBox
+            {
+                Content = "Include disabled mods in linking",
+                IsChecked = DisabledModsV2223.IncludeInLinking,
+                Foreground = Fg,
+                Margin = new Thickness(0, 4, 0, 2),
+                Tag = "SettingsIncludeDisabledLinkingV2223"
+            };
+            sp.Children.Add(includeDisabledLinkingV2223);
+            sp.Children.Add(new TextBlock
+            {
+                Text = "On by default. Link Sources and Deep Scan also cover mods in ultimate/disabled_mods and plugins in skyline/plugins/temporarily disabled. They stay disabled.",
+                Foreground = Muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 0, 4)
+            });
+            updateDisabledTooV2223 = new CheckBox
+            {
+                Content = "Update disabled mods too",
+                IsChecked = DisabledModsV2223.UpdateDisabledToo,
+                Foreground = Fg,
+                Margin = new Thickness(0, 4, 0, 2),
+                Tag = "SettingsUpdateDisabledTooV2223"
+            };
+            sp.Children.Add(updateDisabledTooV2223);
+            sp.Children.Add(new TextBlock
+            {
+                Text = "On by default. Update All, bulk updates, and single updates also update linked disabled mods and plugins in place, keeping the disabled folder and the exact file name. Turn this off to update only enabled mods and plugins.",
+                Foreground = Muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 0, 4)
+            });
+        }
+
+        CheckBox verifyFilesAfterCheckV2223;
+
+        void AddVerifyFilesSettingV2223(StackPanel sp)
+        {
+            verifyFilesAfterCheckV2223 = new CheckBox
+            {
+                Content = "Verify files after Check for Updates",
+                IsChecked = UiPrefsV166.ReadBoolPublicV2223("verify_files_after_check", false),
+                Foreground = Fg,
+                Margin = new Thickness(0, 6, 0, 2),
+                Tag = "SettingsVerifyFilesAfterCheckV2223"
+            };
+            sp.Children.Add(verifyFilesAfterCheckV2223);
+            sp.Children.Add(new TextBlock
+            {
+                Text = "Off by default. After Check for Updates on the Switch page, compare linked homebrew, sysmodules, overlays and Skyline plugins with the official GitHub release for the installed version. Read-only.",
+                Foreground = Muted, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 0, 0, 4)
+            });
+        }
+
+        void SaveDisabledModSettingsV2223()
+        {
+            if (includeDisabledLinkingV2223 != null) DisabledModsV2223.IncludeInLinking = includeDisabledLinkingV2223.IsChecked == true;
+            if (updateDisabledTooV2223 != null) DisabledModsV2223.UpdateDisabledToo = updateDisabledTooV2223.IsChecked == true;
+            if (verifyFilesAfterCheckV2223 != null) UiPrefsV166.WriteBoolPublicV2223("verify_files_after_check", verifyFilesAfterCheckV2223.IsChecked == true);
+        }
+
+}
 }

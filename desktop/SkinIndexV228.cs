@@ -33,6 +33,17 @@ namespace SwitchAutoUpdater
         public static Func<string, long, long, byte[]> RangeHookForTest;
         public static Dictionary<string, long> RangeTotalsForTest = new Dictionary<string, long>();
 
+
+        // v2.2.23: do not wait for a download slot past the scan budget.
+        static bool WaitGateV2223()
+        {
+            if (DeepFileMatchV2211.BudgetDeadlineUtc == DateTime.MaxValue || ExtraCheckConsentV2218.AllowExtraNow)
+                return gate.WaitOne();
+            int remain = (int)(DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
+            if (remain < 1) return false;
+            return gate.WaitOne(remain);
+        }
+
         static readonly Semaphore gate = new Semaphore(MaxParallel, MaxParallel);
         static readonly Dictionary<string, DateTime> hostPause = new Dictionary<string, DateTime>();
         static readonly object fileLock = new object();
@@ -48,8 +59,8 @@ namespace SwitchAutoUpdater
             if (DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
             {
                 int remain = (int)(DeepFileMatchV2211.BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
-                if (remain < timeout) timeout = Math.Max(1000, remain);
-                if (remain < rw) rw = Math.Max(1000, remain);
+                if (remain < timeout) timeout = Math.Max(1, remain);
+                if (remain < rw) rw = Math.Max(1, remain);
             }
             req.Timeout = timeout;
             req.ReadWriteTimeout = rw;
@@ -106,7 +117,7 @@ namespace SwitchAutoUpdater
             {
                 if (DeepFileMatchV2211.BudgetExpired) return "";
                 WaitHost(url);
-                gate.WaitOne();
+                if (!WaitGateV2223()) return "";
                 try
                 {
                     CountNet();
@@ -115,6 +126,7 @@ namespace SwitchAutoUpdater
                     var req = (HttpWebRequest)WebRequest.Create(url);
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                     SetScanTimeoutV2218(req);
+                    using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                     using (var r = req.GetResponse())
                     using (var s = new StreamReader(r.GetResponseStream())) return s.ReadToEnd();
                 }
@@ -144,7 +156,7 @@ namespace SwitchAutoUpdater
             {
                 if (DeepFileMatchV2211.BudgetExpired) return null;
                 WaitHost(url);
-                gate.WaitOne();
+                if (!WaitGateV2223()) return null;
                 try
                 {
                     CountNet(); Interlocked.Increment(ref RangeCallsForTest);
@@ -162,6 +174,7 @@ namespace SwitchAutoUpdater
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                     req.AllowAutoRedirect = true; SetScanTimeoutV2218(req);
                     req.AddRange(start, end);
+                    using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                     using (var r = (HttpWebResponse)req.GetResponse())
                     {
                         string cr = r.Headers["Content-Range"];
@@ -189,7 +202,8 @@ namespace SwitchAutoUpdater
             {
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000; req.Method = "HEAD";
+                req.AllowAutoRedirect = true; SetScanTimeoutV2218(req); req.Method = "HEAD";
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = (HttpWebResponse)req.GetResponse()) if (r.ContentLength > 0) return r.ContentLength;
             }
             catch { }
@@ -197,8 +211,9 @@ namespace SwitchAutoUpdater
             {
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
-                req.AllowAutoRedirect = true; req.Timeout = 20000;
+                req.AllowAutoRedirect = true; SetScanTimeoutV2218(req);
                 req.AddRange(0, 0);
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = (HttpWebResponse)req.GetResponse())
                 {
                     string cr = r.Headers["Content-Range"];

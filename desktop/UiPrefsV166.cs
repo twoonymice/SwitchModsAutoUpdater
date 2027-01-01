@@ -215,6 +215,9 @@ namespace SwitchAutoUpdater
             catch { return def; }
         }
 
+        public static bool ReadBoolPublicV2223(string key, bool def) { return ReadBool(key, def); }
+        public static void WriteBoolPublicV2223(string key, bool val) { WriteBool(key, val); }
+
         static bool ReadBool(string key, bool def)
         {
             try

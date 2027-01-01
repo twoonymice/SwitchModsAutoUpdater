@@ -30,8 +30,9 @@ namespace SwitchAutoUpdater
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 30000);
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = req.GetResponse())
-                using (var s = new StreamReader(r.GetResponseStream())) return s.ReadToEnd();
+                using (var s = new StreamReader(new DeepFileMatchV2211.DlBudgetStream(r.GetResponseStream()))) return s.ReadToEnd();
             }
             catch { return ""; }
         }
@@ -202,13 +203,14 @@ namespace SwitchAutoUpdater
                     req.AddRange(Math.Max(0, size + from), size - 1);
                 }
                 else req.AddRange(from, from + len - 1);
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = (HttpWebResponse)req.GetResponse())
                 {
                     string cr = r.Headers["Content-Range"];
                     if (r.StatusCode != HttpStatusCode.PartialContent || string.IsNullOrEmpty(cr)) return null;
                     int slash = cr.LastIndexOf('/');
                     if (slash > 0) long.TryParse(cr.Substring(slash + 1).Trim(), out total);
-                    using (var st = r.GetResponseStream())
+                    using (var st = new DeepFileMatchV2211.DlBudgetStream(r.GetResponseStream()))
                     using (var ms = new MemoryStream())
                     {
                         st.CopyTo(ms);
@@ -229,6 +231,7 @@ namespace SwitchAutoUpdater
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 20000);
                 req.Method = "HEAD";
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = (HttpWebResponse)req.GetResponse()) if (r.ContentLength > 0) return r.ContentLength;
             }
             catch (Exception rlExV2221) { RateLimitRetryV2221.NoteException(rlExV2221); }
@@ -238,6 +241,7 @@ namespace SwitchAutoUpdater
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 20000, 20000);
                 req.AddRange(0, 0);
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = (HttpWebResponse)req.GetResponse())
                 {
                     string cr = r.Headers["Content-Range"];
@@ -324,15 +328,16 @@ namespace SwitchAutoUpdater
                 var req = (HttpWebRequest)WebRequest.Create(f.Url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 req.AllowAutoRedirect = true; DeepFileMatchV2211.ClampScanTimeoutV2218(req, 30000, 60000);
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
                 using (var r = req.GetResponse())
-                using (var st = r.GetResponseStream())
+                using (var st = new DeepFileMatchV2211.DlBudgetStream(r.GetResponseStream()))
                 using (var fo = File.Create(tmp))
                 {
                     var buf = new byte[81920]; int n; long got = 0;
                     while ((n = st.Read(buf, 0, buf.Length)) > 0)
                     {
                         got += n;
-                        if (got > MaxFallbackBytesV227) return null;
+                        if (got > MaxFallbackBytesV227 || DeepFileMatchV2211.BudgetExpired) return null;
                         fo.Write(buf, 0, n);
                     }
                 }

@@ -480,6 +480,8 @@ namespace SwitchAutoUpdater
             });
 
             AddDeepScanLimitsV2213(sp);   // v2.2.13
+            AddDisabledModSettingsV2223(sp);   // v2.2.23
+            AddVerifyFilesSettingV2223(sp);   // v2.2.23
 
             return MakeTab("Appearance & QoL", new ScrollViewer { Content = sp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "TabAppearanceQolV166");
         }
@@ -756,6 +758,7 @@ namespace SwitchAutoUpdater
             UiPrefsV166.RememberWindowBounds = rememberBoundsChk.IsChecked == true;
             if (autoHideTaskbarRoomChkV2215 != null) UiPrefsV166.AutoHideTaskbarRoomV2215 = autoHideTaskbarRoomChkV2215.IsChecked == true;
             SaveDeepScanLimitsV2213();   // v2.2.13
+            SaveDisabledModSettingsV2223();   // v2.2.23
             SaveStorageLimitsV2218();   // v2.2.18
             DialogBlurBackgroundV2215.RefreshOpacityAll();   // v2.2.15
             WindowWorkAreaV2214.ReclampAll();   // v2.2.15

@@ -20,6 +20,7 @@ namespace SwitchAutoUpdater
         public List<string> Keywords = new List<string>();
         public string Manual = "";
         public List<string> PackNamesV2218 = new List<string>();   // v2.2.18: info.ini name and nested pack folder names
+        public List<string> OptionNamesV2223 = new List<string>();   // v2.2.23: install-option folder names used as extra search queries
         public string RemoteError = "";   // v2.2.1: Wi-Fi FTP read problem, if any
         public WifiLimitInfoV2212 WifiLimitV2212;   // v2.2.12
         public IModTreeV221 TreeV226; public bool DeepV226; public string DirectSourceV226 = "";
@@ -405,7 +406,7 @@ namespace SwitchAutoUpdater
                 {
                     var roots = new HashSet<string>(new[] { "fighter","ui","sound","stage","effect","camera","param","item","boss","stream;","prebuilt;","movie","amiibo" }, StringComparer.OrdinalIgnoreCase);
                     var dirs = tree.Dirs("");
-                    if (dirs != null && dirs.Length > 0 && dirs.Length <= 3)
+                    if (dirs != null && dirs.Length > 0 && dirs.Length <= 8)   // v2.2.23: option folders can be more than 3 (jokergriddles has 4)
                     {
                         // v2.2.22: 2+ sibling subfolders that each hold standard mod roots (e.g. "Phantom Thieves Logo/ui", "Smash Ball/ui")
                         // are install-option variants, not a parent modpack name.
@@ -428,6 +429,16 @@ namespace SwitchAutoUpdater
                                 string leaf = Path.GetFileName(dpath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                                 if (leaf.Length < 4 || roots.Contains(leaf)) continue;
                                 if (!h.PackNamesV2218.Any(x => string.Equals(x, leaf, StringComparison.OrdinalIgnoreCase))) h.PackNamesV2218.Add(leaf);
+                            }
+                        }
+                        else
+                        {
+                            // v2.2.23: keep option folder names for search only (they are not a parent pack name).
+                            foreach (var dpath in dirs)
+                            {
+                                string leaf = Path.GetFileName(dpath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                                if (leaf.Length < 4 || roots.Contains(leaf)) continue;
+                                if (!h.OptionNamesV2223.Any(x => string.Equals(x, leaf, StringComparison.OrdinalIgnoreCase))) h.OptionNamesV2223.Add(leaf);
                             }
                         }
                     }
@@ -557,6 +568,7 @@ namespace SwitchAutoUpdater
             if (h.Manual.Length > 0) { add(h.Manual); return q; }
             add(primary);
             foreach (var pack in h.PackNamesV2218) add(pack);
+            foreach (var opt in h.OptionNamesV2223) add(opt);   // v2.2.23
             string core = Core(h.Display.Length > 0 ? h.Display : h.Folder, h);
             string target = h.Fighter.Length > 0 ? h.Fighter.Replace(" / ", " ") : "";
             bool coreUseful = core.Length >= 3 && Norm(core) != Norm(primary) && Words(core).Any(w => !Generic.Contains(w));
@@ -1850,6 +1862,18 @@ namespace SwitchAutoUpdater
                 }
             }
             if (varV226 == 2) score = Math.Min(score, VariantTokensV226.ConflictCap);
+            // v2.2.23: an upload whose filename is the local folder name is strong name evidence even when the page title differs
+            // (DK Waterfall Paradise -> Kongo Falls, Night Result Screen -> Crim's Midnight Result Screen).
+            // CSS/UI layout pages stay under the unverified CSS cap unless file contents were compared.
+            if (c.Hints.Contains("file name ✓") && varV226 != 2 && !c.Hints.Any(x => x.StartsWith("files differ") || x.StartsWith("file list differs") || x.StartsWith("fighter differs") || x.StartsWith("type differs") || x.StartsWith("stage differs")))
+            {
+                bool cssUi = c.Hints.Any(x => x.StartsWith("CSS/UI layout"));
+                bool contentOk = c.Hints.Any(x => x.Contains("files match") || x.Contains("CRC") || x.Contains("content ✓"));
+                if (!cssUi || contentOk)
+                {
+                    if (score < 90) { score = 90; c.Hints.Add("upload filename matches folder ✓"); }
+                }
+            }
 
             c.Order = Math.Max(score, orderV226) + (c.BrowseRank > 0 ? 0.5 / c.BrowseRank : 0);
             if (varV226 == 2) c.Order = Math.Min(c.Order, VariantTokensV226.ConflictCap);

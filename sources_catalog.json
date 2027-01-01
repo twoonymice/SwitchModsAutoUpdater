@@ -1156,6 +1156,7 @@
       "suggested_sources": [
         "saad-script/ssbu-online-deluxe|SSBU Online Deluxe (official upstream, saad-script)|Latest release ships libssbu_online_deluxe.nro|single|ssbu-online-deluxe|libssbu_online_deluxe.nro"
       ]
-    }
-  ]
+    },
+    {"id": "auto-char-unlock", "name": "Auto Character Unlock", "category": "Smash Plugin", "repo": "asimon-1/auto-char-unlock", "update_type": "Wi-Fi Push", "detect": {"patterns": ["*libauto_unlock_chars.nro"]}, "version": "unknown", "enabled": true}
+]
 }

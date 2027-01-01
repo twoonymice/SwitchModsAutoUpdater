@@ -69,9 +69,18 @@ namespace SwitchAutoUpdater
                     for (int pg = 0; pg < 2; pg++)
                     {
                         win.SwitchPageForTest(pg == 1);
+                        try { win.SetUtilitiesMinimizedForTestV214(false, false); } catch { }
                         win.UpdateLayout();
                         bool ok;
                         string d = RowHeightsV215(win, out ok);
+                        // First layout on Hardware / Switch can report no Row 1 buttons before the utilities row is arranged.
+                        if (!ok)
+                        {
+                            win.UpdateLayout();
+                            try { win.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(delegate { })); } catch { }
+                            win.UpdateLayout();
+                            d = RowHeightsV215(win, out ok);
+                        }
                         if (ok) okCount++;
                         notes += " [" + (mode == 1 ? "emu" : "hw") + (pg == 1 ? "-smash" : "-switch") + " " + d + "]";
                     }

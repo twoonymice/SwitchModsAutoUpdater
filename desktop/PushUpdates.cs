@@ -356,7 +356,13 @@ namespace SwitchAutoUpdater
                         }
                         ir.InstalledDisabled = installDisabled;
                         ir.State = "staged"; ir.Files = files.Count; ir.Detail = files.Count + " file(s) staged" + (installDisabled ? " (disabled/offline)" : "");
-                        var pairs = files.Select(f => itemDir + "|" + f + "|" + (installDisabled ? SafetyClassifier.RewriteRelForDisabled(f) : f)).ToList();
+                        var pairs = files.Select(f =>
+                        {
+                            string dst = installDisabled ? SafetyClassifier.RewriteRelForDisabled(f) : f;
+                            if (!installDisabled && DisabledModsV2223.UpdateDisabledToo)
+                                dst = DisabledModsV2223.UpdateDestination(dst, it.SwitchPath ?? "");
+                            return itemDir + "|" + f + "|" + dst;
+                        }).ToList();
                         staged.Add(new KeyValuePair<PushItemResult, List<string>>(ir, pairs));
                         log("  STAGED " + it.Name + " " + o.Version + " — " + files.Count + " file(s)" + (installDisabled ? " [disabled/offline]" : ""));
                     }

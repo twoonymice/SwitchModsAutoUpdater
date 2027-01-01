@@ -37,8 +37,8 @@ namespace SwitchAutoUpdater
             if (BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow)
             {
                 int remain = (int)(BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
-                if (remain < timeout) timeout = Math.Max(1000, remain);
-                if (remain < rw) rw = Math.Max(1000, remain);
+                if (remain < timeout) timeout = Math.Max(1, remain);
+                if (remain < rw) rw = Math.Max(1, remain);
             }
             req.Timeout = timeout;
             req.ReadWriteTimeout = rw;
@@ -53,6 +53,43 @@ namespace SwitchAutoUpdater
         public static DateTime BudgetDeadlineUtc = DateTime.MaxValue;
         public static DateTime ScanStartedUtcV2218 = DateTime.MinValue;   // v2.2.18: start of the current Deep Scan, used to keep later steps inside 60 s
         public static bool BudgetExpired { get { return DateTime.UtcNow > BudgetDeadlineUtc || RateLimitRetryV2221.WallCapReached(); } }
+        // v2.2.23: abort an in-flight download or header read when the scan budget ends, so one slow request
+        // cannot carry a mod past the 120 s ceiling. Rate-limit retry pauses move the deadline, and the timer rechecks it.
+        public static int ClampBudgetMsV2223(int ms)
+        {
+            if (BudgetDeadlineUtc == DateTime.MaxValue || ExtraCheckConsentV2218.AllowExtraNow) return ms;
+            int remain = (int)(BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
+            if (remain < 1) remain = 1;
+            return remain < ms ? remain : ms;
+        }
+        public static IDisposable AbortAtBudgetV2223(HttpWebRequest req)
+        {
+            if (req == null || BudgetDeadlineUtc == DateTime.MaxValue || ExtraCheckConsentV2218.AllowExtraNow) return null;
+            return new BudgetAbortV2223(req);
+        }
+        sealed class BudgetAbortV2223 : IDisposable
+        {
+            readonly HttpWebRequest req;
+            readonly System.Threading.Timer timer;
+            public BudgetAbortV2223(HttpWebRequest r)
+            {
+                req = r;
+                int due = ClampBudgetMsV2223(int.MaxValue);
+                timer = new System.Threading.Timer(Tick, null, due, System.Threading.Timeout.Infinite);
+            }
+            void Tick(object state)
+            {
+                try
+                {
+                    if (BudgetDeadlineUtc == DateTime.MaxValue || ExtraCheckConsentV2218.AllowExtraNow) return;
+                    int remain = (int)(BudgetDeadlineUtc - DateTime.UtcNow).TotalMilliseconds;
+                    if (remain > 20) { timer.Change(remain, System.Threading.Timeout.Infinite); return; }
+                    req.Abort();
+                }
+                catch { }
+            }
+            public void Dispose() { try { timer.Dispose(); } catch { } }
+        }
         public static Dictionary<string, long> ScanLocalFiles;
         public static int RarHeaderWalksForTest, RarHeaderSkipsForTest, RarEntryFetchesForTest, CheapDownloadsForTest;
 
@@ -110,6 +147,7 @@ namespace SwitchAutoUpdater
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                 req.AllowAutoRedirect = true; ClampScanTimeoutV2218(req, 20000, 20000);
+                using (AbortAtBudgetV2223(req))
                 using (var r = req.GetResponse())
                 using (var st = new DlBudgetStream(r.GetResponseStream()))
                 {
