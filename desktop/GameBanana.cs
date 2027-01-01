@@ -18,6 +18,7 @@ namespace SwitchAutoUpdater
         public long FileSize = 0;
         public string FileId = "";   // v2.2.18: GameBanana upload id
         public string Description = "";   // v1.4.5: file description from _aFiles
+        public bool IsArchived;           // v2.2.24: true when loaded from _aArchivedFiles
     }
 
     public class GbModProfile
@@ -34,6 +35,7 @@ namespace SwitchAutoUpdater
         public string Description = "";    // v1.4.30: _sText / _sDescription from ProfilePage
         public List<string> PreviewImageUrls = new List<string>();   // v1.4.30: all _aPreviewMedia._aImages URLs (preferring _sFile530 / _sFile)
         public List<GbFileInfo> Files = new List<GbFileInfo>();
+        public List<GbFileInfo> ArchivedFiles = new List<GbFileInfo>();   // v2.2.24: older/archived uploads for Deep Scan CRC matching
 
         public GbFileInfo PrimaryFile
         {
@@ -252,7 +254,25 @@ namespace SwitchAutoUpdater
                 if (JsonLong(obj, "_idRow") > 0) fi.FileId = JsonLong(obj, "_idRow").ToString();
                 if (!string.IsNullOrEmpty(fi.DownloadUrl)) p.Files.Add(fi);
             }
-            return string.IsNullOrEmpty(p.Name) && p.Files.Count == 0 ? null : p;
+            string archArr = ExtractJsonArray(json, "_aArchivedFiles");
+            foreach (var obj in SplitTopLevelObjects(archArr))
+            {
+                long fid = JsonLong(obj, "_idRow");
+                string durl = JsonStr(obj, "_sDownloadUrl");
+                if (string.IsNullOrEmpty(durl) && fid > 0) durl = "https://gamebanana.com/dl/" + fid;
+                var fi = new GbFileInfo
+                {
+                    FileId = fid > 0 ? fid.ToString() : "",
+                    FileName = JsonStr(obj, "_sFile"),
+                    DownloadUrl = durl,
+                    Md5 = JsonStr(obj, "_sMd5Checksum"),
+                    FileSize = JsonLong(obj, "_nFilesize"),
+                    Description = JsonStr(obj, "_sDescription"),
+                    IsArchived = true
+                };
+                if (!string.IsNullOrEmpty(fi.DownloadUrl)) p.ArchivedFiles.Add(fi);
+            }
+            return string.IsNullOrEmpty(p.Name) && p.Files.Count == 0 && p.ArchivedFiles.Count == 0 ? null : p;
         }
 
         // v1.3.9: first preview image of a GameBanana API v11 record/profile (_aPreviewMedia._aImages[0]).

@@ -1465,6 +1465,7 @@ namespace SwitchAutoUpdater
                 string ht = c.HintText ?? "";
                 if (ht.IndexOf("checksums", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 if (ht.IndexOf("CRC32 verified", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (ht.IndexOf("textures match visually", StringComparison.OrdinalIgnoreCase) >= 0 && ht.IndexOf("✓") >= 0) continue;
                 if (ht.IndexOf("GameBanana ID", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 if (SkinCrcVerifyV2217.HasStrongContentProof(c)) continue;
                 if (c.Confidence > 70)

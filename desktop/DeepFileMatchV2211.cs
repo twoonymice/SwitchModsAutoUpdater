@@ -176,6 +176,7 @@ namespace SwitchAutoUpdater
             public string FileName = "";
             public string Url = "";
             public long FileSize;
+            public bool IsArchived;   // v2.2.24: older/archived upload from _aArchivedFiles
             public List<ArcEntry> Entries = new List<ArcEntry>();
         }
 
@@ -269,7 +270,7 @@ namespace SwitchAutoUpdater
                     {
                         var p = l.Split('\t');
                         if (p.Length < 5) continue;
-                        cur = new UploadIndex { UploadId = p[1], FileName = Unesc(p[2]), FileSize = long.Parse(p[3]), Url = Unesc(p[4]) };
+                        cur = new UploadIndex { UploadId = p[1], FileName = Unesc(p[2]), FileSize = long.Parse(p[3]), Url = Unesc(p[4]), IsArchived = p.Length > 5 && p[5] == "1" };
                         mi.Uploads.Add(cur);
                     }
                     else if (cur != null && l.StartsWith("E\t"))
@@ -308,7 +309,7 @@ namespace SwitchAutoUpdater
                     sb.Append("FIDX2211\n").Append(mi.Fetched.Ticks).Append('\n');
                     foreach (var u in mi.Uploads)
                     {
-                        sb.Append("U\t").Append(u.UploadId).Append('\t').Append(Esc(u.FileName)).Append('\t').Append(u.FileSize).Append('\t').Append(Esc(u.Url)).Append('\n');
+                        sb.Append("U\t").Append(u.UploadId).Append('\t').Append(Esc(u.FileName)).Append('\t').Append(u.FileSize).Append('\t').Append(Esc(u.Url)).Append('\t').Append(u.IsArchived ? "1" : "0").Append('\n');
                         foreach (var e in u.Entries)
                             sb.Append("E\t").Append(Esc(e.Path)).Append('\t').Append(e.Size).Append('\t').Append(e.Crc32).Append('\t').Append(e.HasCrc ? "1" : "0")
                               .Append('\t').Append(e.CompSize).Append('\t').Append(e.Method).Append('\t').Append(e.LocalHeaderOffset)
@@ -550,9 +551,11 @@ namespace SwitchAutoUpdater
 
             var mi = new ModFileIndex { ModId = modId, Fetched = DateTime.UtcNow };
             var files = new List<GbFileInfo>();
-            if (profile != null && profile.Files != null && profile.Files.Count > 0)
+            const int MaxArchivedUploadsV2224 = 3;
+            if (profile != null && ((profile.Files != null && profile.Files.Count > 0) || (profile.ArchivedFiles != null && profile.ArchivedFiles.Count > 0)))
             {
-                files.AddRange(profile.Files.Take(MaxUploadsPerMod));
+                if (profile.Files != null) files.AddRange(profile.Files.Take(MaxUploadsPerMod));
+                if (profile.ArchivedFiles != null) files.AddRange(profile.ArchivedFiles.Take(MaxArchivedUploadsV2224));
             }
             else
             {
@@ -574,6 +577,23 @@ namespace SwitchAutoUpdater
                             FileSize = GameBananaClient.JsonLong(o, "_nFilesize")
                         });
                     }
+                    int archAdded = 0;
+                    foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(profJson, "_aArchivedFiles") ?? ""))
+                    {
+                        if (archAdded >= MaxArchivedUploadsV2224) break;
+                        long fid = GameBananaClient.JsonLong(o, "_idRow");
+                        if (fid <= 0) continue;
+                        string durl = GameBananaClient.JsonStr(o, "_sDownloadUrl") ?? "";
+                        if (durl.Length == 0) durl = "https://gamebanana.com/dl/" + fid;
+                        files.Add(new GbFileInfo
+                        {
+                            FileName = GameBananaClient.JsonStr(o, "_sFile") ?? "",
+                            DownloadUrl = durl,
+                            FileSize = GameBananaClient.JsonLong(o, "_nFilesize"),
+                            IsArchived = true
+                        });
+                        archAdded++;
+                    }
                 }
             }
 
@@ -585,7 +605,7 @@ namespace SwitchAutoUpdater
                 string fidStr = "";
                 var fm = Regex.Match(url, @"/dl/(\d+)");
                 if (fm.Success) fidStr = fm.Groups[1].Value;
-                var ui = new UploadIndex { UploadId = fidStr, FileName = fn, Url = url, FileSize = f.FileSize };
+                var ui = new UploadIndex { UploadId = fidStr, FileName = fn, Url = url, FileSize = f.FileSize, IsArchived = f.IsArchived };
                 List<ArcEntry> ents = null;
                 if (ext == ".zip" && url.Length > 0) ents = ReadZipEntries(url, f.FileSize);
                 else if ((ext == ".rar" || ext == ".7z") && url.Length > 0)
@@ -950,6 +970,8 @@ namespace SwitchAutoUpdater
             public int CrcMatched;
             public int CrcChecked;
             public bool CrcExact;
+            public bool PackCrcVerifiedV2224;       // v2.2.24: >= 80% of modpack files CRC32-matched
+            public bool MatchedArchivedUploadV2224; // v2.2.24: CRC32 match came from an older/archived upload
             public bool ClearMismatch;
             public UploadIndex BestUpload;
             public Dictionary<string, ArcEntry> BestMap;
@@ -1017,6 +1039,48 @@ namespace SwitchAutoUpdater
                 int distinctive = checkOrder.Count(kv => !IsGenericFile(kv.Key) && CrcCacheEquals(loc, kv.Key, best.BestMap[kv.Key].Crc32));
                 if (distinctive >= 1 && ((cm >= 2 && crcFrac >= 0.85) || (loc.Files.Count == 1 && cm == 1 && loc.Files.First().Value >= 1024)))
                     best.CrcExact = true;
+                else if (loc.Files.Count >= 5 && cm >= 4 && distinctive >= 2 && crcFrac >= 0.80)
+                    best.PackCrcVerifiedV2224 = true;
+                best.MatchedArchivedUploadV2224 = best.BestUpload != null && best.BestUpload.IsArchived;
+            }
+            // v2.2.24: if the winning current upload did not CRC-match, check archived uploads for an exact CRC32 match.
+            if (!best.CrcExact && !best.PackCrcVerifiedV2224)
+            {
+                foreach (var u in uploads)
+                {
+                    if (!u.IsArchived || u.Entries == null || u.Entries.Count == 0) continue;
+                    var variants = SplitVariantFolders(u.Entries);
+                    foreach (var vmap in variants.Values)
+                    {
+                        var checkOrder = loc.Files.Where(kv => vmap.ContainsKey(kv.Key) && vmap[kv.Key].Size == kv.Value && vmap[kv.Key].HasCrc)
+                            .OrderBy(kv => IsMetaFile(kv.Key) ? 1 : 0).ThenBy(kv => kv.Value).ToList();
+                        if (checkOrder.Count == 0) continue;
+                        int cm = 0, cc = 0;
+                        foreach (var kv in checkOrder)
+                        {
+                            uint lcrc;
+                            if (!loc.TryGetCrc(kv.Key, out lcrc)) continue;
+                            cc++;
+                            if (lcrc == vmap[kv.Key].Crc32) cm++;
+                        }
+                        double crcFrac = (double)cm / loc.Files.Count;
+                        int distinctive = checkOrder.Count(kv => !IsGenericFile(kv.Key) && CrcCacheEquals(loc, kv.Key, vmap[kv.Key].Crc32));
+                        bool exact = distinctive >= 1 && ((cm >= 2 && crcFrac >= 0.85) || (loc.Files.Count == 1 && cm == 1 && loc.Files.First().Value >= 1024));
+                        bool pack = !exact && loc.Files.Count >= 5 && cm >= 4 && distinctive >= 2 && crcFrac >= 0.80;
+                        if (exact || pack)
+                        {
+                            best.BestUpload = u; best.BestMap = vmap;
+                            best.CrcMatched = cm; best.CrcChecked = cc;
+                            best.SizeMatched = Math.Max(best.SizeMatched, checkOrder.Count);
+                            best.PathMatched = Math.Max(best.PathMatched, checkOrder.Count);
+                            best.CrcExact = exact; best.PackCrcVerifiedV2224 = pack;
+                            best.MatchedArchivedUploadV2224 = true;
+                            best.ClearMismatch = false;
+                            break;
+                        }
+                    }
+                    if (best.CrcExact || best.PackCrcVerifiedV2224) break;
+                }
             }
 
             // Clear mismatch: we saw ALL archive uploads with known sizes, nothing matched by size, and either no path matched or every file disagreed
@@ -1046,9 +1110,27 @@ namespace SwitchAutoUpdater
                 c.Confidence = 100;
                 c.Order = 100.5;
                 c.Hints.RemoveAll(x => x.Contains("variant differs") || x.Contains("variant missing"));
-                c.Hints.Insert(0, r.CrcMatched + "/" + r.InstalledTotal + " files match (CRC32 verified) ✓");
+                string crcHint = (r.MatchedArchivedUploadV2224 && r.BestUpload != null && !string.IsNullOrEmpty(r.BestUpload.FileName))
+                    ? "matches older upload " + r.BestUpload.FileName + " (CRC32 verified) ✓"
+                    : r.CrcMatched + "/" + r.InstalledTotal + " files match (CRC32 verified) ✓";
+                c.Hints.Insert(0, crcHint);
                 c.Gb.HintsV2200 = c.HintText;
-                LastDecidingStep = "step1-crc";
+                LastDecidingStep = r.MatchedArchivedUploadV2224 ? "step1-crc-archived" : "step1-crc";
+                return true;
+            }
+            if (r.PackCrcVerifiedV2224)
+            {
+                double packFrac = (double)r.CrcMatched / r.InstalledTotal;
+                int packScore = Math.Min(96, Math.Max(90, (int)Math.Round(90.0 + 6.0 * Math.Min(1.0, (packFrac - 0.80) / 0.20))));
+                c.Confidence = Math.Max(c.Confidence, packScore);
+                c.Order = Math.Max(c.Order, packScore);
+                c.Hints.RemoveAll(x => x.Contains("variant differs") || x.Contains("variant missing"));
+                string packHint = r.CrcMatched + "/" + r.InstalledTotal + " files match pack (CRC32 verified) ✓";
+                if (r.MatchedArchivedUploadV2224 && r.BestUpload != null && !string.IsNullOrEmpty(r.BestUpload.FileName))
+                    packHint = "matches older upload " + r.BestUpload.FileName + " (" + r.CrcMatched + "/" + r.InstalledTotal + " files match pack, CRC32 verified) ✓";
+                c.Hints.Insert(0, packHint);
+                c.Gb.HintsV2200 = c.HintText;
+                LastDecidingStep = "step1-pack-crc";
                 return true;
             }
             double sizeFrac = (double)r.SizeMatched / r.InstalledTotal;

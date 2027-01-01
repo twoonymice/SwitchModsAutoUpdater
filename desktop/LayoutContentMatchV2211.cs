@@ -16,7 +16,7 @@ namespace SwitchAutoUpdater
         public const int MaxCandidates = 3;
         public const long MaxEntryBytes = 64L * 1024 * 1024;
         public const long MaxFullArchiveBytes = 100L * 1024 * 1024;
-        public const int MaxDecodedTextures = 3;
+        public const int MaxDecodedTextures = 6;   // v2.2.24: decode top 6 largest textures for CSS/SSS/UI visual comparison
 
         public sealed class TextureSig
         {
@@ -50,6 +50,9 @@ namespace SwitchAutoUpdater
             public bool Distinctive;        // unique inner CRC matches or uniquely strong visual similarity
             public int UniqueInner;
             public double VisualSim = -1;
+            public int VisualMatchedV2224;
+            public int VisualTotalV2224;
+            public bool VisualVerifiedV2224;
         }
 
         // 8x8 grayscale dHash (9x8 sample -> 64 horizontal gradient bits). Cheap perceptual hash.
@@ -312,7 +315,7 @@ namespace SwitchAutoUpdater
             if (local.BflytPanes.Count > 0 && cand.BflytPanes.Count > 0)
                 r.PaneJaccard = Jaccard(local.BflytPanes, cand.BflytPanes);
 
-            // 3. Textures: names/dimensions are generic; dHash visual similarity can be distinctive if unique to this candidate
+            // 3. Textures: names/dimensions are generic; dHash visual similarity can be distinctive if non-flat and unique to this candidate
             int cmpN;
             double vis = BestVisual(local, cand, out cmpN);
             r.VisualSim = vis;
@@ -323,7 +326,27 @@ namespace SwitchAutoUpdater
                 double v = BestVisual(local, p, out n2);
                 if (v > peerVis) peerVis = v;
             }
-            if (vis >= 0) parts.Add("textures " + (int)Math.Round(vis * 100) + "% visual");
+            int visHit = 0, visTot = 0, largeTightHit = 0;
+            foreach (var lt in local.Textures)
+            {
+                if (!lt.HasDHash || lt.DHash == 0UL) continue;
+                int bestDist = 65;
+                foreach (var ct in cand.Textures)
+                {
+                    if (!ct.HasDHash || ct.DHash == 0UL) continue;
+                    if (lt.Name.Length > 0 && !string.Equals(lt.Name, ct.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    int d = ImageMatchV2215.HammingDistance(lt.DHash, ct.DHash);
+                    if (d < bestDist) bestDist = d;
+                }
+                if (bestDist <= 64)
+                {
+                    visTot++;
+                    if (bestDist <= 6) visHit++;
+                    if (bestDist <= 4 && (long)lt.Width * lt.Height >= 65536L) largeTightHit++;
+                }
+            }
+            r.VisualMatchedV2224 = visHit;
+            r.VisualTotalV2224 = visTot;
 
             int total = Math.Max(1, local.SarcEntryCrc.Count);
             double crcFrac = (double)crcHit / total;
@@ -334,7 +357,10 @@ namespace SwitchAutoUpdater
             weak = Math.Min(WeakCap - 4, weak);   // generic evidence alone tops out at 80
 
             bool uniqueCrcStrong = havePeers ? ((unique >= 3 && uniqueFrac >= 0.05) || (unique >= 2 && crcFrac >= 0.999)) : crcFrac >= 0.999 && crcHit >= 2;
-            bool visualStrong = vis >= StrongVisual && (!havePeers ? false : vis >= peerVis + 0.06);
+            bool visualStrong = vis >= StrongVisual && (havePeers ? (vis >= peerVis + 0.06 && visHit >= 1) : (visHit >= 2 || largeTightHit >= 1));
+            r.VisualVerifiedV2224 = visualStrong;
+            if (visualStrong && visTot > 0) parts.Add("textures match visually (" + visHit + "/" + visTot + ")");
+            else if (vis >= 0) parts.Add("textures " + (int)Math.Round(vis * 100) + "% visual");
             int score = weak;
             if (uniqueCrcStrong)
             {
@@ -342,7 +368,7 @@ namespace SwitchAutoUpdater
                 score = Math.Max(score, (int)Math.Round(85.0 + 9.0 * Math.Min(1.0, Math.Max(f, unique >= 2 ? 0.5 : 0.2))));
             }
             if (visualStrong)
-                score = Math.Max(score, (int)Math.Round(85.0 + 9.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual))));
+                score = Math.Max(score, Math.Min(90, (int)Math.Round(85.0 + 5.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual)))));
             r.Distinctive = uniqueCrcStrong || visualStrong;
             if (!r.Distinctive) score = Math.Min(score, WeakCap);
             r.Score = Math.Max(0, Math.Min(MaxScore, score));
@@ -357,7 +383,7 @@ namespace SwitchAutoUpdater
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var sb = new StringBuilder("LSIG2211\n");
+                var sb = new StringBuilder("LSIG2224\n");
                 foreach (var kv in s.SarcEntryCrc) sb.Append("S\t").Append(kv.Key.Replace('\t', ' ')).Append('\t').Append(kv.Value).Append('\n');
                 foreach (var p in s.BflytPanes) sb.Append("P\t").Append(p.Replace('\t', ' ')).Append('\n');
                 foreach (var t in s.Textures) sb.Append("T\t").Append((t.Name ?? "").Replace('\t', ' ')).Append('\t').Append(t.Width).Append('\t').Append(t.Height).Append('\t').Append(t.DHash).Append('\t').Append(t.HasDHash ? "1" : "0").Append('\n');
@@ -372,7 +398,7 @@ namespace SwitchAutoUpdater
             {
                 if (!File.Exists(path)) return null;
                 var lines = File.ReadAllLines(path);
-                if (lines.Length == 0 || lines[0] != "LSIG2211") return null;
+                if (lines.Length == 0 || lines[0] != "LSIG2224") return null;
                 var s = new LayoutSig();
                 for (int i = 1; i < lines.Length; i++)
                 {

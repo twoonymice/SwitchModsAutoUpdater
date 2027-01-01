@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.23.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.23.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.24.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.24.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -679,7 +679,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.23";
+        public const string AppVersion = "2.2.24";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
