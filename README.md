@@ -9,6 +9,16 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.22
+
+- **120-second Deep Scan budget.** The per-mod Deep Scan ceiling is raised from 60 seconds to 120 seconds (with the rate-limit retry wall-time cap raised proportionally from 3 minutes to 4 minutes), enforced cleanly across searches, profile lookups, archive reads, and post-passes. Speed-based download size defaults are unchanged.
+- **Type, fighter and stage mismatch gate.** Deep Scan now classifies fighter mods by their actual files (skin vs animation vs param/physics vs effect vs music), ignores Kirby copy-hat-only folders when another fighter has the main body model, detects stage mismatches, and shows "No reliable match found" whenever the best unverified pick has a fighter, mod-type, stage, or zero-overlap file mismatch.
+- **Smarter search normalization, fuzzy spelling and author priority.** CamelCase and digit-joined names (like `P5Stadium` and `DkBananza`) split cleanly and expand common abbreviations (`P5` → `Persona 5`, `DK` → `Donkey Kong`, `KOF` → `King of Fighters`, etc.). Edit-distance-1 fuzzy matching handles minor spelling differences (e.g. `Mementoes`/`Mementos`, `Vaporwave`/`Vaporware`). Authors from `info.toml` are searched early and preferred over wrong-author pages.
+- **Version, variant and upload-filename awareness.** Parenthesized versions like `(Ver. 2)` normalize to `v2`, `(over <target>)` and series tags like `(Dragon Ball)` no longer trigger false conflicts, and GameBanana upload filenames are checked for variant/version tokens (`v2`, `final`). Unread archives on multi-upload pages no longer trigger false `files differ` penalties.
+- **CSS / single-layout UI cap & early archive-root skin CRC.** Unverified CSS/SSS single-layout matches cap at 70% while CRC32-verified matches still hit 100%. Cached archive-root folder matches for fighter skins are prioritized zero-cost before broad path checks, reserving 25 seconds for CRC verification.
+- **Switch version detection fixes.** Reads Atmosphère and Hekate version headers directly, falls back to overlay NACP versions, keeps Status Monitor / HUD's own version instead of an unrelated tag, and decodes Unicode characters in catalog names.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.21
 
 - **Rate-limited Deep Scans are retried.** Each Deep Scan now records whether GameBanana rate-limited it (429, Retry-After, or 503 throttling) and how long it waited. A mod counts as affected only if it was rate-limited and its result came out weak: best pick under 85%, "No reliable match found", or the 60-second limit ran out before the checks finished. Strong results are not rescanned.
