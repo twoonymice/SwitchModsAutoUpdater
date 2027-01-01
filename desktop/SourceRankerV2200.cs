@@ -1486,6 +1486,7 @@ namespace SwitchAutoUpdater
             foreach (var c in ranked)
             {
                 string ht = c.HintText ?? "";
+                if (ht.IndexOf("textures differ visually ✗", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 bool title = ht.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0 || ht.IndexOf("exact title", StringComparison.OrdinalIgnoreCase) >= 0;
                 bool layout = ht.IndexOf("layout/texture", StringComparison.OrdinalIgnoreCase) >= 0 || SkinCrcVerifyV2217.HasStrongContentProof(c);
                 if (!title || !layout) continue;

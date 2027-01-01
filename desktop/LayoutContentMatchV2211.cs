@@ -370,9 +370,9 @@ namespace SwitchAutoUpdater
             }
             if (visualStrong)
                 score = Math.Max(score, Math.Min(90, (int)Math.Round(85.0 + 5.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual)))));
-            r.Distinctive = uniqueCrcStrong || visualStrong;
             // v2.2.24: detect active visual mismatch on the largest non-flat texture (e.g. swapped CSS wallpaper).
-            if (!r.Distinctive)
+            // Shared vanilla SARC entries (.bflan/.bflyt) must not mask a completely different primary background texture.
+            if (!visualStrong)
             {
                 TextureSig topLocal = null;
                 long topArea = 0;
@@ -397,10 +397,12 @@ namespace SwitchAutoUpdater
                     if (sawCandSame && bestTopDist >= 20)
                     {
                         r.VisualMismatchV2224 = true;
+                        uniqueCrcStrong = false;
                         score = Math.Min(score, 35);
                     }
                 }
             }
+            r.Distinctive = !r.VisualMismatchV2224 && (uniqueCrcStrong || visualStrong);
             if (!r.Distinctive) score = Math.Min(score, WeakCap);
             r.Score = Math.Max(0, Math.Min(MaxScore, score));
             r.Similarity = r.Score / 100.0;
