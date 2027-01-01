@@ -93,6 +93,7 @@ namespace SwitchAutoUpdater
                 var diff = new LayoutContentMatchV2211.LayoutSig();
                 diff.Textures.Add(new LayoutContentMatchV2211.TextureSig { Name = "com_mode_bg00_melee_06^s", Width = 1920, Height = 632, DHash = 0xB4B854AA8132D44AUL, HasDHash = true }); // dist = 31 bits
                 for (int si = 0; si < 5; si++) { local.SarcEntryCrc["anim/v" + si + ".bflan"] = (uint)(100 + si); diff.SarcEntryCrc["anim/v" + si + ".bflan"] = (uint)(100 + si); }
+                for (int ti = 0; ti < 4; ti++) { var vt = new LayoutContentMatchV2211.TextureSig { Name = "com_charaselect_bg_0" + ti + "^u", Width = 512, Height = 512, DHash = 0xA8D9B49AD89A1628UL + (ulong)ti, HasDHash = true }; local.Textures.Add(vt); diff.Textures.Add(vt); }
 
                 var cmpGood = LayoutContentMatchV2211.Compare(local, good, new List<LayoutContentMatchV2211.LayoutSig> { diff });
                 var cmpDiff = LayoutContentMatchV2211.Compare(local, diff, new List<LayoutContentMatchV2211.LayoutSig> { good });

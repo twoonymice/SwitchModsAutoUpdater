@@ -357,22 +357,8 @@ namespace SwitchAutoUpdater
             int weak = (int)Math.Round(45.0 + 35.0 * Math.Max(0, Math.Min(1, generic)));
             weak = Math.Min(WeakCap - 4, weak);   // generic evidence alone tops out at 80
 
-            bool uniqueCrcStrong = havePeers ? ((unique >= 3 && uniqueFrac >= 0.05) || (unique >= 2 && crcFrac >= 0.999)) : crcFrac >= 0.999 && crcHit >= 2;
-            bool visualStrong = vis >= StrongVisual && (havePeers ? (vis >= peerVis + 0.06 && visHit >= 1) : (visHit >= 2 || largeTightHit >= 1));
-            r.VisualVerifiedV2224 = visualStrong;
-            if (visualStrong && visTot > 0) parts.Add("textures match visually (" + visHit + "/" + visTot + ")");
-            else if (vis >= 0) parts.Add("textures " + (int)Math.Round(vis * 100) + "% visual");
-            int score = weak;
-            if (uniqueCrcStrong)
-            {
-                double f = havePeers ? uniqueFrac : crcFrac;
-                score = Math.Max(score, (int)Math.Round(85.0 + 9.0 * Math.Min(1.0, Math.Max(f, unique >= 2 ? 0.5 : 0.2))));
-            }
-            if (visualStrong)
-                score = Math.Max(score, Math.Min(90, (int)Math.Round(85.0 + 5.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual)))));
-            // v2.2.24: detect active visual mismatch on the largest non-flat texture (e.g. swapped CSS wallpaper).
-            // Shared vanilla SARC entries (.bflan/.bflyt) must not mask a completely different primary background texture.
-            if (!visualStrong)
+            // v2.2.24: check the largest non-flat texture (e.g. swapped 1920x632 CSS wallpaper) FIRST.
+            // Shared vanilla SARC entries or vanilla 512x512 UI textures must never override a completely different primary background.
             {
                 TextureSig topLocal = null;
                 long topArea = 0;
@@ -395,13 +381,22 @@ namespace SwitchAutoUpdater
                         if (bestTopDist < 0 || d < bestTopDist) bestTopDist = d;
                     }
                     if (sawCandSame && bestTopDist >= 20)
-                    {
                         r.VisualMismatchV2224 = true;
-                        uniqueCrcStrong = false;
-                        score = Math.Min(score, 35);
-                    }
                 }
             }
+            bool uniqueCrcStrong = !r.VisualMismatchV2224 && (havePeers ? ((unique >= 3 && uniqueFrac >= 0.05) || (unique >= 2 && crcFrac >= 0.999)) : crcFrac >= 0.999 && crcHit >= 2);
+            bool visualStrong = !r.VisualMismatchV2224 && vis >= StrongVisual && (havePeers ? (vis >= peerVis + 0.06 && visHit >= 1) : (visHit >= 2 || largeTightHit >= 1));
+            r.VisualVerifiedV2224 = visualStrong;
+            if (visualStrong && visTot > 0) parts.Add("textures match visually (" + visHit + "/" + visTot + ")");
+            else if (vis >= 0) parts.Add("textures " + (int)Math.Round(vis * 100) + "% visual");
+            int score = r.VisualMismatchV2224 ? Math.Min(weak, 35) : weak;
+            if (uniqueCrcStrong)
+            {
+                double f = havePeers ? uniqueFrac : crcFrac;
+                score = Math.Max(score, (int)Math.Round(85.0 + 9.0 * Math.Min(1.0, Math.Max(f, unique >= 2 ? 0.5 : 0.2))));
+            }
+            if (visualStrong)
+                score = Math.Max(score, Math.Min(90, (int)Math.Round(85.0 + 5.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual)))));
             r.Distinctive = !r.VisualMismatchV2224 && (uniqueCrcStrong || visualStrong);
             if (!r.Distinctive) score = Math.Min(score, WeakCap);
             r.Score = Math.Max(0, Math.Min(MaxScore, score));
