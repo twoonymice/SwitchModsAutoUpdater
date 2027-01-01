@@ -104,10 +104,12 @@ namespace SwitchAutoUpdater
 
                 var capped = SourceRankerV2200.CapUnverifiedCssUiV2222(hCss, new List<RankedCandidateV2200> { cGood, cDiff });
                 bool okGood = cmpGood.VisualVerifiedV2224 && cmpGood.Score >= 85 && cmpGood.Score <= 90 && cmpGood.Hint.Contains("textures match visually") && cGood.Confidence >= 85;
-                bool okDiff = !cmpDiff.VisualVerifiedV2224 && cDiff.Confidence <= 70;
-                check("263. v2.2.24: CSS visual texture match lifts to 85-90% and bypasses 70% cap; visually different lookalike stays <= 70%",
+                var bulkDiff = new BulkCandV2200 { MatchType = BulkLinkEngineV2125.Deep, Confidence = 35, Hints = cmpDiff.Hint };
+                bool okDiff = !cmpDiff.VisualVerifiedV2224 && cmpDiff.VisualMismatchV2224 && cDiff.Confidence <= 70
+                    && BulkLinkEngineV2125.IsNoReliableMatchV2218(new List<BulkCandV2200> { bulkDiff });
+                check("263. v2.2.24: CSS visual texture match lifts to 85-90% and bypasses 70% cap; active visual mismatch demotes to No reliable match",
                     okGood && okDiff,
-                    "good=" + cmpGood.Score + "/postCap=" + cGood.Confidence + " (" + cmpGood.Hint + ") diff=" + cmpDiff.Score + "/postCap=" + cDiff.Confidence);
+                    "good=" + cmpGood.Score + "/postCap=" + cGood.Confidence + " (" + cmpGood.Hint + ") diff=" + cmpDiff.Score + "/mismatch=" + cmpDiff.VisualMismatchV2224);
             }
             catch (Exception ex) { check("263. v2.2.24: CSS visual texture match", false, ex.ToString()); }
         }

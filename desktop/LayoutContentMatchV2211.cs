@@ -53,6 +53,7 @@ namespace SwitchAutoUpdater
             public int VisualMatchedV2224;
             public int VisualTotalV2224;
             public bool VisualVerifiedV2224;
+            public bool VisualMismatchV2224;
         }
 
         // 8x8 grayscale dHash (9x8 sample -> 64 horizontal gradient bits). Cheap perceptual hash.
@@ -370,10 +371,41 @@ namespace SwitchAutoUpdater
             if (visualStrong)
                 score = Math.Max(score, Math.Min(90, (int)Math.Round(85.0 + 5.0 * Math.Min(1.0, (vis - StrongVisual) / (1.0 - StrongVisual)))));
             r.Distinctive = uniqueCrcStrong || visualStrong;
+            // v2.2.24: detect active visual mismatch on the largest non-flat texture (e.g. swapped CSS wallpaper).
+            if (!r.Distinctive)
+            {
+                TextureSig topLocal = null;
+                long topArea = 0;
+                foreach (var lt in local.Textures)
+                {
+                    if (!lt.HasDHash || lt.DHash == 0UL) continue;
+                    long area = (long)lt.Width * lt.Height;
+                    if (area > topArea) { topArea = area; topLocal = lt; }
+                }
+                if (topLocal != null && topArea >= 262144L)
+                {
+                    int bestTopDist = -1;
+                    bool sawCandSame = false;
+                    foreach (var ct in cand.Textures)
+                    {
+                        if (!ct.HasDHash) continue;
+                        if (topLocal.Name.Length > 0 && !string.Equals(topLocal.Name, ct.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                        sawCandSame = true;
+                        int d = ct.DHash == 0UL ? 64 : ImageMatchV2215.HammingDistance(topLocal.DHash, ct.DHash);
+                        if (bestTopDist < 0 || d < bestTopDist) bestTopDist = d;
+                    }
+                    if (sawCandSame && bestTopDist >= 20)
+                    {
+                        r.VisualMismatchV2224 = true;
+                        score = Math.Min(score, 35);
+                    }
+                }
+            }
             if (!r.Distinctive) score = Math.Min(score, WeakCap);
             r.Score = Math.Max(0, Math.Min(MaxScore, score));
             r.Similarity = r.Score / 100.0;
-            if (parts.Count > 0) r.Hint = "layout/texture: " + string.Join(", ", parts.ToArray()) + (r.Distinctive ? " ✓" : " (generic)");
+            if (r.VisualMismatchV2224) r.Hint = "textures differ visually ✗";
+            else if (parts.Count > 0) r.Hint = "layout/texture: " + string.Join(", ", parts.ToArray()) + (r.Distinctive ? " ✓" : " (generic)");
             return r;
         }
 

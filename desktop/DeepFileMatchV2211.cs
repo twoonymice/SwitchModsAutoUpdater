@@ -1494,7 +1494,17 @@ namespace SwitchAutoUpdater
                     var cmp = LayoutContentMatchV2211.Compare(localSigs[kv.Key], kv.Value, peers);
                     if (best == null || cmp.Score > best.Score) best = cmp;
                 }
-                if (best == null || best.Score <= c.Confidence) continue;
+                if (best == null) continue;
+                if (best.VisualMismatchV2224 && !SkinCrcVerifyV2217.HasStrongContentProof(c))
+                {
+                    c.Confidence = Math.Min(c.Confidence, 35);
+                    c.Order = Math.Min(c.Order, 35);
+                    if (!c.Hints.Contains("textures differ visually ✗")) c.Hints.Insert(0, "textures differ visually ✗");
+                    c.Gb.HintsV2200 = c.HintText;
+                    LastDecidingStep = "step3-visual-mismatch";
+                    continue;
+                }
+                if (best.Score <= c.Confidence) continue;
                 bool variantConflict = c.HintText.Contains("variant differs") || c.HintText.Contains("variant missing");
                 if (variantConflict && !best.Distinctive) continue;   // weak layout evidence never overrides a variant conflict
                 int capped = Math.Min(LayoutContentMatchV2211.MaxScore, best.Score);

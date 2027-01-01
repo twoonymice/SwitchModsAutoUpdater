@@ -12,7 +12,7 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 ## What's new in v2.2.24
 
 - **Older and archived upload CRC matching.** When a GameBanana mod's current uploads do not CRC32-match the installed files, Deep Scan also checks the page's archived uploads (`_aArchivedFiles`) within the 120-second budget and caches the file index. An exact CRC32 match scores 100% with a `matches older upload <filename>` note.
-- **CSS / SSS / UI texture visual comparison.** Deep Scan now decodes up to 6 largest textures in `layout.arc` (cached in `layoutsig_v2211`) and compares non-flat textures by 64-bit dHash Hamming distance. A strong, distinctive visual match lifts confidence to 85–90% with a `textures match visually (N/M)` note and bypasses the 70% unverified CSS cap, while visually different CSS lookalikes stay capped at 70%.
+- **CSS / SSS / UI texture visual comparison.** Deep Scan now decodes up to 6 largest textures in `layout.arc` (cached in `layoutsig_v2211`) and compares non-flat textures by 64-bit dHash Hamming distance. A strong, distinctive visual match lifts confidence to 85–90% with a `textures match visually (N/M)` note and bypasses the 70% unverified CSS cap, while active visual texture mismatches on the primary background/banner texture are demoted to "No reliable match found" instead of holding a wrong pick at 70%.
 - **Modpack CRC file-share scoring.** Multi-file modpacks where at least 80% of installed files CRC32-match a candidate pack archive score 90–96% with a `N/M files match pack` note (and 100% at >= 85%).
 - Works the same in Emulator Mode.
 
