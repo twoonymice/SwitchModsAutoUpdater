@@ -43,6 +43,79 @@ namespace SwitchAutoUpdater
             return set;
         }
 
+
+        static readonly HashSet<string> Roots = new HashSet<string>(new[] { "ui", "fighter", "stage", "sound", "effect", "camera", "stream;", "prebuilt;", "assist", "item", "spirits", "param", "skyline" }, StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> Wrappers = new HashSet<string>(new[] { "ultimate", "mods", "atmosphere", "contents" }, StringComparer.OrdinalIgnoreCase);
+
+        static bool MetaName(string p)
+        {
+            string f = p ?? "";
+            int i = f.LastIndexOf('/');
+            if (i >= 0) f = f.Substring(i + 1);
+            f = f.ToLowerInvariant();
+            return f.Length == 0 || f == "info.toml" || f == "config.json" || f == "config.ini" || f == ".ds_store" || f == "desktop.ini"
+                || f == "thumbs.db" || f.StartsWith("._") || f.StartsWith("readme") || (f.StartsWith("preview.") && !f.EndsWith(".nro"));
+        }
+
+        // Same relative key LocalSet uses: from the first Smash content root, otherwise the file name.
+        static string RelKey(string rel)
+        {
+            string p = (rel ?? "").Replace('\\', '/').Trim('/');
+            var parts = p.Split('/');
+            for (int i = 0; i < parts.Length - 1; i++)
+                if (Roots.Contains(parts[i])) return string.Join("/", parts.Skip(i).ToArray()).ToLowerInvariant();
+            return parts[parts.Length - 1].ToLowerInvariant();
+        }
+
+        // Build one option per inner archive folder from the raw file list, keeping root files such as Thanks.txt
+        // that UploadMatchV2218.Split drops because they are not under a Smash content root.
+        internal static List<UploadMatchV2218.Option> InnerOptions(UploadMatchV2218.Upload u)
+        {
+            var groups = new Dictionary<string, UploadMatchV2218.Option>(StringComparer.OrdinalIgnoreCase);
+            if (u == null || u.Entries == null) return new List<UploadMatchV2218.Option>();
+            foreach (var e in u.Entries)
+            {
+                if (e == null || string.IsNullOrEmpty(e.Path)) continue;
+                string p = e.Path.Replace('\\', '/').Trim('/');
+                if (p.EndsWith("/") || MetaName(p)) continue;
+                var parts = p.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) continue;
+                int start = 0;
+                while (start < parts.Length - 1 && Wrappers.Contains(parts[start])) start++;
+                // Directory components that can be an inner mod folder: anything before a content root, plus each directory.
+                var dirs = new List<int>();
+                for (int i = start; i < parts.Length - 1; i++)
+                {
+                    if (Roots.Contains(parts[i])) break;
+                    dirs.Add(i);
+                }
+                if (dirs.Count == 0)
+                {
+                    Add(groups, u, "", string.Join("/", parts.Skip(start).ToArray()), e);
+                    continue;
+                }
+                foreach (int i in dirs)
+                {
+                    string folder = string.Join("/", parts.Skip(start).Take(i - start + 1).ToArray());
+                    string rel = string.Join("/", parts.Skip(i + 1).ToArray());
+                    Add(groups, u, folder, rel, e);
+                }
+            }
+            return groups.Values.ToList();
+        }
+
+        static void Add(Dictionary<string, UploadMatchV2218.Option> groups, UploadMatchV2218.Upload u, string folder, string rel, DeepFileMatchV2211.ArcEntry e)
+        {
+            UploadMatchV2218.Option o;
+            if (!groups.TryGetValue(folder, out o))
+            {
+                o = new UploadMatchV2218.Option { Upload = u, Subfolder = folder };
+                groups[folder] = o;
+            }
+            string key = RelKey(rel);
+            if (key.Length > 0 && !o.Files.ContainsKey(key)) o.Files[key] = e;
+        }
+
         // Picks the single upload option proven by folder name / exact file list, or null.
         internal static UploadMatchV2218.Option Choose(string folder, HashSet<string> local, List<UploadMatchV2218.Option> options, out bool folderHit, out bool setHit)
         {
@@ -116,7 +189,13 @@ namespace SwitchAutoUpdater
                     var ups = UploadMatchV2218.LoadUploads(c.Gb.ModId, c.Profile, true);
                     if (ups == null || ups.Count == 0) continue;
                     var opts = new List<UploadMatchV2218.Option>();
-                    foreach (var u in ups) if (u != null) opts.AddRange(UploadMatchV2218.Split(u));
+                    foreach (var u in ups)
+                    {
+                        if (u == null) continue;
+                        var inner = InnerOptions(u);
+                        if (inner.Count > 0) opts.AddRange(inner);
+                        else opts.AddRange(UploadMatchV2218.Split(u));
+                    }
                     if (opts.Count < 2) continue;   // single-upload pages are already resolved
                     bool fh, sh;
                     var pick = Choose(h.Folder, local, opts, out fh, out sh);

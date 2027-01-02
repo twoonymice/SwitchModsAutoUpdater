@@ -218,9 +218,9 @@ namespace SwitchAutoUpdater
                 string[] green = { "Green (Wifi) Training mode/Thanks.txt", "Green (Wifi) Training mode/stage/training/a.nutexb", "Green (Wifi) Training mode/stage/training/b.nutexb", "Green (Wifi) Training mode/ui/replace/stage/c.bntx", "Green (Wifi) Training mode/stage/shamfight/x.nutexb" };
                 string[] blue = { "Blue (Wifi) Training mode/Thanks.txt", "Blue (Wifi) Training mode/stage/training/a.nutexb", "Blue (Wifi) Training mode/ui/replace/stage/c.bntx" };
                 var opts = new List<UploadMatchV2218.Option>();
-                opts.AddRange(UploadMatchV2218.Split(mk("1", "v2_6_red_wifi_training_mode.7z", red)));
-                opts.AddRange(UploadMatchV2218.Split(mk("2", "v2_6_green_wifi_training_mode.7z", green)));
-                opts.AddRange(UploadMatchV2218.Split(mk("3", "v2_6_blue_wifi_training_mode.7z", blue)));
+                opts.AddRange(UploadFolderEvidenceV2228.InnerOptions(mk("1", "v2_6_red_wifi_training_mode.7z", red)));
+                opts.AddRange(UploadFolderEvidenceV2228.InnerOptions(mk("2", "v2_6_green_wifi_training_mode.7z", green)));
+                opts.AddRange(UploadFolderEvidenceV2228.InnerOptions(mk("3", "v2_6_blue_wifi_training_mode.7z", blue)));
                 var local = new HashSet<string>(new[] { "thanks.txt", "stage/training/a.nutexb", "stage/training/b.nutexb", "ui/replace/stage/c.bntx" }, StringComparer.OrdinalIgnoreCase);
                 bool fh, sh;
                 var pick = UploadFolderEvidenceV2228.Choose("red (wifi) training mode", local, opts, out fh, out sh);
