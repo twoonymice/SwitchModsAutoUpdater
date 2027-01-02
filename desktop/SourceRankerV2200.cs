@@ -633,12 +633,13 @@ namespace SwitchAutoUpdater
             string au = FirstAuthor(h.Authors);
             if (deep && au.Length > 0) add((coreUseful ? core : primary) + " " + au);
             // v2.2.27: strip trailing version glued to a compound name (e.g. "SmashWaveV2 ModPack" -> "SmashWave ModPack", "SmashWave").
-            string verStripped = Regex.Replace(primary, @"(?i)\b([a-z]{4,})v\d+(?:\.\d+)*\b", "$1").Trim();
-            if (verStripped.Length >= 3 && Norm(verStripped) != Norm(primary))
+            string rawNameV2227 = h.Display.Length > 0 ? h.Display : h.Folder;
+            var verMatchesV2227 = Regex.Matches(rawNameV2227 ?? "", @"(?i)\b([a-z]{4,})v\d+(?:\.\d+)*\b");
+            if (verMatchesV2227.Count > 0)
             {
-                add(verStripped);
-                var vw = Words(verStripped).Where(w => !Stop.Contains(w) && !Generic.Contains(w) && w.Length >= 4).ToList();
-                if (vw.Count == 1) add(vw[0]);
+                string verStripped = Clean(Regex.Replace(rawNameV2227, @"(?i)\b([a-z]{4,})v\d+(?:\.\d+)*\b", "$1"));
+                if (verStripped.Length >= 3) add(verStripped);
+                foreach (Match vm in verMatchesV2227) add(vm.Groups[1].Value);
             }
             string expPrimary = ExpandAbbrevV2222(primary);
             if (expPrimary.Length >= 3) add(expPrimary);
@@ -1644,7 +1645,7 @@ namespace SwitchAutoUpdater
                 c.Hints.RemoveAll(x => x.Contains("files match archive") || x.Contains("checksums differ"));
                 c.Confidence = Math.Min(preConf, 55);
                 c.Order = Math.Min(preOrder, c.Confidence);
-                c.Hints.Add(texAllFailed
+                c.Hints.Add((texAllFailed && crcRes.CrcMatched > 0)
                     ? (fr.SlotlessMatched + "/" + fr.Local + " shared rig only, textures differ ✗")
                     : (fr.SlotlessMatched + "/" + fr.Local + " paths+sizes match, checksums differ ✗"));
                 c.Gb.Score = c.Confidence / 100.0;
