@@ -723,7 +723,7 @@ namespace SwitchAutoUpdater
 
                 SaveLocalEntry(top.Gb.ModId, top.Gb.Name ?? "", top.Gb.Author ?? "", fileId, fileName, sigs);
 
-                if (ShareOptIn && SharingAvailableV2226)
+                if (ShareOptIn && (SharingAvailableV2226 || SubmitHookForTest != null))
                     EnqueueAnonymousShare(top.Gb.ModId, fileId, sigs);
             }
             catch { }
