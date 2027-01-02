@@ -1614,7 +1614,7 @@ namespace SwitchAutoUpdater
             bool hasName = SkinCrcVerifyV2217.HasStrongNameEvidence(c);
 
             // 1. Definitive CRC32 content proof (works even on renamed/reslotted folders like buffLoogi -> Swole Luigi Remastered).
-            if (crcRes != null && crcRes.CrcMatched >= 1)
+            if (crcRes != null && crcRes.CrcMatched >= 1 && crcRes.CrcMatched * 2 >= crcRes.CrcChecked && (hasName || crcRes.CrcChecked < 2 || crcRes.CrcMatched >= 2))
             {
                 c.Hints.RemoveAll(x => x.Contains("files match archive") || x.Contains("checksums differ"));
                 c.Confidence = 100;

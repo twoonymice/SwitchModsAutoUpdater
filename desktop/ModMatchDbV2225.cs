@@ -628,7 +628,7 @@ namespace SwitchAutoUpdater
             // Require sufficient distinctive evidence:
             // - Multi-file mods (>=2 distinctive files): at least 2 matching distinctive files.
             // - 1-file mods: 1 matching distinctive file with size >= 1024 bytes.
-            int minRequired = localSigs.Count >= 2 ? 2 : 1;
+            int minRequired = localSigs.Count >= 6 ? Math.Max(3, (localSigs.Count + 1) / 2) : (localSigs.Count >= 2 ? 2 : 1);
             if (localSigs.Count == 1 && localSigs[0].Size < 1024) return null;
 
             var strongMods = modHits.Where(kv => kv.Value >= minRequired).OrderByDescending(kv => kv.Value).ToList();
