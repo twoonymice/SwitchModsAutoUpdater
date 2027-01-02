@@ -107,7 +107,7 @@ namespace SwitchAutoUpdater
             {"totk", "tears of the kingdom"}, {"ff7", "final fantasy 7"}, {"kh", "kingdom hearts"},
             {"dbz", "dragon ball z"}, {"dbs", "dragon ball super"}, {"opm", "one punch man"},
             {"zss", "zero suit samus"}, {"gnw", "game and watch"}, {"gw", "game and watch"}, {"mk", "meta knight"},
-            {"tnc", "town and city"}, {"hb", "hollow bastion"}
+            {"tnc", "town and city"}, {"hb", "hollow bastion"}, {"dmg", "damage"}
         };
 
         // v2.2.26: general Smash/modding anchor terms for splitting concatenated lowercase folder names.
@@ -115,7 +115,7 @@ namespace SwitchAutoUpdater
             "battlefield", "destination", "smashville", "metaknight", "ganondorf", "sephiroth", "duckhunt",
             "skyworld", "stadium", "bananza", "modpack", "knight", "smash", "style", "arena", "kalos",
             "donald", "goofy", "cloud", "zelda", "mario", "luigi", "samus", "kirby", "bowser", "sonic",
-            "joker", "snake", "steve", "totk", "botw", "dark", "meta"
+            "joker", "snake", "steve", "totk", "botw", "dark", "meta", "effects", "effect", "reduced", "particle", "particles", "damage", "font"
         };
 
         public static string SplitCompoundV2226(string s)

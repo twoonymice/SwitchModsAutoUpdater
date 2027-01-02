@@ -107,6 +107,51 @@ namespace SwitchAutoUpdater
                     res[0].Confidence == 49 && !res[0].Hints.Contains("pack name matches"),
                     "conf=" + res[0].Confidence + " hints=" + res[0].HintText);
             }
+
+            // 6. Switch Updater USB Bridge catalog entry + Verify files support for independently versioned usb_bridge (1.0.0 in v1.6.0)
+            {
+                var cat = Catalog.Load();
+                var usb = cat.Find(c => c.Id == "switchupdater-usb");
+                bool catOk = usb != null && usb.TitleId == "0100000000005755"
+                    && usb.Repo == "twoonymice/SwitchUpdaterOverlay"
+                    && usb.VersionJsonKey == "usb_bridge"
+                    && usb.TargetPath == "atmosphere/contents/0100000000005755/exefs.nsp";
+                var prevAssets = VerifyFilesV2223.AssetUrlsHookForTest;
+                var prevLatest = VerifyFilesV2223.LatestTagHookForTest;
+                var prevDl = VerifyFilesV2223.DownloadHookForTest;
+                var prevInst = VerifyFilesV2223.InstalledHookForTest;
+                try
+                {
+                    byte[] nspBytes = new byte[] { 0x50, 0x46, 0x53, 0x30, 0x01, 0x02, 0x03, 0x04 };
+                    VerifyFilesV2223.LatestTagHookForTest = repo => "v1.6.0";
+                    VerifyFilesV2223.AssetUrlsHookForTest = (repo, tag) => tag == "v1.6.0"
+                        ? new List<string> { "https://github.com/twoonymice/SwitchUpdaterOverlay/releases/download/v1.6.0/switchupdater-usb-1.0.0.nsp", "https://github.com/twoonymice/SwitchUpdaterOverlay/releases/download/v1.6.0/SwitchUpdaterOverlay-1.6.0-sd.zip" }
+                        : new List<string>();
+                    VerifyFilesV2223.DownloadHookForTest = (u, _) => nspBytes;
+                    VerifyFilesV2223.InstalledHookForTest = r => nspBytes;
+                    var row = new ComponentRow { CatalogId = "switchupdater-usb", Component = "Switch Updater USB Bridge", Category = "Sysmodule", Repo = "twoonymice/SwitchUpdaterOverlay", Installed = "1.0.0", SwitchPath = "atmosphere/contents/0100000000005755/exefs.nsp" };
+                    var vr = VerifyFilesV2223.VerifyRow(row, null);
+                    check("v2.2.26 Switch Updater USB Bridge catalog & Verify files", catOk && vr.Result == VerifyFilesV2223.Verified,
+                        "catOk=" + catOk + " verify=" + vr.Result + " (" + vr.Detail + ")");
+                }
+                finally
+                {
+                    VerifyFilesV2223.AssetUrlsHookForTest = prevAssets;
+                    VerifyFilesV2223.LatestTagHookForTest = prevLatest;
+                    VerifyFilesV2223.DownloadHookForTest = prevDl;
+                    VerifyFilesV2223.InstalledHookForTest = prevInst;
+                }
+            }
+
+            // 7. Non-Switch GitHub repo false-positive penalty + reducedeffects/dmg expansion
+            {
+                var fpRepo = new GhRepoCandidate { FullName = "mwolson/smashingconf-presentation", Description = "Presentation slides for SmashingConf", Stars = 12 };
+                int sc = GitHubCandidateScore.ScoreCandidate(fpRepo, "smash-present", "libsmash_present.nro", null);
+                string eRed = SourceRankerV2200.ExpandAbbrevV2222("reducedeffects");
+                string eDmg = SourceRankerV2200.ExpandAbbrevV2222("EdoSZ Dmg Font");
+                bool ok = sc < 50 && eRed.ToLowerInvariant().Contains("reduced") && eRed.ToLowerInvariant().Contains("effects") && eDmg.ToLowerInvariant().Contains("damage");
+                check("v2.2.26 non-Switch GitHub FP penalty & reducedeffects/dmg expansion", ok, "sc=" + sc + " eRed=" + eRed + " eDmg=" + eDmg);
+            }
         }
     }
 }

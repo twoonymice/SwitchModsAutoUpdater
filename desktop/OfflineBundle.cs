@@ -348,6 +348,8 @@ namespace SwitchAutoUpdater
             { it.Asset = "SwitchUpdater.ovl"; it.TargetPath = "switch/.overlays/SwitchUpdater.ovl"; }
             if ((it.Name ?? "").IndexOf("Auto-Updater HUD", StringComparison.OrdinalIgnoreCase) >= 0 && (it.Asset ?? "").Length == 0)
             { it.Asset = "libswitch_updater_hud.nro"; it.TargetPath = "atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libswitch_updater_hud.nro"; }
+            if ((it.Name ?? "").IndexOf("USB Bridge", StringComparison.OrdinalIgnoreCase) >= 0 && (it.Repo ?? "").Equals("twoonymice/SwitchUpdaterOverlay", StringComparison.OrdinalIgnoreCase) && (it.Asset ?? "").Length == 0)
+            { it.Asset = "exefs.nsp"; it.TargetPath = UsbBridgeBundleV210.Nsp; }
             if (it.Repo.Length == 0 && (it.DownloadUrl ?? "").Length == 0)
             {
                 try
@@ -479,7 +481,10 @@ namespace SwitchAutoUpdater
             if (tag.Length == 0 && directUrl.Length > 0) tag = "latest";
             string page = "https://github.com/" + it.Repo + "/releases";
             if (tag.Length == 0) { o.Detail = "Could not find the latest release of " + it.Repo + ". Download it from " + page; return o; }
-            o.Version = tag;
+            // v2.2.26: independently versioned entries (version_url / version_json_key, e.g. usb_bridge 1.0.0) record their own version, not the parent repo tag.
+            string ownVer = "";
+            try { var ceV = Catalog.Load().FirstOrDefault(c => c.Name.Equals(it.Name ?? "", StringComparison.OrdinalIgnoreCase)); if (ceV != null && (ceV.VersionUrl ?? "").Length > 0) ownVer = !string.IsNullOrEmpty(it.Latest) ? it.Latest.Trim() : ReleaseChecker.LatestFromVersionJson(ceV.VersionUrl, ceV.VersionJsonKey); } catch { }
+            o.Version = ownVer.Length > 0 ? ownVer : tag;
             page = "https://github.com/" + it.Repo + "/releases/tag/" + Uri.EscapeDataString(tag);
             string url = directUrl.Length > 0 ? directUrl : AssetUrls(it.Repo, tag).FirstOrDefault(a => string.Equals(AssetName(a), it.Asset, StringComparison.OrdinalIgnoreCase));
             if (url == null && it.Asset.Equals("SwitchUpdater.ovl", StringComparison.OrdinalIgnoreCase))
@@ -487,6 +492,8 @@ namespace SwitchAutoUpdater
             // v1.7.25: HUD plugin likewise ships in the repo, not as a release asset.
             if (url == null && it.Asset.Equals("libswitch_updater_hud.nro", StringComparison.OrdinalIgnoreCase))
                 url = "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/hud/libswitch_updater_hud.nro";
+            if (url == null && (it.TargetPath ?? "").Replace('\\', '/').Equals(UsbBridgeBundleV210.Nsp, StringComparison.OrdinalIgnoreCase))
+                url = "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/" + UsbBridgeBundleV210.Nsp;
             if (url == null) { o.Detail = "The latest release " + tag + " has no file named " + it.Asset + ". Get it manually: " + page; return o; }
             progress("Downloading " + it.Name + " " + tag + ": " + it.Asset);
             string local = Path.Combine(work, Guid.NewGuid().ToString("N") + "_" + Regex.Replace(it.Asset, "[^A-Za-z0-9._-]", "_"));

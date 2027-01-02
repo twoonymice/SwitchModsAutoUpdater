@@ -121,7 +121,7 @@ namespace SwitchAutoUpdater
             deepSelV228.ToolTip = "Deep Scan only the checked mods. Deep Scan runs only when you ask for it.";
             deepSelV228.Height = 30; deepSelV228.Margin = new Thickness(0, 0, 8, 0); deepSelV228.Padding = new Thickness(14, 0, 14, 0);
             scans.Children.Add(deepSelV228);
-            var rescanAllV226 = Btn("Rescan all (ignore cache)", "update", () => { ScanResultCacheV226.IgnoreCacheV226 = true; StartScan(BulkLinkEngineV2125.Deep); });
+            var rescanAllV226 = Btn("Rescan all (ignore cache)", "update", () => StartScanV228(BulkLinkEngineV2125.Deep, null, true));
             rescanAllV226.ToolTip = "Deep Scan every mod again, ignoring saved scan results.";
             rescanAllV226.Height = 30; rescanAllV226.Margin = new Thickness(0, 0, 8, 0); rescanAllV226.Padding = new Thickness(14, 0, 14, 0);
             scans.Children.Add(rescanAllV226);
@@ -353,7 +353,7 @@ namespace SwitchAutoUpdater
             StartScanV228(BulkLinkEngineV2125.Deep, rows);
         }
 
-        void StartScanV228(string mode, List<ComponentRow> only)
+        void StartScanV228(string mode, List<ComponentRow> only, bool ignoreCache = false)
         {
             if (ScanResultCacheV226.BackgroundRefreshV226 == null)
                 ScanResultCacheV226.BackgroundRefreshV226 = (r226, m226) =>
@@ -429,12 +429,15 @@ namespace SwitchAutoUpdater
                         {
                             int i = Interlocked.Increment(ref next);
                             if (i >= rows.Count) return;
+                            bool prevBypass = ScanResultCacheV226.BypassThreadV226;
+                            if (ignoreCache) ScanResultCacheV226.BypassThreadV226 = true;
                             try
                             {
                                 if (deepBatchV2210) DeepBeginV2210(rows[i], gen);
                                 deliver(rows[i], ScanOne(rows[i], mode, unlink, ct));
                             }
                             catch (OperationCanceledException) { return; }
+                            finally { ScanResultCacheV226.BypassThreadV226 = prevBypass; }
                         }
                     });
                     th.IsBackground = true; workers.Add(th); th.Start();
@@ -447,8 +450,15 @@ namespace SwitchAutoUpdater
                     // v2.2.21: rescan mods whose Deep Scan was weakened by GameBanana rate limiting.
                     try
                     {
-                        RateLimitRetryV2221.RetryAffected(rows, ct, t => OnUi(() => { if (gen == generation) status.Text = t; }));
-                        foreach (var r in rows) { var fresh = ScanOne(r, BulkLinkEngineV2125.Auto, unlink, ct); deliver(r, fresh); }
+                        var affected = rows.Where(r => r != null && RateLimitRetryV2221.Affected(r, RateLimitRetryV2221.CachedDeep(r))).ToList();
+                        if (affected.Count > 0)
+                        {
+                            RateLimitRetryV2221.RetryAffected(affected, ct, t => OnUi(() => { if (gen == generation) status.Text = t; }));
+                            bool prevBypassR = ScanResultCacheV226.BypassThreadV226;
+                            ScanResultCacheV226.BypassThreadV226 = false;
+                            try { foreach (var r in affected) { var fresh = ScanOne(r, BulkLinkEngineV2125.Deep, unlink, ct); OnUi(() => { if (gen == generation) { Accept(fresh, false); QueueRender(); } }); } }
+                            finally { ScanResultCacheV226.BypassThreadV226 = prevBypassR; }
+                        }
                     }
                     catch { }
                 }

@@ -198,6 +198,7 @@ namespace SwitchAutoUpdater
         }
 
         public static Func<string, string, List<string>> AssetUrlsHookForTest;
+        public static Func<string, string> LatestTagHookForTest;
 
         static List<string> AssetUrls(string repo, string tag)
         {
@@ -229,6 +230,8 @@ namespace SwitchAutoUpdater
                     string n = OfflineBundle.AssetName(u).ToLowerInvariant();
                     if (n.Contains("switch_sysmod") || n.Contains("sysmod")) return u;
                 }
+                var nsps = urls.Where(u => OfflineBundle.AssetName(u).EndsWith(".nsp", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (nsps.Count == 1) return nsps[0];
             }
             foreach (var u in urls)
             {
@@ -338,9 +341,19 @@ namespace SwitchAutoUpdater
                 urls = AssetUrls(repo, candidate);
                 if (urls.Count > 0) { tag = candidate; break; }
             }
-            if (usedLatest && tag.Length == 0)
+            bool indepVer = false;
+            if (tag.Length == 0 && !usedLatest)
             {
-                try { string latest = OfflineBundle.LatestTag(repo) ?? ""; if (latest.Length > 0) { urls = AssetUrls(repo, latest); if (urls.Count > 0) tag = latest; } } catch { }
+                try
+                {
+                    var ce = Catalog.Load().FirstOrDefault(c => (!string.IsNullOrEmpty(row.CatalogId) && string.Equals(c.Id, row.CatalogId, StringComparison.OrdinalIgnoreCase)) || string.Equals(c.Name, row.Component ?? "", StringComparison.OrdinalIgnoreCase));
+                    indepVer = (ce != null && (ce.VersionUrl ?? "").Length > 0) || string.Equals(row.CatalogId ?? "", "switchupdater-usb", StringComparison.OrdinalIgnoreCase) || string.Equals(row.CatalogId ?? "", "switchupdater-hud", StringComparison.OrdinalIgnoreCase);
+                }
+                catch { }
+            }
+            if ((usedLatest || indepVer) && tag.Length == 0)
+            {
+                try { string latest = (LatestTagHookForTest != null ? LatestTagHookForTest(repo) : OfflineBundle.LatestTag(repo)) ?? ""; if (latest.Length > 0) { urls = AssetUrls(repo, latest); if (urls.Count > 0) tag = latest; } } catch { }
             }
             if (urls.Count == 0) { res.Result = Couldnt; res.Detail = "Version " + ver + " is not a published release with assets."; return res; }
             string installedPath = ResolveInstalledPath(row, fs);

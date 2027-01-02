@@ -204,6 +204,28 @@
       "enabled": true
     },
     {
+      "id": "switchupdater-usb",
+      "name": "Switch Updater USB Bridge",
+      "category": "Sysmodule",
+      "repo": "twoonymice/SwitchUpdaterOverlay",
+      "update_type": "Hekate Reboot",
+      "detect": {
+        "title_id": "0100000000005755",
+        "toolbox_names": [
+          "switchupdater usb bridge",
+          "switch updater usb bridge"
+        ]
+      },
+      "version": "toolbox",
+      "asset": "exefs.nsp",
+      "target_path": "atmosphere/contents/0100000000005755/exefs.nsp",
+      "download_url": "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/atmosphere/contents/0100000000005755/exefs.nsp",
+      "version_url": "https://raw.githubusercontent.com/twoonymice/SwitchUpdaterOverlay/main/version.json",
+      "version_json_key": "usb_bridge",
+      "note": "Optional USB bridge sysmodule (0100000000005755) bundled in twoonymice/SwitchUpdaterOverlay releases (switchupdater-usb-*.nsp), versioned independently via version.json (usb_bridge).",
+      "enabled": true
+    },
+    {
       "id": "ultrahand",
       "name": "Ultrahand Overlay",
       "category": "Overlay",

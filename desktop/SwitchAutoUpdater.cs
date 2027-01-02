@@ -3943,6 +3943,8 @@ namespace SwitchAutoUpdater
 
         static bool IsOverlayRow(ComponentRow r)
         {
+            if (r == null) return false;
+            if ((r.CatalogId ?? "") == "switchupdater-usb" || (r.Category ?? "") == "Sysmodule") return false;
             string n = (r.Component ?? "").ToLowerInvariant();
             return (r.CatalogId ?? "") == "switchupdater-ovl" || n.Contains("switchupdater") || n.Contains("switch mods auto-updater overlay");
         }

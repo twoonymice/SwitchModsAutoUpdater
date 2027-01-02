@@ -478,9 +478,12 @@ namespace SwitchAutoUpdater
                 }
                 doneFp: ;
             }
-            // Switch / Smash relevance
+            // Switch / Smash relevance (v2.2.26: word-boundary smash check + non-Switch conference/slides penalty)
             string all = repoFull + " " + desc;
-            if (all.Contains("switch") || all.Contains("smash") || all.Contains("ssbu") || all.Contains("nro") || all.Contains("homebrew") || all.Contains("atmosphere") || all.Contains("nx-") || all.Contains("overlay") || all.Contains("horizon")) score += 6;
+            bool switchRelevant = all.Contains("switch") || all.Contains("ssbu") || all.Contains("skyline") || all.Contains("arcropolis") || all.Contains("smashline") || all.Contains("nro") || all.Contains("homebrew") || all.Contains("atmosphere") || all.Contains("nx-") || all.Contains("libnx") || all.Contains("sysmodule") || all.Contains("overlay") || all.Contains("horizon") || Regex.IsMatch(all, @"\bsmash(?:bros|ult)?\b", RegexOptions.IgnoreCase);
+            if (switchRelevant) score += 6;
+            else if (Regex.IsMatch(all, @"\b(smashingconf|conference|slides|presentation|keynote|wordpress|website|portfolio|resume)\b", RegexOptions.IgnoreCase)) score -= 45;
+            else if (fp == null || !fp.Ok) score -= 18;
             // popularity (small)
             if (c.Stars > 0) score += Math.Min(6, Math.Log10(c.Stars + 1) * 2.2);
             if (c.Archived) score -= 8;
