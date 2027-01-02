@@ -35,19 +35,22 @@ namespace SwitchAutoUpdater
             // 2. SkinIndexV228.EnsureRaw does not cache empty 0-upload entries on ProfilePage failure
             {
                 var prevHook = SkinIndexV228.TextHookForTest;
+                var prevBudget = DeepFileMatchV2211.BudgetDeadlineUtc;
                 string testId = "999988771";
                 try
                 {
                     SkinIndexV228.ClearMemoryForTest();
+                    DeepFileMatchV2211.BudgetDeadlineUtc = DateTime.UtcNow.AddSeconds(-1);
                     SkinIndexV228.TextHookForTest = url => "";
                     var me = SkinIndexV228.EnsureRaw(testId);
                     string diskPath = Path.Combine(SkinIndexV228.Dir, "mod_" + testId + ".txt");
                     bool noPoison = me == null && !File.Exists(diskPath);
-                    check("v2.2.26 SkinIndexV228 does not poison cache on ProfilePage failure",
+                    check("v2.2.26 SkinIndexV228 does not poison cache on transient ProfilePage failure",
                         noPoison, "me=" + (me == null ? "null" : "non-null") + " disk=" + File.Exists(diskPath));
                 }
                 finally
                 {
+                    DeepFileMatchV2211.BudgetDeadlineUtc = prevBudget;
                     SkinIndexV228.TextHookForTest = prevHook;
                     SkinIndexV228.ClearMemoryForTest();
                 }

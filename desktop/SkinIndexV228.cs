@@ -129,8 +129,8 @@ namespace SwitchAutoUpdater
         public static string GetText(string url)
         {
             lastGetTextFailedV2226 = false;
-            if (TextHookForTest != null) { CountNet(); string th = TextHookForTest(url) ?? ""; if (th.Length == 0) lastGetTextFailedV2226 = true; return th; }
-            if (SourceRankerV2200.HttpHookForTest != null) { CountNet(); string hh = SourceRankerV2200.HttpHookForTest(url) ?? ""; if (hh.Length == 0) lastGetTextFailedV2226 = true; return hh; }
+            if (TextHookForTest != null) { CountNet(); return TextHookForTest(url) ?? ""; }
+            if (SourceRankerV2200.HttpHookForTest != null) { CountNet(); return SourceRankerV2200.HttpHookForTest(url) ?? ""; }
             for (int attempt = 0; attempt < 4; attempt++)
             {
                 if (DeepFileMatchV2211.BudgetExpired) { lastGetTextFailedV2226 = true; return ""; }
@@ -468,7 +468,7 @@ namespace SwitchAutoUpdater
                     }
                 }
                 // v2.2.26: auto-heal poisoned 0-upload cache files written by earlier versions during 429/timeout bursts
-                if (me.Uploads.Count == 0) return null;
+                if (me.Uploads.Count == 0 && lines[1] != ScanResultCacheV226.SCORING_VERSION) return null;
                 return me;
             }
             catch { return null; }
@@ -521,10 +521,19 @@ namespace SwitchAutoUpdater
         public static ModEntry EnsureRaw(string modId)
         {
             var me = GetMod(modId);
-            if (me != null && me.Uploads.Count > 0 && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && me.Uploads.All(u => u.Raw != null)) return me;
+            if (me != null && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && me.Uploads.All(u => u.Raw != null)) return me;
             string prof = GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
-            // v2.2.26: never cache an empty 0-upload ModEntry when ProfilePage fails (429 / 5xx / timeout / budget).
-            if (string.IsNullOrEmpty(prof)) return (me != null && me.Uploads.Count > 0) ? me : null;
+            // v2.2.26: never cache an empty 0-upload ModEntry on transient failures (429 / 5xx / timeout / budget).
+            if (string.IsNullOrEmpty(prof) && (lastGetTextFailedV2226 || DeepFileMatchV2211.BudgetExpired))
+                return (me != null && me.Uploads.Count > 0) ? me : null;
+            if (string.IsNullOrEmpty(prof) && me == null)
+            {
+                var none = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };
+                lock (mods) mods[modId] = none;
+                WriteMod(none);
+                return none;
+            }
+            if (string.IsNullOrEmpty(prof)) return me;
             var nme = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };
             foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(prof, "_aFiles") ?? ""))
             {
