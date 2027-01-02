@@ -193,7 +193,8 @@ namespace SwitchAutoUpdater
                 try
                 {
                     foreach (var m in BinaryFingerprint.MergeSuggestions(SourceLinks.Suggestions(SourceLinks.RowKey(row), row.Component), fp))
-                        if (!string.IsNullOrEmpty(m.Repo) && !BinaryFingerprint.IsIgnoredRepo(m.Repo))
+                    {
+                        if (string.IsNullOrEmpty(m.Repo) || BinaryFingerprint.IsIgnoredRepo(m.Repo)) continue;
                             int confV2229 = m.Confidence;
                             string hintV2229 = m.FromFingerprint ? "binary fingerprint ✓" : "known source ✓";
                             if (MemberFileMatchesRowV2229(row, m.MemberFile))
@@ -203,6 +204,7 @@ namespace SwitchAutoUpdater
                             }
                             add(FromGh(row, new BulkLinkCandidateV1420 { CandidateName = m.Label, LinkTarget = m.Repo, Confidence = confV2229, Mode = m.Mode, BundleId = m.BundleId, MemberFile = m.MemberFile },
                                 type, hintV2229));
+                    }
                 }
                 catch { }
                 // v2.2.25: GitHub component database lookup (never overrides existing catalog/known sources).
