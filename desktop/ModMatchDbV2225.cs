@@ -289,9 +289,9 @@ namespace SwitchAutoUpdater
                 using (var sr = new StreamReader(gz, Encoding.UTF8))
                 {
                     string header = sr.ReadLine();
-                    if (string.IsNullOrEmpty(header) || !header.StartsWith("V	1	", StringComparison.Ordinal))
+                    if (string.IsNullOrEmpty(header) || !header.StartsWith("V\t1\t", StringComparison.Ordinal))
                         return null;
-                    var hp = header.Split('	');
+                    var hp = header.Split('\t');
                     var db = new GbDb();
                     if (hp.Length >= 3) db.GeneratedUtc = ParseIsoUtc(hp[2]);
 
@@ -300,7 +300,7 @@ namespace SwitchAutoUpdater
                     {
                         if (line.Length < 3) continue;
                         char tag = line[0];
-                        var p = line.Split('	');
+                        var p = line.Split('\t');
                         if (tag == 'M' && p.Length >= 4)
                         {
                             db.Mods[p[1]] = new GbModInfo { ModId = p[1], Title = p[2], Author = p[3] };
@@ -345,9 +345,9 @@ namespace SwitchAutoUpdater
                 using (var sr = new StreamReader(gz, Encoding.UTF8))
                 {
                     string header = sr.ReadLine();
-                    if (string.IsNullOrEmpty(header) || !header.StartsWith("V	1	", StringComparison.Ordinal))
+                    if (string.IsNullOrEmpty(header) || !header.StartsWith("V\t1\t", StringComparison.Ordinal))
                         return null;
-                    var hp = header.Split('	');
+                    var hp = header.Split('\t');
                     var db = new GhDb();
                     if (hp.Length >= 3) db.GeneratedUtc = ParseIsoUtc(hp[2]);
 
@@ -356,7 +356,7 @@ namespace SwitchAutoUpdater
                     {
                         if (line.Length < 3) continue;
                         char tag = line[0];
-                        var p = line.Split('	');
+                        var p = line.Split('\t');
                         if (tag == 'R' && p.Length >= 5)
                         {
                             int idx;
@@ -402,8 +402,8 @@ namespace SwitchAutoUpdater
                 foreach (var line in File.ReadAllLines(localPath, Encoding.UTF8))
                 {
                     if (string.IsNullOrEmpty(line) || line[0] == '#') continue;
-                    var p = line.Split('	');
-                    // L 	 modId 	 title 	 author 	 fileId 	 fileName 	 crc:size,crc:size,...
+                    var p = line.Split('\t');
+                    // L \t modId \t title \t author \t fileId \t fileName \t crc:size,crc:size,...
                     if (p.Length < 7 || p[0] != "L") continue;
                     string mid = p[1], title = p[2], author = p[3], fid = p[4], fname = p[5];
                     if (string.IsNullOrEmpty(mid)) continue;
@@ -500,7 +500,7 @@ namespace SwitchAutoUpdater
 
         static bool IsGenericFile(string relPath)
         {
-            string p = (relPath ?? "").Replace('\', '/').Trim().ToLowerInvariant();
+            string p = (relPath ?? "").Replace('\\', '/').Trim().ToLowerInvariant();
             if (p.Length == 0 || p.EndsWith("/")) return true;
             if (p.Contains("__macosx/")) return true;
             int slash = p.LastIndexOf('/');
@@ -729,15 +729,14 @@ namespace SwitchAutoUpdater
 
         static string San(string s)
         {
-            return (s ?? "").Replace('	', ' ').Replace('', ' ').Replace('
-', ' ').Trim();
+            return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
         }
 
         static void SaveLocalEntry(string modId, string title, string author, string fileId, string fileName, List<SigEntry> sigs)
         {
             string path = Path.Combine(StoreDir, "mod_match_db_local_v1.txt");
             string sigStr = string.Join(",", sigs.Select(s => s.Key).ToArray());
-            string line = "L	" + San(modId) + "	" + San(title) + "	" + San(author) + "	" + San(fileId) + "	" + San(fileName) + "	" + sigStr;
+            string line = "L\t" + San(modId) + "\t" + San(title) + "\t" + San(author) + "\t" + San(fileId) + "\t" + San(fileName) + "\t" + sigStr;
             lock (gate)
             {
                 try
@@ -759,15 +758,15 @@ namespace SwitchAutoUpdater
         {
             // Strictly ONLY GameBanana modId, fileId, and file crc32/size — ZERO folder names, paths, user IDs, or tokens!
             var sb = new StringBuilder();
-            sb.Append("{"modId":"").Append(San(modId)).Append(""");
+            sb.Append("{\"modId\":\"").Append(San(modId)).Append("\"");
             if (!string.IsNullOrEmpty(fileId))
-                sb.Append(","fileId":"").Append(San(fileId)).Append(""");
-            sb.Append(","sigs":[");
+                sb.Append(",\"fileId\":\"").Append(San(fileId)).Append("\"");
+            sb.Append(",\"sigs\":[");
             for (int i = 0; i < sigs.Count && i < 16; i++)
             {
                 if (i > 0) sb.Append(',');
-                sb.Append("{"crc32":"").Append(sigs[i].Crc32.ToString("x8", CultureInfo.InvariantCulture))
-                  .Append("","size":").Append(sigs[i].Size.ToString(CultureInfo.InvariantCulture)).Append('}');
+                sb.Append("{\"crc32\":\"").Append(sigs[i].Crc32.ToString("x8", CultureInfo.InvariantCulture))
+                  .Append("\",\"size\":").Append(sigs[i].Size.ToString(CultureInfo.InvariantCulture)).Append('}');
             }
             sb.Append("]}");
             return sb.ToString();
@@ -983,14 +982,9 @@ namespace SwitchAutoUpdater
             SharePromptShown = true;
             try
             {
-                string msg = "Help grow the shared SwitchModsMatchDB?
-
-"
-                    + "When enabled, verified Deep Scan matches send ONLY the GameBanana mod ID, upload ID, and file CRC32/sizes.
-"
-                    + "Never sends folder names, paths, user IDs, or personal info. You can change this anytime in Settings.
-
-"
+                string msg = "Help grow the shared SwitchModsMatchDB?\n\n"
+                    + "When enabled, verified Deep Scan matches send ONLY the GameBanana mod ID, upload ID, and file CRC32/sizes.\n"
+                    + "Never sends folder names, paths, user IDs, or personal info. You can change this anytime in Settings.\n\n"
                     + "Enable anonymous verified-match sharing?";
                 var res = owner != null
                     ? MessageBox.Show(owner, msg, "Shared Mod Database (Optional)", MessageBoxButton.YesNo, MessageBoxImage.Question)

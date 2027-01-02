@@ -70,16 +70,11 @@ namespace SwitchAutoUpdater
                     uint c1 = DeepFileMatchV2211.Crc32Bytes(b1, 0, b1.Length);
                     uint c2 = DeepFileMatchV2211.Crc32Bytes(b2, 0, b2.Length);
 
-                    string dbTxt = "V	1	2027-01-02T09:00:00Z	1	1	2
-"
-                        + "M	777001	Awesome Mario Skin	TestAuthor
-"
-                        + "U	0	777001	99001	awesome_mario.zip	Main	2
-"
-                        + "F	" + c1.ToString("x8", CultureInfo.InvariantCulture) + "	2048	0
-"
-                        + "F	" + c2.ToString("x8", CultureInfo.InvariantCulture) + "	4096	0
-";
+                    string dbTxt = "V\t1\t2027-01-02T09:00:00Z\t1\t1\t2\n"
+                        + "M\t777001\tAwesome Mario Skin\tTestAuthor\n"
+                        + "U\t0\t777001\t99001\tawesome_mario.zip\tMain\t2\n"
+                        + "F\t" + c1.ToString("x8", CultureInfo.InvariantCulture) + "\t2048\t0\n"
+                        + "F\t" + c2.ToString("x8", CultureInfo.InvariantCulture) + "\t4096\t0\n";
                     File.WriteAllBytes(Path.Combine(ModMatchDbV2225.DirOverrideForTest, "mod_match_db_v1.txt.gz"), GzipUtf8(dbTxt));
                     ModMatchDbV2225.ResetForTest();
                     UploadMatchV2218.ResetForTest();
@@ -90,20 +85,13 @@ namespace SwitchAutoUpdater
                     var upCached = UploadMatchV2218.CachedResult("RenamedLocalFolder", "777001");
 
                     // Now test multi-mod ambiguity (same files in 2 different mods -> must return null and fall back)
-                    string ambTxt = "V	1	2027-01-02T09:00:00Z	2	2	2
-"
-                        + "M	777001	Skin A	AuthA
-"
-                        + "M	777002	Pack B	AuthB
-"
-                        + "U	0	777001	99001	skin_a.zip	Main	2
-"
-                        + "U	1	777002	99002	pack_b.zip	Pack	2
-"
-                        + "F	" + c1.ToString("x8", CultureInfo.InvariantCulture) + "	2048	0,1
-"
-                        + "F	" + c2.ToString("x8", CultureInfo.InvariantCulture) + "	4096	0,1
-";
+                    string ambTxt = "V\t1\t2027-01-02T09:00:00Z\t2\t2\t2\n"
+                        + "M\t777001\tSkin A\tAuthA\n"
+                        + "M\t777002\tPack B\tAuthB\n"
+                        + "U\t0\t777001\t99001\tskin_a.zip\tMain\t2\n"
+                        + "U\t1\t777002\t99002\tpack_b.zip\tPack\t2\n"
+                        + "F\t" + c1.ToString("x8", CultureInfo.InvariantCulture) + "\t2048\t0,1\n"
+                        + "F\t" + c2.ToString("x8", CultureInfo.InvariantCulture) + "\t4096\t0,1\n";
                     File.WriteAllBytes(Path.Combine(ModMatchDbV2225.DirOverrideForTest, "mod_match_db_v1.txt.gz"), GzipUtf8(ambTxt));
                     ModMatchDbV2225.ResetForTest();
                     var ambHit = ModMatchDbV2225.TryMatchGameBanana(h, false, CancellationToken.None);
@@ -149,7 +137,7 @@ namespace SwitchAutoUpdater
                     ModMatchDbV2225.ShareOptIn = true;
                     ModMatchDbV2225.LearnFromDeepScan(h, proven);
                     bool sentClean = !string.IsNullOrEmpty(capturedJson)
-                        && capturedJson.Contains(""modId":"888002"")
+                        && capturedJson.Contains("\"modId\":\"888002\"")
                         && !capturedJson.Contains("EricsPrivateFolderName")
                         && !capturedJson.Contains("unique_stage");
 
@@ -168,12 +156,9 @@ namespace SwitchAutoUpdater
                     string sha = Sha256Hex(ovl);
                     uint crc = DeepFileMatchV2211.Crc32Bytes(ovl, 0, ovl.Length);
 
-                    string ghTxt = "V	1	2027-01-02T09:00:00Z	1	1	1
-"
-                        + "R	0	example/TestOverlay	v1.2.0	my_overlay.ovl
-"
-                        + "F	" + sha + "	" + crc.ToString("x8", CultureInfo.InvariantCulture) + "	4096	my_overlay.ovl	0
-";
+                    string ghTxt = "V\t1\t2027-01-02T09:00:00Z\t1\t1\t1\n"
+                        + "R\t0\texample/TestOverlay\tv1.2.0\tmy_overlay.ovl\n"
+                        + "F\t" + sha + "\t" + crc.ToString("x8", CultureInfo.InvariantCulture) + "\t4096\tmy_overlay.ovl\t0\n";
                     File.WriteAllBytes(Path.Combine(ModMatchDbV2225.DirOverrideForTest, "github_match_db_v1.txt.gz"), GzipUtf8(ghTxt));
                     ModMatchDbV2225.ResetForTest();
                     SourceRankerV2200.RootOverride = sdRoot;
