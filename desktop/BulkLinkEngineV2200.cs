@@ -97,6 +97,8 @@ namespace SwitchAutoUpdater
         public static void Choose(BulkLinkItemV2125 it, BulkCandV2200 c)
         {
             it.Save = c.Save; it.Gb = c.Gb; it.Title = c.Title; it.Author = c.Author; it.Url = c.Url;
+            if (!string.IsNullOrEmpty(c.Hints) && c.Hints.Contains("upload ambiguous: choose which GameBanana upload to use"))
+                UploadMatchV2218.CleanCachedUploadHintsV2225(new List<BulkCandV2200> { c });
             it.Confidence = c.Confidence; it.MatchType = c.MatchType; it.Hints = c.Hints; it.Note = "";
             it.IsGameBanana = c.Save != null && c.Save.IsGameBanana;
         }

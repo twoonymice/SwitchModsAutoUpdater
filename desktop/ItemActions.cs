@@ -901,7 +901,7 @@ namespace SwitchAutoUpdater
                 : prof.Name + (prof.PrimaryFile != null ? "  ·  File: " + prof.PrimaryFile.FileName : "  ·  No downloadable file found");
             gbInfoText.Text = shown + "  ·  " + prefix;
             bool ambiguous = link != null && link.Ambiguous;
-            gbInfoText.Foreground = ambiguous || prof.Files == null || prof.Files.Count == 0 ? Amber : Green;
+            gbInfoText.Foreground = (link != null && link.ShowWarningV2225) || prof.Files == null || prof.Files.Count == 0 ? Amber : Green;
             gbUpdateBtn.IsEnabled = prof.Files != null && prof.Files.Count > 0;
             if (uploadChooseV2218 != null)
                 uploadChooseV2218.Visibility = prof.Files != null && (prof.Files.Count > 1 || ambiguous || (link != null && link.Subfolder.Length > 0)) ? Visibility.Visible : Visibility.Collapsed;

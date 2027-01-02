@@ -17,6 +17,37 @@ namespace SwitchAutoUpdater
         // Resolve the saved link against the page as it is now. Never silently choose the primary upload.
         public static Result Resolve(GbModMapping m, GbModProfile profile, bool network)
         {
+            Result r = ResolveCoreV2225(m, profile, network);
+            if (m == null || r == null || r.Link == null) return r;
+            var old = m.Upload;
+            if (old != null && !string.IsNullOrEmpty(old.ModId) && old.ModId != (m.ModId ?? "")) old = null;
+
+            // A manual choice is never replaced by the one-time recheck.
+            if (old != null && old.Manual && !old.Resolved) r.Link = old.Clone();
+            else if (!r.Link.Resolved)
+            {
+                bool legacy = old != null && old.LegacyUnresolvedV2225;
+                if (r.Options.Count == 0 || UploadCheckInterruptedV2225())
+                {
+                    if (old != null && !legacy && old.Status != "pending") r.Link = old.Clone();
+                    else if (legacy) r.Link = old.Clone();   // keep legacy data so a later complete check can retry
+                    else r.Link = PendingV2225(m.ModId, r.Link);
+                }
+                else if (!network && old != null && !legacy && !old.Resolved && old.Status != "pending" && old.CheckedV2225)
+                {
+                    r.Link = old.Clone();   // offline refresh keeps the result of the completed check
+                }
+                else if (!network)
+                {
+                    r.Link = old != null && (legacy || old.Resolved) ? old.Clone() : PendingV2225(m.ModId, r.Link);
+                }
+            }
+            r.Link.ModId = m.ModId ?? "";
+            return r;
+        }
+
+        static Result ResolveCoreV2225(GbModMapping m, GbModProfile profile, bool network)
+        {
             if (m == null) return new Result { Link = new UploadLinkV2218 { Status = "unmatched" } };
             var ups = LoadUploads(m.ModId, profile, network);
             var old = m.Upload;
@@ -93,7 +124,15 @@ namespace SwitchAutoUpdater
             else
             {
                 // An ambiguous link stays ambiguous until the user chooses, unless a fresh comparison is now decisive.
-                r = Match(GetSource(m.Folder, network), ups, m.Name, network, null);
+                // Reuse the saved file snapshot when the mod folder is temporarily unavailable.
+                var src = GetSource(m.Folder, network);
+                if ((src.Files == null || src.Files.Count == 0) && old.Files != null && old.Files.Count > 0)
+                {
+                    var copy = new Source { Folder = src.Folder, Crc = src.Crc };
+                    foreach (var f in old.Files) copy.Files[f] = -1;
+                    src = copy;
+                }
+                r = Match(src, ups, m.Name, network, null);
             }
 
             if (r == null)
@@ -201,7 +240,10 @@ namespace SwitchAutoUpdater
         public static string DisplayLink(string page, UploadLinkV2218 l)
         {
             if (l == null) return page ?? "";
-            if (l.Ambiguous) return (page ?? "GameBanana") + " — Ambiguous upload: choose which upload to use";
+            string p = page ?? "GameBanana";
+            if (l.Status == "pending" || l.LegacyUnresolvedV2225) return p + " — upload not identified yet";
+            if (l.Status == "mismatch") return p + " — Files differ from these uploads: choose which upload to use";
+            if (l.Ambiguous) return p + " — Ambiguous upload: choose which upload to use";
             return Display(page, l.FileName, "", l.Subfolder, "");
         }
 

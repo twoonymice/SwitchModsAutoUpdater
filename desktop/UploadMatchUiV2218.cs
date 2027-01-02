@@ -115,16 +115,16 @@ namespace SwitchAutoUpdater
                 if (link != null)
                 {
                     label.Text = DisplayLink(page, link);
-                    if (link.Ambiguous) label.Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+                    if (link.ShowWarningV2225) label.Foreground = new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
                     else label.ClearValue(TextBlock.ForegroundProperty);
                     panel.Visibility = Visibility.Visible;
                 }
                 else
                 {
                     label.Text = (page ?? "GameBanana") + " — upload not identified yet";
-                    panel.Visibility = allowPending && cached == null ? Visibility.Collapsed : Visibility.Visible;
+                    panel.Visibility = Visibility.Visible;
                 }
-                button.Content = link != null && link.Ambiguous ? "Choose upload…" : "Change upload…";
+                button.Content = link == null || !link.Resolved ? "Choose upload…" : "Change upload…";
                 button.Visibility = link != null && link.Resolved && cached != null && cached.Options.Count <= 1 ? Visibility.Collapsed : Visibility.Visible;
             };
             button.Click += delegate
@@ -159,6 +159,10 @@ namespace SwitchAutoUpdater
                 t.Start();
             };
             render();
+
+            // v2.2.25: fresh and cached Quick Scan results both use this panel.
+            if (!Program.SelfTestRunV1422)
+                panel.Loaded += delegate { QueueUploadCheckV2225(folder, modId, page, panel, render, false); };
 
             // Existing links made before this version: identify their upload in the background when Details is opened.
             if (!allowPending && !Program.SelfTestRunV1422)

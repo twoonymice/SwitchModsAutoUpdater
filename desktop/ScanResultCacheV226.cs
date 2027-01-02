@@ -148,6 +148,7 @@ namespace SwitchAutoUpdater
                 ProvisionalForCallerV2217 = stale;
                 HitsForTest++;
                 WifiLimitV2212.Attach(e.Items, e.WifiLimitV2212);
+                UploadMatchV2218.CleanCachedUploadHintsV2225(e.Items);
                 return e.Items;
             }
             catch { return null; }

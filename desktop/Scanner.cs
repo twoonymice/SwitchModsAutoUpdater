@@ -1790,7 +1790,11 @@ namespace SwitchAutoUpdater
                                         }
                                     }
                                     if (shownV2218 != null)
+                                    {
                                         row.Compat = "GameBanana: " + UploadMatchV2218.DisplayLink(prof.Name, shownV2218) + " (#" + prof.ModId + ")";
+                                        if (shownV2218.LegacyUnresolvedV2225 || shownV2218.Status == "pending")
+                                            UploadMatchV2218.QueueLegacyUploadCheckV2225(savedMapV2218.Folder, gbId);
+                                    }
                                 }
                             }
                             catch { }

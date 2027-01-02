@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.25
+
+- **Fewer false ambiguous-upload warnings.** Quick Scan, including cached Quick Scan results, shows a neutral "upload not identified yet" message until the uploads have been checked. A light, throttled background check fills in the result and pauses when GameBanana rate-limits requests.
+- **Automatic selection of the only upload.** If a GameBanana page has exactly one current upload with one variant, the app selects it automatically, including when you save the link.
+- **Clearer upload warnings.** The ambiguous-upload warning appears only when a completed check finds several plausible uploads or variants. If the installed files differ from the uploads, the app says so separately. Saved ambiguous links from earlier versions are rechecked once, and manual choices are kept.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.24
 
 - **Older and archived upload CRC matching.** When a GameBanana mod's current uploads do not CRC32-match the installed files, Deep Scan also checks the page's archived uploads (`_aArchivedFiles`) within the 120-second budget and caches the file index. An exact CRC32 match scores 100% with a `matches older upload <filename>` note.

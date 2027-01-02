@@ -345,10 +345,14 @@ namespace SwitchAutoUpdater
             req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
             req.Accept = "application/json";
             DeepFileMatchV2211.ClampScanTimeoutV2218(req, 10000, 15000);
-            using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
-            using (var resp = req.GetResponse())
-            using (var sr = new StreamReader(new DeepFileMatchV2211.DlBudgetStream(resp.GetResponseStream()), Encoding.UTF8))
-                return sr.ReadToEnd();
+            try
+            {
+                using (DeepFileMatchV2211.AbortAtBudgetV2223(req))
+                using (var resp = req.GetResponse())
+                using (var sr = new StreamReader(new DeepFileMatchV2211.DlBudgetStream(resp.GetResponseStream()), Encoding.UTF8))
+                    return sr.ReadToEnd();
+            }
+            catch (WebException ex) { UploadMatchV2218.NoteUploadErrorV2225(ex); throw; }
         }
 
         // v1.4.14: id -> "Mod" | "Wip" | "Sound" learned from URLs the user / info.toml supplied.
@@ -388,6 +392,7 @@ namespace SwitchAutoUpdater
                 foreach (var model in models.Distinct())
                 {
                     if (DeepFileMatchV2211.BudgetDeadlineUtc != DateTime.MaxValue && !ExtraCheckConsentV2218.AllowExtraNow && DeepFileMatchV2211.BudgetExpired) break;
+                    if (UploadMatchV2218.StopBackgroundUploadV2225()) break;
                     try { json = HttpGet("https://gamebanana.com/apiv11/" + model + "/" + modId + "/ProfilePage"); } catch { json = null; }
                     if (!string.IsNullOrEmpty(json) && json.Contains("_idRow")) break;
                     json = null;

@@ -133,6 +133,8 @@ namespace SwitchAutoUpdater
                 catch (Exception ex)
                 {
                     RateLimitRetryV2221.NoteException(ex);   // v2.2.21
+                    UploadMatchV2218.NoteUploadErrorV2225(ex);
+                    if (UploadMatchV2218.StopBackgroundUploadV2225()) return "";
                     if (!Retryable(ex) || attempt == 3) return "";
                     PauseHost(url, attempt);
                 }

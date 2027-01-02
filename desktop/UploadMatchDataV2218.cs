@@ -10,6 +10,7 @@ namespace SwitchAutoUpdater
     {
         static bool CanNetwork(bool network)
         {
+            if (BackgroundUploadV2225 && UploadCooldownV2225()) return false;
             return network && !DeepFileMatchV2211.BudgetExpired && (!Program.SelfTestRunV1422 || UploadsHookForTest != null || HeaderHookForTest != null);
         }
 
@@ -37,6 +38,7 @@ namespace SwitchAutoUpdater
             try
             {
                 if (HeaderHookForTest != null) return HeaderHookForTest(u);
+                if (BackgroundUploadV2225) return null;   // background preview only reads page and file-list metadata
                 if (!CanNetwork(true) || Program.SelfTestRunV1422 || string.IsNullOrEmpty(u.Url)) return null;
                 string key = "crc:" + u.Url + ":" + u.Md5;
                 lock (gate) { List<DeepFileMatchV2211.ArcEntry> hit; if (listCache.TryGetValue(key, out hit)) return hit; }
@@ -230,7 +232,26 @@ namespace SwitchAutoUpdater
             var src = GetSource(folder, network);
             var r = Match(src, ups, profile != null ? profile.Name : "", network, null);
             r.Link.ModId = id ?? "";
-            lock (gate) { if (results.Count > 1000) results.Clear(); results[Key(folder, id)] = r; }
+            bool knownProfile = UploadsHookForTest != null || profile != null || CachedProfile(id) != null;
+            if (!r.Link.Resolved)
+            {
+                if (!network || r.Options.Count == 0 || UploadCheckInterruptedV2225()) r.Link = PendingV2225(id, r.Link);
+            }
+            else if (!network && !knownProfile)
+            {
+                // An old file index alone does not prove how many current uploads the page has.
+                r.Link = PendingV2225(id, r.Link);
+            }
+            if (network && (r.Link.Resolved || r.Link.ShowWarningV2225)) r.Link.CheckedV2225 = true;
+            lock (gate)
+            {
+                Result before;
+                if (!network && r.Link.Status == "pending" && results.TryGetValue(Key(folder, id), out before)
+                    && before != null && before.Link != null && before.Link.Status != "pending" && before.Link.CheckedV2225)
+                    return before;
+                if (results.Count > 1000) results.Clear();
+                results[Key(folder, id)] = r;
+            }
             return r;
         }
 
@@ -254,7 +275,9 @@ namespace SwitchAutoUpdater
                     var r = Identify(h.Folder, c.Gb.ModId, c.Profile, deep && c == ranked[0]);
                     if (r.Options.Count <= 1 && !r.Link.Ambiguous && r.Link.Subfolder.Length == 0) continue;
                     if (r.Options.Count == 0) continue;
-                    string hint = r.Link.Ambiguous ? "upload ambiguous: choose which GameBanana upload to use" : "upload: " + DisplayLink(c.Gb.Name, r.Link);
+                    if (r.Link.Status == "pending" || (r.Link.Ambiguous && !r.Link.ShowWarningV2225)) continue;
+                    string hint = r.Link.Status == "mismatch" ? "upload files differ: choose which GameBanana upload to use"
+                        : r.Link.Ambiguous ? "upload ambiguous: choose which GameBanana upload to use" : "upload: " + DisplayLink(c.Gb.Name, r.Link);
                     if (!c.Hints.Contains(hint)) c.Hints.Add(hint);
                     c.Gb.HintsV2200 = c.HintText;
                 }

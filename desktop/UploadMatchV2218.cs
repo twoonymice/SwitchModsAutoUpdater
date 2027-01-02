@@ -13,9 +13,12 @@ namespace SwitchAutoUpdater
     {
         public string ModId = "", FileId = "", FileName = "", Subfolder = "", Status = "", Md5 = "";
         public bool Manual;
+        public bool CheckedV2225;
         public List<string> Files = new List<string>();
         public bool Resolved { get { return Status == "matched"; } }
-        public bool Ambiguous { get { return Status == "ambiguous" || Status == "unmatched"; } }
+        public bool Ambiguous { get { return Status == "ambiguous" || Status == "unmatched" || Status == "mismatch"; } }
+        public bool LegacyUnresolvedV2225 { get { return !Manual && !CheckedV2225 && (Status == "ambiguous" || Status == "unmatched"); } }
+        public bool ShowWarningV2225 { get { return !LegacyUnresolvedV2225 && (Status == "ambiguous" || Status == "mismatch"); } }
 
         public string Encode()
         {
@@ -24,6 +27,7 @@ namespace SwitchAutoUpdater
             foreach (var v in vals) lines.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(v ?? "")));
             string snap = string.Join("\n", (Files ?? new List<string>()).Take(300).ToArray());
             lines.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(snap)));
+            if (CheckedV2225 && Ambiguous) lines.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes("2.2.25")));
             return string.Join(".", lines.ToArray());
         }
 
@@ -40,6 +44,7 @@ namespace SwitchAutoUpdater
                 return new UploadLinkV2218
                 {
                     ModId = v[0], FileId = v[1], FileName = v[2], Subfolder = v[3], Status = v[4], Md5 = v[5], Manual = v[6] == "1",
+                    CheckedV2225 = v.Length > 8 && v[8] == "2.2.25",
                     Files = v[7].Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).ToList()
                 };
             }
@@ -520,18 +525,23 @@ namespace SwitchAutoUpdater
             bool weak = anyFiles ? best.FileScore < 0.25 : best.Score <= 0.001;
             if (res.Options.Count == 1)
             {
-                // The only upload is unambiguous when it contains the files or when no file list is available.
-                weak = anyFiles ? best.FileScore < 0.25 : false;
+                // v2.2.25: one current upload containing one variant is the only possible choice.
+                weak = false;
             }
             var ties = ordered.Where(o => bestScore - o.Score <= 0.012).ToList();
             res.Best = best;
             res.Ties = ties;
             if (weak || ties.Count > 1)
             {
+                bool knownFiles = local.Count > 0 && res.Options.All(o => o.Files.Count > 0);
+                string state = "pending";
+                if (knownFiles && res.Options.All(o => o.FileScore < 0.25)) state = "mismatch";
+                else if (!weak && ties.Count > 1) state = "ambiguous";
                 res.Link = new UploadLinkV2218
                 {
                     ModId = modId,
-                    Status = weak ? "unmatched" : "ambiguous",
+                    Status = state,
+                    CheckedV2225 = state != "pending",
                     Files = previous != null && previous.Files != null && previous.Files.Count > 0 ? previous.Files.ToList() : local.Keys.Take(300).ToList()
                 };
                 if (previous != null)
