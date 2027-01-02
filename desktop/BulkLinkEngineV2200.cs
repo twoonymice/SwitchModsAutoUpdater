@@ -51,6 +51,19 @@ namespace SwitchAutoUpdater
         // v2.2.18 (Eric): a Deep Scan whose best candidate is weak, path-only and low-confidence is not shown as a pick.
         public const int NoReliableMatchBelowV2218 = 60;
         public const string NoReliableMatchNoteV2218 = "No reliable match found. The closest candidates only share generic file paths, so none is shown as the source. Open Details to view the candidates.";
+
+        // v2.2.29: a known source that names this row's file as a published or bundled member is reliable evidence.
+        public static bool MemberFileMatchesRowV2229(ComponentRow row, string memberFile)
+        {
+            if (row == null || string.IsNullOrEmpty(memberFile)) return false;
+            string want = Path.GetFileName(memberFile.Replace('\\', '/')).Trim();
+            if (want.Length == 0) return false;
+            foreach (var f in SourceLinks.DetectedFiles(row))
+                if (string.Equals(Path.GetFileName((f ?? "").Replace('\\', '/')), want, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
         public static bool IsNoReliableMatchV2218(List<BulkCandV2200> list)
         {
             if (list == null || list.Count == 0) return false;
@@ -83,7 +96,17 @@ namespace SwitchAutoUpdater
             if (strongProof) return false;
             if (h.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
             if (h.IndexOf("author ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
-            if (h.IndexOf("image match", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            if (h.IndexOf("image match", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                // v2.2.29: a non-strong image match (no ✓) does not rescue a weak path-only pick under 60%
+                // when the title and author do not agree. A strong image match (✓) still keeps the pick.
+                bool strongImage = Regex.IsMatch(h, @"image match \(\d+%\) ✓", RegexOptions.IgnoreCase);
+                bool pathOnlyWeak = h.IndexOf("paths only", StringComparison.OrdinalIgnoreCase) >= 0
+                    || h.IndexOf("weak", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (strongImage || !pathOnlyWeak || c.Confidence >= NoReliableMatchBelowV2218) return false;
+                if (h.IndexOf("title ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                if (h.IndexOf("author ✓", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+            }
             return true;
         }
 
@@ -171,8 +194,15 @@ namespace SwitchAutoUpdater
                 {
                     foreach (var m in BinaryFingerprint.MergeSuggestions(SourceLinks.Suggestions(SourceLinks.RowKey(row), row.Component), fp))
                         if (!string.IsNullOrEmpty(m.Repo) && !BinaryFingerprint.IsIgnoredRepo(m.Repo))
-                            add(FromGh(row, new BulkLinkCandidateV1420 { CandidateName = m.Label, LinkTarget = m.Repo, Confidence = m.Confidence, Mode = m.Mode, BundleId = m.BundleId, MemberFile = m.MemberFile },
-                                type, m.FromFingerprint ? "binary fingerprint ✓" : "known source ✓"));
+                            int confV2229 = m.Confidence;
+                            string hintV2229 = m.FromFingerprint ? "binary fingerprint ✓" : "known source ✓";
+                            if (MemberFileMatchesRowV2229(row, m.MemberFile))
+                            {
+                                confV2229 = Math.Max(confV2229, 88);
+                                hintV2229 += " · bundled/published member file ✓";
+                            }
+                            add(FromGh(row, new BulkLinkCandidateV1420 { CandidateName = m.Label, LinkTarget = m.Repo, Confidence = confV2229, Mode = m.Mode, BundleId = m.BundleId, MemberFile = m.MemberFile },
+                                type, hintV2229));
                 }
                 catch { }
                 // v2.2.25: GitHub component database lookup (never overrides existing catalog/known sources).

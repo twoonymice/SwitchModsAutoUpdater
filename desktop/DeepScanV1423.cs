@@ -454,7 +454,7 @@ namespace SwitchAutoUpdater
             if (row == null) { res.Error = "No mod selected."; return res; }
 
             var files = SourceLinks.DetectedFiles(row);
-            string relPath = (row.SwitchPath ?? "").Replace('\\', '/').Trim('/');
+            string relPath = BinaryFingerprint.BinaryPathForRow(row);   // v2.2.29: multi-copy rows list several paths
             res.TargetFileName = files.Count > 0 ? Path.GetFileName(files[0].Replace('\\', '/')) : Path.GetFileName(relPath);
             if (string.IsNullOrEmpty(res.TargetFileName)) res.TargetFileName = (row.Component ?? "").Trim();
 
@@ -509,7 +509,7 @@ namespace SwitchAutoUpdater
             };
             addQ(GitHubRepoSearch.QueryForRow(row));
             string stem = Path.GetFileNameWithoutExtension(res.TargetFileName ?? "");
-            if (stem.Length >= 3) addQ(stem.Replace('_', ' '));
+            if (stem.Length >= 3) addQ(GitHubRepoSearch.NormalizeQuery(stem));   // v2.2.29: drop renderer suffixes
             foreach (var u in res.ExtractedUrls.Take(2)) addQ(u);
             foreach (var s in res.ExtractedSymbols.Take(2)) addQ(GitHubRepoSearch.NormalizeQuery(s));
             res.Queries.AddRange(queries);

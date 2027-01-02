@@ -151,7 +151,7 @@ namespace SwitchAutoUpdater
                 var hit = ScanResultCacheV226.TryGet(row, BulkLinkEngineV2125.Quick, 1, out stale);
                 bool prov = hit != null && hit.Count == 1 && stale && ScanResultCacheV226.LastHitProvisionalV2217;
                 bool idx = SkinIndexV228.IndexVersionOkV2210("2.2.11-1") && SkinIndexV228.IndexVersionOkV2210("2.2.18-1");
-                bool ver = ScanResultCacheV226.SCORING_VERSION == "2.2.28-1";
+                bool ver = ScanResultCacheV226.SCORING_VERSION == "2.2.29-1";
                 ScanResultCacheV226.DirOverrideForTest = prev;
                 check(n3, prov && idx && ver, "prov=" + prov + " stale=" + stale + " idx=" + idx + " ver=" + ver);
             }

@@ -983,11 +983,25 @@ namespace SwitchAutoUpdater
             return null;
         }
 
+
+        // v2.2.29: a multi-copy row stores "a, b, c (3 copies)"; hash the first real file.
+        static string FirstCopyPathV2229(string switchPath)
+        {
+            foreach (var part in (switchPath ?? "").Split(','))
+            {
+                string p = part.Trim();
+                int par = p.IndexOf(" (", StringComparison.Ordinal);
+                if (par > 0) p = p.Substring(0, par).Trim();
+                if (p.Length > 0) return p;
+            }
+            return "";
+        }
+
         static string ResolveLocalComponentFile(ComponentRow row)
         {
             try
             {
-                string sp = (row.SwitchPath ?? "").Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                string sp = FirstCopyPathV2229(row.SwitchPath).Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
                 if (string.IsNullOrEmpty(sp)) return null;
                 if (Path.IsPathRooted(sp) && File.Exists(sp)) return sp;
                 string root = SourceRankerV2200.RootOverride;

@@ -284,7 +284,7 @@ namespace SwitchAutoUpdater
             if (improved.Length > 0) r.ImprovedSearchQuery = improved;
             else if (r.EmbeddedRepos.Count > 0) r.ImprovedSearchQuery = r.EmbeddedRepos[0].Substring(r.EmbeddedRepos[0].IndexOf('/') + 1).Replace('_', ' ').Replace('-', ' ');
             else if (r.CandidateSources.Count > 0) { var top = r.CandidateSources.OrderByDescending(c => c.Confidence).First(); r.ImprovedSearchQuery = top.Repo.Substring(top.Repo.IndexOf('/') + 1).Replace('_', ' ').Replace('-', ' '); }
-            else if (r.NacpTitle.Length > 0 && !LooksGenericTitle(r.NacpTitle, fileName)) r.ImprovedSearchQuery = CleanTitle(r.NacpTitle) + " switch";
+            else if (r.NacpTitle.Length > 0 && !LooksGenericTitle(r.NacpTitle, fileName)) r.ImprovedSearchQuery = GitHubRepoSearch.NormalizeQuery(CleanTitle(r.NacpTitle));
 
             if (r.NacpTitle.Length > 0) { string ct = CleanTitle(r.NacpTitle); if (ct.Length > 0 && !r.SearchTokens.Contains(ct)) r.SearchTokens.Add(ct); }
             if (r.NacpAuthor.Length > 0 && !r.SearchTokens.Contains(r.NacpAuthor)) r.SearchTokens.Add(r.NacpAuthor);

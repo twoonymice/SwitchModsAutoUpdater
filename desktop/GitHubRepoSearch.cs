@@ -67,12 +67,27 @@ namespace SwitchAutoUpdater
             else if (words.Count == 1 && words[0].Length > 5 && words[0].StartsWith("lib", StringComparison.OrdinalIgnoreCase) && !words[0].StartsWith("lib-", StringComparison.OrdinalIgnoreCase))
                 words[0] = words[0].Substring(3);
             words = words.Where(w => !DropWords.Contains(w)).ToList();
+            words = DropRendererSuffixV2229(words);
             s = string.Join(" ", words).Trim();
             if (s.Length == 0) return "switch homebrew";
             string low = s.ToLowerInvariant();
             bool smashy = low.StartsWith("smash") || low.Contains("ssbu");
             if (!low.Contains("switch") && !smashy) s += " switch";
             return s;
+        }
+
+
+        // v2.2.29: graphics-backend suffixes (PPSSPP_GL.nro, PPSSPP_GLES2.nro) are not part of the project name.
+        // GitHub search treats every word as required, so "ppsspp gl switch" returns nothing.
+        static readonly HashSet<string> RendererSuffixV2229 = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "gl", "gles", "gles2", "gles3", "vk", "vulkan" };
+        public static List<string> DropRendererSuffixV2229(List<string> words)
+        {
+            if (words == null || words.Count < 2) return words;
+            var kept = new List<string>(words);
+            while (kept.Count > 1 && RendererSuffixV2229.Contains(kept[kept.Count - 1]))
+                kept.RemoveAt(kept.Count - 1);
+            return kept;
         }
 
         // Query for a table row: prefer the detected file name (libultimate_latency.nro), else the component name.

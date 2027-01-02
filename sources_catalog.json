@@ -729,7 +729,12 @@
       },
       "version": "nacp",
       "enabled": true,
-      "note": "Switch build is by m4xw (Patreon/GBAtemp), not in upstream PPSSPP releases \u2014 update manually."
+      "note": "Switch standalone builds are published on ppsspp.org legacy builds (port by m4xw), not as upstream hrydgard/ppsspp GitHub release assets.",
+      "suggested_sources": [
+        "https://www.ppsspp.org/legacybuilds/|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives, including switch/ppsspp/PPSSPP_GL.nro. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP_GL.nro",
+        "https://www.ppsspp.org/legacybuilds/|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives, including switch/ppsspp/PPSSPP_GLES2.nro. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP_GLES2.nro",
+        "https://www.ppsspp.org/legacybuilds/|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP.nro"
+      ]
     },
     {
       "id": "hb-scummvm",

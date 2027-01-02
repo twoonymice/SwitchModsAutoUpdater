@@ -108,7 +108,7 @@ namespace SwitchAutoUpdater
                 var limit = first.WifiLimitV2212;
                 bool limited = limit != null && limit.Count() == 2 && limit.Total() == a.Length + b2.Length && ftp.StreamReadsV2212 == 0;
                 var reopened = BulkLinkEngineV2125.ScanItem(row, BulkLinkEngineV2125.Auto, CancellationToken.None);
-                bool persisted = reopened.WifiLimitV2212 != null && reopened.WifiLimitV2212.Count() == 2 && ScanResultCacheV226.SCORING_VERSION == "2.2.28-1";
+                bool persisted = reopened.WifiLimitV2212 != null && reopened.WifiLimitV2212.Count() == 2 && ScanResultCacheV226.SCORING_VERSION == "2.2.29-1";
 
                 // An older 2.2.11 cache entry has no marker field and must remain usable.
                 bool legacy = false;
