@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.30
+
+- **Known source with several member files.** When one known source lists several member filenames (for example `PPSSPP_GL.nro`, `PPSSPP_GLES2.nro` and `PPSSPP.nro`), the score now rises to 88% if any of those member files matches the installed row. 2.2.29 kept only the last listed member, so the PPSSPP multi-copy row stayed at 76% even though the official ppsspp.org legacy builds source was found.
+- Includes the 2.2.29 detection changes, the weak path-only pick rule, and the manual **Link Source…** button on multi-link rows.
+
 ## What's new in v2.2.29
 
 - **Known homebrew and bundled components.** GitHub search no longer requires graphics-backend suffixes such as `_GL` or `_GLES2`, so names like `PPSSPP_GL.nro` search for the project (`ppsspp switch`). Multi-copy rows resolve to a real file before the binary or component-database lookup. When a known source lists the installed file as a published or bundled member, that source is scored 88% instead of the generic 76% catalog suggestion. PPSSPP is suggested from the official ppsspp.org legacy builds, which publish the Switch standalone archives. Upstream `hrydgard/ppsspp` GitHub releases do not ship the Switch build. `libnx_over.nro` stays tied to official upstream `saad-script/ssbu-online-deluxe`, which bundled it through v1.4.3.
