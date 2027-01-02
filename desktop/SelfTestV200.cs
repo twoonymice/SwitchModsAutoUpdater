@@ -91,11 +91,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.26" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.26.0";
-                    check("1. App version is 2.2.26 (2.2.26.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.27" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.27.0";
+                    check("1. App version is 2.2.27 (2.2.27.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.26 (2.2.26.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.27 (2.2.27.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
