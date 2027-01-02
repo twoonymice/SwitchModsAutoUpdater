@@ -1188,6 +1188,8 @@ namespace SwitchAutoUpdater
                     DeepFileMatchV2211.BudgetDeadlineUtc = DeepFileMatchV2211.ScanStartedUtcV2218.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
                 if (!DeepFileMatchV2211.BudgetExpired) try { UploadMatchV2218.AfterScan(h, ranked, deep, ct); }
                 finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevUpV2218; }
+            if (deep && page == 1 && !ct.IsCancellationRequested)
+                ranked = UploadFolderEvidenceV2228.Apply(h, ranked, deep, ct);   // v2.2.28: upload-level folder / file-list evidence overrides a page-title variant conflict
             }
             if (deep && page == 1 && ranked != null && ranked.Count > 0 && !ct.IsCancellationRequested)
             {

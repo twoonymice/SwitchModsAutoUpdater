@@ -206,6 +206,33 @@ namespace SwitchAutoUpdater
                 }
             }
 
+            // 10. v2.2.28: upload-level folder / exact file-list evidence picks one upload among several and ignores ambiguous sets
+            {
+                Func<string, string, string[], UploadMatchV2218.Upload> mk = (id, name, paths) =>
+                {
+                    var u = new UploadMatchV2218.Upload { Id = id, Name = name };
+                    foreach (var p in paths) u.Entries.Add(new DeepFileMatchV2211.ArcEntry { Path = p });
+                    return u;
+                };
+                string[] red = { "red (Wifi) Training mode/Thanks.txt", "red (Wifi) Training mode/stage/training/a.nutexb", "red (Wifi) Training mode/stage/training/b.nutexb", "red (Wifi) Training mode/ui/replace/stage/c.bntx" };
+                string[] green = { "Green (Wifi) Training mode/Thanks.txt", "Green (Wifi) Training mode/stage/training/a.nutexb", "Green (Wifi) Training mode/stage/training/b.nutexb", "Green (Wifi) Training mode/ui/replace/stage/c.bntx", "Green (Wifi) Training mode/stage/shamfight/x.nutexb" };
+                string[] blue = { "Blue (Wifi) Training mode/Thanks.txt", "Blue (Wifi) Training mode/stage/training/a.nutexb", "Blue (Wifi) Training mode/ui/replace/stage/c.bntx" };
+                var opts = new List<UploadMatchV2218.Option>();
+                opts.AddRange(UploadMatchV2218.Split(mk("1", "v2_6_red_wifi_training_mode.7z", red)));
+                opts.AddRange(UploadMatchV2218.Split(mk("2", "v2_6_green_wifi_training_mode.7z", green)));
+                opts.AddRange(UploadMatchV2218.Split(mk("3", "v2_6_blue_wifi_training_mode.7z", blue)));
+                var local = new HashSet<string>(new[] { "thanks.txt", "stage/training/a.nutexb", "stage/training/b.nutexb", "ui/replace/stage/c.bntx" }, StringComparer.OrdinalIgnoreCase);
+                bool fh, sh;
+                var pick = UploadFolderEvidenceV2228.Choose("red (wifi) training mode", local, opts, out fh, out sh);
+                var none = UploadFolderEvidenceV2228.Choose("yellow training mode renamed", new HashSet<string>(new[] { "stage/training/a.nutexb", "stage/other/zz.nutexb", "ui/replace/stage/q.bntx" }, StringComparer.OrdinalIgnoreCase), opts, out fh, out sh);
+                // Renamed folder: exact file list still identifies the red upload uniquely (green is a superset).
+                bool fh2, sh2;
+                var renamed = UploadFolderEvidenceV2228.Choose("my training stage", local, opts, out fh2, out sh2);
+                bool ok = pick != null && pick.Upload.Id == "1" && fh && sh && none == null && renamed != null && renamed.Upload.Id == "1" && sh2;
+                check("v2.2.28 upload folder / exact file-list evidence selects the matching upload", ok,
+                    "pick=" + (pick != null ? pick.Upload.Id : "null") + " none=" + (none != null ? none.Upload.Id : "null") + " renamed=" + (renamed != null ? renamed.Upload.Id : "null"));
+            }
+
             // 9. v2.2.27: corrupt 7z binary header detection + version-stripped compound query + ModMatchDb fighter/overlap guards
             {
                 bool corruptOk = DeepFileMatchV2211.IsCorruptArchivePath("7z\u00bc\u00af'\u001c bad")
