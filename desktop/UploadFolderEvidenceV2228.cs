@@ -185,7 +185,7 @@ namespace SwitchAutoUpdater
                 {
                     ct.ThrowIfCancellationRequested();
                     if (c == null || c.Gb == null || string.IsNullOrEmpty(c.Gb.ModId) || IsGithub(c)) continue;
-                    if (DeepFileMatchV2211.BudgetExpired) break;
+                    // Cached archive lists are enough; do not skip this pass just because the scan budget ended.
                     var ups = UploadMatchV2218.LoadUploads(c.Gb.ModId, c.Profile, true);
                     if (ups == null || ups.Count == 0) continue;
                     var opts = new List<UploadMatchV2218.Option>();
