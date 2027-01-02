@@ -91,11 +91,28 @@ namespace SwitchAutoUpdater
             }
         }
 
-        static void PauseHost(string url, int attempt)
+        [ThreadStatic] static bool lastGetTextFailedV2226;
+        public static bool LastGetTextFailedV2226 { get { return lastGetTextFailedV2226; } }
+
+        static void PauseHost(string url, int attempt, int retryAfterSec)
         {
             string host;
             try { host = new Uri(url).Host; } catch { return; }
-            lock (hostPause) hostPause[host] = DateTime.UtcNow.AddMilliseconds(700 * Math.Pow(2, attempt));
+            double ms = 1200 * Math.Pow(2, attempt);
+            if (retryAfterSec > 0) ms = Math.Max(ms, Math.Min(retryAfterSec, 15) * 1000.0);
+            lock (hostPause) hostPause[host] = DateTime.UtcNow.AddMilliseconds(ms);
+        }
+
+        static void PauseHost(string url, int attempt) { PauseHost(url, attempt, 0); }
+
+        static int ParseRetryAfterSecV2226(Exception ex)
+        {
+            var we = ex as WebException;
+            var r = we == null ? null : we.Response as HttpWebResponse;
+            if (r == null) return 0;
+            int sec;
+            string ra = r.Headers == null ? null : r.Headers["Retry-After"];
+            return !string.IsNullOrEmpty(ra) && int.TryParse(ra.Trim(), out sec) && sec > 0 ? sec : 0;
         }
 
         static bool Retryable(Exception ex)
@@ -111,13 +128,14 @@ namespace SwitchAutoUpdater
         // GET text with polite backoff on 429/5xx and a global parallelism limit.
         public static string GetText(string url)
         {
-            if (TextHookForTest != null) { CountNet(); return TextHookForTest(url) ?? ""; }
-            if (SourceRankerV2200.HttpHookForTest != null) { CountNet(); return SourceRankerV2200.HttpHookForTest(url) ?? ""; }
+            lastGetTextFailedV2226 = false;
+            if (TextHookForTest != null) { CountNet(); string th = TextHookForTest(url) ?? ""; if (th.Length == 0) lastGetTextFailedV2226 = true; return th; }
+            if (SourceRankerV2200.HttpHookForTest != null) { CountNet(); string hh = SourceRankerV2200.HttpHookForTest(url) ?? ""; if (hh.Length == 0) lastGetTextFailedV2226 = true; return hh; }
             for (int attempt = 0; attempt < 4; attempt++)
             {
-                if (DeepFileMatchV2211.BudgetExpired) return "";
+                if (DeepFileMatchV2211.BudgetExpired) { lastGetTextFailedV2226 = true; return ""; }
                 WaitHost(url);
-                if (!WaitGateV2223()) return "";
+                if (!WaitGateV2223()) { lastGetTextFailedV2226 = true; return ""; }
                 try
                 {
                     CountNet();
@@ -134,12 +152,13 @@ namespace SwitchAutoUpdater
                 {
                     RateLimitRetryV2221.NoteException(ex);   // v2.2.21
                     UploadMatchV2218.NoteUploadErrorV2225(ex);
-                    if (UploadMatchV2218.StopBackgroundUploadV2225()) return "";
-                    if (!Retryable(ex) || attempt == 3) return "";
-                    PauseHost(url, attempt);
+                    if (UploadMatchV2218.StopBackgroundUploadV2225()) { lastGetTextFailedV2226 = true; return ""; }
+                    if (!Retryable(ex) || attempt == 3) { lastGetTextFailedV2226 = true; return ""; }
+                    PauseHost(url, attempt, ParseRetryAfterSecV2226(ex));
                 }
                 finally { gate.Release(); }
             }
+            lastGetTextFailedV2226 = true;
             return "";
         }
 
@@ -448,6 +467,8 @@ namespace SwitchAutoUpdater
                         if (t > 0) cur.Sized.Add(new KeyValuePair<string, long>(Unesc(l.Substring(t + 1)), long.Parse(l.Substring(0, t))));
                     }
                 }
+                // v2.2.26: auto-heal poisoned 0-upload cache files written by earlier versions during 429/timeout bursts
+                if (me.Uploads.Count == 0) return null;
                 return me;
             }
             catch { return null; }
@@ -500,19 +521,10 @@ namespace SwitchAutoUpdater
         public static ModEntry EnsureRaw(string modId)
         {
             var me = GetMod(modId);
-            if (me != null && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && me.Uploads.All(u => u.Raw != null)) return me;
+            if (me != null && me.Uploads.Count > 0 && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && me.Uploads.All(u => u.Raw != null)) return me;
             string prof = GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
-            // v2.2.8: remember a candidate with no profile / no uploads too, so a warm run does not ask again.
-            if (string.IsNullOrEmpty(prof) && me == null && DeepFileMatchV2211.BudgetExpired)
-                return null;   // v2.2.18: a budget stop is not a missing profile; do not cache an empty listing
-            if (string.IsNullOrEmpty(prof) && me == null)
-            {
-                var none = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };
-                lock (mods) mods[modId] = none;
-                WriteMod(none);
-                return none;
-            }
-            if (string.IsNullOrEmpty(prof)) return me;
+            // v2.2.26: never cache an empty 0-upload ModEntry when ProfilePage fails (429 / 5xx / timeout / budget).
+            if (string.IsNullOrEmpty(prof)) return (me != null && me.Uploads.Count > 0) ? me : null;
             var nme = new ModEntry { ModId = modId, Fetched = DateTime.UtcNow };
             foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(prof, "_aFiles") ?? ""))
             {
@@ -521,18 +533,28 @@ namespace SwitchAutoUpdater
                 if (fid <= 0) continue;
                 nme.Uploads.Add(new Upload { Id = fid.ToString(), Name = GameBananaClient.JsonStr(o, "_sFile") ?? "", Url = GameBananaClient.JsonStr(o, "_sDownloadUrl") ?? "", Size = GameBananaClient.JsonLong(o, "_nFilesize") });
             }
+            if (nme.Uploads.Count == 0) return (me != null && me.Uploads.Count > 0) ? me : null;
+            bool anyRawFailed = false;
             foreach (var u in nme.Uploads)
             {
                 Upload old = me == null ? null : me.Uploads.FirstOrDefault(x => x.Id == u.Id);
-                if (old != null && me != null && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays) { u.Raw = old.Raw; u.Sized = old.Sized; u.SizedTried = old.SizedTried; }
+                if (old != null && me != null && (DateTime.UtcNow - me.Fetched).TotalDays < TtlDays && old.Raw != null) { u.Raw = old.Raw; u.Sized = old.Sized; u.SizedTried = old.SizedTried; }
                 if (u.Raw == null)
                 {
                     string body = GetText("https://gamebanana.com/apiv11/File/" + u.Id + "/RawFileList");
+                    if (string.IsNullOrEmpty(body) && (lastGetTextFailedV2226 || DeepFileMatchV2211.BudgetExpired))
+                    {
+                        anyRawFailed = true;
+                        continue;   // v2.2.26: do not poison u.Raw with an empty list on transient failure
+                    }
                     u.Raw = (body ?? "").Replace("\r", "").Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && !x.StartsWith("{") && !x.StartsWith("<")).ToList();
                 }
             }
-            lock (mods) mods[modId] = nme;
-            WriteMod(nme);
+            if (!anyRawFailed || nme.Uploads.Any(u => u.Raw != null && u.Raw.Count > 0))
+            {
+                lock (mods) mods[modId] = nme;
+                WriteMod(nme);
+            }
             return nme;
         }
 

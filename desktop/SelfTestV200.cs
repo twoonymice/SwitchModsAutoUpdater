@@ -4780,6 +4780,7 @@ namespace SwitchAutoUpdater
             SelfTestV2224.Run(check);   // v2.2.24 older upload CRC, CSS visual texture match, modpack CRC scoring
             SelfTestV2225.Run(check);   // v2.2.25 Quick Scan upload state
             SelfTestV2225ModDb.Run(check);   // v2.2.25 shared mod/component DB, local learning, opt-in sharing
+            SelfTestV2226DeepScan.Run(check);   // v2.2.26 cache-poisoning prevention, compound-name splitting, moveset/UI-only guards
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);

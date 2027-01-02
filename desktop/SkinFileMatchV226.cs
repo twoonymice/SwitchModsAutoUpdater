@@ -588,16 +588,18 @@ namespace SwitchAutoUpdater
         public static double CheapPathFracV228(List<KeyValuePair<string, long>> local, string modId)
         {
             var arcs = CheapListsV228(modId);
-            if (arcs == null) return -1;
+            if (arcs == null || arcs.Count == 0) return -1;
             var lp = local.Select(kv => Slotless(kv.Key)).Distinct().ToList();
+            bool anyComparable = false;
             double best = 0;
             foreach (var a in arcs)
             {
                 var set = new HashSet<string>(a.Select(Slotless));
                 if (set.Count == 0) continue;
+                anyComparable = true;
                 best = Math.Max(best, (double)lp.Count(x => set.Contains(x)) / Math.Max(1, lp.Count));
             }
-            return best;
+            return anyComparable ? best : -1;
         }
 
         // Path-only comparison (no size reads), for candidates outside the top ~8.
@@ -641,16 +643,18 @@ namespace SwitchAutoUpdater
         public static double PathFrac(List<KeyValuePair<string, long>> local, string modId)
         {
             var arcs = ArchiveLists(modId);
-            if (arcs == null) return -1;
+            if (arcs == null || arcs.Count == 0) return -1;
             var lp = local.Select(kv => Slotless(kv.Key)).Distinct().ToList();
+            bool anyComparable = false;
             double best = 0;
             foreach (var a in arcs)
             {
                 var set = new HashSet<string>(a.Select(Normalize).Where(x => x != null).Select(Slotless));
                 if (set.Count == 0) continue;
+                anyComparable = true;
                 best = Math.Max(best, (double)lp.Count(x => set.Contains(x)) / Math.Max(1, lp.Count));
             }
-            return best;
+            return anyComparable ? best : -1;
         }
 
         public class Result

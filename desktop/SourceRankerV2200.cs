@@ -84,6 +84,7 @@ namespace SwitchAutoUpdater
             s = Regex.Replace(s, @"(?<![A-Za-z0-9])(?:version|ver\.?|v)\s*\.?\s*\d+(?:\.\d+)*(?![A-Za-z])", " ", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"(?<![A-Za-z0-9.])\d+\.\d+(?:\.\d+)*(?![A-Za-z0-9])", " ");
             s = Regex.Replace(s, @"(?<![A-Za-z])c\d{2}(?:\s*[-~]\s*c?\d{2})?(?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(?<=[A-Za-z]{4})c0[0-7](?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);   // v2.2.26: attached slot suffix like GalactaKnightc06
             s = Regex.Replace(s, @"(?<![A-Za-z0-9])(?:all\s+)?slots?\s*\d*(?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"(?<![A-Za-z0-9])(?:standalone|with sounds?|w/ ?sounds?|release|final build)(?![A-Za-z0-9])", " ", RegexOptions.IgnoreCase);
             return Regex.Replace(s, @"\s+", " ").Trim(' ', '-', '.');
@@ -105,15 +106,69 @@ namespace SwitchAutoUpdater
             {"ps1", "pokemon stadium"}, {"sbf", "small battlefield"}, {"botw", "breath of the wild"},
             {"totk", "tears of the kingdom"}, {"ff7", "final fantasy 7"}, {"kh", "kingdom hearts"},
             {"dbz", "dragon ball z"}, {"dbs", "dragon ball super"}, {"opm", "one punch man"},
-            {"zss", "zero suit samus"}, {"gnw", "game and watch"}, {"mk", "meta knight"},
+            {"zss", "zero suit samus"}, {"gnw", "game and watch"}, {"gw", "game and watch"}, {"mk", "meta knight"},
             {"tnc", "town and city"}, {"hb", "hollow bastion"}
         };
 
+        // v2.2.26: general Smash/modding anchor terms for splitting concatenated lowercase folder names.
+        static readonly string[] CompoundAnchorsV2226 = {
+            "battlefield", "destination", "smashville", "metaknight", "ganondorf", "sephiroth", "duckhunt",
+            "skyworld", "stadium", "bananza", "modpack", "knight", "smash", "style", "arena", "kalos",
+            "donald", "goofy", "cloud", "zelda", "mario", "luigi", "samus", "kirby", "bowser", "sonic",
+            "joker", "snake", "steve", "totk", "botw", "dark", "meta"
+        };
+
+        public static string SplitCompoundV2226(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            string raw = Regex.Replace(s, @"\bg\s*&\s*w\b", "game and watch", RegexOptions.IgnoreCase);
+            raw = raw.Replace('&', ' ');
+            string split = SplitCamel(Clean(raw));
+            var words = split.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var outW = new List<string>();
+            foreach (var w in words)
+            {
+                string low = w.ToLowerInvariant();
+                if (low.Length >= 7 && !AbbrevV2222.ContainsKey(low))
+                {
+                    string cur = low;
+                    if (cur.StartsWith("dk") && cur.Length >= 6 && !cur.StartsWith("dks")) { outW.Add("dk"); cur = cur.Substring(2); }
+                    else if ((cur.StartsWith("p5") || cur.StartsWith("p4") || cur.StartsWith("p3")) && cur.Length >= 6) { outW.Add(cur.Substring(0, 2)); cur = cur.Substring(2); }
+                    var segs = new List<string> { cur };
+                    for (int pass = 0; pass < 3; pass++)
+                    {
+                        bool didSplit = false;
+                        var next = new List<string>();
+                        foreach (var seg in segs)
+                        {
+                            if (seg.Length < 7) { next.Add(seg); continue; }
+                            bool matched = false;
+                            foreach (var anc in CompoundAnchorsV2226)
+                            {
+                                if (seg.Length <= anc.Length + 2) continue;
+                                if (seg.StartsWith(anc))
+                                { next.Add(anc); next.Add(seg.Substring(anc.Length)); matched = true; didSplit = true; break; }
+                                if (seg.EndsWith(anc))
+                                { next.Add(seg.Substring(0, seg.Length - anc.Length)); next.Add(anc); matched = true; didSplit = true; break; }
+                            }
+                            if (!matched) next.Add(seg);
+                        }
+                        segs = next;
+                        if (!didSplit) break;
+                    }
+                    foreach (var seg in segs) if (seg.Length > 0) outW.Add(seg);
+                }
+                else outW.Add(w);
+            }
+            return string.Join(" ", outW.ToArray());
+        }
+
         public static string ExpandAbbrevV2222(string s)
         {
-            string split = SplitCamel(Clean(s ?? ""));
+            string baseClean = SplitCamel(Clean(s ?? ""));
+            string split = SplitCompoundV2226(s ?? "");
             var words = split.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            bool changed = false;
+            bool changed = !string.Equals(split, baseClean, StringComparison.OrdinalIgnoreCase);
             var outW = new List<string>();
             foreach (var w in words)
             {
@@ -1403,6 +1458,10 @@ namespace SwitchAutoUpdater
             foreach (var c in ranked)
             {
                 if (c == null || c.Gb == null) continue;
+                string cht = c.HintText ?? "";
+                if (cht.IndexOf("generic layout only, weak", StringComparison.OrdinalIgnoreCase) >= 0
+                    || cht.IndexOf("textures differ visually", StringComparison.OrdinalIgnoreCase) >= 0
+                    || cht.IndexOf("file list differs", StringComparison.OrdinalIgnoreCase) >= 0) continue;   // v2.2.26: never let pack-name promotion override visual/layout/file rejection
                 bool hit = false;
                 foreach (var pack in h.PackNamesV2218) if (PackNameMatchesV2218(pack, c.Gb.Name)) { hit = true; break; }
                 if (!hit) continue;
@@ -1678,6 +1737,12 @@ namespace SwitchAutoUpdater
         static int KindAgreement(ScanHintsV2200 h, RankedCandidateV2200 c)
         {
             string r = (c.Root ?? "").ToLowerInvariant();
+            if (h.Kind == "skin" && c.Gb != null && !string.IsNullOrEmpty(c.Gb.Name))
+            {
+                bool candMoveset = Regex.IsMatch(c.Gb.Name, @"\bmoveset\b", RegexOptions.IgnoreCase);
+                bool localMoveset = Regex.IsMatch((h.Folder ?? "") + " " + (h.Display ?? ""), @"\bmoveset\b", RegexOptions.IgnoreCase);
+                if (candMoveset && !localMoveset) return -1;   // v2.2.26: moveset page is not a cosmetic skin
+            }
             if (h.Kind.Length == 0 || r.Length == 0) return 0;
             if (r == "modpacks" || r.StartsWith("other")) return 0;
             switch (h.Kind)
@@ -1756,8 +1821,16 @@ namespace SwitchAutoUpdater
             {
                 string want = Norm(h.Fighter), sub = Norm(c.Sub);
                 bool subKnown = sub.Length > 0 && KnownFighters.Contains(sub);
-                if (sub == want || (!subKnown && TargetNames(h).Any(t => t.Length >= 3 && HasPhrase(full, t)))) { score += 8; c.Hints.Add("fighter: " + h.Fighter + " ✓"); }
+                bool subBoss = sub == "bosses" || sub == "assist trophies pokemon" || sub == "assist trophies";
+                if (subBoss) { score -= 20; c.Hints.Add("fighter: " + c.Sub + " ✗"); }
+                else if (sub == want || (!subKnown && TargetNames(h).Any(t => t.Length >= 3 && HasPhrase(full, t)))) { score += 8; c.Hints.Add("fighter: " + h.Fighter + " ✓"); }
                 else if (subKnown) { score -= 25; c.Hints.Add("fighter: " + c.Sub + " ✗"); }
+                // v2.2.26: a UI-only page (e.g. "UI c01 (ONLY)") is not a full fighter model skin
+                if (h.Kind == "skin" && Regex.IsMatch(cname, @"\bui\b.*\bonly\b|\bonly\s+ui\b", RegexOptions.IgnoreCase)
+                    && !Regex.IsMatch((h.Folder ?? "") + " " + (h.Display ?? ""), @"\bui\b", RegexOptions.IgnoreCase))
+                {
+                    score -= 18; c.Hints.Add("UI-only page ✗");
+                }
             }
             else if (h.Stage.Length > 0)
             {

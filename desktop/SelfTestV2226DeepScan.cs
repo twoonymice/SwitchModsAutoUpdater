@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace SwitchAutoUpdater
+{
+    // v2.2.26: lean regression tests for Deep Scan cache-poisoning fixes, compound-word splitting, and false-positive guards.
+    public static class SelfTestV2226DeepScan
+    {
+        public static void Run(Action<string, bool, string> check)
+        {
+            // 1. CheapPathFracV228 returns -1 (unknown) instead of 0.0 when candidate has no comparable file lists
+            {
+                var prev = SkinFileMatchV226.ListsHookForTest;
+                try
+                {
+                    var local = new List<KeyValuePair<string, long>>
+                    {
+                        new KeyValuePair<string, long>("fighter/donkey/model/body/c06/model.numatb", 12000),
+                        new KeyValuePair<string, long>("fighter/donkey/model/body/c06/model.numshb", 280000)
+                    };
+                    SkinFileMatchV226.ListsHookForTest = id => new List<List<KeyValuePair<string, long>>>();
+                    double fEmpty = SkinFileMatchV226.CheapPathFracV228(local, "999001");
+                    SkinFileMatchV226.ListsHookForTest = id => new List<List<KeyValuePair<string, long>>>
+                    {
+                        new List<KeyValuePair<string, long>> { new KeyValuePair<string, long>("readme.txt", 100) }
+                    };
+                    double fNoRoots = SkinFileMatchV226.CheapPathFracV228(local, "999002");
+                    check("v2.2.26 CheapPathFracV228 returns -1 when no comparable archive file list exists",
+                        fEmpty < 0 && fNoRoots < 0, "empty=" + fEmpty + " noRoots=" + fNoRoots);
+                }
+                finally { SkinFileMatchV226.ListsHookForTest = prev; }
+            }
+
+            // 2. SkinIndexV228.EnsureRaw does not cache empty 0-upload entries on ProfilePage failure
+            {
+                var prevHook = SkinIndexV228.TextHookForTest;
+                string testId = "999988771";
+                try
+                {
+                    SkinIndexV228.ClearMemoryForTest();
+                    SkinIndexV228.TextHookForTest = url => "";
+                    var me = SkinIndexV228.EnsureRaw(testId);
+                    string diskPath = Path.Combine(SkinIndexV228.Dir, "mod_" + testId + ".txt");
+                    bool noPoison = me == null && !File.Exists(diskPath);
+                    check("v2.2.26 SkinIndexV228 does not poison cache on ProfilePage failure",
+                        noPoison, "me=" + (me == null ? "null" : "non-null") + " disk=" + File.Exists(diskPath));
+                }
+                finally
+                {
+                    SkinIndexV228.TextHookForTest = prevHook;
+                    SkinIndexV228.ClearMemoryForTest();
+                }
+            }
+
+            // 3. Compound-word splitting and g&w abbreviation expansion
+            {
+                string e1 = SourceRankerV2200.ExpandAbbrevV2222("HeavenlySkyworld");
+                string e2 = SourceRankerV2200.ExpandAbbrevV2222("P5Stadium");
+                string e3 = SourceRankerV2200.ExpandAbbrevV2222("DKBananza SmashStyle c02");
+                string e4 = SourceRankerV2200.ExpandAbbrevV2222("Uncensored G&W");
+                string e5 = SourceRankerV2200.ExpandAbbrevV2222("GanondorfTotK on Seph c01");
+                string c6 = SourceRankerV2200.Clean("GalactaKnightc06");
+                bool ok = e1.ToLowerInvariant().Contains("heavenly") && e1.ToLowerInvariant().Contains("skyworld")
+                    && e2.ToLowerInvariant().Contains("persona 5") && e2.ToLowerInvariant().Contains("stadium")
+                    && e3.ToLowerInvariant().Contains("donkey kong") && e3.ToLowerInvariant().Contains("bananza")
+                    && e4.ToLowerInvariant().Contains("game and watch")
+                    && e5.ToLowerInvariant().Contains("ganondorf") && e5.ToLowerInvariant().Contains("tears of the kingdom")
+                    && !c6.ToLowerInvariant().Contains("c06");
+                check("v2.2.26 compound folder splitting and g&w expansion", ok,
+                    "e1=" + e1 + " | e2=" + e2 + " | e3=" + e3 + " | e4=" + e4 + " | e5=" + e5 + " | c6=" + c6);
+            }
+
+            // 4. Moveset page and Bosses/UI-only page penalized when local mod is a cosmetic fighter skin
+            {
+                var h = new ScanHintsV2200 { Kind = "skin", Fighter = "Steve", Folder = "Herobrine c00", Display = "Herobrine c00" };
+                var cMove = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "1", Name = "Herobrine V2.75 [ MOVESET ]" }, BrowseRank = 1 };
+                var cSkin = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "2", Name = "Herobrine over Steve" }, Root = "Skins", Sub = "Steve", BrowseRank = 2 };
+                SourceRankerV2200.Score(h, cMove);
+                SourceRankerV2200.Score(h, cSkin);
+
+                var hBow = new ScanHintsV2200 { Kind = "skin", Fighter = "Bowser", Folder = "Dark Bowser", Display = "Dark Bowser" };
+                var cBossUi = new RankedCandidateV2200 { Gb = new GbSearchCandidate { ModId = "3", Name = "Dark Giga Bowser UI c01 (ONLY)" }, Root = "Skins", Sub = "Bosses", BrowseRank = 1 };
+                SourceRankerV2200.Score(hBow, cBossUi);
+
+                bool ok = cSkin.Confidence > cMove.Confidence && cMove.Confidence < 85 && cBossUi.Confidence < 70;
+                check("v2.2.26 moveset and Bosses/UI-only pages penalized for cosmetic skins", ok,
+                    "skin=" + cSkin.Confidence + " move=" + cMove.Confidence + " bossUi=" + cBossUi.Confidence);
+            }
+
+            // 5. PreferPackNameV2218 never promotes a generic-layout-only weak UI candidate
+            {
+                var h = new ScanHintsV2200 { Kind = "ui", Folder = "Fire Matchup Screen UI", Display = "Fire Matchup Screen UI" };
+                h.PackNamesV2218.Add("VaporWave CSS");
+                var cWeak = new RankedCandidateV2200
+                {
+                    Gb = new GbSearchCandidate { ModId = "10", Name = "VaporWave CSS" },
+                    Confidence = 49,
+                    Order = 49,
+                    Hints = new List<string> { "type: ui ✓", "generic layout only, weak" }
+                };
+                var res = SourceRankerV2200.PreferPackNameV2218(h, new List<RankedCandidateV2200> { cWeak });
+                check("v2.2.26 PreferPackNameV2218 skips generic layout weak candidates",
+                    res[0].Confidence == 49 && !res[0].Hints.Contains("pack name matches"),
+                    "conf=" + res[0].Confidence + " hints=" + res[0].HintText);
+            }
+        }
+    }
+}

@@ -481,7 +481,7 @@ namespace SwitchAutoUpdater
 
         static bool EmptyUploadCacheV2218(ModFileIndex mi)
         {
-            if (mi == null || mi.Uploads == null || mi.Uploads.Count == 0) return false;
+            if (mi == null || mi.Uploads == null || mi.Uploads.Count == 0) return true;   // v2.2.26: 0-upload cache is empty (429/timeout/budget), never persist or trust it
             foreach (var u in mi.Uploads)
                 if (u != null && u.Entries != null && u.Entries.Count > 0) return false;
             return true;
