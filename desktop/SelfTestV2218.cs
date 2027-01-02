@@ -351,10 +351,13 @@ namespace SwitchAutoUpdater
 
                 var unknownU = srcU("Unknown recolor", "fighter/mario/model/body/c00/def.nutexb", 999);
                 unknownU.Crc = null;
-                GameBananaClient.SaveSingleMapping(new GbModMapping { Folder = "Unknown recolor", ModId = "700", Name = "Mario colors" });
-                var ambU = UploadMatchV2218.GetMapping("Unknown recolor");
                 var profileU = new GbModProfile { ModId = "700", Name = "Mario colors" };
                 foreach (var x in colors) profileU.Files.Add(x.File);
+                // v2.2.25: an ambiguous-upload warning is saved after a completed check with the page's uploads.
+                var initialU = new GbModMapping { Folder = "Unknown recolor", ModId = "700", Name = "Mario colors" };
+                UploadMatchV2218.PrepareSave(initialU, profileU, true);
+                GameBananaClient.SaveSingleMapping(initialU);
+                var ambU = UploadMatchV2218.GetMapping("Unknown recolor");
                 int promptsU = 0;
                 UploadMatchV2218.PromptHookForTest = (folder, labels) => { promptsU++; return -1; };
                 var cancelledU = UploadMatchV2218.ChooseForExisting(null, "Unknown recolor", profileU);
