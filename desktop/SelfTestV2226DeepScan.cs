@@ -204,6 +204,25 @@ namespace SwitchAutoUpdater
                     try { Directory.Delete(tmpDir, true); } catch { }
                 }
             }
+
+            // 9. v2.2.27: corrupt 7z binary header detection + version-stripped compound query + ModMatchDb fighter/overlap guards
+            {
+                bool corruptOk = DeepFileMatchV2211.IsCorruptArchivePath("7z\u00bc\u00af'\u001c bad")
+                    && DeepFileMatchV2211.IsCorruptArchivePath("foo\u0004bar")
+                    && !DeepFileMatchV2211.IsCorruptArchivePath("stage/dk_waterfall/model.nutexb");
+                var hPack = new ScanHintsV2200 { Folder = "SmashWaveV2 ModPack", Display = "SmashWaveV2 ModPack" };
+                var qs = SourceRankerV2200.Queries(hPack, true);
+                bool packQ = qs.Any(q => string.Equals(q, "SmashWave ModPack", StringComparison.OrdinalIgnoreCase))
+                    && qs.Any(q => string.Equals(q, "SmashWave", StringComparison.OrdinalIgnoreCase));
+                var hPeach = new ScanHintsV2200 { Folder = "black void removal peach", Display = "black void removal peach", Fighter = "Peach" };
+                bool guardOk = !ModMatchDbV2225.HasDistinctiveWordOverlapV2227(hPeach, "Booby Peach")
+                    && ModMatchDbV2225.HasDistinctiveWordOverlapV2227(hPeach, "Black Void Removal + Dress Fix")
+                    && ModMatchDbV2225.IsDbFighterMismatchV2227(new ScanHintsV2200 { Fighter = "Daisy" }, "Booby Peach")
+                    && !ModMatchDbV2225.IsDbFighterMismatchV2227(hPeach, "Black Void Removal + Dress Fix");
+                check("v2.2.27 corrupt 7z filter, version-stripped query, and ModMatchDb subset/fighter guards",
+                    corruptOk && packQ && guardOk,
+                    "corruptOk=" + corruptOk + " packQ=" + packQ + " guardOk=" + guardOk);
+            }
         }
     }
 }

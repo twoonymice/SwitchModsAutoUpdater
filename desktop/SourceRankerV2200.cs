@@ -632,6 +632,14 @@ namespace SwitchAutoUpdater
             // v2.2.22: prioritize info.toml author + title and abbreviation-expanded queries early so they are never truncated.
             string au = FirstAuthor(h.Authors);
             if (deep && au.Length > 0) add((coreUseful ? core : primary) + " " + au);
+            // v2.2.27: strip trailing version glued to a compound name (e.g. "SmashWaveV2 ModPack" -> "SmashWave ModPack", "SmashWave").
+            string verStripped = Regex.Replace(primary, @"(?i)\b([a-z]{4,})v\d+(?:\.\d+)*\b", "$1").Trim();
+            if (verStripped.Length >= 3 && Norm(verStripped) != Norm(primary))
+            {
+                add(verStripped);
+                var vw = Words(verStripped).Where(w => !Stop.Contains(w) && !Generic.Contains(w) && w.Length >= 4).ToList();
+                if (vw.Count == 1) add(vw[0]);
+            }
             string expPrimary = ExpandAbbrevV2222(primary);
             if (expPrimary.Length >= 3) add(expPrimary);
             string expFolder = ExpandAbbrevV2222(h.Folder);
@@ -1614,7 +1622,9 @@ namespace SwitchAutoUpdater
             bool hasName = SkinCrcVerifyV2217.HasStrongNameEvidence(c);
 
             // 1. Definitive CRC32 content proof (works even on renamed/reslotted folders like buffLoogi -> Swole Luigi Remastered).
-            if (crcRes != null && crcRes.CrcMatched >= 1 && crcRes.CrcMatched * 2 >= crcRes.CrcChecked && (hasName || crcRes.CrcChecked < 2 || crcRes.CrcMatched >= 2))
+            // v2.2.27: when primary textures were checked, require at least half of checked textures to match too so shared-rig skins don't collide.
+            bool texCrcOk = crcRes == null || crcRes.TextureCrcChecked == 0 || (crcRes.TextureCrcMatched >= 1 && crcRes.TextureCrcMatched * 2 >= crcRes.TextureCrcChecked);
+            if (crcRes != null && texCrcOk && crcRes.CrcMatched >= 1 && crcRes.CrcMatched * 2 >= crcRes.CrcChecked && (hasName || crcRes.CrcChecked < 2 || crcRes.CrcMatched >= 2))
             {
                 c.Hints.RemoveAll(x => x.Contains("files match archive") || x.Contains("checksums differ"));
                 c.Confidence = 100;
@@ -1626,13 +1636,17 @@ namespace SwitchAutoUpdater
                 return;
             }
 
-            // 2. Definitive CRC32 mismatch: paths/sizes matched only because same-fighter textures share standard byte sizes.
-            if (crcRes != null && crcRes.CrcChecked >= 1 && crcRes.CrcMatched == 0 && !idHit)
+            // 2. Definitive CRC32 mismatch: paths/sizes matched only because same-fighter textures share standard byte sizes,
+            // or small shared rig files matched while all checked primary color/UI textures failed CRC32.
+            bool texAllFailed = crcRes != null && crcRes.TextureCrcChecked >= 2 && crcRes.TextureCrcMatched == 0;
+            if (crcRes != null && ((crcRes.CrcChecked >= 1 && crcRes.CrcMatched == 0) || texAllFailed) && !idHit)
             {
                 c.Hints.RemoveAll(x => x.Contains("files match archive") || x.Contains("checksums differ"));
                 c.Confidence = Math.Min(preConf, 55);
                 c.Order = Math.Min(preOrder, c.Confidence);
-                c.Hints.Add(fr.SlotlessMatched + "/" + fr.Local + " paths+sizes match, checksums differ ✗");
+                c.Hints.Add(texAllFailed
+                    ? (fr.SlotlessMatched + "/" + fr.Local + " shared rig only, textures differ ✗")
+                    : (fr.SlotlessMatched + "/" + fr.Local + " paths+sizes match, checksums differ ✗"));
                 c.Gb.Score = c.Confidence / 100.0;
                 c.Gb.Confidence = c.Confidence >= 85 ? "high" : c.Confidence >= 60 ? "medium" : "low";
                 c.Gb.HintsV2200 = c.HintText;

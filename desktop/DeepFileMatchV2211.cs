@@ -291,6 +291,8 @@ namespace SwitchAutoUpdater
                     {
                         var p = l.Split('\t');
                         if (p.Length < 8) continue;
+                        string ep = Unesc(p[1]);
+                        if (IsCorruptArchivePath(ep)) return null;   // v2.2.27: auto-heal corrupt binary 7z header cache entries
                         cur.Entries.Add(new ArcEntry
                         {
                             Path = Unesc(p[1]),
@@ -659,7 +661,12 @@ namespace SwitchAutoUpdater
                         else
                         {
                             var zl = SkinFileMatchV226.SevenZipListWithCrcV2211(url, f.FileSize);
-                            if (zl != null) ents = zl.Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
+                            if (zl != null)
+                            {
+                                var clean7z = zl.Where(x => x != null && !IsCorruptArchivePath(x.Name))
+                                    .Select(x => new ArcEntry { Path = x.Name, Size = x.Size, Crc32 = x.Crc32, HasCrc = x.HasCrc }).ToList();
+                                if (clean7z.Count > 0) ents = clean7z;
+                            }
                         }
                     }
                     if (ents == null && rawEnts != null) ents = rawEnts;
@@ -1180,7 +1187,8 @@ namespace SwitchAutoUpdater
             }
             if (r.ClearMismatch)
             {
-                bool strongNameAndFile = c.HintText.Contains("file name ✓") && (c.HintText.Contains("title ✓") || c.HintText.Contains("exact title ✓"));
+                bool strongNameAndFile = c.HintText.Contains("upload filename matches folder ✓")
+                    || (c.HintText.Contains("file name ✓") && (c.HintText.Contains("title ✓") || c.HintText.Contains("exact title ✓") || c.HintText.Contains("stage id ✓")));
                 if (!c.HintText.Contains("GameBanana ID") && !strongNameAndFile)
                 {
                     c.Confidence = Math.Min(c.Confidence, 25);
@@ -1194,6 +1202,16 @@ namespace SwitchAutoUpdater
 
         // ---------------- Step 2: Individual small files ----------------
         // Useful small files carry mod-specific info; shared msg files alone don't justify a capped archive download.
+        // v2.2.27: reject raw binary 7z headers ("7z\xBC\xAF...") or control chars mistakenly parsed as archive paths.
+        internal static bool IsCorruptArchivePath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return true;
+            if (path.StartsWith("7z\u00bc\u00af", StringComparison.Ordinal)) return true;
+            for (int i = 0; i < path.Length; i++)
+                if (path[i] < 0x20) return true;
+            return false;
+        }
+
         static bool IsUsefulSmall(string rel)
         {
             string f = SafeFileNameV2224(rel).ToLowerInvariant();

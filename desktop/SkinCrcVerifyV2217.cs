@@ -15,6 +15,8 @@ namespace SwitchAutoUpdater
         {
             public int CrcChecked;
             public int CrcMatched;
+            public int TextureCrcChecked;
+            public int TextureCrcMatched;
             public int SizeMatched;
             public int DistinctiveSizeMatched;
             public bool ArchiveHasCrcs;
@@ -23,7 +25,7 @@ namespace SwitchAutoUpdater
         // Optional test hook overriding archive upload lookup (returns entries with Size + Crc32).
         public static Func<string, List<DeepFileMatchV2211.UploadIndex>> UploadsHookForTest;
 
-        public const int MaxSampleFilesPerCandidate = 4;
+        public const int MaxSampleFilesPerCandidate = 8;
 
         // v2.2.17: zero-cost check whether any cached RawFileList entry in the candidate's archive
         // starts with a wrapper folder matching the local mod folder name (e.g. "buffLoogi/fighter/luigi/...").
@@ -196,17 +198,40 @@ namespace SwitchAutoUpdater
 
                 if (candidatesToCheck.Count == 0) continue;
 
-                // Check smallest non-meta files first (fast on SD/USB and stays inside Wi-Fi 4 MB budget).
-                // Prefer distinctive model/material files and main textures (>= 1 KB) over tiny configs.
-                var ordered = candidatesToCheck
+                // v2.2.27: sample a balanced mix of non-texture files AND primary color/UI textures (.nutexb/.bntx)
+                // so skins sharing a base rig/config (e.g. Movie Sonic vs Movie Shadow) cannot collide on 4 tiny shared files.
+                var nonTex = candidatesToCheck
+                    .Where(x => !IsStandardTextureFile(x.Key.Key))
                     .OrderBy(x => x.Key.Value < 1024 ? 1 : 0)
-                    .ThenBy(x => IsStandardTextureFile(x.Key.Key) ? 1 : 0)
                     .ThenBy(x => x.Key.Value)
-                    .Take(MaxSampleFilesPerCandidate)
+                    .Take(4)
                     .ToList();
+                var texList = candidatesToCheck
+                    .Where(x => IsStandardTextureFile(x.Key.Key) && x.Key.Value >= 1024 && x.Key.Value <= 8 * 1024 * 1024)
+                    .OrderBy(x => {
+                        string lk = x.Key.Key.ToLowerInvariant();
+                        if (lk.Contains("_col.nutexb") || lk.Contains("chara_0_") || lk.Contains("chara_1_")) return 0;
+                        return 1;
+                    })
+                    .ThenBy(x => x.Key.Value)
+                    .Take(4)
+                    .ToList();
+                var ordered = new List<KeyValuePair<KeyValuePair<string, long>, List<uint>>>();
+                ordered.AddRange(nonTex);
+                ordered.AddRange(texList);
+                if (ordered.Count < MaxSampleFilesPerCandidate)
+                {
+                    foreach (var extra in candidatesToCheck.OrderBy(x => x.Key.Value))
+                    {
+                        if (ordered.Count >= MaxSampleFilesPerCandidate) break;
+                        if (!ordered.Contains(extra)) ordered.Add(extra);
+                    }
+                }
 
                 int checkedCnt = 0;
                 int matchedCnt = 0;
+                int texChecked = 0;
+                int texMatched = 0;
                 foreach (var item in ordered)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -214,24 +239,35 @@ namespace SwitchAutoUpdater
                     if (!localRelMap.TryGetValue(item.Key.Key, out rel)) rel = item.Key.Key;
                     uint lcrc;
                     if (!reader.TryGetCrc(rel, out lcrc)) continue;
+                    bool isTex = IsStandardTextureFile(item.Key.Key);
                     checkedCnt++;
-                    if (item.Value.Contains(lcrc)) matchedCnt++;
+                    if (isTex) texChecked++;
+                    if (item.Value.Contains(lcrc))
+                    {
+                        matchedCnt++;
+                        if (isTex) texMatched++;
+                    }
                 }
 
                 var cur = new CrcVerifyResult
                 {
                     CrcChecked = checkedCnt,
                     CrcMatched = matchedCnt,
+                    TextureCrcChecked = texChecked,
+                    TextureCrcMatched = texMatched,
                     SizeMatched = sizeHits,
                     DistinctiveSizeMatched = distHits,
                     ArchiveHasCrcs = true
                 };
-                if (best == null || cur.CrcMatched > best.CrcMatched
-                    || (cur.CrcMatched == best.CrcMatched && cur.SizeMatched > best.SizeMatched))
+                if (best == null
+                    || cur.TextureCrcMatched > best.TextureCrcMatched
+                    || (cur.TextureCrcMatched == best.TextureCrcMatched && cur.CrcMatched > best.CrcMatched)
+                    || (cur.TextureCrcMatched == best.TextureCrcMatched && cur.CrcMatched == best.CrcMatched && cur.SizeMatched > best.SizeMatched))
                 {
                     best = cur;
                 }
-                if (best.CrcMatched >= 2) break;   // definitive proof found
+                if (best.CrcMatched >= 2 && (best.TextureCrcChecked == 0 || (best.TextureCrcMatched >= 1 && best.TextureCrcMatched * 2 >= best.TextureCrcChecked)))
+                    break;   // definitive proof found
             }
             return best;
         }

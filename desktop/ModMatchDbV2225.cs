@@ -397,7 +397,10 @@ namespace SwitchAutoUpdater
 
         static void MergeLocalGbEntries(GbDb db)
         {
-            string localPath = Path.Combine(StoreDir, "mod_match_db_local_v1.txt");
+            // v2.2.27: migrate away from pre-majority-CRC local cache (v1) so poisoned 2.2.25/2.2.26 entries are dropped automatically.
+            string legacyPath = Path.Combine(StoreDir, "mod_match_db_local_v1.txt");
+            if (File.Exists(legacyPath)) { try { File.Delete(legacyPath); } catch { } }
+            string localPath = Path.Combine(StoreDir, "mod_match_db_local_v2.txt");
             if (!File.Exists(localPath)) return;
             try
             {
@@ -658,6 +661,16 @@ namespace SwitchAutoUpdater
             else if (modUploads.Count > 1 && modUploads[0].Value > modUploads[1].Value)
                 bestUpload = db.Uploads[modUploads[0].Key];
 
+            // v2.2.27: guard against reused-base-mod subset collisions (e.g. a 15-file mod reusing files from a 68-file mod)
+            // and fighter mismatches; when uncertain, fall back to normal Deep Scan instead of short-circuiting.
+            if (bestUpload != null && bestUpload.SigCount >= 3 && totalDistinctive > bestUpload.SigCount * 2)
+                return null;
+            if (IsDbFighterMismatchV2227(h, title))
+                return null;
+            if (winCount < localSigs.Count && bestUpload != null && totalDistinctive > bestUpload.SigCount
+                && !HasDistinctiveWordOverlapV2227(h, title))
+                return null;
+
             string hint = "matched in mod database (" + winCount + "/" + localSigs.Count + " CRC32 verified) ✓";
             var hints = new List<string> { hint };
 
@@ -686,6 +699,36 @@ namespace SwitchAutoUpdater
                 Order = 300,
                 Hints = hints
             };
+        }
+
+        // v2.2.27: reject DB hit if local fighter is known and DB title explicitly names a different fighter without naming ours.
+        internal static bool IsDbFighterMismatchV2227(ScanHintsV2200 h, string dbTitle)
+        {
+            if (h == null || string.IsNullOrEmpty(h.Fighter) || string.IsNullOrEmpty(dbTitle)) return false;
+            string tl = " " + Regex.Replace(dbTitle.ToLowerInvariant(), @"[^a-z0-9]+", " ").Trim() + " ";
+            string lf = Regex.Replace(h.Fighter.ToLowerInvariant(), @"[^a-z0-9]+", " ").Trim();
+            if (lf.Length == 0 || tl.Contains(" " + lf + " ")) return false;
+            foreach (var kv in FighterSlotsV1514.FighterNames)
+            {
+                string fn = Regex.Replace((kv.Value ?? "").ToLowerInvariant(), @"[^a-z0-9]+", " ").Trim();
+                if (fn.Length < 4 || fn == lf || fn.Contains(lf) || lf.Contains(fn)) continue;
+                if (tl.Contains(" " + fn + " ")) return true;
+            }
+            return false;
+        }
+
+        // v2.2.27: true when folder/display shares at least one >=4-char non-fighter, non-generic word with dbTitle.
+        internal static bool HasDistinctiveWordOverlapV2227(ScanHintsV2200 h, string dbTitle)
+        {
+            if (h == null || string.IsNullOrEmpty(dbTitle)) return false;
+            string fLow = (h.Fighter ?? "").ToLowerInvariant();
+            var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "skin", "mods", "pack", "over", "smash", "ultimate", "wifi", "safe", "slot", "fighter", "stage", "color", "recolor", "voice", "music" };
+            var folderWords = Regex.Split(((h.Folder ?? "") + " " + (h.Display ?? "")).ToLowerInvariant(), @"[^a-z0-9]+")
+                .Where(w => w.Length >= 4 && !skip.Contains(w) && (fLow.Length == 0 || !fLow.Contains(w))).Distinct().ToList();
+            if (folderWords.Count == 0) return true;
+            string tl = dbTitle.ToLowerInvariant();
+            foreach (var w in folderWords) if (tl.Contains(w)) return true;
+            return false;
         }
 
         // Local learning + opt-in anonymous community hint sharing after a CRC32-proven Deep Scan match.
@@ -736,7 +779,7 @@ namespace SwitchAutoUpdater
 
         static void SaveLocalEntry(string modId, string title, string author, string fileId, string fileName, List<SigEntry> sigs)
         {
-            string path = Path.Combine(StoreDir, "mod_match_db_local_v1.txt");
+            string path = Path.Combine(StoreDir, "mod_match_db_local_v2.txt");
             string sigStr = string.Join(",", sigs.Select(s => s.Key).ToArray());
             string line = "L\t" + San(modId) + "\t" + San(title) + "\t" + San(author) + "\t" + San(fileId) + "\t" + San(fileName) + "\t" + sigStr;
             lock (gate)
