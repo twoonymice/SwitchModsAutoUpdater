@@ -175,7 +175,6 @@ namespace SwitchAutoUpdater
                     check("267. v2.2.25: GitHub component DB identifies binary by SHA-256 and fails safely on corrupt cache", ok,
                         ok ? "" : "ghHit=" + (ghHit != null ? ghHit.Repo : "null") + " corrupt=" + (corruptHit != null));
                 }
-            }
                 // ---- Test 268: v2.2.26 endpoint config (HTTPS only, disable switch) + embedded offline snapshot ----
                 {
                     string okUrl = ModMatchDbV2225.ParseEndpointConfigV2226("{ \"enabled\": true, \"submitUrl\": \"https://example.invalid/api/moddb/submit\" }");
@@ -189,6 +188,7 @@ namespace SwitchAutoUpdater
                         ok ? "" : "url=" + okUrl + " off=" + off + " http=" + http + " gz=" + gz);
                 }
 
+            }
             catch (Exception ex)
             {
                 check("265-267. v2.2.25: Shared mod DB self-tests", false, ex.Message);
