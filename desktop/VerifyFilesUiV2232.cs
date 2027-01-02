@@ -574,18 +574,6 @@ namespace SwitchAutoUpdater
             verifyNoticeV2232.Visibility = Visibility.Visible;
         }
 
-        bool VerifyListsLoadingV2232()
-        {
-            if (!BgAllowedV165 || isSwitchDisconnectedV152) return false;
-            if (scanLoading) return true;
-            if (bgRunningV165 && !PageScannedV165(bgPageV165)) return true;
-            if (bgPendingV165 || bgWaitingForActiveV165)
-            {
-                if (!PageScannedV165(OtherPageV165(activePage))) return true;
-            }
-            return false;
-        }
-
         void StartVerifyFilesV2223(bool automatic)
         {
             if (verifyRunV2232 != null && !verifyRunV2232.Finished)
@@ -619,7 +607,6 @@ namespace SwitchAutoUpdater
             }
             run.Total = rows.Count;
             var hook = VerifySourceHookForTestV2232;
-            bool startedDuringLoading = hook == null && VerifyListsLoadingV2232();
             var thread = new Thread(delegate()
             {
                 try
@@ -639,14 +626,14 @@ namespace SwitchAutoUpdater
                             ? "No emulator folder is available. Choose an existing emulator folder in Emulator Mode, then verify again."
                             : "No Switch or SD card is connected. Connect your Switch or insert its SD card, then choose Verify again.";
                     }
-                    else if (rows.Count == 0 && !startedDuringLoading)
+                    else if (rows.Count == 0)
                     {
                         run.Message = "There are no files to verify. Scan your " + (emulator ? "emulator" : "Switch or SD card") +
                                       " first, and link homebrew, sysmodules, overlays or Skyline plugins to an official source.";
                     }
                     else
                     {
-                        Action<int, int, VerifyFileResultV2223, ComponentRow, string> onProgress = (done, total, result, row, name) =>
+                        VerifyFilesV2223.RunV2232(rows, fs, run.Ctx, (done, total, result, row, name) =>
                         {
                             UiVerifyV2232(() =>
                             {
@@ -661,64 +648,10 @@ namespace SwitchAutoUpdater
                                 if (w != null && !w.IsClosedV2232)
                                 {
                                     if (result != null) w.AddResult(result);
-                                    if (!run.Ctx.Cancelled) w.ShowProgress(run.Done, Math.Max(total, run.Total), run.Current);
+                                    if (!run.Ctx.Cancelled) w.ShowProgress(run.Done, total, run.Current);
                                 }
                             });
-
-                        };
-                        if (rows.Count > 0) VerifyFilesV2223.RunV2232(rows, fs, run.Ctx, onProgress);
-                        // Include files that appear while the app is still loading at startup.
-                        if (startedDuringLoading)
-                        {
-                            Func<ComponentRow, string> keyOf = delegate(ComponentRow row)
-                            {
-                                string path = (row.SwitchPath ?? "").Trim().Replace('\\', '/');
-                                return path.Length > 0 ? path : "name:" + (row.Component ?? "");
-                            };
-                            var known = new HashSet<string>(rows.Select(keyOf), StringComparer.OrdinalIgnoreCase);
-                            DateTime waitSince = DateTime.UtcNow;
-                            while (!run.Ctx.Cancelled && !Dispatcher.HasShutdownStarted)
-                            {
-                                var added = new List<ComponentRow>();
-                                bool loading = false, changed = false;
-                                Dispatcher.Invoke(new Action(delegate
-                                {
-                                    changed = EmulatorModeV200.On != emulator || scanModeOverride != mode;
-                                    if (changed) return;
-                                    loading = VerifyListsLoadingV2232();
-                                    foreach (var candidate in VerifyFilesV2223.TargetsV2232(switchRows.Concat(smashRows).Concat(allRows)))
-                                        if (known.Add(keyOf(candidate))) added.Add(candidate);
-                                    run.Total += added.Count;
-                                    if (added.Count == 0 && loading)
-                                    {
-                                        run.StatusText = "Checked " + run.Done + " file(s). Waiting for the remaining file lists to finish loading…";
-                                        if (run.Window != null && !run.Window.IsClosedV2232 && !run.Ctx.Cancelled)
-                                            run.Window.Status.Text = run.StatusText;
-                                    }
-                                }));
-                                if (changed)
-                                {
-                                    run.Message = "The connected source changed during verification. These results may be incomplete; choose Verify again.";
-                                    break;
-                                }
-                                if (added.Count > 0)
-                                {
-                                    VerifyFilesV2223.RunV2232(added, fs, run.Ctx, onProgress);
-                                    waitSince = DateTime.UtcNow;
-                                    continue;
-                                }
-                                if (!loading) break;
-                                if ((DateTime.UtcNow - waitSince).TotalMinutes >= 3)
-                                {
-                                    run.Message = "The file lists are still loading, so these results may be incomplete. Choose Verify again after loading finishes.";
-                                    break;
-                                }
-                                Thread.Sleep(300);
-                            }
-                            if (!run.Ctx.Cancelled && run.Total == 0 && run.Message.Length == 0)
-                                run.Message = "There are no files to verify. Scan your " + (emulator ? "emulator" : "Switch or SD card") +
-                                              " first, and link homebrew, sysmodules, overlays or Skyline plugins to an official source.";
-                        }
+                        });
                     }
                 }
                 catch (OperationCanceledException) { }
