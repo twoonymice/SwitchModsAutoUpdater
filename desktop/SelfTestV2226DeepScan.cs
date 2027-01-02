@@ -115,7 +115,7 @@ namespace SwitchAutoUpdater
                 bool catOk = usb != null && usb.TitleId == "0100000000005755"
                     && usb.Repo == "twoonymice/SwitchUpdaterOverlay"
                     && usb.VersionJsonKey == "usb_bridge"
-                    && usb.TargetPath == "atmosphere/contents/0100000000005755/exefs.nsp";
+                    && !usb.IsAssetComponent && (usb.DownloadUrl ?? "").EndsWith("/0100000000005755/exefs.nsp");
                 var prevAssets = VerifyFilesV2223.AssetUrlsHookForTest;
                 var prevLatest = VerifyFilesV2223.LatestTagHookForTest;
                 var prevDl = VerifyFilesV2223.DownloadHookForTest;

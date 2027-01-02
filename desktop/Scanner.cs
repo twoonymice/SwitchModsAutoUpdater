@@ -864,6 +864,7 @@ namespace SwitchAutoUpdater
                     if (fs.Exists(e.TargetPath))
                     {
                         found = true; where = e.TargetPath;
+                        if (e.TitleId.Length > 0) { var tidHit = contents.FirstOrDefault(c => c.Name.ToUpperInvariant().StartsWith(e.TitleId)); if (tidHit != null) matchedTids.Add(tidHit.Name); }
                         try
                         {
                             var b = fs.ReadBytes(e.TargetPath, 24 * 1024 * 1024);
