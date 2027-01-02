@@ -178,7 +178,7 @@ namespace SwitchAutoUpdater
                     };
                     Payloads.DownloadBytesHookForTestV2226 = url => good;
                     bool updated = Payloads.CheckAndUpdateHekateV2226(null);
-                    string found = PayloadLocator.FindHekate() ?? "";
+                    string found = PayloadChoice.FindHekate() ?? "";
                     bool keptOld = File.Exists(oldBin);
                     bool pickedNew = Path.GetFileName(found).Equals("hekate_ctcaer_6.5.6.bin", StringComparison.OrdinalIgnoreCase);
                     // Reject corrupt payload without touching existing files
