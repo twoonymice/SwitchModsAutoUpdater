@@ -152,6 +152,58 @@ namespace SwitchAutoUpdater
                 bool ok = sc < 50 && eRed.ToLowerInvariant().Contains("reduced") && eRed.ToLowerInvariant().Contains("effects") && eDmg.ToLowerInvariant().Contains("damage");
                 check("v2.2.26 non-Switch GitHub FP penalty & reducedeffects/dmg expansion", ok, "sc=" + sc + " eRed=" + eRed + " eDmg=" + eDmg);
             }
+
+            // 8. Hekate RCM payload startup check: skips _ram8GB, validates ICTC + size, atomic write keeping previous file, skips in Emulator Mode
+            {
+                string tmpDir = Path.Combine(Path.GetTempPath(), "sua_hekate_test_" + Guid.NewGuid().ToString("N"));
+                string prevFolder = Payloads.FolderOverrideForTest;
+                var prevTag = Payloads.LatestTagHookForTestV2226;
+                var prevAssets = Payloads.AssetUrlsHookForTestV2226;
+                var prevDl = Payloads.DownloadBytesHookForTestV2226;
+                var prevEmu = Payloads.EmulatorSkipHookForTestV2226;
+                try
+                {
+                    Directory.CreateDirectory(tmpDir);
+                    Payloads.FolderOverrideForTest = tmpDir;
+                    Payloads.EmulatorSkipHookForTestV2226 = () => false;
+                    byte[] good = new byte[8192];
+                    good[0x118] = (byte)'I'; good[0x119] = (byte)'C'; good[0x11A] = (byte)'T'; good[0x11B] = (byte)'C';
+                    string oldBin = Path.Combine(tmpDir, "hekate_ctcaer_6.2.0.bin");
+                    File.WriteAllBytes(oldBin, good);
+                    Payloads.LatestTagHookForTestV2226 = repo => "v6.5.6";
+                    Payloads.AssetUrlsHookForTestV2226 = (repo, tag) => new List<string>
+                    {
+                        "https://github.com/CTCaer/hekate/releases/download/v6.5.6/hekate_ctcaer_6.5.6__ram8GB.bin",
+                        "https://github.com/CTCaer/hekate/releases/download/v6.5.6/hekate_ctcaer_6.5.6.bin"
+                    };
+                    Payloads.DownloadBytesHookForTestV2226 = url => good;
+                    bool updated = Payloads.CheckAndUpdateHekateV2226(null);
+                    string found = PayloadLocator.FindHekate() ?? "";
+                    bool keptOld = File.Exists(oldBin);
+                    bool pickedNew = Path.GetFileName(found).Equals("hekate_ctcaer_6.5.6.bin", StringComparison.OrdinalIgnoreCase);
+                    // Reject corrupt payload without touching existing files
+                    Payloads.LatestTagHookForTestV2226 = repo => "v6.9.0";
+                    Payloads.AssetUrlsHookForTestV2226 = (repo, tag) => new List<string> { "https://github.com/CTCaer/hekate/releases/download/v6.9.0/hekate_ctcaer_6.9.0.bin" };
+                    Payloads.DownloadBytesHookForTestV2226 = url => new byte[8192];
+                    bool badRejected = !Payloads.CheckAndUpdateHekateV2226(null) && !File.Exists(Path.Combine(tmpDir, "hekate_ctcaer_6.9.0.bin"));
+                    // Skip in Emulator Mode
+                    Payloads.EmulatorSkipHookForTestV2226 = () => true;
+                    Payloads.DownloadBytesHookForTestV2226 = url => good;
+                    bool emuSkipped = !Payloads.CheckAndUpdateHekateV2226(null);
+                    check("v2.2.26 Hekate RCM payload startup check (standard bin, ICTC validation, atomic, Emulator skip)",
+                        updated && keptOld && pickedNew && badRejected && emuSkipped,
+                        "upd=" + updated + " old=" + keptOld + " new=" + Path.GetFileName(found) + " badRej=" + badRejected + " emuSkip=" + emuSkipped);
+                }
+                finally
+                {
+                    Payloads.EmulatorSkipHookForTestV2226 = prevEmu;
+                    Payloads.FolderOverrideForTest = prevFolder;
+                    Payloads.LatestTagHookForTestV2226 = prevTag;
+                    Payloads.AssetUrlsHookForTestV2226 = prevAssets;
+                    Payloads.DownloadBytesHookForTestV2226 = prevDl;
+                    try { Directory.Delete(tmpDir, true); } catch { }
+                }
+            }
         }
     }
 }

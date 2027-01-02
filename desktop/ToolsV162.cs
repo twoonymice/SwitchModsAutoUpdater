@@ -786,9 +786,11 @@ namespace SwitchAutoUpdater
         {
             var menu = new ContextMenu { PlacementTarget = autoInjectChooseBtnV162, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             string cur = AutoInjectSettingV159.LoadMode();
-            var a = new MenuItem { Header = "Hekate USB Tools", IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.UsbTools, ToolTip = "Latest Hekate with the Hekate UMS SD-Card patch (same as Inject Hekate USB SD Tool)." };
+            string hv2226 = Payloads.CurrentHekateVersionV2226();
+            string hvTag = hv2226.Length > 0 ? " (" + hv2226 + ")" : "";
+            var a = new MenuItem { Header = "Hekate USB Tools" + hvTag, IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.UsbTools, ToolTip = "Latest Hekate" + hvTag + " with the Hekate UMS SD-Card patch (same as Inject Hekate USB SD Tool)." };
             a.Click += (s, e) => SetAutoInjectPayloadV162(AutoInjectPayloadV162.UsbTools, null);
-            var b = new MenuItem { Header = "Hekate (Standard)", IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.Hekate, ToolTip = "Latest Hekate, unpatched." };
+            var b = new MenuItem { Header = "Hekate (Standard)" + hvTag, IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.Hekate, ToolTip = "Latest Hekate" + hvTag + ", unpatched." };
             b.Click += (s, e) => SetAutoInjectPayloadV162(AutoInjectPayloadV162.Hekate, null);
             var c = new MenuItem { Header = "Custom .bin payload\u2026", IsCheckable = true, IsChecked = cur == AutoInjectPayloadV162.Custom, ToolTip = "Inject a chosen .bin file raw (never patched)." };
             c.Click += (s, e) => ChooseCustomAutoInjectPayloadV162();

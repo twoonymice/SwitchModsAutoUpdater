@@ -508,14 +508,19 @@ namespace SwitchAutoUpdater
                     ExtraCheckConsentV2218.AllowExtraNow = true;
                     try
                     {
-                        ScanResultCacheV226.IgnoreCacheV226 = true;
+                        ScanResultCacheV226.BypassThreadV226 = true;
+                        int idx = 0;
                         foreach (var r in rows)
                         {
+                            idx++;
+                            int cur = idx;
+                            OnUi(() => { status.Text = "Extra check " + cur + " / " + rows.Count + "  ·  " + (r.Component ?? ""); });
                             var again = ScanOne(r, BulkLinkEngineV2125.Deep, unlink, life.Token);
                             OnUi(() => { Accept(again, true); Render(); });
                         }
+                        OnUi(() => { status.Text = "Scan complete."; });
                     }
-                    finally { ExtraCheckConsentV2218.AllowExtraNow = false; ScanResultCacheV226.IgnoreCacheV226 = false; }
+                    finally { ExtraCheckConsentV2218.AllowExtraNow = false; ScanResultCacheV226.BypassThreadV226 = false; }
                 });
             }
             catch { }

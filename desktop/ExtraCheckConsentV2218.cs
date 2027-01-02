@@ -162,9 +162,10 @@ namespace SwitchAutoUpdater
                 {
                     Title = "Allow extra download time?",
                     Width = 520, SizeToContent = SizeToContent.Height, WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-                    ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false
+                    ResizeMode = ResizeMode.NoResize, ShowInTaskbar = owner == null
                 };
                 if (owner != null) try { w.Owner = owner; } catch { }
+                w.Loaded += (s, e) => { try { w.Topmost = true; w.Activate(); w.Topmost = false; } catch { } };
                 var panel = new StackPanel { Margin = new Thickness(16) };
                 panel.Children.Add(new TextBlock { Text = Describe(list, batchPrompt), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };

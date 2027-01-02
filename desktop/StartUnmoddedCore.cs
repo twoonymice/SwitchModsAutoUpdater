@@ -393,10 +393,22 @@ namespace SwitchAutoUpdater
         {
             try
             {
+                Payloads.WaitForHekateStartupCheckV2226(4000);
                 if (!Directory.Exists(Payloads.Folder)) return null;
-                var bins = Directory.GetFiles(Payloads.Folder, "hekate_ctcaer_*.bin")
+                var all = Directory.GetFiles(Payloads.Folder, "hekate_ctcaer_*.bin");
+                var std = all.Where(f => Payloads.IsStandardHekateFileNameV2226(f)).ToList();
+                if (std.Count > 0)
+                {
+                    std.Sort((a, b) =>
+                    {
+                        int c = Payloads.CompareVersionsV2226(Payloads.HekateVersionFromFileNameV2226(b), Payloads.HekateVersionFromFileNameV2226(a));
+                        return c != 0 ? c : File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a));
+                    });
+                    return std[0];
+                }
+                var fallback = all.Where(f => Path.GetFileName(f).IndexOf("ram8gb", StringComparison.OrdinalIgnoreCase) < 0)
                     .OrderByDescending(f => File.GetLastWriteTimeUtc(f)).ToList();
-                return bins.Count > 0 ? bins[0] : null;
+                return fallback.Count > 0 ? fallback[0] : null;
             }
             catch { return null; }
         }

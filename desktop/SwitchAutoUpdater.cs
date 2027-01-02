@@ -1208,6 +1208,7 @@ namespace SwitchAutoUpdater
             if (!testMode && !Program.SelfTestRunV1422)
             {
                 SourceLinkSnapshotV189.WarmAsync();   // v1.8.9
+                Payloads.StartHekateStartupCheckV2226(m => AppendLog(m));   // v2.2.26: background Hekate RCM payload check
                 LowPriorityWorkerV189.Start("SuaPlaceholderWarmV189", () => ModThumbnailsV161.SmashBallGreyImageV1794());
                 Closed += (s189, e189) => AsyncLogWriterV189.Flush();
             }
