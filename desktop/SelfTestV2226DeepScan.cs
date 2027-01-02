@@ -224,7 +224,8 @@ namespace SwitchAutoUpdater
                 var local = new HashSet<string>(new[] { "thanks.txt", "stage/training/a.nutexb", "stage/training/b.nutexb", "ui/replace/stage/c.bntx" }, StringComparer.OrdinalIgnoreCase);
                 bool fh, sh;
                 var pick = UploadFolderEvidenceV2228.Choose("red (wifi) training mode", local, opts, out fh, out sh);
-                var none = UploadFolderEvidenceV2228.Choose("yellow training mode renamed", new HashSet<string>(new[] { "stage/training/a.nutexb", "stage/other/zz.nutexb", "ui/replace/stage/q.bntx" }, StringComparer.OrdinalIgnoreCase), opts, out fh, out sh);
+                bool fhN, shN;
+                var none = UploadFolderEvidenceV2228.Choose("yellow training mode renamed", new HashSet<string>(new[] { "stage/training/a.nutexb", "stage/other/zz.nutexb", "ui/replace/stage/q.bntx" }, StringComparer.OrdinalIgnoreCase), opts, out fhN, out shN);
                 // Renamed folder: exact file list still identifies the red upload uniquely (green is a superset).
                 bool fh2, sh2;
                 var renamed = UploadFolderEvidenceV2228.Choose("my training stage", local, opts, out fh2, out sh2);
