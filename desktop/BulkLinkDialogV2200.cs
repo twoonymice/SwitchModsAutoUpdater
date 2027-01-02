@@ -632,6 +632,7 @@ namespace SwitchAutoUpdater
                     if (gen != generation) { it.Busy = false; if (deepV2210 && it.DeepStateV2210 == "running") SetDeepStateV2210(it, "cancelled"); Render(); return; }
                     status.Text = mode + " finished for " + it.ModName + ".";
                     // v2.2.31: a row Deep Scan is not a manual pick. Let the no-reliable-match rule replace or clear the earlier result.
+                    if (deepV2210) it.Pinned = false;   // v2.2.31: row Deep Scan pins the row only while scanning
                     Accept(fresh, deepV2210 ? false : true);
                     if (deepV2210) OfferSingleExtraCheckV2218(it);
                     if (deepV2210 && (it.DeepStateV2210 == "running" || it.DeepStateV2210 == "queued")) SetDeepStateV2210(it, fresh.Note.StartsWith("Scan failed") ? "failed" : "done");
