@@ -17,7 +17,7 @@ using System.Windows.Controls;
 
 namespace SwitchAutoUpdater
 {
-    public static class ModMatchDbV2225
+    public static partial class ModMatchDbV2225
     {
         public const string DefaultGbDbUrl = "https://raw.githubusercontent.com/twoonymice/SwitchModsMatchDB/main/mod_match_db_v1.txt.gz";
         public const string DefaultGhDbUrl = "https://raw.githubusercontent.com/twoonymice/SwitchModsMatchDB/main/github_match_db_v1.txt.gz";
