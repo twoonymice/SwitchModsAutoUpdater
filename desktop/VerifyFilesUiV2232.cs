@@ -574,6 +574,19 @@ namespace SwitchAutoUpdater
             verifyNoticeV2232.Visibility = Visibility.Visible;
         }
 
+        bool VerifyListsLoadingV2232()
+        {
+            if (!BgAllowedV165 || isSwitchDisconnectedV152) return false;
+            if (scanLoading) return true;
+            if (bgRunningV165 && !PageScannedV165(bgPageV165)) return true;
+            if (bgPendingV165 || bgWaitingForActiveV165)
+            {
+                AppPage other = OtherPageV165(activePage);
+                if (!PageScannedV165(other)) return true;
+            }
+            return false;
+        }
+
         void StartVerifyFilesV2223(bool automatic)
         {
             if (verifyRunV2232 != null && !verifyRunV2232.Finished)
@@ -597,69 +610,113 @@ namespace SwitchAutoUpdater
             if (!automatic) ShowVerifyWindowV2232(run);
             else ShowVerifyNoticeV2232(run, "Automatic file verification is running in the background…");
 
-            List<ComponentRow> rows;
-            try { rows = VerifyFilesV2223.TargetsV2232(switchRows.Concat(smashRows).Concat(allRows)); }
-            catch (Exception ex)
+            Action begin = delegate
             {
-                run.Error = ex.Message;
-                CompleteVerifyV2232(run);
-                return;
-            }
-            run.Total = rows.Count;
-            var hook = VerifySourceHookForTestV2232;
-            var thread = new Thread(delegate()
-            {
-                try
+                List<ComponentRow> rows;
+                try { rows = VerifyFilesV2223.TargetsV2232(switchRows.Concat(smashRows).Concat(allRows)); }
+                catch (Exception ex)
                 {
-                    ISwitchFs fs;
-                    var openLog = new List<string>();
-                    if (hook != null) fs = hook();
-                    else
-                    {
-                        string kind;
-                        fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, openLog, out kind);
-                    }
-                    if (run.Ctx.Cancelled) { }
-                    else if (fs == null)
-                    {
-                        run.Message = emulator
-                            ? "No emulator folder is available. Choose an existing emulator folder in Emulator Mode, then verify again."
-                            : "No Switch or SD card is connected. Connect your Switch or insert its SD card, then choose Verify again.";
-                    }
-                    else if (rows.Count == 0)
-                    {
-                        run.Message = "There are no files to verify. Scan your " + (emulator ? "emulator" : "Switch or SD card") +
-                                      " first, and link homebrew, sysmodules, overlays or Skyline plugins to an official source.";
-                    }
-                    else
-                    {
-                        VerifyFilesV2223.RunV2232(rows, fs, run.Ctx, (done, total, result, row, name) =>
-                        {
-                            UiVerifyV2232(() =>
-                            {
-                                if (result != null)
-                                {
-                                    run.Results.Add(result);
-                                    run.Pairs.Add(new KeyValuePair<ComponentRow, VerifyFileResultV2223>(row, result));
-                                    run.Done = run.Results.Count;
-                                }
-                                run.Current = name ?? "";
-                                var w = run.Window;
-                                if (w != null && !w.IsClosedV2232)
-                                {
-                                    if (result != null) w.AddResult(result);
-                                    if (!run.Ctx.Cancelled) w.ShowProgress(run.Done, total, run.Current);
-                                }
-                            });
-                        });
-                    }
+                    run.Error = ex.Message;
+                    CompleteVerifyV2232(run);
+                    return;
                 }
-                catch (OperationCanceledException) { }
-                catch (Exception ex) { if (!run.Ctx.Cancelled) run.Error = ex.Message; }
-                UiVerifyV2232(() => CompleteVerifyV2232(run));
-            });
-            thread.IsBackground = true;
-            thread.Start();
+                run.Total = rows.Count;
+                var hook = VerifySourceHookForTestV2232;
+                var thread = new Thread(delegate()
+                {
+                    try
+                    {
+                        ISwitchFs fs;
+                        var openLog = new List<string>();
+                        if (hook != null) fs = hook();
+                        else
+                        {
+                            string kind;
+                            fs = SwitchScanner.OpenSource(AppSettings.Load(), mode, openLog, out kind);
+                        }
+                        if (run.Ctx.Cancelled) { }
+                        else if (fs == null)
+                        {
+                            run.Message = emulator
+                                ? "No emulator folder is available. Choose an existing emulator folder in Emulator Mode, then verify again."
+                                : "No Switch or SD card is connected. Connect your Switch or insert its SD card, then choose Verify again.";
+                        }
+                        else if (rows.Count == 0)
+                        {
+                            run.Message = "There are no files to verify. Scan your " + (emulator ? "emulator" : "Switch or SD card") +
+                                          " first, and link homebrew, sysmodules, overlays or Skyline plugins to an official source.";
+                        }
+                        else
+                        {
+                            VerifyFilesV2223.RunV2232(rows, fs, run.Ctx, (done, total, result, row, name) =>
+                            {
+                                UiVerifyV2232(() =>
+                                {
+                                    if (result != null)
+                                    {
+                                        run.Results.Add(result);
+                                        run.Pairs.Add(new KeyValuePair<ComponentRow, VerifyFileResultV2223>(row, result));
+                                        run.Done = run.Results.Count;
+                                    }
+                                    run.Current = name ?? "";
+                                    var w = run.Window;
+                                    if (w != null && !w.IsClosedV2232)
+                                    {
+                                        if (result != null) w.AddResult(result);
+                                        if (!run.Ctx.Cancelled) w.ShowProgress(run.Done, total, run.Current);
+                                    }
+                                });
+                            });
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex) { if (!run.Ctx.Cancelled) run.Error = ex.Message; }
+                    UiVerifyV2232(() => CompleteVerifyV2232(run));
+                });
+                thread.IsBackground = true;
+                thread.Start();
+            };
+
+            if (VerifySourceHookForTestV2232 == null && VerifyListsLoadingV2232())
+            {
+                run.StatusText = "Waiting for the file lists to finish loading. Verification will start automatically…";
+                if (run.Window != null && !run.Window.IsClosedV2232) run.Window.Status.Text = run.StatusText;
+                DateTime started = DateTime.UtcNow;
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+                timer.Tick += delegate
+                {
+                    try
+                    {
+                        if (run.Finished || bgClosedV169) { timer.Stop(); return; }
+                        if (run.Ctx.Cancelled) { timer.Stop(); CompleteVerifyV2232(run); return; }
+                        if (EmulatorModeV200.On != emulator || scanModeOverride != mode)
+                        {
+                            timer.Stop();
+                            run.Error = "The connected source changed while the file lists were loading.";
+                            CompleteVerifyV2232(run);
+                            return;
+                        }
+                        if (VerifyListsLoadingV2232())
+                        {
+                            if ((DateTime.UtcNow - started).TotalMinutes < 3) return;
+                            timer.Stop();
+                            run.Error = "The file lists are still loading. Wait for the scan to finish and try again.";
+                            CompleteVerifyV2232(run);
+                            return;
+                        }
+                        timer.Stop();
+                        begin();
+                    }
+                    catch (Exception ex)
+                    {
+                        timer.Stop();
+                        run.Error = ex.Message;
+                        CompleteVerifyV2232(run);
+                    }
+                };
+                timer.Start();
+            }
+            else begin();
         }
 
         void CompleteVerifyV2232(VerifyRunV2232 run)
