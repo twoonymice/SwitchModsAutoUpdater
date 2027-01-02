@@ -28,12 +28,32 @@ namespace SwitchAutoUpdater
                 string dir = Path.Combine(tmp, "files");
                 File.WriteAllBytes(archive, asset);
                 string error;
-                if (!ArchiveExtractV1761.TryExtract(archive, dir, out error)) return null;
+                bool fullExtracted = ArchiveExtractV1761.TryExtract(archive, dir, out error);
                 string want = (installedPath ?? "").Replace('\\', '/').TrimStart('/');
                 string leaf = LeafV2232(want);
                 string bare = leaf;
                 if (bare.StartsWith("WIFI-UNSAFE-", StringComparison.OrdinalIgnoreCase)) bare = bare.Substring("WIFI-UNSAFE-".Length);
                 if (bare.StartsWith("(") && bare.Contains(")")) bare = bare.Replace("(", "").Replace(")", "");
+                if (!fullExtracted)
+                {
+                    if (ArchiveExtractV1761.DetectFormat(archive) != "7z") return null;
+                    try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+                    List<string> listed;
+                    string bareName = bare;
+                    if (!EmbeddedSharpCompressV1771.TryExtract7zSelectedV2232(archive, dir, all =>
+                    {
+                        string chosen = null; int chosenRank = 99;
+                        foreach (string rel in all)
+                        {
+                            string name = LeafV2232(rel);
+                            int rank = want.Length > 0 && (rel.Equals(want, StringComparison.OrdinalIgnoreCase) || rel.EndsWith("/" + want, StringComparison.OrdinalIgnoreCase)) ? 0
+                                : leaf.Length > 0 && name.Equals(leaf, StringComparison.OrdinalIgnoreCase) ? 1
+                                : bareName.Length > 0 && name.Equals(bareName, StringComparison.OrdinalIgnoreCase) ? 2 : 99;
+                            if (rank < chosenRank) { chosen = rel; chosenRank = rank; }
+                        }
+                        return rel => chosen != null && rel.Equals(chosen, StringComparison.OrdinalIgnoreCase);
+                    }, out listed, out error)) return null;
+                }
                 string best = null;
                 int bestRank = 99;
                 foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))

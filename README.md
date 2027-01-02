@@ -16,6 +16,8 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **More reliable verification.** Duplicate entries are checked once, and files linked to direct downloads or distributed in .7z and .rar archives can be verified.
 - **Direct download links.** Explicit download endpoints remain supported, and a direct link that returns a web page is refused instead of being treated as an update.
 
+- **PPSSPP .7z update checks.** The updater now reads the linked PPSSPP program directly from its official .7z archive, even when unrelated audio files in that archive cannot be extracted.
+
 ## What's new in v2.2.31
 
 - **PPSSPP link is a downloadable archive.** The PPSSPP match now points at the official Switch standalone archive `https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z`. The legacy builds page is mapped to that archive when a link is saved, and other web pages are refused instead of being saved as a direct download. The updater extracts the matching `.nro` from the `.7z`.

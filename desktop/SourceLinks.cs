@@ -555,6 +555,17 @@ namespace SwitchAutoUpdater
                     string err;
                     if (ArchiveExtractV1761.TryExtract(local, tmp, out err))
                         foreach (string f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)) res.Add(Path.GetFileName(f));
+                    else if (ArchiveExtractV1761.DetectFormat(local) == "7z")
+                    {
+                        List<string> listed; string listErr;
+                        string listDir = Path.Combine(Path.GetTempPath(), "sua_srclist7_" + Guid.NewGuid().ToString("N"));
+                        try
+                        {
+                            if (EmbeddedSharpCompressV1771.TryExtract7zSelectedV2232(local, listDir, null, out listed, out listErr))
+                                foreach (string f in listed) res.Add(f.Substring(f.LastIndexOf('/') + 1));
+                        }
+                        finally { try { Directory.Delete(listDir, true); } catch { } }
+                    }
                 }
                 catch { }
                 finally { try { Directory.Delete(tmp, true); } catch { } }
@@ -605,9 +616,35 @@ namespace SwitchAutoUpdater
                 try
                 {
                     string err;
+                    List<string> files = null;
                     if (!ArchiveExtractV1761.TryExtract(local, tmp, out err))
-                    { if (log != null) log.Add("Could not extract " + Path.GetFileName(local) + ": " + err); return placed; }
-                    var files = Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)
+                    {
+                        // v2.2.32: unrelated assets may use unsupported compression (PPSSPP .7z).
+                        // Read just the requested member and companions, keeping all paths for layout detection.
+                        bool selected = false;
+                        if (wanted.Count > 0 && ArchiveExtractV1761.DetectFormat(local) == "7z")
+                        {
+                            try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
+                            string selectedErr;
+                            selected = EmbeddedSharpCompressV1771.TryExtract7zSelectedV2232(local, tmp, all =>
+                            {
+                                string pre = "";
+                                var tops = all.Select(n => n.Contains("/") ? n.Split('/')[0] : "").Distinct().ToList();
+                                if (tops.Count == 1 && tops[0].Length > 0 && !SdRoots.Contains(tops[0], StringComparer.OrdinalIgnoreCase)
+                                    && !tops[0].Equals("exefs", StringComparison.OrdinalIgnoreCase) && all.All(n => n.Contains("/")))
+                                    pre = tops[0] + "/";
+                                return n =>
+                                {
+                                    string r = pre.Length > 0 && n.StartsWith(pre, StringComparison.Ordinal) ? n.Substring(pre.Length) : n;
+                                    string leafName = r.Substring(r.LastIndexOf('/') + 1);
+                                    return wanted.Any(w => w.Equals(leafName, StringComparison.OrdinalIgnoreCase) || w.Replace('\\', '/').Equals(r, StringComparison.OrdinalIgnoreCase));
+                                };
+                            }, out files, out selectedErr);
+                        }
+                        if (!selected)
+                        { if (log != null) log.Add("Could not extract " + Path.GetFileName(local) + ": " + err); return placed; }
+                    }
+                    else files = Directory.GetFiles(tmp, "*", SearchOption.AllDirectories)
                         .Select(f => f.Substring(tmp.Length).Replace('\\', '/').TrimStart('/')).ToList();
                     string prefix = "";
                     var first = files.Select(n => n.Contains("/") ? n.Split('/')[0] : "").Distinct().ToList();

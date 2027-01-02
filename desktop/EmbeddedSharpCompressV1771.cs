@@ -11,7 +11,7 @@ using System.Reflection;
 
 namespace SwitchAutoUpdater
 {
-    public static class EmbeddedSharpCompressV1771
+    public static partial class EmbeddedSharpCompressV1771
     {
         static Assembly asm;
         static readonly object gate = new object();

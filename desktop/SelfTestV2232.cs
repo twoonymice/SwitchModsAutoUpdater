@@ -108,6 +108,16 @@ namespace SwitchAutoUpdater
                     string html = SourceLinks.DownloadRelease(SourceLinks.ResolveRow(row), "Homebrew App", Path.Combine(tmp, "html"), out tag, out detail);
                     bool ok = saved && requested == "https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z"
                         && same == "Up to date" && different == "Update available" && html.Length == 0 && detail.Contains("web page") && fs.Deletes == 0;
+                    string sevenPath = Path.Combine(tmp, "selected-test.7z");
+                    File.WriteAllBytes(sevenPath, archive);
+                    string sevenDir = Path.Combine(tmp, "selected-test");
+                    System.Collections.Generic.List<string> sevenFiles;
+                    string sevenErr;
+                    bool sevenOk = EmbeddedSharpCompressV1771.TryExtract7zSelectedV2232(sevenPath, sevenDir,
+                        all => (Func<string, bool>)(n => n.EndsWith("PPSSPP_GL.nro", StringComparison.OrdinalIgnoreCase)), out sevenFiles, out sevenErr);
+                    sevenOk = sevenOk && Directory.Exists(sevenDir) && Directory.GetFiles(sevenDir, "PPSSPP_GL.nro", SearchOption.AllDirectories)
+                        .Any(f => File.ReadAllBytes(f).SequenceEqual(installed));
+                    ok = ok && sevenOk;
                     check("v2.2.32 saved PPSSPP link checks the .7z member and refuses HTML downloads", ok,
                         "same=" + same + " different=" + different + " html=" + detail + " requested=" + requested + " " + (ok ? "" : sameCompat));
                 }
