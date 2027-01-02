@@ -53,6 +53,22 @@ namespace SwitchAutoUpdater
         public const string NoReliableMatchNoteV2218 = "No reliable match found. The closest candidates only share generic file paths, so none is shown as the source. Open Details to view the candidates.";
 
         // v2.2.29: a known source that names this row's file as a published or bundled member is reliable evidence.
+
+        // v2.2.29: several suggestions can share one source (PPSSPP_GL / PPSSPP_GLES2 / PPSSPP.nro).
+        // Merging keeps only the last member, so check every suggestion for that source.
+        public static bool AnySuggestedMemberMatchesV2229(ComponentRow row, string repo)
+        {
+            if (row == null || string.IsNullOrEmpty(repo)) return false;
+            try
+            {
+                foreach (var s in SourceLinks.Suggestions(SourceLinks.RowKey(row), row.Component))
+                    if (s.Repo.Equals(repo, StringComparison.OrdinalIgnoreCase) && MemberFileMatchesRowV2229(row, s.MemberFile))
+                        return true;
+            }
+            catch { }
+            return false;
+        }
+
         public static bool MemberFileMatchesRowV2229(ComponentRow row, string memberFile)
         {
             if (row == null || string.IsNullOrEmpty(memberFile)) return false;
@@ -197,7 +213,7 @@ namespace SwitchAutoUpdater
                         if (string.IsNullOrEmpty(m.Repo) || BinaryFingerprint.IsIgnoredRepo(m.Repo)) continue;
                             int confV2229 = m.Confidence;
                             string hintV2229 = m.FromFingerprint ? "binary fingerprint ✓" : "known source ✓";
-                            if (MemberFileMatchesRowV2229(row, m.MemberFile))
+                            if (MemberFileMatchesRowV2229(row, m.MemberFile) || AnySuggestedMemberMatchesV2229(row, m.Repo))
                             {
                                 confV2229 = Math.Max(confV2229, 88);
                                 hintV2229 += " · bundled/published member file ✓";
