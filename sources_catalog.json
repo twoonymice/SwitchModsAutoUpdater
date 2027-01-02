@@ -731,9 +731,9 @@
       "enabled": true,
       "note": "Switch standalone builds are published on ppsspp.org legacy builds (port by m4xw), not as upstream hrydgard/ppsspp GitHub release assets.",
       "suggested_sources": [
-        "https://www.ppsspp.org/legacybuilds/|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives, including switch/ppsspp/PPSSPP_GL.nro. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP_GL.nro",
-        "https://www.ppsspp.org/legacybuilds/|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives, including switch/ppsspp/PPSSPP_GLES2.nro. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP_GLES2.nro",
-        "https://www.ppsspp.org/legacybuilds/|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP.nro"
+        "https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives, including switch/ppsspp/PPSSPP_GL.nro. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP_GL.nro",
+        "https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives, including switch/ppsspp/PPSSPP_GLES2.nro. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP_GLES2.nro",
+        "https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z|PPSSPP Switch standalone (ppsspp.org legacy builds)|ppsspp.org publishes the Switch standalone archives. Upstream GitHub releases do not ship the Switch build.|single||PPSSPP.nro"
       ]
     },
     {

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 // v2.2.0 (Eric): reworked bulk Link Sources dialog (shared by the universal and per-category buttons).
 // Scope picker, per-mod Details, hover / selection, default-checked shown mods, link profiles, Unlink mode,
 // original -> candidate thumbnails, per-mod and global Quick / Deep scans and expandable candidates.
@@ -555,6 +556,13 @@ namespace SwitchAutoUpdater
                 // v2.2.18: Deep Scan found nothing reliable, so drop the earlier weak pick but keep the candidates viewable.
                 it.Save = null; it.Gb = null; it.Title = ""; it.Confidence = 0; it.Checked = false;
                 it.Candidates = fresh.Candidates; it.Note = fresh.Note;
+            }
+            else if (!manual && !fresh.HasMatch && had && !it.Pinned && Regex.IsMatch(it.Hints ?? "", @"fighter:[^·]*✗", RegexOptions.IgnoreCase))
+            {
+                // v2.2.31: Deep Scan did not confirm the earlier Quick Scan pick, and that pick has a fighter mismatch.
+                it.Save = null; it.Gb = null; it.Title = ""; it.Confidence = 0; it.Checked = false;
+                it.Candidates = fresh.Candidates ?? it.Candidates;
+                it.Note = BulkLinkEngineV2125.NoReliableMatchNoteV2218;
             }
             else if (manual) status.Text = it.ModName + ": " + fresh.Note + ". Kept the previous match.";
             if (manual) it.Pinned = true; else it.Pinned = false;

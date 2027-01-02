@@ -69,6 +69,43 @@ namespace SwitchAutoUpdater
             return false;
         }
 
+
+        // v2.2.31: keep the suggested member that matches this row, not whichever suggestion was merged last.
+        public static string MatchingMemberForRowV2231(ComponentRow row, string repo, string current)
+        {
+            if (MemberFileMatchesRowV2229(row, current)) return current ?? "";
+            try
+            {
+                foreach (var s in SourceLinks.Suggestions(SourceLinks.RowKey(row), row.Component))
+                    if ((repo ?? "").Equals(s.Repo, StringComparison.OrdinalIgnoreCase) && MemberFileMatchesRowV2229(row, s.MemberFile))
+                        return s.MemberFile;
+            }
+            catch { }
+            return "";
+        }
+
+        // v2.2.31: boost only when exactly one suggested repo matches this row's file,
+        // and the binary fingerprint does not point at a different source.
+        public static bool MemberBoostUnambiguousV2231(ComponentRow row, string repo, FingerprintResult fp)
+        {
+            var repos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var s in SourceLinks.Suggestions(SourceLinks.RowKey(row), row.Component))
+                    if (MemberFileMatchesRowV2229(row, s.MemberFile) && !string.IsNullOrEmpty(s.Repo))
+                        repos.Add(s.Repo);
+            }
+            catch { }
+            if (repos.Count > 1) return false;
+            if (repos.Count == 1 && !repos.Contains(repo ?? "")) return false;
+            if (fp != null && fp.Ok && fp.CandidateSources != null && fp.CandidateSources.Count > 0)
+            {
+                bool agrees = fp.CandidateSources.Any(c => c.Repo != null && c.Repo.Equals(repo ?? "", StringComparison.OrdinalIgnoreCase));
+                if (!agrees) return false;
+            }
+            return true;
+        }
+
         public static bool MemberFileMatchesRowV2229(ComponentRow row, string memberFile)
         {
             if (row == null || string.IsNullOrEmpty(memberFile)) return false;
@@ -213,12 +250,13 @@ namespace SwitchAutoUpdater
                         if (string.IsNullOrEmpty(m.Repo) || BinaryFingerprint.IsIgnoredRepo(m.Repo)) continue;
                             int confV2229 = m.Confidence;
                             string hintV2229 = m.FromFingerprint ? "binary fingerprint ✓" : "known source ✓";
-                            if (MemberFileMatchesRowV2229(row, m.MemberFile) || AnySuggestedMemberMatchesV2229(row, m.Repo))
+                            string memberV2231 = MatchingMemberForRowV2231(row, m.Repo, m.MemberFile);
+                            if (memberV2231.Length > 0 && MemberBoostUnambiguousV2231(row, m.Repo, fp))
                             {
                                 confV2229 = Math.Max(confV2229, 88);
                                 hintV2229 += " · bundled/published member file ✓";
                             }
-                            add(FromGh(row, new BulkLinkCandidateV1420 { CandidateName = m.Label, LinkTarget = m.Repo, Confidence = confV2229, Mode = m.Mode, BundleId = m.BundleId, MemberFile = m.MemberFile },
+                            add(FromGh(row, new BulkLinkCandidateV1420 { CandidateName = m.Label, LinkTarget = m.Repo, Confidence = confV2229, Mode = m.Mode, BundleId = m.BundleId, MemberFile = memberV2231.Length > 0 ? memberV2231 : m.MemberFile },
                                 type, hintV2229));
                     }
                 }

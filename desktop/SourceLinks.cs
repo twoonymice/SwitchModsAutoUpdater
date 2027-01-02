@@ -173,6 +173,27 @@ namespace SwitchAutoUpdater
 
         // ---------------- link normalization ----------------
         // Accepts owner/repo, https://github.com/owner/repo(.git), a releases / tag / download URL, or a direct https archive/file URL.
+
+        // v2.2.31
+        public static string MapListingPageV2231(Uri u)
+        {
+            if (u == null) return null;
+            string host = (u.Host ?? "").ToLowerInvariant();
+            string path = (u.AbsolutePath ?? "").TrimEnd('/').ToLowerInvariant();
+            if ((host == "www.ppsspp.org" || host == "ppsspp.org") && path == "/legacybuilds")
+                return "https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z";
+            return null;
+        }
+
+        public static bool LooksLikeWebPageV2231(Uri u)
+        {
+            if (u == null) return false;
+            string path = u.AbsolutePath ?? "";
+            if (path.EndsWith("/") || path.Length == 0) return true;
+            string low = path.ToLowerInvariant();
+            return low.EndsWith(".html") || low.EndsWith(".htm") || low.EndsWith(".php");
+        }
+
         public static NormalizedLink Normalize(string input)
         {
             var n = new NormalizedLink();
@@ -203,6 +224,15 @@ namespace SwitchAutoUpdater
                 if (m.Success) { n.Ok = true; n.Repo = m.Groups[1].Value + "/" + m.Groups[2].Value; n.Display = n.Repo; return n; }
             }
             if (u.Scheme != "https") { n.Error = "Direct links must use https."; return n; }
+            // v2.2.31: a web page is not a downloadable release. Map the official PPSSPP legacy builds page
+            // to the newest Switch standalone archive; refuse other HTML pages so Apply cannot save a page as a download.
+            string mapped = MapListingPageV2231(u);
+            if (mapped != null) u = new Uri(mapped);
+            else if (LooksLikeWebPageV2231(u))
+            {
+                n.Error = "That link is a web page, not a downloadable release file. Use a direct archive link or a GitHub repo.";
+                return n;
+            }
             n.Ok = true; n.DirectUrl = u.AbsoluteUri; n.Repo = u.AbsoluteUri; n.Display = u.AbsoluteUri;
             return n;
         }
