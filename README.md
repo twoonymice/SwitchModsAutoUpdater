@@ -9,6 +9,11 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.28
+
+- **Upload-level matching for pages with several downloads.** When a GameBanana page offers several downloads (color or variant options) and the page title names a different variant than the installed mod, Deep Scan now checks each download separately. It compares the installed folder name with the folder names inside each download, and compares the installed file list with each download's file list, including files at the archive root. If exactly one download matches by folder name and at least 80% of the installed files are in it, or exactly one download has the identical file list, that page is shown as the source (92%, or 96% when both agree) and the matching download is recorded. If several downloads or several pages match equally, nothing changes. Pages with checksum, texture, or fighter contradictions are not overridden. Example: `red (Wifi) Training mode` now matches the `v2_6_red_wifi_training_mode.7z` download on the "Dark Mode Training Mode +RGB" page at 96%.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.27
 
 - **Balanced texture + non-texture CRC32 verification.** Skin Deep Scan now samples up to 8 files (mixing non-texture files with primary color/UI textures like `*_col.nutexb` and `chara_0_*`) and requires checked textures to pass CRC32 too. Same-author skins that share a base rig (e.g. Movie Sonic vs Movie Shadow) no longer collide on small shared rig files.
