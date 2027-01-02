@@ -21,7 +21,7 @@ namespace SwitchAutoUpdater
     {
         public const string DefaultGbDbUrl = "https://raw.githubusercontent.com/twoonymice/SwitchModsMatchDB/main/mod_match_db_v1.txt.gz";
         public const string DefaultGhDbUrl = "https://raw.githubusercontent.com/twoonymice/SwitchModsMatchDB/main/github_match_db_v1.txt.gz";
-        public const string DefaultSubmitUrl = "https://moonymods.org/api/moddb/submit";
+        // v2.2.26: the collector submit URL comes from collector_endpoint.json in twoonymice/SwitchModsMatchDB (HTTPS only).
         public const string EmbeddedGbResource = "mod_match_db_snapshot_v1.txt.gz";
         public const string EmbeddedGhResource = "github_match_db_v1.txt.gz";
 
@@ -165,6 +165,7 @@ namespace SwitchAutoUpdater
                 {
                     RefreshFile(DefaultGbDbUrl, Path.Combine(StoreDir, "mod_match_db_v1.txt.gz"), true);
                     RefreshFile(DefaultGhDbUrl, Path.Combine(StoreDir, "github_match_db_v1.txt.gz"), false);
+                    RefreshEndpointV2226();   // v2.2.26
                     FlushPendingSharesAsync();
                 }
                 catch { }
@@ -260,7 +261,8 @@ namespace SwitchAutoUpdater
                 var asm = Assembly.GetExecutingAssembly();
                 using (var s = asm.GetManifestResourceStream(name))
                 {
-                    if (s == null) return null;
+                    // v2.2.26: fall back to the snapshot compiled into the exe.
+                    if (s == null) return name == EmbeddedGbResource ? ModMatchDbSnapshotV2226.Gb() : name == EmbeddedGhResource ? ModMatchDbSnapshotV2226.Gh() : null;
                     using (var ms = new MemoryStream())
                     {
                         s.CopyTo(ms);
@@ -721,7 +723,7 @@ namespace SwitchAutoUpdater
 
                 SaveLocalEntry(top.Gb.ModId, top.Gb.Name ?? "", top.Gb.Author ?? "", fileId, fileName, sigs);
 
-                if (ShareOptIn)
+                if (ShareOptIn && SharingAvailableV2226)
                     EnqueueAnonymousShare(top.Gb.ModId, fileId, sigs);
             }
             catch { }
@@ -822,17 +824,19 @@ namespace SwitchAutoUpdater
             {
                 string json = pending[i];
                 bool sent = false;
+                string submitUrlV2226 = SubmitUrlV2226;
+                if (SubmitHookForTest == null && string.IsNullOrEmpty(submitUrlV2226)) break;   // v2.2.26: no endpoint configured; keep queued
                 try
                 {
                     if (SubmitHookForTest != null)
                     {
-                        SubmitHookForTest(DefaultSubmitUrl, json);
+                        SubmitHookForTest(submitUrlV2226, json);
                         sent = true;
                     }
                     else
                     {
                         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                        var req = (HttpWebRequest)WebRequest.Create(DefaultSubmitUrl);
+                        var req = (HttpWebRequest)WebRequest.Create(submitUrlV2226);
                         req.Method = "POST";
                         req.ContentType = "application/json; charset=utf-8";
                         req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
@@ -979,6 +983,7 @@ namespace SwitchAutoUpdater
         public static void MaybePromptOptInOnce(Window owner)
         {
             if (Program.SelfTestRunV1422 || SharePromptShown || ShareOptIn) return;
+            if (!SharingAvailableV2226) return;   // v2.2.26: no prompt while no collector endpoint is configured
             SharePromptShown = true;
             try
             {
@@ -1001,6 +1006,7 @@ namespace SwitchAutoUpdater
 
         void AddModDbSettingV2225(StackPanel sp)
         {
+            if (!ModMatchDbV2225.SharingAvailableV2226) return;   // v2.2.26: hidden when no collector endpoint is configured
             modDbShareChkV2225 = new CheckBox
             {
                 Content = "Share verified mod checksums to help grow the community database (opt-in)",

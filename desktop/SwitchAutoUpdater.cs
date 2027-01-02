@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.25.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.25.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.26.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.26.0")]
 
 namespace SwitchAutoUpdater
 {
@@ -679,7 +679,7 @@ namespace SwitchAutoUpdater
     // Both settings are optional; when blank the feature stays silent apart from one log line.
     public static class RemoteSources
     {
-        public const string AppVersion = "2.2.25";
+        public const string AppVersion = "2.2.26";
         public static string ResolveSelfUpdateRepoV1513(string configuredRepo)
         {
             return string.IsNullOrWhiteSpace(configuredRepo) ? SelfUpdater.DefaultRepo : configuredRepo.Trim();
@@ -1230,6 +1230,7 @@ namespace SwitchAutoUpdater
             hbTimer.Tick += (s, e) => RefreshHeartbeatAsync();
             StorageJanitorV2218.Warning += delegate(string w) { try { AppendLog(w); } catch { } };   // v2.2.18: non-blocking low-disk warning
             Loaded += (s, e) => { try { StorageJanitorV2218.StartAtStartup(); } catch { } };   // v2.2.18: background storage retention
+            Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) { try { ModMatchDbV2225.StartStartupV2226(this); } catch { } } };   // v2.2.26: mod database refresh + one-time sharing opt-in
             Loaded += (s, e) => RefreshVersionsAsync();
             Loaded += (s, e) => { if (!isTestMode && !Program.SelfTestRunV1422) { ArmStartupUpdateGateV1798(); AppUpdatePopupV1757.StartStartupCheck(this, () => OpenSelfUpdateDialog(), l => AppendLog(l), info => ApplyAppReleaseInfoV1781(info), info => TryAutoUpdateOnStartV1782(info), autoHandled => OnStartupGateResolvedV1798(autoHandled)); } StartAppUpdateInactivityCheckV1781(); };   // v1.7.98: update check first, mods gated up to 5s
             // v1.2.1: keep the window inside the screen work area (small laptop displays).

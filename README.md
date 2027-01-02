@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.26
+
+- **Configurable community collector endpoint.** The optional sharing endpoint is no longer hard-coded. The app reads collector_endpoint.json from [SwitchModsMatchDB](https://github.com/twoonymice/SwitchModsMatchDB), accepts HTTPS URLs only, and hides the sharing setting and prompt when sharing is disabled or no endpoint is configured. The endpoint can change or be turned off without a new app release.
+- **One-time sharing choice.** On startup, once an endpoint is configured, the app asks once whether to share verified matches. Sharing stays off unless you choose Yes, and it can be changed later in Settings. Shared data is still only the GameBanana mod ID, upload ID, and file CRC32/sizes.
+- **Embedded offline snapshot.** The exe, and therefore the share zip, includes a snapshot of the shared GameBanana and GitHub matching database, so first-launch matching works offline. The app uses whichever is newer of the embedded snapshot and the downloaded cache.
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.25
 
 - **Fewer false ambiguous-upload warnings.** Quick Scan, including cached Quick Scan results, shows a neutral "upload not identified yet" message until the uploads have been checked. A light, throttled background check fills in the result and pauses when GameBanana rate-limits requests.

@@ -176,6 +176,19 @@ namespace SwitchAutoUpdater
                         ok ? "" : "ghHit=" + (ghHit != null ? ghHit.Repo : "null") + " corrupt=" + (corruptHit != null));
                 }
             }
+                // ---- Test 268: v2.2.26 endpoint config (HTTPS only, disable switch) + embedded offline snapshot ----
+                {
+                    string okUrl = ModMatchDbV2225.ParseEndpointConfigV2226("{ \"enabled\": true, \"submitUrl\": \"https://example.invalid/api/moddb/submit\" }");
+                    string off = ModMatchDbV2225.ParseEndpointConfigV2226("{ \"enabled\": false, \"submitUrl\": \"https://example.invalid/api/moddb/submit\" }");
+                    string http = ModMatchDbV2225.ParseEndpointConfigV2226("{ \"enabled\": true, \"submitUrl\": \"http://example.invalid/api/moddb/submit\" }");
+                    byte[] gb = ModMatchDbSnapshotV2226.Gb();
+                    byte[] gh = ModMatchDbSnapshotV2226.Gh();
+                    bool gz = gb != null && gb.Length > 20 && gb[0] == 0x1f && gb[1] == 0x8b && gh != null && gh.Length > 20 && gh[0] == 0x1f && gh[1] == 0x8b;
+                    bool ok = okUrl == "https://example.invalid/api/moddb/submit" && off == "" && http == "" && gz;
+                    check("268. v2.2.26: collector endpoint config accepts only enabled HTTPS URLs, and the offline snapshot is embedded", ok,
+                        ok ? "" : "url=" + okUrl + " off=" + off + " http=" + http + " gz=" + gz);
+                }
+
             catch (Exception ex)
             {
                 check("265-267. v2.2.25: Shared mod DB self-tests", false, ex.Message);
