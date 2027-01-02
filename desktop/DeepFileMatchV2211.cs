@@ -573,8 +573,19 @@ namespace SwitchAutoUpdater
             }
             else
             {
-                // Fetch lightweight profile JSON
-                string profJson = SkinIndexV228.GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
+                // v2.2.26: reuse fresh SkinIndexV228 cached uploads to halve ProfilePage traffic during bulk Deep Scan
+                var siCached = SkinIndexV228.GetMod(modId);
+                if (siCached != null && siCached.Uploads != null && siCached.Uploads.Count > 0 && (DateTime.UtcNow - siCached.Fetched).TotalDays < SkinIndexV228.TtlDays)
+                {
+                    foreach (var su in siCached.Uploads.Take(MaxUploadsPerMod))
+                    {
+                        string durl = su.Url ?? "";
+                        if (durl.Length == 0 && !string.IsNullOrEmpty(su.Id)) durl = "https://gamebanana.com/dl/" + su.Id;
+                        files.Add(new GbFileInfo { FileName = su.Name ?? "", DownloadUrl = durl, FileSize = su.Size });
+                    }
+                }
+                // Fetch lightweight profile JSON if not already cached in SkinIndexV228
+                string profJson = files.Count > 0 ? "" : SkinIndexV228.GetText("https://gamebanana.com/apiv11/Mod/" + modId + "/ProfilePage");
                 if (!string.IsNullOrEmpty(profJson))
                 {
                     foreach (var o in GameBananaClient.SplitTopLevelObjects(GameBananaClient.ExtractJsonArray(profJson, "_aFiles") ?? ""))

@@ -122,6 +122,8 @@ namespace SwitchAutoUpdater
         {
             if (string.IsNullOrEmpty(s)) return "";
             string raw = Regex.Replace(s, @"\bg\s*&\s*w\b", "game and watch", RegexOptions.IgnoreCase);
+            raw = Regex.Replace(raw, @"totk", " totk ", RegexOptions.IgnoreCase);
+            raw = Regex.Replace(raw, @"botw", " botw ", RegexOptions.IgnoreCase);
             raw = raw.Replace('&', ' ');
             string split = SplitCamel(Clean(raw));
             var words = split.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);

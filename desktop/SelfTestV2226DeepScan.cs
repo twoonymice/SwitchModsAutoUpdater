@@ -55,7 +55,7 @@ namespace SwitchAutoUpdater
 
             // 3. Compound-word splitting and g&w abbreviation expansion
             {
-                string e1 = SourceRankerV2200.ExpandAbbrevV2222("HeavenlySkyworld");
+                string e1 = SourceRankerV2200.ExpandAbbrevV2222("heavenlyskyworld");
                 string e2 = SourceRankerV2200.ExpandAbbrevV2222("P5Stadium");
                 string e3 = SourceRankerV2200.ExpandAbbrevV2222("DKBananza SmashStyle c02");
                 string e4 = SourceRankerV2200.ExpandAbbrevV2222("Uncensored G&W");

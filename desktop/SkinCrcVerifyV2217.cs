@@ -99,7 +99,8 @@ namespace SwitchAutoUpdater
             if (reader == null || local == null || local.Count == 0 || cand == null || cand.Gb == null) return null;
             if (DeepFileMatchV2211.BudgetExpired) return null;
             // In offline skin tests using SkinFileMatchV226.ListsHookForTest (with no CRC hook), skip network CRC fetches.
-            if (SkinFileMatchV226.ListsHookForTest != null && UploadsHookForTest == null && DeepFileMatchV2211.UploadsHookForTest == null)
+            if ((SkinFileMatchV226.ListsHookForTest != null || (SourceRankerV2200.HttpHookForTest != null && SkinIndexV228.RangeHookForTest == null))
+                && UploadsHookForTest == null && DeepFileMatchV2211.UploadsHookForTest == null)
                 return null;
 
             List<DeepFileMatchV2211.UploadIndex> uploads = null;
