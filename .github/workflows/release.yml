@@ -85,7 +85,7 @@ jobs:
         shell: pwsh
         run: |
           $fw = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
-          & "$fw\csc.exe" /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /reference:"$fw\WPF\PresentationFramework.dll" /reference:"$fw\WPF\PresentationCore.dll" /reference:"$fw\WPF\WindowsBase.dll" /reference:"$fw\System.Xaml.dll" /reference:System.Net.Http.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Xml.Linq.dll /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg /resource:desktop\assets\moonysb_avatar.gif,moonysb_avatar.gif $env:snapshot_args desktop\*.cs
+          & "$fw\csc.exe" /target:winexe /win32icon:SwitchAutoUpdater.ico /out:SwitchModsAutoUpdater.exe /reference:"$fw\WPF\PresentationFramework.dll" /reference:"$fw\WPF\PresentationCore.dll" /reference:"$fw\WPF\WindowsBase.dll" /reference:"$fw\System.Xaml.dll" /reference:System.Net.Http.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Xml.Linq.dll /resource:desktop\assets\bg_switch_mods.jpg,bg_switch_mods.jpg /resource:desktop\assets\bg_smash_mods.jpg,bg_smash_mods.jpg /resource:desktop\assets\moonysb_avatar.gif,moonysb_avatar.gif /resource:mod_match_db_snapshot_v1.txt.gz,mod_match_db_snapshot_v1.txt.gz /resource:github_match_db_v1.txt.gz,github_match_db_v1.txt.gz desktop\*.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item SwitchModsAutoUpdater.exe | Select-Object Name, Length
 
