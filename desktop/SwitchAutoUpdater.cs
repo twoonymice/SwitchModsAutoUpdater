@@ -25,8 +25,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Switch Mods Auto-Updater")]
 [assembly: System.Reflection.AssemblyProduct("Switch Mods Auto-Updater")]
-[assembly: System.Reflection.AssemblyVersion("2.2.26.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.26.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.27.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.27.0")]
 
 namespace SwitchAutoUpdater
 {
