@@ -96,8 +96,28 @@ namespace SwitchAutoUpdater
                 using (var fs = File.OpenRead(archivePath))
                 {
                     object reader = null;
+                    object sevenZipV2232 = null;
+                    try
+                    {
+                    // v2.2.32: ReaderFactory does not detect .7z; open those through SevenZipArchive.
+                    if (ArchiveExtractV1761.DetectFormat(archivePath) == "7z")
+                    {
+                        Type sz = a.GetType("SharpCompress.Archives.SevenZip.SevenZipArchive");
+                        MethodInfo open = null;
+                        if (sz != null)
+                            foreach (MethodInfo m in sz.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                            {
+                                ParameterInfo[] ps = m.GetParameters();
+                                if (m.Name == "Open" && ps.Length == 2 && ps[0].ParameterType == typeof(Stream)) { open = m; break; }
+                            }
+                        if (open == null) throw new InvalidOperationException("SharpCompress SevenZipArchive.Open missing");
+                        object options = Activator.CreateInstance(open.GetParameters()[1].ParameterType);
+                        sevenZipV2232 = open.Invoke(null, new object[] { fs, options });
+                        reader = sz.GetMethod("ExtractAllEntries", Type.EmptyTypes).Invoke(sevenZipV2232, null);
+                    }
                     foreach (MethodInfo m in readerFactory.GetMethods(BindingFlags.Public | BindingFlags.Static))
                     {
+                        if (reader != null) break;
                         if (m.Name != "Open") continue;
                         ParameterInfo[] ps = m.GetParameters();
                         if (ps.Length >= 1 && ps[0].ParameterType == typeof(Stream))
@@ -137,6 +157,11 @@ namespace SwitchAutoUpdater
                                 src.CopyTo(dst);
                             files++;
                         }
+                    }
+                    }
+                    finally
+                    {
+                        if (sevenZipV2232 != null) { try { ((IDisposable)sevenZipV2232).Dispose(); } catch { } }
                     }
                 }
                 if (files == 0) { error = "SharpCompress extracted no files"; return false; }
