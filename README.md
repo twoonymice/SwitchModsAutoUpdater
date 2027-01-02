@@ -11,9 +11,12 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 
 ## What's new in v2.2.26
 
-- **Configurable community collector endpoint.** The optional sharing endpoint is no longer hard-coded. The app reads collector_endpoint.json from [SwitchModsMatchDB](https://github.com/twoonymice/SwitchModsMatchDB), accepts HTTPS URLs only, and hides the sharing setting and prompt when sharing is disabled or no endpoint is configured. The endpoint can change or be turned off without a new app release.
+- **Configurable community collector endpoint.** The optional sharing endpoint is no longer hard-coded. The app reads `collector_endpoint.json` from [SwitchModsMatchDB](https://github.com/twoonymice/SwitchModsMatchDB), accepts HTTPS URLs only, and hides the sharing setting and prompt when sharing is disabled or no endpoint is configured. The endpoint can change or be turned off without a new app release.
 - **One-time sharing choice.** On startup, once an endpoint is configured, the app asks once whether to share verified matches. Sharing stays off unless you choose Yes, and it can be changed later in Settings. Shared data is still only the GameBanana mod ID, upload ID, and file CRC32/sizes.
 - **Embedded offline snapshot.** The exe, and therefore the share zip, includes a snapshot of the shared GameBanana and GitHub matching database, so first-launch matching works offline. The app uses whichever is newer of the embedded snapshot and the downloaded cache.
+- **Deep Scan accuracy and cache-poisoning fixes.** Prevents empty file lists from being cached when GameBanana rate-limits requests and auto-heals pre-2.2.26 empty cache entries. Adds compound folder-name splitting (preserving abbreviations like TotK/BotW), stronger moveset/UI-only and GitHub false-positive guards, a majority CRC32 match requirement on archives and ModMatchDb hits to prevent vanilla-file collisions, thread-safe rescan cache bypass, and a foreground focus fix for the extra-download consent prompt.
+- **Automatic Switch Updater USB Bridge tracking.** Automatically detects `Switch Updater USB Bridge` from [SwitchUpdaterOverlay](https://github.com/twoonymice/SwitchUpdaterOverlay) as a single row tracking its own `1.0.0` version instead of the overlay's version.
+- **Startup Hekate RCM payload check.** Fetches the latest official Hekate release in the background on startup so both the Hekate and USB SD Tool injection options stay current, falls back to the already available payload if offline, and keeps any custom payload selection unchanged.
 - Works the same in Emulator Mode.
 
 ## What's new in v2.2.25
