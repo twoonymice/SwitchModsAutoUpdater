@@ -181,6 +181,7 @@ namespace SwitchAutoUpdater
                     bool fits = auto.Window != null && auto.Window.Width <= 1366 && auto.Window.Height <= 768;
                     string detail = "missing=" + missing + " empty=" + empty + " notice=" + notice + " duplicate=" + duplicate + " last=" + last +
                                     " results=" + string.Join("; ", auto.Results.Select(r => r.Name + ":" + r.Result + ":" + r.Detail).ToArray()) + " opens=" + (opens - before);
+                    int opensDuringDuplicateCheck = opens - before;
                     if (auto.Window != null) auto.Window.Close();
 
                     // Automatic completion without an open window leaves a non-modal notice.
@@ -215,7 +216,7 @@ namespace SwitchAutoUpdater
                     EmulatorModeV200.Leave();
 
                     bool readOnly = fs2.Deletes == 0 && fs2.Files.Count == 2 && fs2.Files["switch/b.nro"][0] == 9;
-                    bool ok = last && btn.Opacity == opacity && missing && empty && notice && duplicate && results && fits && autoDone && cancelled && errored && emu && readOnly && (opens - before) == 1;
+                    bool ok = last && btn.Opacity == opacity && missing && empty && notice && duplicate && results && fits && autoDone && cancelled && errored && emu && readOnly && opensDuringDuplicateCheck == 1;
                     check("v2.2.32 Verify files stays last and shows read-only results, automatic notices, cancellation and errors", ok,
                         detail + " fits=" + fits + " autoDone=" + autoDone + " cancelled=" + cancelled + " errored=" + errored + " emu=" + emu + " readOnly=" + readOnly);
                 }
