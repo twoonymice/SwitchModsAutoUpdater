@@ -1,11 +1,23 @@
 // v2.2.29: lean self-tests for renderer-suffix search queries, bundled member scoring, and weak image-rescued path-only picks.
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
 
 namespace SwitchAutoUpdater
 {
     public static class SelfTestV2229
     {
+        static List<FrameworkElement> FindTagV2229(DependencyObject d, string tag)
+        {
+            var res = new List<FrameworkElement>();
+            if (d == null) return res;
+            var fe = d as FrameworkElement;
+            if (fe != null && (fe.Tag as string) == tag) res.Add(fe);
+            foreach (var c in LogicalTreeHelper.GetChildren(d)) { var dc = c as DependencyObject; if (dc != null) res.AddRange(FindTagV2229(dc, tag)); }
+            return res;
+        }
+
         public static void Run(Action<string, bool, string> check)
         {
             try
@@ -55,6 +67,27 @@ namespace SwitchAutoUpdater
                 check("v2.2.29 weak path-only pick is hidden when image match is not strong and title does not agree", ok, "");
             }
             catch (Exception ex) { check("v2.2.29 weak image rescue", false, ex.ToString()); }
+
+            // v2.2.29: per-row manual Link Source button in the multi-link menu.
+            try
+            {
+                var rows = new List<ComponentRow>
+                {
+                    new ComponentRow { Component = "No Match Plugin", SwitchPath = "atmosphere/contents/01006a800016e000/romfs/skyline/plugins/libnomatch.nro", Category = "Smash Plugin" },
+                    new ComponentRow { Component = "Graffiti Wario", ModFolder = "Graffiti Wario", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Graffiti Wario" }
+                };
+                var dlg = new BulkLinkSourcesDialogV2125(null, null, rows);
+                dlg.SetShowAllForTestV2210();
+                var linkBtns = FindTagV2229(dlg, "BulkManualLinkV2229");
+                bool shown = linkBtns.Count >= 1 && linkBtns.All(b => b.Opacity == 1.0);
+                dlg.SetUnlinkMode(true);
+                dlg.SetShowAllForTestV2210();
+                bool hidden = FindTagV2229(dlg, "BulkManualLinkV2229").Count == 0;
+                dlg.SetUnlinkMode(false);
+                try { dlg.Close(); } catch { }
+                check("v2.2.29 multi-link rows have a manual Link Source button, hidden in Unlink mode", shown && hidden, "buttons=" + linkBtns.Count);
+            }
+            catch (Exception ex) { check("v2.2.29 manual Link Source button", false, ex.ToString()); }
         }
     }
 }

@@ -186,6 +186,7 @@ namespace SwitchAutoUpdater
             root.Children.Add(new Border { BorderBrush = Panel, BorderThickness = new Thickness(1), Child = scroll });
             Content = root;
             ApplyModeChrome();
+            Activated += (s, e) => { try { if (!closed) SyncWithMain(); } catch { } };   // v2.2.29: pick up manual links saved in the individual link menu
             Closing += (s, e) => { closed = true; try { cts.Cancel(); life.Cancel(); } catch { } if (busHook != null) ModStateBusV2121.Unsubscribe(busHook); if (busTimer != null) busTimer.Stop(); };
             Loaded += (s, e) =>
             {
@@ -982,7 +983,14 @@ namespace SwitchAutoUpdater
             det.Tag = "BulkDetailsV2200";
             string url = it.Url;
             var open = Btn(it.IsGameBanana ? "Open on GameBanana" : "Open on GitHub", "default", () => Open(url));
-            if (it.HasMatch && url.Length > 0) row(new[] { open, det }); else row(new[] { det });
+            // v2.2.29: every mod row, including rows with no match, can open the individual manual link menu.
+            if (!unlinkMode)
+            {
+                var manual = Btn("Link Source…", "link", () => OpenManualLinkV2229(it));
+                manual.Tag = "BulkManualLinkV2229";
+                if (it.HasMatch && url.Length > 0) row(new[] { open, det, manual }); else row(new[] { det, manual });
+            }
+            else if (it.HasMatch && url.Length > 0) row(new[] { open, det }); else row(new[] { det });
             var q = Btn("Quick Scan", "update", () => RescanItem(it, BulkLinkEngineV2125.Quick));
             var d = Btn("Deep Scan", "update", () => RescanItem(it, BulkLinkEngineV2125.Deep));
             q.IsEnabled = d.IsEnabled = !it.Busy;
@@ -1074,6 +1082,37 @@ namespace SwitchAutoUpdater
         }
 
         // ---------------- details / notifier ----------------
+
+        // v2.2.29: open the same individual link menu used by the main list, in front of this dialog.
+        internal void OpenManualLinkV2229(BulkLinkItemV2125 it)
+        {
+            if (it == null || it.Row == null || ownerWin == null || unlinkMode) return;
+            var before = new HashSet<Window>();
+            if (Application.Current != null)
+                foreach (Window w in Application.Current.Windows) before.Add(w);
+            ownerWin.OpenLinkSourceFor(it.Row);
+            Window opened = null;
+            if (Application.Current != null)
+            {
+                foreach (Window w in Application.Current.Windows)
+                {
+                    if (w == this || w == ownerWin || before.Contains(w)) continue;
+                    if (w is LinkSourceDialog || w is GameBananaCandidatesDialog) { opened = w; break; }
+                }
+            }
+            if (opened != null)
+            {
+                try { if (IsVisible && opened.Owner != this) opened.Owner = this; } catch { }
+                opened.ShowInTaskbar = false;
+                if (!opened.IsVisible) opened.Show();
+                if (opened.WindowState == WindowState.Minimized) opened.WindowState = WindowState.Normal;
+                opened.Activate();
+                try { opened.Topmost = true; opened.Topmost = false; } catch { }
+                opened.Closed += (s, e) => { try { if (!closed) SyncWithMain(); } catch { } };
+            }
+            else SyncWithMain();
+        }
+
         void OpenDetails(BulkLinkItemV2125 it)
         {
             if (ownerWin == null) return;
@@ -1116,6 +1155,7 @@ namespace SwitchAutoUpdater
         // ---------------- apply / profiles ----------------
         public void DoApply()
         {
+            if (!unlinkMode) SyncWithMain();   // v2.2.29: a manual link saved from this dialog must not be overwritten by Apply
             var chosen = items.Where(i => i.Checked && i.HasMatch && i.Row != null).ToList();
             if (!unlinkMode) chosen = chosen.Where(i => CategoryBulkLinkV1420.IsUnlinked(i.Row)).ToList();
             if (chosen.Count == 0) return;
