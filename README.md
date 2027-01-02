@@ -14,7 +14,6 @@ Project page, releases and update manifest: <https://github.com/twoonymice/Switc
 - **PPSSPP link is a downloadable archive.** The PPSSPP match now points at the official Switch standalone archive `https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z`. The legacy builds page is mapped to that archive when a link is saved, and other web pages are refused instead of being saved as a direct download. The updater extracts the matching `.nro` from the `.7z`.
 - **Matching member file.** When several suggestions share one source, the member file kept is the one that matches the installed row.
 - **Member-file score boost.** The 88% boost applies only when exactly one suggested source matches the installed file, and not when the binary fingerprint points at a different source.
-- **Fighter mismatch after Deep Scan.** If Deep Scan does not confirm an earlier Quick Scan pick and that pick has a fighter mismatch, the earlier pick is cleared.
 
 ## What's new in v2.2.30
 

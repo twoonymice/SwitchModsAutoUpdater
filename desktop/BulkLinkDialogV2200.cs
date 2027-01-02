@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 // v2.2.0 (Eric): reworked bulk Link Sources dialog (shared by the universal and per-category buttons).
 // Scope picker, per-mod Details, hover / selection, default-checked shown mods, link profiles, Unlink mode,
 // original -> candidate thumbnails, per-mod and global Quick / Deep scans and expandable candidates.
@@ -557,13 +556,6 @@ namespace SwitchAutoUpdater
                 it.Save = null; it.Gb = null; it.Title = ""; it.Confidence = 0; it.Checked = false;
                 it.Candidates = fresh.Candidates; it.Note = fresh.Note;
             }
-            else if (!manual && !fresh.HasMatch && had && !it.Pinned && Regex.IsMatch(it.Hints ?? "", @"fighter:[^·]*✗", RegexOptions.IgnoreCase))
-            {
-                // v2.2.31: Deep Scan did not confirm the earlier Quick Scan pick, and that pick has a fighter mismatch.
-                it.Save = null; it.Gb = null; it.Title = ""; it.Confidence = 0; it.Checked = false;
-                it.Candidates = fresh.Candidates ?? it.Candidates;
-                it.Note = BulkLinkEngineV2125.NoReliableMatchNoteV2218;
-            }
             else if (manual) status.Text = it.ModName + ": " + fresh.Note + ". Kept the previous match.";
             if (manual) it.Pinned = true; else it.Pinned = false;
             if (RateLimitRetryV2221.IsBusy(it.Row)) it.Note = RateLimitRetryV2221.WithBusyNote(it.Row, it.Note);   // v2.2.21
@@ -631,9 +623,7 @@ namespace SwitchAutoUpdater
                 {
                     if (gen != generation) { it.Busy = false; if (deepV2210 && it.DeepStateV2210 == "running") SetDeepStateV2210(it, "cancelled"); Render(); return; }
                     status.Text = mode + " finished for " + it.ModName + ".";
-                    // v2.2.31: a row Deep Scan is not a manual pick. Let the no-reliable-match rule replace or clear the earlier result.
-                    if (deepV2210) it.Pinned = false;   // v2.2.31: row Deep Scan pins the row only while scanning
-                    Accept(fresh, deepV2210 ? false : true);
+                    Accept(fresh, true);
                     if (deepV2210) OfferSingleExtraCheckV2218(it);
                     if (deepV2210 && (it.DeepStateV2210 == "running" || it.DeepStateV2210 == "queued")) SetDeepStateV2210(it, fresh.Note.StartsWith("Scan failed") ? "failed" : "done");
                     Render();
