@@ -786,6 +786,17 @@ namespace SwitchAutoUpdater
         static List<RankedCandidateV2200> ScanCoreV2218(ScanHintsV2200 h, bool deep, int page, CancellationToken ct, System.Diagnostics.Stopwatch scanClockV2218)
         {
             page = Math.Max(1, page);
+            // v2.2.25: first-priority local/shared checksum database lookup for both Quick Scan and Deep Scan.
+            if (page == 1 && ModMatchDbV2225.Enabled)
+            {
+                try
+                {
+                    var dbHitV2225 = ModMatchDbV2225.TryMatchGameBanana(h, deep, ct);
+                    if (dbHitV2225 != null) return new List<RankedCandidateV2200> { dbHitV2225 };
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
             ScanProgressV2210.Report(0, 0, "Searching GameBanana…");   // v2.2.10
             var pool = new Dictionary<string, RankedCandidateV2200>();
             var queries = Queries(h, deep);
@@ -1111,6 +1122,10 @@ namespace SwitchAutoUpdater
                     DeepFileMatchV2211.BudgetDeadlineUtc = DeepFileMatchV2211.ScanStartedUtcV2218.AddSeconds(DeepFileMatchV2211.MaxScanSeconds);
                 if (!DeepFileMatchV2211.BudgetExpired) try { UploadMatchV2218.AfterScan(h, ranked, deep, ct); }
                 finally { DeepFileMatchV2211.BudgetDeadlineUtc = prevUpV2218; }
+            }
+            if (deep && page == 1 && ranked != null && ranked.Count > 0 && !ct.IsCancellationRequested)
+            {
+                try { ModMatchDbV2225.LearnFromDeepScan(h, ranked[0]); } catch { }
             }
             return ranked;
         }

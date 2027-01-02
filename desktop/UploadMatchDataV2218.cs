@@ -261,6 +261,26 @@ namespace SwitchAutoUpdater
             return null;
         }
 
+        // v2.2.25: record a checksum-verified upload directly from the shared/local mod database.
+        public static void RecordDatabaseUploadV2225(string folder, string modId, string fileId, string fileName, string desc)
+        {
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(modId) || string.IsNullOrEmpty(fileId)) return;
+            var link = new UploadLinkV2218
+            {
+                ModId = modId,
+                FileId = fileId,
+                FileName = fileName ?? "",
+                Status = "matched",
+                CheckedV2225 = true
+            };
+            var res = new Result { Link = link };
+            lock (gate)
+            {
+                if (results.Count > 1000) results.Clear();
+                results[Key(folder, modId)] = res;
+            }
+        }
+
         public static void AfterScan(ScanHintsV2200 h, List<RankedCandidateV2200> ranked, bool deep, CancellationToken ct)
         {
             if (h == null || ranked == null || ranked.Count == 0 || string.IsNullOrEmpty(h.Folder)) return;

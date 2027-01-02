@@ -175,6 +175,18 @@ namespace SwitchAutoUpdater
                                 type, m.FromFingerprint ? "binary fingerprint ✓" : "known source ✓"));
                 }
                 catch { }
+                // v2.2.25: GitHub component database lookup (never overrides existing catalog/known sources).
+                if (res.Count == 0 || res.Max(x => x.Confidence) < 95)
+                {
+                    try
+                    {
+                        var ghDb = ModMatchDbV2225.TryMatchGitHub(row);
+                        if (ghDb != null && !string.IsNullOrEmpty(ghDb.Repo) && !BinaryFingerprint.IsIgnoredRepo(ghDb.Repo))
+                            add(Gh(row, ghDb.Repo, ghDb.Sha256Verified ? 98 : 95, type,
+                                ghDb.Sha256Verified ? "component database (SHA-256 verified) ✓" : "component database (CRC32 verified) ✓"));
+                    }
+                    catch { }
+                }
             }
             string q = GitHubRepoSearch.QueryForRow(row);
             if (fp != null && fp.Ok && !string.IsNullOrEmpty(fp.ImprovedSearchQuery)) q = fp.ImprovedSearchQuery;
