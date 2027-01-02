@@ -103,7 +103,7 @@ namespace SwitchAutoUpdater
             try
             {
                 var src = UploadMatchV2218.GetSource(h.Folder, true);
-                var local = Keys(src != null && src.Files != null ? src.Files.Keys : new string[0]);
+                var local = Keys(src != null && src.Files != null ? (IEnumerable<string>)src.Files.Keys : new string[0]);
                 RankedCandidateV2200 winner = null;
                 UploadMatchV2218.Option winOpt = null;
                 bool winFolder = false, winSet = false;
