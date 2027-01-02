@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.27
+
+- **Balanced texture + non-texture CRC32 verification.** Skin Deep Scan now samples up to 8 files (mixing non-texture files with primary color/UI textures like `*_col.nutexb` and `chara_0_*`) and requires checked textures to pass CRC32 too. Same-author skins that share a base rig (e.g. Movie Sonic vs Movie Shadow) no longer collide on small shared rig files.
+- **ModMatchDb subset & fighter guards + automatic local DB migration.** Prevents reused-base-mod subset collisions (where a small mod reuses files from a larger mod) and fighter mismatches from short-circuiting Deep Scan, falling back cleanly to normal Deep Scan instead. Automatically migrates local learned matches from `mod_match_db_local_v1.txt` to `mod_match_db_local_v2.txt`, dropping any pre-majority-CRC entries learned in 2.2.25/2.2.26.
+- **Corrupt 7z cache auto-heal & wrapped-folder matching.** Rejects raw binary 7z headers mistakenly parsed as archive filenames and auto-heals existing corrupt `fileindex_v2211` cache entries. Also strips leading install-option subfolders to known Smash roots during Step 1 matching and adds version-stripped compound queries (e.g. `SmashWaveV2 ModPack` -> `SmashWave`).
+- Works the same in Emulator Mode.
+
 ## What's new in v2.2.26
 
 - **Configurable community collector endpoint.** The optional sharing endpoint is no longer hard-coded. The app reads `collector_endpoint.json` from [SwitchModsMatchDB](https://github.com/twoonymice/SwitchModsMatchDB), accepts HTTPS URLs only, and hides the sharing setting and prompt when sharing is disabled or no endpoint is configured. The endpoint can change or be turned off without a new app release.

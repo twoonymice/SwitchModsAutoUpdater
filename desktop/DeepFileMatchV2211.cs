@@ -1041,7 +1041,11 @@ namespace SwitchAutoUpdater
                     foreach (var kv in loc.Files)
                     {
                         ArcEntry ae;
-                        if (!vmap.TryGetValue(kv.Key, out ae)) continue;
+                        if (!vmap.TryGetValue(kv.Key, out ae))
+                        {
+                            string rk = StripToKnownRootV2227(kv.Key);
+                            if (rk == null || !vmap.TryGetValue(rk, out ae)) continue;
+                        }
                         pm++;
                         if (ae.Size == kv.Value && ae.Size >= 0) { sm++; sizeHits.Add(new KeyValuePair<string, ArcEntry>(kv.Key, ae)); }
                     }
@@ -1202,6 +1206,19 @@ namespace SwitchAutoUpdater
 
         // ---------------- Step 2: Individual small files ----------------
         // Useful small files carry mod-specific info; shared msg files alone don't justify a capped archive download.
+        // v2.2.27: strip leading install-option wrapper folder(s) to KnownRoots so multi-option local folders match archive entries.
+        internal static string StripToKnownRootV2227(string relPath)
+        {
+            if (string.IsNullOrEmpty(relPath)) return null;
+            var segs = relPath.Replace('\\', '/').Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 1; i < segs.Length - 1; i++)
+            {
+                if (KnownRoots.Contains(segs[i].ToLowerInvariant()))
+                    return string.Join("/", segs, i, segs.Length - i).ToLowerInvariant();
+            }
+            return null;
+        }
+
         // v2.2.27: reject raw binary 7z headers ("7z\xBC\xAF...") or control chars mistakenly parsed as archive paths.
         internal static bool IsCorruptArchivePath(string path)
         {
