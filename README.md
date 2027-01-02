@@ -9,6 +9,13 @@ It comes in two parts:
 
 Project page, releases and update manifest: <https://github.com/twoonymice/SwitchModsAutoUpdater>
 
+## What's new in v2.2.32
+
+- **Verify files window.** Verify files is now the last option in Utilities. It opens a window with live progress, Cancel, and a results list showing Verified, Differs from official, or Couldn't verify, with differences first. The check remains read-only and works in Emulator Mode.
+- **Automatic verification notice.** Verification that runs automatically after Check for Updates shows a non-blocking notice that you can open to see the results.
+- **More reliable verification.** Duplicate entries are checked once, and files linked to direct downloads or distributed in .7z and .rar archives can be verified.
+- **Direct download links.** Explicit download endpoints remain supported, and a direct link that returns a web page is refused instead of being treated as an update.
+
 ## What's new in v2.2.31
 
 - **PPSSPP link is a downloadable archive.** The PPSSPP match now points at the official Switch standalone archive `https://www.ppsspp.org/files/Switch/Release_PPSSPP_Standalone_11.09.2024.7z`. The legacy builds page is mapped to that archive when a link is saved, and other web pages are refused instead of being saved as a direct download. The updater extracts the matching `.nro` from the `.7z`.

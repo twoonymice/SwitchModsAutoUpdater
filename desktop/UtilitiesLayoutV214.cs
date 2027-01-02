@@ -43,6 +43,7 @@ namespace SwitchAutoUpdater
                 if (at > bar.Children.Count) at = bar.Children.Count;
                 bar.Children.Insert(at, g);
             }
+            KeepVerifyFilesLastV2232();   // v2.2.32
         }
 
         Button MakeUtilitiesToggleV214(string text, string tip)

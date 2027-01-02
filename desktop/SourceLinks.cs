@@ -189,9 +189,39 @@ namespace SwitchAutoUpdater
         {
             if (u == null) return false;
             string path = u.AbsolutePath ?? "";
-            if (path.EndsWith("/") || path.Length == 0) return true;
             string low = path.ToLowerInvariant();
+            // v2.2.32: some hosts use explicit download endpoints (download.php?id=..., /download/).
+            // The downloaded content is still checked, so an HTML response is never treated as an update.
+            string leaf = low.TrimEnd('/');
+            leaf = leaf.Substring(leaf.LastIndexOf('/') + 1);
+            bool endpoint = leaf == "download" || leaf == "dl";
+            if (low.EndsWith("/") && path.Length > 1 && endpoint) return false;
+            if ((leaf == "download.php" || leaf == "dl.php" || leaf == "getfile.php" || leaf == "file.php" || leaf == "get.php") && !string.IsNullOrEmpty(u.Query) && u.Query.Length > 1) return false;
+            if (path.EndsWith("/") || path.Length == 0) return true;
             return low.EndsWith(".html") || low.EndsWith(".htm") || low.EndsWith(".php");
+        }
+
+        public static bool IsHtmlBytesV2232(byte[] data)
+        {
+            if (data == null || data.Length == 0) return false;
+            int n = Math.Min(data.Length, 1024);
+            string s = Encoding.UTF8.GetString(data, 0, n).TrimStart((char)0xFEFF, ' ', (char)9, (char)13, (char)10).ToLowerInvariant();
+            return s.StartsWith("<!doctype html") || s.StartsWith("<html") || s.StartsWith("<head") || s.StartsWith("<body");
+        }
+
+        static bool IsHtmlFileV2232(string path)
+        {
+            try
+            {
+                using (var f = File.OpenRead(path))
+                {
+                    var b = new byte[1024];
+                    int n = f.Read(b, 0, b.Length);
+                    if (n < b.Length) Array.Resize(ref b, n);
+                    return IsHtmlBytesV2232(b);
+                }
+            }
+            catch { return false; }
         }
 
         public static NormalizedLink Normalize(string input)
@@ -460,11 +490,24 @@ namespace SwitchAutoUpdater
             if (e.IsDirect)
             {
                 tag = LatestTag(e);
-                string fn = e.DirectUrl.Substring(e.DirectUrl.LastIndexOf('/') + 1);
+                string directV2232 = e.DirectUrl;
+                Uri parsedV2232;
+                if (Uri.TryCreate(e.DirectUrl, UriKind.Absolute, out parsedV2232))
+                {
+                    string mappedV2232 = MapListingPageV2231(parsedV2232);
+                    if (mappedV2232 != null) directV2232 = mappedV2232;
+                }
+                string fn = directV2232.Substring(directV2232.LastIndexOf('/') + 1);
                 int q = fn.IndexOf('?'); if (q >= 0) fn = fn.Substring(0, q);
                 if (fn.Length == 0) fn = "download.bin";
                 string local = Path.Combine(workDir, "direct_" + Regex.Replace(fn, "[^A-Za-z0-9._-]", "_"));
-                if (!Download(e.DirectUrl, local)) { detail = "Download failed: " + e.DirectUrl; return ""; }
+                if (!Download(directV2232, local)) { detail = "Download failed: " + e.DirectUrl; return ""; }
+                if (IsHtmlFileV2232(local))
+                {
+                    try { File.Delete(local); } catch { }
+                    detail = "The linked source returned a web page instead of a downloadable file: " + e.DirectUrl;
+                    return "";
+                }
                 return local;
             }
             tag = LatestTag(e);

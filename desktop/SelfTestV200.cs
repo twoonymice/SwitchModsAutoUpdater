@@ -91,11 +91,11 @@ namespace SwitchAutoUpdater
                 // 1. Version
                 try
                 {
-                    bool verOk = RemoteSources.AppVersion == "2.2.31" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.31.0";
-                    check("1. App version is 2.2.31 (2.2.31.0)", verOk,
+                    bool verOk = RemoteSources.AppVersion == "2.2.32" && typeof(Program).Assembly.GetName().Version.ToString() == "2.2.32.0";
+                    check("1. App version is 2.2.32 (2.2.32.0)", verOk,
                         "AppVersion=" + RemoteSources.AppVersion);
                 }
-                catch (Exception ex) { check("1. App version is 2.2.31 (2.2.31.0)", false, ex.ToString()); }
+                catch (Exception ex) { check("1. App version is 2.2.32 (2.2.32.0)", false, ex.ToString()); }
 
                 // 2. Cheer audio + Kirby variants + config refs, one move
                 try
@@ -1828,7 +1828,7 @@ namespace SwitchAutoUpdater
                         string allTxt = "";
                         foreach (var e in za.Entries)
                             using (var sr = new StreamReader(e.Open())) allTxt += sr.ReadToEnd() + "\n";
-                        cleanContent = allTxt.Contains("AppVersion: 2.2.31")
+                        cleanContent = allTxt.Contains("AppVersion: 2.2.32")
                             && allTxt.Contains("[REDACTED_IP]")
                             && allTxt.Contains("[REDACTED_TOKEN]")
                             && !allTxt.Contains("192.168.137.194")
@@ -4783,6 +4783,7 @@ namespace SwitchAutoUpdater
             SelfTestV2226DeepScan.Run(check);   // v2.2.26 cache-poisoning prevention, compound-name splitting, moveset/UI-only guards
             SelfTestV2229.Run(check);   // v2.2.29 renderer queries, bundled member scoring, weak image rescue
             SelfTestV2231.Run(check);   // v2.2.31 PPSSPP archive link and matching member
+            SelfTestV2232.Run(check);   // v2.2.32 Verify files window and direct links
             SelfTestStorageV2218.Run(check);   // v2.2.18 storage retention
 
             RunEmulatorTestsV200(check);

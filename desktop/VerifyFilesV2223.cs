@@ -22,13 +22,29 @@ namespace SwitchAutoUpdater
         public string Detail = "";
     }
 
-    public static class VerifyFilesV2223
+    public static partial class VerifyFilesV2223
     {
         public const string Verified = "Verified";
         public const string Differs = "Differs from official";
         public const string Couldnt = "Couldn't verify";
         public static Func<string, string, byte[]> DownloadHookForTest;
         public static Func<ComponentRow, byte[]> InstalledHookForTest;
+
+        internal class RunContextV2232
+        {
+            public readonly CancellationTokenSource Cts = new CancellationTokenSource();
+            public readonly Dictionary<string, List<string>> Assets = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, string> Latest = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public readonly List<VerifyFileResultV2223> Partial = new List<VerifyFileResultV2223>();
+            public bool Cancelled { get { return Cts.IsCancellationRequested; } }
+        }
+        [ThreadStatic] internal static RunContextV2232 ContextV2232;
+
+        static void ThrowIfCancelledV2232()
+        {
+            var c = ContextV2232;
+            if (c != null && c.Cancelled) throw new OperationCanceledException();
+        }
 
         public static bool IsTarget(ComponentRow row)
         {
@@ -123,6 +139,12 @@ namespace SwitchAutoUpdater
                 }
                 try
                 {
+                    if (ContextV2232 != null)
+                    {
+                        if (!fs.Exists(path)) return null;
+                        var head = fs.ReadRange(path, 0, 1);
+                        if (head != null && head.Length > 0) return path;
+                    }
                     var b = fs.ReadBytes(path, 64 * 1024 * 1024);
                     if (b != null && b.Length > 0) return path;
                 }
@@ -150,10 +172,14 @@ namespace SwitchAutoUpdater
             try { cap = Math.Max(cap, AutoLimitsV2218.DownloadCapBytes()); } catch { }
             for (int attempt = 0; attempt < 3; attempt++)
             {
+                ThrowIfCancelledV2232();
+                CancellationTokenRegistration cancelReg = default(CancellationTokenRegistration);
                 try
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                     var req = (HttpWebRequest)WebRequest.Create(url);
+                    if (ContextV2232 != null)
+                        cancelReg = ContextV2232.Cts.Token.Register(() => { try { req.Abort(); } catch { } });
                     req.UserAgent = "SwitchModsAutoUpdater/" + RemoteSources.AppVersion;
                     req.AllowAutoRedirect = true;
                     req.Timeout = 20000;
@@ -167,17 +193,29 @@ namespace SwitchAutoUpdater
                         long got = 0;
                         while ((n = s.Read(buf, 0, buf.Length)) > 0)
                         {
+                            ThrowIfCancelledV2232();
                             got += n;
                             if (got > cap) return null;
                             ms.Write(buf, 0, n);
                         }
                         byte[] data = ms.ToArray();
-                        try { File.WriteAllBytes(cached, data); } catch { }
+                        try
+                        {
+                            string part = cached + "." + Guid.NewGuid().ToString("N") + ".part";
+                            try
+                            {
+                                File.WriteAllBytes(part, data);
+                                if (!File.Exists(cached)) File.Move(part, cached);
+                            }
+                            finally { try { if (File.Exists(part)) File.Delete(part); } catch { } }
+                        }
+                        catch { }
                         return data;
                     }
                 }
                 catch (WebException we)
                 {
+                    ThrowIfCancelledV2232();
                     var hr = we.Response as HttpWebResponse;
                     int code = hr != null ? (int)hr.StatusCode : 0;
                     if (code == 404) return null;
@@ -187,12 +225,17 @@ namespace SwitchAutoUpdater
                         string ra = hr != null ? hr.Headers["Retry-After"] : null;
                         int parsed;
                         if (!string.IsNullOrEmpty(ra) && int.TryParse(ra, out parsed) && parsed > 0) wait = Math.Min(parsed, 30);
-                        Thread.Sleep(wait * 1000);
+                        if (ContextV2232 != null)
+                        {
+                            if (ContextV2232.Cts.Token.WaitHandle.WaitOne(wait * 1000)) throw new OperationCanceledException();
+                        }
+                        else Thread.Sleep(wait * 1000);
                         continue;
                     }
                     return null;
                 }
-                catch { return null; }
+                catch { ThrowIfCancelledV2232(); return null; }
+                finally { cancelReg.Dispose(); }
             }
             return null;
         }
@@ -203,11 +246,69 @@ namespace SwitchAutoUpdater
         static List<string> AssetUrls(string repo, string tag)
         {
             if (AssetUrlsHookForTest != null) return AssetUrlsHookForTest(repo, tag) ?? new List<string>();
-            try { return OfflineBundle.AssetUrls(repo, tag) ?? new List<string>(); }
+            ThrowIfCancelledV2232();
+            var c = ContextV2232;
+            string key = repo + "|" + tag;
+            if (c != null)
+                lock (c.Assets) { List<string> hit; if (c.Assets.TryGetValue(key, out hit)) return hit; }
+            try
+            {
+                var found = OfflineBundle.AssetUrls(repo, tag) ?? new List<string>();
+                if (c != null) lock (c.Assets) c.Assets[key] = found;
+                return found;
+            }
             catch { return new List<string>(); }
         }
 
+        static string LatestV2232(string repo)
+        {
+            ThrowIfCancelledV2232();
+            var c = ContextV2232;
+            if (c != null)
+                lock (c.Latest) { string hit; if (c.Latest.TryGetValue(repo, out hit)) return hit; }
+            string latest = (LatestTagHookForTest != null ? LatestTagHookForTest(repo) : OfflineBundle.LatestTag(repo)) ?? "";
+            if (c != null) lock (c.Latest) c.Latest[repo] = latest;
+            return latest;
+        }
+
+        internal static string AssetFileNameV2232(string url)
+        {
+            string u = url ?? "";
+            int cut = u.IndexOfAny(new char[] { '?', '#' });
+            if (cut >= 0) u = u.Substring(0, cut);
+            return OfflineBundle.AssetName(u);
+        }
+
         static string PickAsset(List<string> urls, string fileName, string category)
+        {
+            string picked = PickAssetCoreV2232(urls, fileName, category);
+            if (picked.Length > 0 || urls == null || urls.Count == 0) return picked;
+            string leaf = fileName ?? "";
+            // Files renamed on the SD card, such as (JKSV).nro or WIFI-UNSAFE-lib....nro
+            string bare = leaf;
+            if (bare.StartsWith("WIFI-UNSAFE-", StringComparison.OrdinalIgnoreCase)) bare = bare.Substring("WIFI-UNSAFE-".Length);
+            if (bare.StartsWith("(") && bare.Contains(")")) bare = bare.Replace("(", "").Replace(")", "");
+            if (!string.Equals(bare, leaf, StringComparison.Ordinal))
+            {
+                picked = PickAssetCoreV2232(urls, bare, category);
+                if (picked.Length > 0) return picked;
+            }
+            // GitHub releases may ship .7z or .rar instead of .zip.
+            var archives = urls.Where(u =>
+            {
+                string n = AssetFileNameV2232(u).ToLowerInvariant();
+                return (n.EndsWith(".7z") || n.EndsWith(".rar")) && !n.Contains("linux") && !n.Contains("windows") && !n.Contains("mac");
+            }).ToList();
+            string stem = Path.GetFileNameWithoutExtension(bare).ToLowerInvariant();
+            foreach (var u in archives)
+                if (stem.Length > 0 && AssetFileNameV2232(u).ToLowerInvariant().Contains(stem)) return u;
+            var sw = archives.Where(u => AssetFileNameV2232(u).ToLowerInvariant().Contains("switch")).ToList();
+            if (sw.Count == 1) return sw[0];
+            if (archives.Count == 1) return archives[0];
+            return "";
+        }
+
+        static string PickAssetCoreV2232(List<string> urls, string fileName, string category)
         {
             if (urls == null || urls.Count == 0) return "";
             string want = (fileName ?? "").ToLowerInvariant();
@@ -260,6 +361,9 @@ namespace SwitchAutoUpdater
         {
             if (asset == null || asset.Length == 0) return null;
             string leaf = Path.GetFileName((installedPath ?? "").Replace('/', Path.DirectorySeparatorChar));
+            string lowerAsset = (assetName ?? "").ToLowerInvariant();
+            if (lowerAsset.EndsWith(".7z") || lowerAsset.EndsWith(".rar"))
+                return ExtractOtherArchiveV2232(asset, lowerAsset.EndsWith(".7z") ? ".7z" : ".rar", installedPath);
             if (!assetName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 string aext = Path.GetExtension(assetName).ToLowerInvariant();
@@ -304,15 +408,23 @@ namespace SwitchAutoUpdater
             catch { return null; }
         }
 
+        static readonly uint[] CrcTableV2232 = MakeCrcTableV2232();
+        static uint[] MakeCrcTableV2232()
+        {
+            var t = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? (c >> 1) ^ 0xedb88320u : c >> 1;
+                t[i] = c;
+            }
+            return t;
+        }
         static uint Crc32(byte[] data)
         {
             uint crc = 0xffffffff;
             for (int i = 0; i < data.Length; i++)
-            {
-                crc ^= data[i];
-                for (int k = 0; k < 8; k++)
-                    crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xedb88320u : crc >> 1;
-            }
+                crc = CrcTableV2232[(crc ^ data[i]) & 0xff] ^ (crc >> 8);
             return ~crc;
         }
 
@@ -321,15 +433,36 @@ namespace SwitchAutoUpdater
             var res = new VerifyFileResultV2223 { Name = row != null ? (row.Component ?? "") : "", Path = row != null ? (row.SwitchPath ?? "") : "" };
             if (row == null || !IsTarget(row)) { res.Result = Couldnt; res.Detail = "Not a Switch component this check covers."; return res; }
             if (Forbidden(row.SwitchPath, row.Category)) { res.Result = Couldnt; res.Detail = "Firmware, keys, and game files are not verified."; return res; }
+            ThrowIfCancelledV2232();
             string repo = (row.Repo ?? "").Trim();
             if (repo.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) repo = repo.Substring("https://github.com/".Length).Trim('/');
+            // v2.2.32: compare files linked directly to an official download, and rows whose link is stored only in custom sources.
+            if (ContextV2232 != null || repo.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || repo == "direct")
+            {
+                string direct = repo.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? repo : "";
+                string directMember = "";
+                if (direct.Length == 0 && (repo.Length == 0 || repo == "direct"))
+                {
+                    try
+                    {
+                        var e = SourceLinks.ResolveRow(row);
+                        if (e != null && e.FromCustom && !e.Unlinked)
+                        {
+                            if (e.IsDirect) { direct = e.DirectUrl; directMember = e.Member ?? ""; }
+                            else repo = e.Repo ?? "";
+                        }
+                    }
+                    catch { }
+                }
+                if (direct.Length > 0) return VerifyDirectV2232(row, fs, res, direct, directMember);
+            }
             if (repo.Length == 0 || repo.IndexOf('/') < 0) { res.Result = Couldnt; res.Detail = "No linked GitHub source."; return res; }
             string ver = InstalledVersion(row);
             bool usedLatest = false;
             if (ver.Length == 0)
             {
                 if (DownloadHookForTest != null || AssetUrlsHookForTest != null) { res.Result = Couldnt; res.Detail = "Installed version is unknown, so the matching release cannot be chosen."; return res; }
-                try { ver = OfflineBundle.LatestTag(repo) ?? ""; } catch { ver = ""; }
+                try { ver = LatestV2232(repo); } catch (OperationCanceledException) { throw; } catch { ver = ""; }
                 ver = ver.TrimStart('v', 'V');
                 usedLatest = ver.Length > 0;
                 if (ver.Length == 0) { res.Result = Couldnt; res.Detail = "Installed version is unknown, so the matching release cannot be chosen."; return res; }
@@ -353,7 +486,7 @@ namespace SwitchAutoUpdater
             }
             if ((usedLatest || indepVer) && tag.Length == 0)
             {
-                try { string latest = (LatestTagHookForTest != null ? LatestTagHookForTest(repo) : OfflineBundle.LatestTag(repo)) ?? ""; if (latest.Length > 0) { urls = AssetUrls(repo, latest); if (urls.Count > 0) tag = latest; } } catch { }
+                try { string latest = LatestV2232(repo); if (latest.Length > 0) { urls = AssetUrls(repo, latest); if (urls.Count > 0) tag = latest; } } catch { }
             }
             if (urls.Count == 0) { res.Result = Couldnt; res.Detail = "Version " + ver + " is not a published release with assets."; return res; }
             string installedPath = ResolveInstalledPath(row, fs);
@@ -422,6 +555,7 @@ namespace SwitchAutoUpdater
             verifyFilesBtnV2223.ToolTip = "Read-only: compare linked homebrew, sysmodules, overlays and Skyline plugins with the official GitHub release for the installed version. Nothing is changed or pushed.";
             verifyFilesBtnV2223.Tag = "VerifyFilesBtnV2223";
             bar.Children.Add(verifyFilesBtnV2223);
+            AttachVerifyFilesOrderV2232(bar);   // v2.2.32: always the last Utilities option
         }
 
         internal void MaybeVerifyAfterCheckV2223(bool switchPage)
@@ -431,35 +565,6 @@ namespace SwitchAutoUpdater
             StartVerifyFilesV2223(true);
         }
 
-        void StartVerifyFilesV2223(bool automatic)
-        {
-            var rows = switchRows.Concat(smashRows).Concat(allRows).Where(r => r != null).Distinct().ToList();
-            AppendLog((automatic ? "Verify files after Check for Updates" : "Verify files") + ": read-only comparison with official GitHub release assets.");
-            var fsOpen = new Func<ISwitchFs>(() =>
-            {
-                var log = new List<string>();
-                string kind;
-                return SwitchScanner.OpenSource(AppSettings.Load(), scanModeOverride, log, out kind);
-            });
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                ISwitchFs fs = null;
-                List<VerifyFileResultV2223> results = new List<VerifyFileResultV2223>();
-                string err = "";
-                try
-                {
-                    fs = fsOpen();
-                    results = VerifyFilesV2223.VerifyRows(rows, fs);
-                }
-                catch (Exception ex) { err = ex.Message; }
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (err.Length > 0) AppendLog("Verify files failed: " + err);
-                    foreach (var r in results) AppendLog("Verify files | " + r.Name + " | " + r.Result + " | " + r.Detail);
-                    AppendLog("Verify files: " + results.Count + " item(s). Nothing was written to the Switch.");
-                }));
-            });
-        }
     }
 
 }
