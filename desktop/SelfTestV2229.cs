@@ -77,6 +77,8 @@ namespace SwitchAutoUpdater
                     new ComponentRow { Component = "Graffiti Wario", ModFolder = "Graffiti Wario", IsCosmeticMod = true, SwitchPath = "ultimate/mods/Graffiti Wario" }
                 };
                 var dlg = new BulkLinkSourcesDialogV2125(null, null, rows);
+                dlg.StartScan(BulkLinkEngineV2125.Quick);
+                for (int i = 0; i < 40 && dlg.ItemsForTest.Count < rows.Count; i++) { System.Threading.Thread.Sleep(100); dlg.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Background); }
                 dlg.SetShowAllForTestV2210();
                 var linkBtns = FindTagV2229(dlg, "BulkManualLinkV2229");
                 bool shown = linkBtns.Count >= 1 && linkBtns.All(b => b.Opacity == 1.0);
